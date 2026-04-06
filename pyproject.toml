@@ -1,0 +1,37 @@
+[tool.commitizen]
+name = "cz_customize"
+version = "1.0.0"
+tag_format = "$version"
+filter_bypass = ["Merge branch", "Merge pull request", "WIP"]
+
+[tool.commitizen.customize]
+message_template = "{{change_type}}({{scope}}): {{message}}"
+
+schema_pattern = "(?s)(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\\(\\S+\\))?!?:( [^\\n\\r]+)+((?:\\n(?:[ \\t]*\\n)*|\\n)+(?:[ \\t]*\\n)*[a-zA-Z\\s]+)*$"
+
+scopes = [
+  "frontend",
+  "backend",
+  "infra",
+  "ai",
+  "edge",
+  "common",
+  "config",
+  "docs",
+  "test",
+  "deps"
+]
+
+types = [
+  { value = "feat", name = "feat: new feature" },
+  { value = "fix", name = "fix: bug fix" },
+  { value = "build", name = "build: build system change" },
+  { value = "perf", name = "perf: performance improvement" },
+  { value = "refactor", name = "refactor: code refactor" },
+  { value = "docs", name = "docs: documentation change" },
+  { value = "test", name = "test: test code" },
+  { value = "ci", name = "ci: CI/CD change" },
+  { value = "chore", name = "chore: miscellaneous work" },
+  { value = "revert", name = "revert: revert commit" },
+  { value = "style", name = "style: formatting change" }
+]
