@@ -9,7 +9,6 @@ DEFAULT_DIR1_PIN = 31
 DEFAULT_PWM2_PIN = 33
 DEFAULT_DIR2_PIN = 29
 DEFAULT_PWM_FREQUENCY = 1000
-DEFAULT_DUTIES = [10, 15, 20]
 
 
 def parse_args():
@@ -34,8 +33,8 @@ def parse_args():
     parser.add_argument(
         "--duties",
         type=str,
-        default="10,15,20",
-        help="Comma-separated duty cycle list in percent (default: 10,15,20)",
+        default="10,50,100",
+        help="Comma-separated duty cycle list in percent (default: 10,50,100)",
     )
     parser.add_argument(
         "--step-seconds",
@@ -92,7 +91,7 @@ def parse_duties(raw_value):
             raise ValueError(f"Invalid duty cycle: {duty}. Use 0 to 100.")
         duties.append(duty)
     if not duties:
-        return DEFAULT_DUTIES
+        return [10, 50, 100]
     return duties
 
 
