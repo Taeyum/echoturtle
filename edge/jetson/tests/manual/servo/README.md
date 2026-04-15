@@ -16,4 +16,4 @@ PCA9685를 통해 서보 모터를 수동 시험하는 디렉터리다.
 python3 jetson/tests/manual/servo/servo_test.py
 ```
 
-현재 `servo_test.py`는 PCA9685 채널 0에 대해 최소 듀티와 최대 듀티를 2초 간격으로 반복 출력하는 단순 점검 스크립트다.
+현재 `servo_test.py`는 `ServoDriveController`를 통해 PCA9685 채널 0 서보를 `home -> max -> min` 순서로 반복 점검하는 스크립트다.

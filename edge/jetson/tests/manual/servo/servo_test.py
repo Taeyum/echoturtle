@@ -1,20 +1,30 @@
 import time
-from board import SCL, SDA
-import busio
-from adafruit_pca9685 import PCA9685
 
-i2c = busio.I2C(SCL, SDA)
-pca = PCA9685(i2c)
-pca.frequency = 50
+from jetson.libs.control import ServoChannelConfig, ServoDriveConfig, ServoDriveController
 
-SERVO_MIN = 2600
-SERVO_MAX = 7200
+config = ServoDriveConfig(
+    servos={
+        "servo0": ServoChannelConfig(
+            channel=0,
+            min_duty_cycle=2600,
+            max_duty_cycle=7200,
+            min_angle=0,
+            max_angle=180,
+            home_angle=90,
+        )
+    }
+)
 
-while True:
-    print("SERVO_MIN")
-    pca.channels[0].duty_cycle = SERVO_MIN
-    time.sleep(2)
+with ServoDriveController(config=config) as controller:
+    while True:
+        print("home")
+        controller.move_all_home()
+        time.sleep(2)
 
-    print("SERVO_MAX")
-    pca.channels[0].duty_cycle = SERVO_MAX
-    time.sleep(2)
+        print("max")
+        controller.set_angle("servo0", 180)
+        time.sleep(2)
+
+        print("min")
+        controller.set_angle("servo0", 0)
+        time.sleep(2)
