@@ -1,5 +1,10 @@
 import argparse
+import os
+import sys
 import time
+
+# Allow direct script execution from anywhere, including `sudo .../python path/to/script.py`.
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../.."))
 
 from jetson.libs.control.drivers.mdd10a import DEFAULT_PWM_FREQUENCY, MDD10AConfig, MDD10AController, MotorChannelConfig
 
