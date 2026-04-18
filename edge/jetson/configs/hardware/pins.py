@@ -3,19 +3,20 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class JetsonIOPinConfig:
-    pin_11: str = "gpio"
-    pin_12: str = "gpio"
     pin_13: str = "gpio"
-    pin_15: str = "gpio"
+    pin_16: str = "gpio"
+    pin_18: str = "gpio"
+    pin_19: str = "gpio"
+    pin_21: str = "gpio"
+    pin_22: str = "gpio"
+    pin_23: str = "gpio"
+    pin_24: str = "gpio"
+    pin_26: str = "gpio"
     pin_29: str = "GPIO"
     pin_31: str = "GPIO"
     pin_32: str = "pwm7"
     pin_33: str = "pwm5"
-    pin_35: str = "gpio"
-    pin_36: str = "gpio"
     pin_37: str = "gpio"
-    pin_38: str = "gpio"
-    pin_40: str = "gpio"
 
 
 @dataclass(frozen=True)
@@ -39,10 +40,10 @@ class MDD10AWiringConfig:
 
 @dataclass(frozen=True)
 class EncoderWiringConfig:
-    left_a_pin: int = 35
-    left_b_pin: int = 36
-    right_a_pin: int = 37
-    right_b_pin: int = 38
+    left_a_pin: int = 16
+    left_b_pin: int = 18
+    right_a_pin: int = 19
+    right_b_pin: int = 21
 
 
 @dataclass(frozen=True)

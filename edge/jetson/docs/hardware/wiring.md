@@ -18,14 +18,14 @@ Jetson-IO는 핀 하나씩이 아니라 기능 그룹 단위로 바뀌는 경우
 
 현재 프로젝트에서 실제로 사용하는 핀은 아래와 같다.
 
+- `Pin 16 (GPIO)` -> `gpio`
+- `Pin 18 (GPIO)` -> `gpio`
+- `Pin 19 (GPIO)` -> `gpio`
+- `Pin 21 (GPIO)` -> `gpio`
 - `Pin 29 (GPIO)` -> `GPIO`
 - `Pin 31 (GPIO)` -> `GPIO`
 - `Pin 32 (PWM)` -> `pwm7`
 - `Pin 33 (PWM)` -> `pwm5`
-- `Pin 35 (GPIO)` -> `gpio`
-- `Pin 36 (GPIO)` -> `gpio`
-- `Pin 37 (GPIO)` -> `gpio`
-- `Pin 38 (GPIO)` -> `gpio`
 - `Pin 17 (3.3V)` -> IMU power
 - `Pin 27 (I2C2 SDA)` -> IMU SDA
 - `Pin 28 (I2C2 SCL)` -> IMU SCL
@@ -36,11 +36,12 @@ Jetson-IO는 핀 하나씩이 아니라 기능 그룹 단위로 바뀌는 경우
 아래 핀들은 현재 코드에서 직접 쓰지 않더라도, Jetson-IO 기능 그룹을 `gpio`로 바꾸는 과정에서
 함께 같은 상태가 될 수 있다.
 
-- `Pin 11 (GPIO)` -> `gpio`
-- `Pin 12 (GPIO)` -> `gpio`
 - `Pin 13 (GPIO)` -> `gpio`
-- `Pin 15 (GPIO)` -> `gpio`
-- `Pin 40 (GPIO)` -> `gpio`
+- `Pin 22 (GPIO)` -> `gpio`
+- `Pin 23 (GPIO)` -> `gpio`
+- `Pin 24 (GPIO)` -> `gpio`
+- `Pin 26 (GPIO)` -> `gpio`
+- `Pin 37 (GPIO)` -> `gpio`
 
 설정 명령:
 
@@ -84,12 +85,12 @@ Jetson은 MDD10A의 PWM/DIR 입력을 직접 제어한다.
 
 | Jetson | Encoder Signal | Notes |
 | --- | --- | --- |
-| `Pin 35 (GPIO)` | `Left Encoder A` | left wheel encoder channel A |
-| `Pin 36 (GPIO)` | `Left Encoder B` | left wheel encoder channel B |
-| `Pin 37 (GPIO)` | `Right Encoder A` | right wheel encoder channel A |
-| `Pin 38 (GPIO)` | `Right Encoder B` | right wheel encoder channel B |
+| `Pin 16 (GPIO)` | `Left Encoder A` | left wheel encoder channel A |
+| `Pin 18 (GPIO)` | `Left Encoder B` | left wheel encoder channel B |
+| `Pin 19 (GPIO)` | `Right Encoder A` | right wheel encoder channel A |
+| `Pin 21 (GPIO)` | `Right Encoder B` | right wheel encoder channel B |
 
-아직 엔코더 값을 읽는 코드는 작성되지 않았고, 현재는 배선과 고정 핀만 확정한 상태다.
+엔코더 count 확인용 콘솔 앱은 [encoder_console.py](/home/jetson/S14P31C205/edge/jetson/apps/encoder_console.py) 를 사용한다.
 
 ## IMU Wiring
 
