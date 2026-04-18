@@ -14,6 +14,7 @@ import websockets
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../.."))
 
 try:
+    from jetson.configs.hardware.pins import HARDWARE_PINS
     from jetson.libs.control import (
         CombinedDriveConfig,
         CombinedDriveController,
@@ -135,14 +136,14 @@ class ControlCommand:
 
 class ControlHandler:
     SERVO_NAME_BY_FIELD = {
-        "neck_x": "neck_pan",
-        "neck_y": "neck_tilt",
-        "front_left_x": "front_left_x",
-        "front_left_y": "front_left_y",
-        "front_right_x": "front_right_x",
-        "front_right_y": "front_right_y",
-        "rear_left_y": "rear_left_y",
-        "rear_right_y": "rear_right_y",
+        "neck_x": HARDWARE_PINS.servos.neck_pan.name,
+        "neck_y": HARDWARE_PINS.servos.neck_tilt.name,
+        "front_left_x": HARDWARE_PINS.servos.front_left_x.name,
+        "front_left_y": HARDWARE_PINS.servos.front_left_y.name,
+        "front_right_x": HARDWARE_PINS.servos.front_right_x.name,
+        "front_right_y": HARDWARE_PINS.servos.front_right_y.name,
+        "rear_left_y": HARDWARE_PINS.servos.rear_left_y.name,
+        "rear_right_y": HARDWARE_PINS.servos.rear_right_y.name,
     }
 
     def __init__(self, controller: CombinedDriveController):
@@ -199,32 +200,40 @@ class ControlHandler:
 
 
 def build_controller() -> CombinedDriveController:
-    servo_defaults = {
-        "neck_pan": 0,
-        "neck_tilt": 1,
-        "front_left_x": 2,
-        "front_left_y": 3,
-        "front_right_x": 4,
-        "front_right_y": 5,
-        "rear_left_y": 6,
-        "rear_right_y": 7,
-    }
+    servo_defaults = (
+        HARDWARE_PINS.servos.neck_pan,
+        HARDWARE_PINS.servos.neck_tilt,
+        HARDWARE_PINS.servos.front_left_x,
+        HARDWARE_PINS.servos.front_left_y,
+        HARDWARE_PINS.servos.front_right_x,
+        HARDWARE_PINS.servos.front_right_y,
+        HARDWARE_PINS.servos.rear_left_y,
+        HARDWARE_PINS.servos.rear_right_y,
+    )
     servo_config = ServoDriveConfig(
         servos={
-            name: ServoChannelConfig(
-                channel=channel,
-                min_duty_cycle=2600,
-                max_duty_cycle=7200,
-                min_angle=0.0,
-                max_angle=180.0,
-                home_angle=90.0,
+            slot.name: ServoChannelConfig(
+                channel=slot.channel,
+                min_duty_cycle=slot.min_duty_cycle,
+                max_duty_cycle=slot.max_duty_cycle,
+                min_angle=slot.min_angle,
+                max_angle=slot.max_angle,
+                home_angle=slot.home_angle,
             )
-            for name, channel in servo_defaults.items()
+            for slot in servo_defaults
         }
     )
     motor_config = MDD10AConfig(
-        left=MotorChannelConfig(pwm_pin=32, dir_pin=31, forward_high=True),
-        right=MotorChannelConfig(pwm_pin=33, dir_pin=29, forward_high=True),
+        left=MotorChannelConfig(
+            pwm_pin=HARDWARE_PINS.mdd10a.left_pwm_pin,
+            dir_pin=HARDWARE_PINS.mdd10a.left_dir_pin,
+            forward_high=True,
+        ),
+        right=MotorChannelConfig(
+            pwm_pin=HARDWARE_PINS.mdd10a.right_pwm_pin,
+            dir_pin=HARDWARE_PINS.mdd10a.right_dir_pin,
+            forward_high=True,
+        ),
         pwm_frequency=DEFAULT_PWM_FREQUENCY,
     )
     return CombinedDriveController(

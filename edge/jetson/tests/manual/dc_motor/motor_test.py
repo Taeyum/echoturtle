@@ -6,13 +6,14 @@ import time
 # Allow direct script execution from anywhere, including `sudo .../python path/to/script.py`.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../.."))
 
+from jetson.configs.hardware.pins import HARDWARE_PINS
 from jetson.libs.control.drivers.mdd10a import DEFAULT_PWM_FREQUENCY, MDD10AConfig, MDD10AController, MotorChannelConfig
 
 
-DEFAULT_PWM1_PIN = 32
-DEFAULT_DIR1_PIN = 31
-DEFAULT_PWM2_PIN = 33
-DEFAULT_DIR2_PIN = 29
+DEFAULT_PWM1_PIN = HARDWARE_PINS.mdd10a.left_pwm_pin
+DEFAULT_DIR1_PIN = HARDWARE_PINS.mdd10a.left_dir_pin
+DEFAULT_PWM2_PIN = HARDWARE_PINS.mdd10a.right_pwm_pin
+DEFAULT_DIR2_PIN = HARDWARE_PINS.mdd10a.right_dir_pin
 
 
 def parse_args():

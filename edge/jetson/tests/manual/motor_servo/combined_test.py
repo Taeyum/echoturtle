@@ -8,6 +8,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../.."))
 
 try:
+    from jetson.configs.hardware.pins import HARDWARE_PINS
     from jetson.libs.control import (
         DEFAULT_PWM_FREQUENCY,
         MDD10AConfig,
@@ -26,10 +27,11 @@ except ModuleNotFoundError as exc:
     raise
 
 
-DEFAULT_PWM1_PIN = 32
-DEFAULT_DIR1_PIN = 31
-DEFAULT_PWM2_PIN = 33
-DEFAULT_DIR2_PIN = 29
+DEFAULT_PWM1_PIN = HARDWARE_PINS.mdd10a.left_pwm_pin
+DEFAULT_DIR1_PIN = HARDWARE_PINS.mdd10a.left_dir_pin
+DEFAULT_PWM2_PIN = HARDWARE_PINS.mdd10a.right_pwm_pin
+DEFAULT_DIR2_PIN = HARDWARE_PINS.mdd10a.right_dir_pin
+DEFAULT_SERVO = HARDWARE_PINS.servos.neck_pan
 
 
 def parse_args():
@@ -100,14 +102,14 @@ def parse_args():
     )
     parser.add_argument(
         "--servo-name",
-        default="servo0",
-        help="Logical servo name (default: servo0)",
+        default=DEFAULT_SERVO.name,
+        help=f"Logical servo name (default: {DEFAULT_SERVO.name})",
     )
     parser.add_argument(
         "--servo-channel",
         type=int,
-        default=0,
-        help="PCA9685 channel for the servo (default: 0)",
+        default=DEFAULT_SERVO.channel,
+        help=f"PCA9685 channel for the servo (default: {DEFAULT_SERVO.channel})",
     )
     parser.add_argument(
         "--servo-angles",
@@ -124,32 +126,32 @@ def parse_args():
     parser.add_argument(
         "--servo-min-duty",
         type=int,
-        default=2600,
-        help="Servo minimum duty cycle for min angle (default: 2600)",
+        default=DEFAULT_SERVO.min_duty_cycle,
+        help=f"Servo minimum duty cycle for min angle (default: {DEFAULT_SERVO.min_duty_cycle})",
     )
     parser.add_argument(
         "--servo-max-duty",
         type=int,
-        default=7200,
-        help="Servo maximum duty cycle for max angle (default: 7200)",
+        default=DEFAULT_SERVO.max_duty_cycle,
+        help=f"Servo maximum duty cycle for max angle (default: {DEFAULT_SERVO.max_duty_cycle})",
     )
     parser.add_argument(
         "--servo-min-angle",
         type=float,
-        default=0.0,
-        help="Servo minimum angle (default: 0)",
+        default=DEFAULT_SERVO.min_angle,
+        help=f"Servo minimum angle (default: {DEFAULT_SERVO.min_angle:g})",
     )
     parser.add_argument(
         "--servo-max-angle",
         type=float,
-        default=180.0,
-        help="Servo maximum angle (default: 180)",
+        default=DEFAULT_SERVO.max_angle,
+        help=f"Servo maximum angle (default: {DEFAULT_SERVO.max_angle:g})",
     )
     parser.add_argument(
         "--servo-home-angle",
         type=float,
-        default=90.0,
-        help="Servo home angle (default: 90)",
+        default=DEFAULT_SERVO.home_angle,
+        help=f"Servo home angle (default: {DEFAULT_SERVO.home_angle:g})",
     )
     return parser.parse_args()
 

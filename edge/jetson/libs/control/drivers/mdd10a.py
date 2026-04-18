@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 import Jetson.GPIO as GPIO
 from Jetson.GPIO import gpio_pin_data
+from jetson.configs.hardware.pins import HARDWARE_PINS
 
 
 DEFAULT_PWM_FREQUENCY = 1000
@@ -16,8 +17,16 @@ class MotorChannelConfig:
 
 @dataclass(frozen=True)
 class MDD10AConfig:
-    left: MotorChannelConfig = MotorChannelConfig(pwm_pin=32, dir_pin=31, forward_high=True)
-    right: MotorChannelConfig = MotorChannelConfig(pwm_pin=33, dir_pin=29, forward_high=True)
+    left: MotorChannelConfig = MotorChannelConfig(
+        pwm_pin=HARDWARE_PINS.mdd10a.left_pwm_pin,
+        dir_pin=HARDWARE_PINS.mdd10a.left_dir_pin,
+        forward_high=True,
+    )
+    right: MotorChannelConfig = MotorChannelConfig(
+        pwm_pin=HARDWARE_PINS.mdd10a.right_pwm_pin,
+        dir_pin=HARDWARE_PINS.mdd10a.right_dir_pin,
+        forward_high=True,
+    )
     pwm_frequency: int = DEFAULT_PWM_FREQUENCY
 
 

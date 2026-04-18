@@ -152,7 +152,7 @@ MCU에서 실행되는 코드만 둔다.
 
 아래 작업은 `edge/hardware`에서 진행한다.
 
-- 배선
+- 회로 배선 자산
 - 회로
 - 기구 배치
 - BOM 정리
@@ -193,7 +193,7 @@ MCU에서 실행되는 코드만 둔다.
 - `jetson/ros2_ws/src` 아래에 실제 ROS2 패키지 생성
 - `jetson/configs/robots` 아래에 로봇별 파라미터 정리
 - `firmware/protocol`에 Jetson ↔ MCU 통신 형식 문서화
-- `hardware/electrical`에 배선/전원 구조 정리
+- `jetson/docs/hardware`에 Jetson 운영용 배선 문서 정리
 
 ---
 

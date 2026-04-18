@@ -8,6 +8,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../.."))
 
 try:
+    from jetson.configs.hardware.pins import HARDWARE_PINS
     from jetson.libs.control import (
         CombinedDriveConfig,
         CombinedDriveController,
@@ -26,10 +27,11 @@ except ModuleNotFoundError as exc:
     raise
 
 
-DEFAULT_PWM1_PIN = 32
-DEFAULT_DIR1_PIN = 31
-DEFAULT_PWM2_PIN = 33
-DEFAULT_DIR2_PIN = 29
+DEFAULT_PWM1_PIN = HARDWARE_PINS.mdd10a.left_pwm_pin
+DEFAULT_DIR1_PIN = HARDWARE_PINS.mdd10a.left_dir_pin
+DEFAULT_PWM2_PIN = HARDWARE_PINS.mdd10a.right_pwm_pin
+DEFAULT_DIR2_PIN = HARDWARE_PINS.mdd10a.right_dir_pin
+DEFAULT_SERVO = HARDWARE_PINS.servos.neck_pan
 
 
 def parse_args():
@@ -59,15 +61,15 @@ def parse_args():
     parser.add_argument("--forward-only", action="store_true", help="Skip the reverse-direction pass")
     parser.add_argument("--forward1-value", choices=["high", "low"], default="high")
     parser.add_argument("--forward2-value", choices=["high", "low"], default="high")
-    parser.add_argument("--servo-name", default="servo0")
-    parser.add_argument("--servo-channel", type=int, default=0)
+    parser.add_argument("--servo-name", default=DEFAULT_SERVO.name)
+    parser.add_argument("--servo-channel", type=int, default=DEFAULT_SERVO.channel)
     parser.add_argument("--servo-angles", type=str, default="90,180,0")
     parser.add_argument("--servo-step-seconds", type=float, default=2.0)
-    parser.add_argument("--servo-min-duty", type=int, default=2600)
-    parser.add_argument("--servo-max-duty", type=int, default=7200)
-    parser.add_argument("--servo-min-angle", type=float, default=0.0)
-    parser.add_argument("--servo-max-angle", type=float, default=180.0)
-    parser.add_argument("--servo-home-angle", type=float, default=90.0)
+    parser.add_argument("--servo-min-duty", type=int, default=DEFAULT_SERVO.min_duty_cycle)
+    parser.add_argument("--servo-max-duty", type=int, default=DEFAULT_SERVO.max_duty_cycle)
+    parser.add_argument("--servo-min-angle", type=float, default=DEFAULT_SERVO.min_angle)
+    parser.add_argument("--servo-max-angle", type=float, default=DEFAULT_SERVO.max_angle)
+    parser.add_argument("--servo-home-angle", type=float, default=DEFAULT_SERVO.home_angle)
     return parser.parse_args()
 
 
