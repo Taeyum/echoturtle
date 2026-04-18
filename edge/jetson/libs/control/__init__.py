@@ -4,7 +4,10 @@ from importlib import import_module
 
 
 __all__ = [
+    "CombinedDriveConfig",
+    "CombinedDriveController",
     "DEFAULT_PWM_FREQUENCY",
+    "DCMotorDriveController",
     "DifferentialDriveController",
     "MDD10AConfig",
     "MDD10AController",
@@ -20,7 +23,10 @@ __all__ = [
 ]
 
 _EXPORTS = {
+    "CombinedDriveConfig": (".drive.combined_drive", "CombinedDriveConfig"),
+    "CombinedDriveController": (".drive.combined_drive", "CombinedDriveController"),
     "DEFAULT_PWM_FREQUENCY": (".drivers.mdd10a", "DEFAULT_PWM_FREQUENCY"),
+    "DCMotorDriveController": (".drive.dc_motor_drive", "DCMotorDriveController"),
     "DifferentialDriveController": (".drive.differential_drive", "DifferentialDriveController"),
     "MDD10AConfig": (".drivers.mdd10a", "MDD10AConfig"),
     "MDD10AController": (".drivers.mdd10a", "MDD10AController"),
