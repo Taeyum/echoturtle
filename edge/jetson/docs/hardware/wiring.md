@@ -6,20 +6,40 @@ Jetson 기반 제어 시스템의 기본 배선과 사전 설정을 정리한 �
 
 ## Jetson-IO Setup
 
-아래 핀 기능을 먼저 설정한 뒤 재부팅한다.
+실제로 사용하는 핀 기능이 먼저 맞아야 한다.
+
+Jetson-IO는 핀 하나씩이 아니라 기능 그룹 단위로 바뀌는 경우가 있어서, 아래 목록에는
+"실사용 핀"과 "같은 그룹에 포함되어 함께 바뀌는 핀"이 같이 보일 수 있다.
+
+즉, 아래 항목은 "이 프로젝트에서 직접 쓰는 핀만 전부 연결해야 한다"는 뜻이 아니라,
+"Jetson-IO 설정 결과로 이런 핀 상태를 기대한다"는 의미다.
+
+### Required Pins
+
+현재 프로젝트에서 실제로 사용하는 핀은 아래와 같다.
+
+- `Pin 29 (GPIO)` -> `GPIO`
+- `Pin 31 (GPIO)` -> `GPIO`
+- `Pin 32 (PWM)` -> `pwm7`
+- `Pin 33 (PWM)` -> `pwm5`
+- `Pin 35 (GPIO)` -> `gpio`
+- `Pin 36 (GPIO)` -> `gpio`
+- `Pin 37 (GPIO)` -> `gpio`
+- `Pin 38 (GPIO)` -> `gpio`
+- `Pin 17 (3.3V)` -> IMU power
+- `Pin 27 (I2C2 SDA)` -> IMU SDA
+- `Pin 28 (I2C2 SCL)` -> IMU SCL
+- `Pin 30 (GND)` -> IMU GND
+
+### Group Side Effects
+
+아래 핀들은 현재 코드에서 직접 쓰지 않더라도, Jetson-IO 기능 그룹을 `gpio`로 바꾸는 과정에서
+함께 같은 상태가 될 수 있다.
 
 - `Pin 11 (GPIO)` -> `gpio`
 - `Pin 12 (GPIO)` -> `gpio`
 - `Pin 13 (GPIO)` -> `gpio`
 - `Pin 15 (GPIO)` -> `gpio`
-- `Pin 32 (PWM)` -> `pwm7`
-- `Pin 31 (GPIO)` -> `GPIO`
-- `Pin 33 (PWM)` -> `pwm5`
-- `Pin 29 (GPIO)` -> `GPIO`
-- `Pin 35 (GPIO)` -> `gpio`
-- `Pin 36 (GPIO)` -> `gpio`
-- `Pin 37 (GPIO)` -> `gpio`
-- `Pin 38 (GPIO)` -> `gpio`
 - `Pin 40 (GPIO)` -> `gpio`
 
 설정 명령:
@@ -91,4 +111,5 @@ IMU는 `BNO085` 기준이며, Jetson 헤더에서는 `i2c2` 핀을 사용하고 
 - 서보 전원은 Jetson 5V가 아니라 외부 전원을 사용
 - IMU가 3.3V 동작 장치인지 확인
 - Jetson-IO 설정 후 재부팅했는지 확인
+- Jetson-IO에서 함께 바뀐 그룹 핀은 "참고 상태"로 보고, 실제 배선은 사용 핀 기준으로 확인
 - PWM 핀과 GPIO 핀이 뒤바뀌지 않았는지 확인

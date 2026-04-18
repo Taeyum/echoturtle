@@ -91,8 +91,11 @@ Jetson에서 실제로 실행되는 코드만 둔다.
   - ROS2 패키지 위치
 - `jetson/configs`
   - 로봇별 설정, calibration, rviz, map 관련 설정
+  - 하드웨어 고정 핀/채널 값의 원본
 - `jetson/tests`
   - bag 기반 테스트, 통합 테스트, 시스템 테스트
+- `jetson/docs`
+  - Jetson 운영 문서와 배선 설명
 
 ### `edge/firmware`
 
@@ -117,6 +120,7 @@ MCU에서 실행되는 코드만 둔다.
 - 회로 설계
 - BOM
 - CAD
+- Jetson 운영 문서가 아니라 설계 자산 중심 자료
 
 핵심 경로:
 - `hardware/mechanical`
@@ -185,6 +189,8 @@ MCU에서 실행되는 코드만 둔다.
 3. 전역 설정만 `jetson/configs`에 두고, 패키지 전용 설정은 각 패키지 내부 `config/`에 두는 것을 우선한다.
 4. 공통 로직은 `jetson/libs`에 둘 수 있지만, 너무 커지면 별도 패키지나 모듈로 분리한다.
 5. 로봇별 차이는 `jetson/configs/robots/robot_a`, `robot_b` 식으로 분리한다.
+6. Jetson에서 사용하는 고정 핀/채널 값의 원본은 `jetson/configs/hardware/pins.py`로 통일한다.
+7. 배선 문서는 `jetson/docs/hardware`에서 관리하고, 값 변경 시 문서보다 `pins.py`를 먼저 수정한다.
 
 ---
 
@@ -193,7 +199,7 @@ MCU에서 실행되는 코드만 둔다.
 - `jetson/ros2_ws/src` 아래에 실제 ROS2 패키지 생성
 - `jetson/configs/robots` 아래에 로봇별 파라미터 정리
 - `firmware/protocol`에 Jetson ↔ MCU 통신 형식 문서화
-- `jetson/docs/hardware`에 Jetson 운영용 배선 문서 정리
+- `jetson/docs/hardware`에 Jetson 운영용 배선 문서 유지
 
 ---
 

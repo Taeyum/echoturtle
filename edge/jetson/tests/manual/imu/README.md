@@ -11,7 +11,9 @@
 
 ## Wiring
 
-배선과 고정 핀 값은 [wiring.md](/home/jetson/S14P31C205/edge/jetson/docs/hardware/wiring.md) 와 [pins.py](/home/jetson/S14P31C205/edge/jetson/configs/hardware/pins.py) 를 기준으로 한다.
+배선 설명은 [wiring.md](/home/jetson/S14P31C205/edge/jetson/docs/hardware/wiring.md) 를 참고하고, 실제 코드에서 쓰는 고정 핀 값의 원본은 [pins.py](/home/jetson/S14P31C205/edge/jetson/configs/hardware/pins.py) 를 기준으로 한다.
+
+값을 바꿔야 하면 문서보다 `pins.py`를 먼저 수정한다.
 
 현재 기본값:
 
