@@ -2,6 +2,8 @@
 
 Jetson GPIO로 Cytron MDD10A의 2개 채널 `PWM1/DIR1`, `PWM2/DIR2`를 직접 제어해 DC 모터를 수동 시험하는 디렉터리다.
 
+사용자는 계속 `BOARD` 핀 번호를 기준으로 설정하면 되고, 내부에서는 단독 실행과 동시 실행이 같은 GPIO runtime 경로를 사용하도록 통일되어 있다.
+
 ## Default Wiring
 
 - Jetson `BOARD 32` -> MDD10A `PWM1`
@@ -30,7 +32,7 @@ sudo /opt/nvidia/jetson-io/jetson-io.py
 두 채널 모두 테스트:
 
 ```bash
-sudo python3 jetson/tests/manual/dc_motor/motor_test.py
+sudo .venv/bin/python jetson/tests/manual/dc_motor/motor_test.py
 ```
 
 기본값은 `--duties 10,50,100 --reverse-too`와 같다.
@@ -38,26 +40,11 @@ sudo python3 jetson/tests/manual/dc_motor/motor_test.py
 채널 1만 테스트:
 
 ```bash
-sudo python3 jetson/tests/manual/dc_motor/motor_test.py --disable-channel2
+sudo .venv/bin/python jetson/tests/manual/dc_motor/motor_test.py --disable-channel2
 ```
 
 정방향만 테스트:
 
 ```bash
-sudo python3 jetson/tests/manual/dc_motor/motor_test.py --forward-only
-```
-
-## TEGRA_SOC Variant
-
-기존 `motor_test.py`는 `BOARD` 핀 번호 기반이다. 서보 코드와 같은 프로세스에서 함께 쓰기 위한 실험용 경로로
-`motor_test_tegra.py`도 추가되어 있다.
-
-이 스크립트는 물리 핀 번호 대신 Jetson.GPIO의 `TEGRA_SOC` 핀 이름을 직접 받는다.
-
-```bash
-sudo .venv/bin/python jetson/tests/manual/dc_motor/motor_test_tegra.py \
-  --pwm1-pin <TEGRA_SOC_PWM1> \
-  --dir1-pin <TEGRA_SOC_DIR1> \
-  --pwm2-pin <TEGRA_SOC_PWM2> \
-  --dir2-pin <TEGRA_SOC_DIR2>
+sudo .venv/bin/python jetson/tests/manual/dc_motor/motor_test.py --forward-only
 ```

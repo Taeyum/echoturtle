@@ -34,7 +34,7 @@ DEFAULT_DIR2_PIN = 29
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Run DC motor and servo manual tests together without TEGRA_SOC pins."
+        description="Run DC motor and servo manual tests together."
     )
     parser.add_argument("--pwm1-pin", type=int, default=DEFAULT_PWM1_PIN)
     parser.add_argument("--dir1-pin", type=int, default=DEFAULT_DIR1_PIN)

@@ -26,8 +26,8 @@ class MDD10AController:
         self.config = config or MDD10AConfig()
         self._initialized = False
         self._pwms = {}
-        self._runtime_left = self.config.left
-        self._runtime_right = self.config.right
+        self._runtime_left = self._to_runtime_channel(self.config.left)
+        self._runtime_right = self._to_runtime_channel(self.config.right)
 
     def setup(self):
         if self._initialized:
@@ -36,22 +36,17 @@ class MDD10AController:
         GPIO.setwarnings(False)
         current_mode = GPIO.getmode()
         if current_mode is None:
-            GPIO.setmode(GPIO.BOARD)
-            self._runtime_left = self.config.left
-            self._runtime_right = self.config.right
-        elif current_mode == GPIO.TEGRA_SOC:
-            self._runtime_left = self._to_tegra_channel(self.config.left)
-            self._runtime_right = self._to_tegra_channel(self.config.right)
-        elif current_mode != GPIO.BOARD:
+            GPIO.setmode(GPIO.TEGRA_SOC)
+        elif current_mode != GPIO.TEGRA_SOC:
             raise RuntimeError(
-                "MDD10AController requires Jetson.GPIO BOARD or TEGRA_SOC mode, "
+                "MDD10AController requires Jetson.GPIO TEGRA_SOC mode, "
                 f"but the current mode is {current_mode!r}."
             )
-        self._setup_channel("left", self.config.left)
-        self._setup_channel("right", self.config.right)
+        self._setup_channel("left")
+        self._setup_channel("right")
         self._initialized = True
 
-    def _setup_channel(self, name: str, channel: MotorChannelConfig):
+    def _setup_channel(self, name: str):
         runtime_channel = self._runtime_channel(name)
         GPIO.setup(runtime_channel.pwm_pin, GPIO.OUT)
         GPIO.setup(runtime_channel.dir_pin, GPIO.OUT)
@@ -109,7 +104,7 @@ class MDD10AController:
     def _runtime_channel(self, name: str) -> MotorChannelConfig:
         return self._runtime_left if name == "left" else self._runtime_right
 
-    def _to_tegra_channel(self, channel: MotorChannelConfig) -> MotorChannelConfig:
+    def _to_runtime_channel(self, channel: MotorChannelConfig) -> MotorChannelConfig:
         return MotorChannelConfig(
             pwm_pin=self._board_pin_to_tegra(channel.pwm_pin),
             dir_pin=self._board_pin_to_tegra(channel.dir_pin),

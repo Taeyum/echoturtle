@@ -11,15 +11,12 @@ __all__ = [
     "DifferentialDriveController",
     "MDD10AConfig",
     "MDD10AController",
-    "MDD10ATegraConfig",
-    "MDD10ATegraController",
     "MotorChannelConfig",
     "PCA9685Config",
     "PCA9685Driver",
     "ServoChannelConfig",
     "ServoDriveConfig",
     "ServoDriveController",
-    "TegraMotorChannelConfig",
 ]
 
 _EXPORTS = {
@@ -30,15 +27,12 @@ _EXPORTS = {
     "DifferentialDriveController": (".drive.differential_drive", "DifferentialDriveController"),
     "MDD10AConfig": (".drivers.mdd10a", "MDD10AConfig"),
     "MDD10AController": (".drivers.mdd10a", "MDD10AController"),
-    "MDD10ATegraConfig": (".drivers.mdd10a_tegra", "MDD10ATegraConfig"),
-    "MDD10ATegraController": (".drivers.mdd10a_tegra", "MDD10ATegraController"),
     "MotorChannelConfig": (".drivers.mdd10a", "MotorChannelConfig"),
     "PCA9685Config": (".drivers.pca9685", "PCA9685Config"),
     "PCA9685Driver": (".drivers.pca9685", "PCA9685Driver"),
     "ServoChannelConfig": (".drive.servo_drive", "ServoChannelConfig"),
     "ServoDriveConfig": (".drive.servo_drive", "ServoDriveConfig"),
     "ServoDriveController": (".drive.servo_drive", "ServoDriveController"),
-    "TegraMotorChannelConfig": (".drivers.mdd10a_tegra", "TegraMotorChannelConfig"),
 }
 
 

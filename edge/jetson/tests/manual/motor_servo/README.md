@@ -7,8 +7,6 @@ DC 모터와 서보 모터를 같은 프로세스에서 동시에 수동 시험�
 - DC 모터: `jetson/tests/manual/dc_motor/motor_test.py`와 같은 `BOARD` 핀 번호 기반 MDD10A 제어
 - 서보 모터: `jetson/tests/manual/servo/servo_test.py`와 같은 PCA9685 기반 제어
 
-`tegra` 핀 이름을 쓰지 않고도 함께 동작하도록 만든 통합 테스트 스크립트다.
-
 ## Default Wiring
 
 - Jetson `BOARD 32` -> MDD10A `PWM1`
