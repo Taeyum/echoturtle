@@ -1,50 +1,45 @@
-"""Public control API with lazy imports to avoid GPIO side effects at import time."""
+"""Public control API without importing hardware backends at module import time."""
+
+from importlib import import_module
+
 
 __all__ = [
     "DEFAULT_PWM_FREQUENCY",
     "DifferentialDriveController",
     "MDD10AConfig",
     "MDD10AController",
+    "MDD10ATegraConfig",
+    "MDD10ATegraController",
     "MotorChannelConfig",
     "PCA9685Config",
     "PCA9685Driver",
     "ServoChannelConfig",
     "ServoDriveConfig",
     "ServoDriveController",
+    "TegraMotorChannelConfig",
 ]
+
+_EXPORTS = {
+    "DEFAULT_PWM_FREQUENCY": (".drivers.mdd10a", "DEFAULT_PWM_FREQUENCY"),
+    "DifferentialDriveController": (".drive.differential_drive", "DifferentialDriveController"),
+    "MDD10AConfig": (".drivers.mdd10a", "MDD10AConfig"),
+    "MDD10AController": (".drivers.mdd10a", "MDD10AController"),
+    "MDD10ATegraConfig": (".drivers.mdd10a_tegra", "MDD10ATegraConfig"),
+    "MDD10ATegraController": (".drivers.mdd10a_tegra", "MDD10ATegraController"),
+    "MotorChannelConfig": (".drivers.mdd10a", "MotorChannelConfig"),
+    "PCA9685Config": (".drivers.pca9685", "PCA9685Config"),
+    "PCA9685Driver": (".drivers.pca9685", "PCA9685Driver"),
+    "ServoChannelConfig": (".drive.servo_drive", "ServoChannelConfig"),
+    "ServoDriveConfig": (".drive.servo_drive", "ServoDriveConfig"),
+    "ServoDriveController": (".drive.servo_drive", "ServoDriveController"),
+    "TegraMotorChannelConfig": (".drivers.mdd10a_tegra", "TegraMotorChannelConfig"),
+}
 
 
 def __getattr__(name):
-    if name == "DifferentialDriveController":
-        from .drive.differential_drive import DifferentialDriveController
+    if name not in _EXPORTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-        return DifferentialDriveController
-
-    if name in {"ServoChannelConfig", "ServoDriveConfig", "ServoDriveController"}:
-        from .drive.servo_drive import ServoChannelConfig, ServoDriveConfig, ServoDriveController
-
-        return {
-            "ServoChannelConfig": ServoChannelConfig,
-            "ServoDriveConfig": ServoDriveConfig,
-            "ServoDriveController": ServoDriveController,
-        }[name]
-
-    if name in {"DEFAULT_PWM_FREQUENCY", "MDD10AConfig", "MDD10AController", "MotorChannelConfig"}:
-        from .drivers.mdd10a import DEFAULT_PWM_FREQUENCY, MDD10AConfig, MDD10AController, MotorChannelConfig
-
-        return {
-            "DEFAULT_PWM_FREQUENCY": DEFAULT_PWM_FREQUENCY,
-            "MDD10AConfig": MDD10AConfig,
-            "MDD10AController": MDD10AController,
-            "MotorChannelConfig": MotorChannelConfig,
-        }[name]
-
-    if name in {"PCA9685Config", "PCA9685Driver"}:
-        from .drivers.pca9685 import PCA9685Config, PCA9685Driver
-
-        return {
-            "PCA9685Config": PCA9685Config,
-            "PCA9685Driver": PCA9685Driver,
-        }[name]
-
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attr_name = _EXPORTS[name]
+    module = import_module(module_name, __name__)
+    return getattr(module, attr_name)

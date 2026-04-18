@@ -46,3 +46,18 @@ sudo python3 jetson/tests/manual/dc_motor/motor_test.py --disable-channel2
 ```bash
 sudo python3 jetson/tests/manual/dc_motor/motor_test.py --forward-only
 ```
+
+## TEGRA_SOC Variant
+
+기존 `motor_test.py`는 `BOARD` 핀 번호 기반이다. 서보 코드와 같은 프로세스에서 함께 쓰기 위한 실험용 경로로
+`motor_test_tegra.py`도 추가되어 있다.
+
+이 스크립트는 물리 핀 번호 대신 Jetson.GPIO의 `TEGRA_SOC` 핀 이름을 직접 받는다.
+
+```bash
+sudo .venv/bin/python jetson/tests/manual/dc_motor/motor_test_tegra.py \
+  --pwm1-pin <TEGRA_SOC_PWM1> \
+  --dir1-pin <TEGRA_SOC_DIR1> \
+  --pwm2-pin <TEGRA_SOC_PWM2> \
+  --dir2-pin <TEGRA_SOC_DIR2>
+```

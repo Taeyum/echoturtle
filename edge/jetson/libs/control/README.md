@@ -5,6 +5,7 @@
 ## Structure
 
 - `drivers/mdd10a.py`: Jetson GPIO 기반 MDD10A 하드웨어 드라이버
+- `drivers/mdd10a_tegra.py`: `TEGRA_SOC` 핀 이름 기반 MDD10A 하드웨어 드라이버
 - `drivers/pca9685.py`: PCA9685 하드웨어 드라이버
 - `drive/differential_drive.py`: 좌우 바퀴를 조합해 전후진, 회전 등을 수행하는 상위 구동 로직
 - `drive/servo_drive.py`: 여러 서보를 이름과 각도 기준으로 제어하는 상위 로직
