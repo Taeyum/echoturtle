@@ -4,6 +4,9 @@ from importlib import import_module
 
 
 __all__ = [
+    "BNO085Config",
+    "BNO085Driver",
+    "BNO085Sample",
     "DEFAULT_PWM_FREQUENCY",
     "MDD10AConfig",
     "MDD10AController",
@@ -13,6 +16,9 @@ __all__ = [
 ]
 
 _EXPORTS = {
+    "BNO085Config": (".bno085", "BNO085Config"),
+    "BNO085Driver": (".bno085", "BNO085Driver"),
+    "BNO085Sample": (".bno085", "BNO085Sample"),
     "DEFAULT_PWM_FREQUENCY": (".mdd10a", "DEFAULT_PWM_FREQUENCY"),
     "MDD10AConfig": (".mdd10a", "MDD10AConfig"),
     "MDD10AController": (".mdd10a", "MDD10AController"),

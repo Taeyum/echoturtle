@@ -4,6 +4,9 @@ from importlib import import_module
 
 
 __all__ = [
+    "BNO085Config",
+    "BNO085Driver",
+    "BNO085Sample",
     "CombinedDriveConfig",
     "CombinedDriveController",
     "DEFAULT_PWM_FREQUENCY",
@@ -20,6 +23,9 @@ __all__ = [
 ]
 
 _EXPORTS = {
+    "BNO085Config": (".drivers.bno085", "BNO085Config"),
+    "BNO085Driver": (".drivers.bno085", "BNO085Driver"),
+    "BNO085Sample": (".drivers.bno085", "BNO085Sample"),
     "CombinedDriveConfig": (".drive.combined_drive", "CombinedDriveConfig"),
     "CombinedDriveController": (".drive.combined_drive", "CombinedDriveController"),
     "DEFAULT_PWM_FREQUENCY": (".drivers.mdd10a", "DEFAULT_PWM_FREQUENCY"),

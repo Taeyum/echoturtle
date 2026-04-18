@@ -3,10 +3,19 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class JetsonIOPinConfig:
+    pin_11: str = "gpio"
+    pin_12: str = "gpio"
+    pin_13: str = "gpio"
+    pin_15: str = "gpio"
     pin_29: str = "GPIO"
     pin_31: str = "GPIO"
     pin_32: str = "pwm7"
     pin_33: str = "pwm5"
+    pin_35: str = "gpio"
+    pin_36: str = "gpio"
+    pin_37: str = "gpio"
+    pin_38: str = "gpio"
+    pin_40: str = "gpio"
 
 
 @dataclass(frozen=True)
@@ -26,6 +35,28 @@ class MDD10AWiringConfig:
     right_dir_pin: int = 29
     right_pwm_pin: int = 33
     gnd_pin: int = 34
+
+
+@dataclass(frozen=True)
+class EncoderWiringConfig:
+    left_a_pin: int = 35
+    left_b_pin: int = 36
+    right_a_pin: int = 37
+    right_b_pin: int = 38
+
+
+@dataclass(frozen=True)
+class IMUWiringConfig:
+    model: str = "BNO085"
+    interface: str = "i2c"
+    linux_bus: int = 1
+    i2c_address: int = 0x4B
+    power_pin: int = 17
+    sda_pin: int = 27
+    scl_pin: int = 28
+    gnd_pin: int = 30
+    bus: str = "i2c2"
+    logic_level: str = "3.3v"
 
 
 @dataclass(frozen=True)
@@ -56,6 +87,8 @@ class HardwarePinConfig:
     jetson_io: JetsonIOPinConfig = field(default_factory=JetsonIOPinConfig)
     pca9685: PCA9685WiringConfig = field(default_factory=PCA9685WiringConfig)
     mdd10a: MDD10AWiringConfig = field(default_factory=MDD10AWiringConfig)
+    encoder: EncoderWiringConfig = field(default_factory=EncoderWiringConfig)
+    imu: IMUWiringConfig = field(default_factory=IMUWiringConfig)
     servos: ServoWiringConfig = field(default_factory=ServoWiringConfig)
 
 
