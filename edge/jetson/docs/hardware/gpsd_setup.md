@@ -4,7 +4,7 @@ Jetson GPS는 `gpsd`를 통해 읽는 구성을 기본값으로 사용한다. �
 
 ## 대상 장치
 
-- GPS module: generic NMEA UART
+- GPS module: GY-NEO6MV2
 - Linux device: `/dev/ttyTHS1`
 - Baud rate: `9600`
 - Jetson TX: `Pin 8`

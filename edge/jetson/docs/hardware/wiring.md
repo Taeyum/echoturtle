@@ -109,7 +109,7 @@ IMU 콘솔 앱은 [bno085_console.py](/home/jetson/S14P31C205/edge/jetson/apps/b
 
 ## GPS Wiring
 
-GPS는 기본적으로 `NMEA UART` 모듈 기준이며, Jetson 헤더에서는 `UART` 핀을 사용한다. 실제 애플리케이션은 UART를 직접 읽지 않고 `gpsd`를 통해 `/dev/ttyTHS1 / 9600 baud` 장치를 읽는 구성을 기준으로 한다.
+GPS는 `GY-NEO6MV2` 기준이며, Jetson 헤더에서는 `UART` 핀을 사용한다. 실제 애플리케이션은 UART를 직접 읽지 않고 `gpsd`를 통해 `/dev/ttyTHS1 / 9600 baud` 장치를 읽는 구성을 기준으로 한다.
 
 | Jetson | GPS | Notes |
 | --- | --- | --- |

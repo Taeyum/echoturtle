@@ -63,7 +63,7 @@ class IMUWiringConfig:
 @dataclass(frozen=True)
 class GPSWiringConfig:
     interface: str = "uart"
-    model: str = "generic_nmea_uart"
+    model: str = "gy_neo6mv2"
     uart_port: str = "/dev/ttyTHS1"
     baud: int = 9600
     tx_pin: int = 8
