@@ -1,0 +1,107 @@
+package kr.echoturtle.monolithicapp.engagement.infrastructure.persistence;
+
+import kr.echoturtle.monolithicapp.engagement.domain.ActorState;
+import kr.echoturtle.monolithicapp.engagement.domain.Participation;
+import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 참여 JPA Repository.
+ *
+ * <p>BR-RAID-007 보상 정산 조회: {@link #findByRaidIdAndStatusAndActorStateAtCreation}
+ * 로 VERIFIED 상태의 REGISTERED 참여자만 선별한다.</p>
+ *
+ * @since 2026-04-23
+ */
+public interface ParticipationRepository extends JpaRepository<Participation, UUID> {
+
+    /**
+     * (raid_id, user_id) 조합으로 참여를 조회한다 (중복 참여 방지 확인용).
+     *
+     * @param raidId 레이드 ID
+     * @param userId 사용자 ID
+     * @return 참여 Optional
+     * @since 2026-04-23
+     */
+    Optional<Participation> findByRaidIdAndUserId(UUID raidId, UUID userId);
+
+    /**
+     * 레이드의 활성 참여자 수를 조회한다 (정원 체크: CANCELLED 제외).
+     *
+     * @param raidId   레이드 ID
+     * @param statuses 집계 대상 상태 목록 (APPLIED, VERIFIED, COMPLETED)
+     * @return 참여자 수
+     * @since 2026-04-23
+     */
+    long countByRaidIdAndStatusIn(UUID raidId, List<ParticipationStatus> statuses);
+
+    /**
+     * 사용자의 전체 참여 이력을 페이지 조회한다.
+     *
+     * @param userId   사용자 ID
+     * @param pageable 페이지 설정
+     * @return 참여 페이지
+     * @since 2026-04-23
+     */
+    Page<Participation> findByUserId(UUID userId, Pageable pageable);
+
+    /**
+     * 사용자의 특정 상태 참여 이력을 페이지 조회한다.
+     *
+     * @param userId   사용자 ID
+     * @param status   참여 상태
+     * @param pageable 페이지 설정
+     * @return 참여 페이지
+     * @since 2026-04-23
+     */
+    Page<Participation> findByUserIdAndStatus(UUID userId, ParticipationStatus status, Pageable pageable);
+
+    /**
+     * BR-RAID-007 보상 대상을 조회한다 — 특정 레이드에서 지정 상태 + actorStateAtCreation 필터링.
+     *
+     * <p>호출 예: {@code findByRaidIdAndStatusAndActorStateAtCreation(raidId, VERIFIED, REGISTERED)}</p>
+     *
+     * @param raidId     레이드 ID
+     * @param status     참여 상태
+     * @param actorState 참여 시점 계정 상태
+     * @return 필터링된 참여 목록
+     * @since 2026-04-23
+     */
+    List<Participation> findByRaidIdAndStatusAndActorStateAtCreation(
+            UUID raidId, ParticipationStatus status, ActorState actorState);
+
+    /**
+     * 레이드의 특정 상태 참여 목록을 조회한다.
+     *
+     * @param raidId 레이드 ID
+     * @param status 참여 상태
+     * @return 참여 목록
+     * @since 2026-04-23
+     */
+    List<Participation> findByRaidIdAndStatus(UUID raidId, ParticipationStatus status);
+
+    /**
+     * (raid_id, user_id) 조합의 참여 존재 여부를 확인한다.
+     *
+     * @param raidId 레이드 ID
+     * @param userId 사용자 ID
+     * @return 존재 여부
+     * @since 2026-04-23
+     */
+    boolean existsByRaidIdAndUserId(UUID raidId, UUID userId);
+
+    /**
+     * QR 토큰 사용 여부를 확인한다 (재사용 방지).
+     *
+     * @param qrTokenUsed 사용된 QR 토큰 문자열
+     * @return 사용 여부
+     * @since 2026-04-23
+     */
+    boolean existsByQrTokenUsed(String qrTokenUsed);
+}
