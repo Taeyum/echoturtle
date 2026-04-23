@@ -1,0 +1,148 @@
+package kr.echoturtle.monolithicapp.chatmedia.application;
+
+import kr.echoturtle.monolithicapp.chatmedia.api.dto.ChatMessageCursorResponse;
+import kr.echoturtle.monolithicapp.chatmedia.api.dto.ChatMessageResponse;
+import kr.echoturtle.monolithicapp.chatmedia.domain.ChatMessage;
+import kr.echoturtle.monolithicapp.chatmedia.error.ChatErrorCode;
+import kr.echoturtle.monolithicapp.chatmedia.event.ChatMessageSentEvent;
+import kr.echoturtle.monolithicapp.chatmedia.infrastructure.persistence.ChatMessageRepository;
+import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
+import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
+import kr.echoturtle.monolithicapp.user.application.UserService;
+import kr.echoturtle.monolithicapp.user.dto.UserResponse;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * 채팅 메시지 애플리케이션 서비스.
+ *
+ * <p>레이드 채팅 메시지의 전송·조회를 담당한다.
+ * MongoDB를 저장소로 사용하며, MongoDB 트랜잭션은 Spring @Transactional 범위 밖에서 처리된다.
+ * 메시지 전송 후 {@link ChatMessageSentEvent}를 발행한다.</p>
+ *
+ * @since 2026-04-23
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ChatMessageService {
+
+    private static final int DEFAULT_PAGE_SIZE = 20;
+
+    /** DB 조회 건수 = pageSize + 1 — 다음 페이지 존재 여부 판별용. */
+    private static final int FETCH_SIZE = DEFAULT_PAGE_SIZE + 1;
+
+    private final ChatMessageRepository chatMessageRepository;
+    private final RaidRepository raidRepository;
+    private final UserService userService;
+    private final UuidV7Generator uuidV7Generator;
+    private final ApplicationEventPublisher eventPublisher;
+
+    /**
+     * 채팅 메시지를 전송한다.
+     *
+     * <p>raidId 존재 여부를 검증한 뒤 발신자 정보를 조회하고, 메시지를 MongoDB에 저장한다.
+     * 저장 완료 후 {@link ChatMessageSentEvent}를 발행한다(at-least-once).
+     * 리스너는 동일 {@code messageId} 중복 수신에 대해 idempotent하게 구현해야 한다.</p>
+     *
+     * @param raidId   메시지를 전송할 레이드 ID
+     * @param senderId 발신자 사용자 ID (SecurityContext에서 추출)
+     * @param content  메시지 본문
+     * @return 저장된 채팅 메시지 응답 DTO
+     * @throws BusinessException 레이드 미존재 시 ({@link ChatErrorCode#CHAT_RAID_NOT_FOUND}), 발신자 미존재 시
+     * @since 2026-04-23
+     */
+    public ChatMessageResponse send(final UUID raidId, final UUID senderId, final String content) {
+        Objects.requireNonNull(raidId, "raidId는 필수입니다");
+        Objects.requireNonNull(senderId, "senderId는 필수입니다");
+        Objects.requireNonNull(content, "content는 필수입니다");
+
+        validateRaidExists(raidId);
+
+        final UserResponse sender = this.userService.findById(senderId);
+        final String displayName = resolveDisplayName(sender);
+
+        final String messageId = this.uuidV7Generator.next().toString();
+        final ChatMessage message = ChatMessage.create(messageId, raidId, senderId, displayName, content);
+        final ChatMessage saved = this.chatMessageRepository.save(message);
+
+        this.eventPublisher.publishEvent(new ChatMessageSentEvent(
+                saved.getId(),
+                saved.getRaidId(),
+                saved.getSenderId(),
+                saved.getSenderDisplayName(),
+                saved.getContent(),
+                saved.getSentAt()
+        ));
+
+        log.debug("채팅 메시지 전송 완료 — messageId={}, raidId={}, senderId={}", saved.getId(), raidId, senderId);
+        return ChatMessageResponse.from(saved);
+    }
+
+    /**
+     * 레이드의 채팅 메시지를 커서 페이지네이션으로 조회한다.
+     *
+     * <p>Repository에서 pageSize+1건({@code FETCH_SIZE=21})을 fetch하여
+     * 다음 페이지 존재 여부를 판별한다.</p>
+     *
+     * @param raidId 조회할 레이드 ID
+     * @param cursor 마지막으로 수신한 메시지의 ID (null이면 첫 페이지)
+     * @return 채팅 메시지 커서 페이지네이션 응답
+     * @throws BusinessException 레이드 미존재 시 ({@link ChatErrorCode#CHAT_RAID_NOT_FOUND})
+     * @since 2026-04-23
+     */
+    public ChatMessageCursorResponse listMessages(final UUID raidId, final String cursor) {
+        Objects.requireNonNull(raidId, "raidId는 필수입니다");
+
+        validateRaidExists(raidId);
+
+        final List<ChatMessage> rawMessages;
+        if (cursor == null) {
+            rawMessages = this.chatMessageRepository.findTop21ByRaidIdOrderByIdDesc(raidId);
+        } else {
+            rawMessages = this.chatMessageRepository.findTop21ByRaidIdAndIdLessThanOrderByIdDesc(raidId, cursor);
+        }
+
+        final List<ChatMessageResponse> responses = rawMessages.stream()
+                .map(ChatMessageResponse::from)
+                .toList();
+
+        return ChatMessageCursorResponse.of(responses, DEFAULT_PAGE_SIZE);
+    }
+
+    /**
+     * 레이드 존재 여부를 검증한다.
+     *
+     * @param raidId 검증할 레이드 ID
+     * @throws BusinessException 레이드 미존재 시 (CHAT_001)
+     * @since 2026-04-23
+     */
+    private void validateRaidExists(final UUID raidId) {
+        if (!this.raidRepository.existsById(raidId)) {
+            throw new BusinessException(ChatErrorCode.CHAT_RAID_NOT_FOUND);
+        }
+    }
+
+    /**
+     * 사용자 응답에서 표시 이름을 추출한다.
+     *
+     * <p>displayName이 없는 경우(게스트 초기 상태 등) "알 수 없음"을 반환한다.</p>
+     *
+     * @param user 사용자 응답 DTO
+     * @return 표시 이름 (null이면 "알 수 없음")
+     * @since 2026-04-23
+     */
+    private String resolveDisplayName(final UserResponse user) {
+        if (user.displayName() == null || user.displayName().isBlank()) {
+            return "알 수 없음";
+        }
+        return user.displayName();
+    }
+}
