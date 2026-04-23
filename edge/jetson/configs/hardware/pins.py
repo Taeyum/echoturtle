@@ -74,6 +74,14 @@ class GPSWiringConfig:
 
 
 @dataclass(frozen=True)
+class RelayWiringConfig:
+    in_pin: int = 7
+    vcc_pin: int = 2
+    gnd_pin: int = 6
+    active_low: bool = True
+
+
+@dataclass(frozen=True)
 class ServoSlotConfig:
     name: str
     channel: int
@@ -104,6 +112,7 @@ class HardwarePinConfig:
     encoder: EncoderWiringConfig = field(default_factory=EncoderWiringConfig)
     imu: IMUWiringConfig = field(default_factory=IMUWiringConfig)
     gps: GPSWiringConfig = field(default_factory=GPSWiringConfig)
+    relay: RelayWiringConfig = field(default_factory=RelayWiringConfig)
     servos: ServoWiringConfig = field(default_factory=ServoWiringConfig)
 
 

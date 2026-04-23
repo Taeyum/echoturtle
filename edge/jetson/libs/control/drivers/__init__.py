@@ -19,6 +19,8 @@ __all__ = [
     "MotorChannelConfig",
     "PCA9685Config",
     "PCA9685Driver",
+    "RelayConfig",
+    "RelayDriver",
 ]
 
 _EXPORTS = {
@@ -37,6 +39,8 @@ _EXPORTS = {
     "MotorChannelConfig": (".mdd10a", "MotorChannelConfig"),
     "PCA9685Config": (".pca9685", "PCA9685Config"),
     "PCA9685Driver": (".pca9685", "PCA9685Driver"),
+    "RelayConfig": (".relay", "RelayConfig"),
+    "RelayDriver": (".relay", "RelayDriver"),
 }
 
 
