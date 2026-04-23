@@ -1,21 +1,22 @@
+import json
+import socket
 from dataclasses import dataclass
-from typing import Optional
 
 
 DEPENDENCY_INSTALL_STEPS = [
     "sudo apt update",
-    "sudo apt install -y python3-pip python3-dev python3-venv",
-    "source .venv/bin/activate",
-    "pip install --upgrade pip",
-    "pip install pyserial",
+    "sudo apt install -y gpsd gpsd-clients python3-pip python3-dev python3-venv",
+    'sudo sh -c \'printf "DEVICES=\\"/dev/ttyTHS1\\"\\nGPSD_OPTIONS=\\"-n\\"\\nUSBAUTO=\\"true\\"\\n" > /etc/default/gpsd\'',
+    "sudo systemctl restart gpsd",
+    "gpspipe -w",
 ]
 
 
 @dataclass(frozen=True)
 class GPSConfig:
-    port: str = "/dev/ttyTHS1"
-    baud: int = 9600
-    timeout: float = 1.0
+    host: str = "127.0.0.1"
+    port: int = 2947
+    timeout: float = 5.0
 
 
 @dataclass(frozen=True)
@@ -38,46 +39,71 @@ class GPSSample:
 class GPSDriver:
     def __init__(self, config: GPSConfig | None = None):
         self.config = config or GPSConfig()
-        self._serial = None
+        self._sock = None
+        self._file = None
+        self._last_sky = {}
 
     def setup(self):
-        if self._serial is not None:
+        if self._sock is not None:
             return
 
-        import serial
-
-        self._serial = serial.Serial(
-            self.config.port,
-            baudrate=self.config.baud,
+        self._sock = socket.create_connection(
+            (self.config.host, self.config.port),
             timeout=self.config.timeout,
         )
-        self._serial.reset_input_buffer()
+        self._sock.settimeout(self.config.timeout)
+        self._file = self._sock.makefile("r", encoding="utf-8", newline="\n")
+        self._send('?WATCH={"enable":true,"json":true}\n')
+        self._last_sky = {}
+
+    def _send(self, message: str):
+        self._sock.sendall(message.encode("utf-8"))
 
     def read_sample(self) -> GPSSample:
         self.setup()
 
         while True:
-            line = self._serial.readline()
-            if not line:
+            try:
+                line = self._file.readline()
+            except socket.timeout as exc:
                 raise TimeoutError(
-                    f"No NMEA sentence received on {self.config.port} within {self.config.timeout} second(s)"
-                )
+                    f"No gpsd TPV/SKY report received from {self.config.host}:{self.config.port} "
+                    f"within {self.config.timeout} second(s)"
+                ) from exc
 
-            text = line.decode("ascii", errors="ignore").strip()
-            if not text.startswith("$"):
-                continue
+            if not line:
+                raise ConnectionError("gpsd connection closed")
 
-            sample = self._parse_sentence(text)
-            if sample is not None:
-                return sample
+            message = json.loads(line)
+            message_class = message.get("class")
+            if message_class == "SKY":
+                self._last_sky = message
+                return self._parse_sky(message)
+            if message_class == "TPV":
+                return self._parse_tpv(message)
 
     def cleanup(self):
-        if self._serial is not None:
-            try:
-                self._serial.close()
-            except Exception:
-                pass
-            self._serial = None
+        if self._sock is None:
+            return
+
+        try:
+            self._send('?WATCH={"enable":false}\n')
+        except OSError:
+            pass
+
+        try:
+            self._file.close()
+        except Exception:
+            pass
+
+        try:
+            self._sock.close()
+        except Exception:
+            pass
+
+        self._file = None
+        self._sock = None
+        self._last_sky = {}
 
     def __enter__(self):
         self.setup()
@@ -86,95 +112,49 @@ class GPSDriver:
     def __exit__(self, exc_type, exc, tb):
         self.cleanup()
 
-    def _parse_sentence(self, text: str) -> Optional[GPSSample]:
-        body = text[1:].split("*", 1)[0]
-        fields = body.split(",")
-        if not fields:
+    def _parse_tpv(self, message: dict) -> GPSSample:
+        satellites = self._extract_satellites_used(self._last_sky)
+        hdop = self._last_sky.get("hdop")
+        speed_mps = message.get("speed")
+        track = message.get("track")
+        mode = message.get("mode")
+        return GPSSample(
+            sentence_type="TPV",
+            latitude=message.get("lat"),
+            longitude=message.get("lon"),
+            fix_quality=_map_mode_to_fix_quality(mode),
+            satellites=satellites,
+            hdop=hdop,
+            altitude_m=message.get("altMSL", message.get("alt")),
+            speed_knots=(speed_mps / 0.514444) if speed_mps is not None else None,
+            speed_kph=(speed_mps * 3.6) if speed_mps is not None else None,
+            course_deg=track,
+            time_utc=message.get("time"),
+            raw=json.dumps(message, separators=(",", ":"), ensure_ascii=True),
+        )
+
+    def _parse_sky(self, message: dict) -> GPSSample:
+        return GPSSample(
+            sentence_type="SKY",
+            fix_quality=None,
+            satellites=self._extract_satellites_used(message),
+            hdop=message.get("hdop"),
+            raw=json.dumps(message, separators=(",", ":"), ensure_ascii=True),
+        )
+
+    @staticmethod
+    def _extract_satellites_used(message: dict) -> int | None:
+        satellites = message.get("satellites")
+        if not satellites:
             return None
+        return sum(1 for sat in satellites if sat.get("used"))
 
-        sentence_id = fields[0]
-        if sentence_id.endswith("GGA"):
-            return self._parse_gga(fields, text)
-        if sentence_id.endswith("RMC"):
-            return self._parse_rmc(fields, text)
+
+def _map_mode_to_fix_quality(mode: int | None) -> int | None:
+    if mode is None:
         return None
-
-    def _parse_gga(self, fields: list[str], raw: str) -> GPSSample:
-        return GPSSample(
-            sentence_type="GGA",
-            latitude=_parse_lat_lon(_field(fields, 2), _field(fields, 3)),
-            longitude=_parse_lat_lon(_field(fields, 4), _field(fields, 5)),
-            fix_quality=_parse_int(_field(fields, 6)),
-            satellites=_parse_int(_field(fields, 7)),
-            hdop=_parse_float(_field(fields, 8)),
-            altitude_m=_parse_float(_field(fields, 9)),
-            time_utc=_parse_time(_field(fields, 1)),
-            raw=raw,
-        )
-
-    def _parse_rmc(self, fields: list[str], raw: str) -> GPSSample:
-        speed_knots = _parse_float(_field(fields, 7))
-        return GPSSample(
-            sentence_type="RMC",
-            latitude=_parse_lat_lon(_field(fields, 3), _field(fields, 4)),
-            longitude=_parse_lat_lon(_field(fields, 5), _field(fields, 6)),
-            speed_knots=speed_knots,
-            speed_kph=(speed_knots * 1.852) if speed_knots is not None else None,
-            course_deg=_parse_float(_field(fields, 8)),
-            time_utc=_parse_time(_field(fields, 1)),
-            date_utc=_parse_date(_field(fields, 9)),
-            raw=raw,
-        )
-
-
-def _field(fields: list[str], index: int) -> str:
-    if index >= len(fields):
-        return ""
-    return fields[index]
-
-
-def _parse_lat_lon(value: str, hemisphere: str) -> float | None:
-    if not value or not hemisphere:
-        return None
-
-    try:
-        raw = float(value)
-    except ValueError:
-        return None
-
-    degrees = int(raw // 100)
-    minutes = raw - (degrees * 100)
-    decimal = degrees + minutes / 60.0
-    if hemisphere in ("S", "W"):
-        decimal *= -1.0
-    return decimal
-
-
-def _parse_int(value: str) -> int | None:
-    if not value:
-        return None
-    try:
-        return int(value)
-    except ValueError:
-        return None
-
-
-def _parse_float(value: str) -> float | None:
-    if not value:
-        return None
-    try:
-        return float(value)
-    except ValueError:
-        return None
-
-
-def _parse_time(value: str) -> str | None:
-    if len(value) < 6:
-        return None
-    return f"{value[0:2]}:{value[2:4]}:{value[4:]}"
-
-
-def _parse_date(value: str) -> str | None:
-    if len(value) != 6:
-        return None
-    return f"20{value[4:6]}-{value[2:4]}-{value[0:2]}"
+    if mode <= 1:
+        return 0
+    if mode == 2:
+        return 2
+    return 3
