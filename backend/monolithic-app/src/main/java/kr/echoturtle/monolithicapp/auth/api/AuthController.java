@@ -1,0 +1,165 @@
+package kr.echoturtle.monolithicapp.auth.api;
+
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import kr.echoturtle.monolithicapp.auth.api.dto.AuthSessionResponse;
+import kr.echoturtle.monolithicapp.auth.api.dto.ClaimResponse;
+import kr.echoturtle.monolithicapp.auth.api.dto.LogoutRequest;
+import kr.echoturtle.monolithicapp.auth.api.dto.OAuthLoginRequest;
+import kr.echoturtle.monolithicapp.auth.api.dto.TokenRefreshRequest;
+import kr.echoturtle.monolithicapp.auth.api.dto.TokenRefreshResponse;
+import kr.echoturtle.monolithicapp.auth.application.AuthClaimService;
+import kr.echoturtle.monolithicapp.auth.application.LogoutService;
+import kr.echoturtle.monolithicapp.auth.application.OAuthLoginUseCase;
+import kr.echoturtle.monolithicapp.auth.application.TokenRefreshUseCase;
+import kr.echoturtle.monolithicapp.common.security.GuestPrincipal;
+import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+/**
+ * 인증 외부 엔드포인트 4종.
+ *
+ * <ul>
+ *   <li>POST /api/v1/auth/oauth/{provider}/callback — OAuth 콜백 처리 (게스트 promote 또는 신규 등록)</li>
+ *   <li>POST /api/v1/auth/token/refresh — Access Token 갱신 (Refresh Token Rotation)</li>
+ *   <li>DELETE /api/v1/auth/sessions/current — 로그아웃 (Refresh Token family 무효화)</li>
+ *   <li>POST /api/v1/auth/guest/claim — USER 토큰 + 게스트 쿠키 동시 보유 시 자격 흡수</li>
+ * </ul>
+ *
+ * <p>설계 근거: API spec 100_auth-service-design-v4, docs/03_security.md §9</p>
+ *
+ * @since 2026-04-23
+ */
+@RestController
+@RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private static final String GUEST_COOKIE = "GUEST_SESSION";
+
+    private final OAuthLoginUseCase oauthLogin;
+    private final TokenRefreshUseCase tokenRefresh;
+    private final LogoutService logout;
+    private final AuthClaimService claim;
+
+    /**
+     * OAuth Authorization Code 콜백을 처리하여 JWT를 발급한다.
+     *
+     * <p>게스트 세션이 있으면 promote, 없으면 신규 등록 회원을 생성한다.
+     * {@code invalidateGuestSession=true}이면 Set-Cookie로 GUEST_SESSION 쿠키를 만료시킨다.</p>
+     *
+     * @param provider  OAuth provider 식별자 (kakao/google 등, 대소문자 무관)
+     * @param req       OAuthLoginRequest (authorizationCode, redirectUri, deviceId)
+     * @param principal SecurityContext의 principal (GuestPrincipal 또는 null)
+     * @param response  Set-Cookie 응답 헤더 처리용
+     * @return 세션 응답 (AuthSessionResponse)
+     * @since 2026-04-23
+     */
+    @PostMapping("/oauth/{provider}/callback")
+    public ResponseEntity<AuthSessionResponse> oauthCallback(
+            @PathVariable final String provider,
+            @Valid @RequestBody final OAuthLoginRequest req,
+            @AuthenticationPrincipal final Object principal,
+            final HttpServletResponse response) {
+        final UUID guestUserId = (principal instanceof GuestPrincipal gp) ? gp.userId() : null;
+        final AuthSessionResponse body = this.oauthLogin.login(provider, req, guestUserId);
+        if (body.invalidateGuestSession()) {
+            response.addHeader("Set-Cookie", expireGuestCookie().toString());
+        }
+        return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Refresh Token으로 Access Token을 갱신한다 (Refresh Token Rotation).
+     *
+     * @param req TokenRefreshRequest (refreshToken)
+     * @return 갱신된 토큰 응답 (TokenRefreshResponse)
+     * @since 2026-04-23
+     */
+    @PostMapping("/token/refresh")
+    public ResponseEntity<TokenRefreshResponse> refresh(@Valid @RequestBody final TokenRefreshRequest req) {
+        return ResponseEntity.ok(this.tokenRefresh.refresh(req.refreshToken()));
+    }
+
+    /**
+     * 현재 세션을 로그아웃 처리한다 (Refresh Token family 무효화).
+     *
+     * @param req LogoutRequest (refreshToken)
+     * @return 204 No Content
+     * @since 2026-04-23
+     */
+    @DeleteMapping("/sessions/current")
+    public ResponseEntity<Void> logoutCurrent(@Valid @RequestBody final LogoutRequest req) {
+        this.logout.logout(req.refreshToken());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * USER 토큰과 GUEST_SESSION 쿠키를 동시에 보유한 경우 게스트 자격을 사용자에 흡수한다.
+     *
+     * @param user    인증된 사용자 principal (USER 토큰 필수)
+     * @param request 게스트 쿠키 추출용
+     * @param response Set-Cookie 응답 헤더 처리용
+     * @return 자격 흡수 응답 (ClaimResponse)
+     * @since 2026-04-23
+     */
+    @PostMapping("/guest/claim")
+    public ResponseEntity<ClaimResponse> claimGuest(
+            @AuthenticationPrincipal final UserPrincipal user,
+            final HttpServletRequest request,
+            final HttpServletResponse response) {
+        final String cookieValue = readCookie(request, GUEST_COOKIE);
+        final ClaimResponse body = this.claim.claim(user == null ? null : user.userId(), cookieValue);
+        if (body.invalidateGuestSession()) {
+            response.addHeader("Set-Cookie", expireGuestCookie().toString());
+        }
+        return ResponseEntity.ok(body);
+    }
+
+    /**
+     * 요청에서 지정 이름의 쿠키 값을 추출한다.
+     *
+     * @param req  서블릿 요청
+     * @param name 쿠키 이름
+     * @return 쿠키 값 (없으면 null)
+     */
+    private static String readCookie(final HttpServletRequest req, final String name) {
+        if (req.getCookies() == null) {
+            return null;
+        }
+        for (final Cookie c : req.getCookies()) {
+            if (name.equals(c.getName())) {
+                return c.getValue();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * GUEST_SESSION 쿠키를 즉시 만료시키는 ResponseCookie를 생성한다.
+     *
+     * @return Max-Age=0 설정의 GUEST_SESSION 쿠키
+     */
+    private static ResponseCookie expireGuestCookie() {
+        return ResponseCookie.from(GUEST_COOKIE, "")
+                .path("/")
+                .httpOnly(true)
+                .secure(true)
+                .sameSite("Lax")
+                .maxAge(0)
+                .build();
+    }
+}
