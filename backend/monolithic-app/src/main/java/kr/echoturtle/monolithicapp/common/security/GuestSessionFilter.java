@@ -5,32 +5,42 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import kr.echoturtle.monolithicapp.auth.application.GuestSessionService;
+import kr.echoturtle.monolithicapp.user.application.UserService;
+import kr.echoturtle.monolithicapp.user.dto.UserResponse;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
- * GUEST_SESSION 쿠키를 해석하여 Redis 에서 guest_id 를 lookup, SecurityContext 에 GuestPrincipal 을 주입한다.
+ * GUEST_SESSION 쿠키를 해석하여 Redis에서 guestId를 lookup하고 SecurityContext에 {@link GuestPrincipal}을 주입한다.
  *
  * <p>설계 근거: docs/03_security.md §5.1, §9</p>
  *
  * <ul>
- *   <li>쿠키가 없으면 통과 (다음 필터에서 JWT 또는 anonymous 처리).</li>
- *   <li>Redis lookup 실패(키 만료) 시 SecurityContext 에 주입하지 않고 통과.</li>
- *   <li>JWT 인증과 GUEST_SESSION 이 동시에 존재할 경우, JWT 가 우선 (JwtAuthFilter 가 이후 실행).</li>
+ *   <li>JWT가 이미 인증된 경우 SecurityContext를 덮어쓰지 않고 skip한다.</li>
+ *   <li>쿠키가 없거나 Redis에 매핑이 없으면(만료) skip한다.</li>
+ *   <li>guestId에 해당하는 User가 없으면 skip한다.</li>
  * </ul>
  *
- * @since 2026-04-22
+ * @since 2026-04-23
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class GuestSessionFilter extends OncePerRequestFilter {
 
-    private static final String GUEST_COOKIE_NAME = "GUEST_SESSION";
+    /** GUEST_SESSION 쿠키 이름. */
+    public static final String COOKIE_NAME = "GUEST_SESSION";
+
+    private final GuestSessionService guestSessionService;
+    private final UserService userService;
 
     /**
      * 요청 단위 1회 처리.
@@ -45,35 +55,54 @@ public class GuestSessionFilter extends OncePerRequestFilter {
     protected void doFilterInternal(final HttpServletRequest request,
                                     final HttpServletResponse response,
                                     final FilterChain chain) throws ServletException, IOException {
-        final Optional<String> guestSessionKey = this.extractGuestCookie(request);
-        if (guestSessionKey.isPresent()) {
-            try {
-                // TODO: GuestSessionLookup.lookup(guestSessionKey.get()) → guestId 조회
-                // GuestPrincipal principal = new GuestPrincipal(guestId);
-                // SecurityContextHolder.setContext(...);
-                log.debug("GUEST_SESSION cookie 처리 placeholder (key len={})", guestSessionKey.get().length());
-            } catch (final RuntimeException ex) {
-                log.warn("GUEST_SESSION lookup 실패: {}", ex.getMessage());
-            }
+        if (SecurityContextHolder.getContext().getAuthentication() != null
+                && SecurityContextHolder.getContext().getAuthentication().isAuthenticated()) {
+            chain.doFilter(request, response);
+            return;
         }
+
+        final String cookieValue = readCookie(request, COOKIE_NAME);
+        if (cookieValue == null) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        final Optional<UUID> guestIdOpt = this.guestSessionService.resolveGuestId(cookieValue);
+        if (guestIdOpt.isEmpty()) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        final UUID guestId = guestIdOpt.get();
+        final Optional<UserResponse> userOpt = this.userService.findByGuestId(guestId);
+        if (userOpt.isEmpty()) {
+            log.debug("GUEST_SESSION guestId={}에 해당하는 사용자 없음", guestId);
+            chain.doFilter(request, response);
+            return;
+        }
+
+        final GuestPrincipal principal = new GuestPrincipal(userOpt.get().id(), guestId);
+        SecurityContextHolder.getContext().setAuthentication(new GuestAuthentication(principal));
         chain.doFilter(request, response);
     }
 
     /**
-     * 쿠키에서 GUEST_SESSION 값을 추출한다.
+     * 쿠키 배열에서 지정된 이름의 쿠키 값을 추출한다.
      *
      * @param request 서블릿 요청
-     * @return 쿠키 값 (없으면 Optional.empty())
+     * @param name    쿠키 이름
+     * @return 쿠키 값 (없으면 null)
      */
-    private Optional<String> extractGuestCookie(final HttpServletRequest request) {
+    private static String readCookie(final HttpServletRequest request, final String name) {
         final Cookie[] cookies = request.getCookies();
         if (cookies == null) {
-            return Optional.empty();
+            return null;
         }
-        return Arrays.stream(cookies)
-                .filter(c -> GUEST_COOKIE_NAME.equals(c.getName()))
-                .map(Cookie::getValue)
-                .filter(v -> v != null && !v.isBlank())
-                .findFirst();
+        for (final Cookie cookie : cookies) {
+            if (name.equals(cookie.getName())) {
+                return cookie.getValue();
+            }
+        }
+        return null;
     }
 }
