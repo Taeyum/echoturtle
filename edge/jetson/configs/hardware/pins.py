@@ -61,6 +61,19 @@ class IMUWiringConfig:
 
 
 @dataclass(frozen=True)
+class GPSWiringConfig:
+    interface: str = "uart"
+    model: str = "generic_nmea_uart"
+    uart_port: str = "/dev/ttyTHS1"
+    baud: int = 9600
+    tx_pin: int = 8
+    rx_pin: int = 10
+    power_pin: int = 1
+    gnd_pin: int = 6
+    logic_level: str = "3.3v"
+
+
+@dataclass(frozen=True)
 class ServoSlotConfig:
     name: str
     channel: int
@@ -90,6 +103,7 @@ class HardwarePinConfig:
     mdd10a: MDD10AWiringConfig = field(default_factory=MDD10AWiringConfig)
     encoder: EncoderWiringConfig = field(default_factory=EncoderWiringConfig)
     imu: IMUWiringConfig = field(default_factory=IMUWiringConfig)
+    gps: GPSWiringConfig = field(default_factory=GPSWiringConfig)
     servos: ServoWiringConfig = field(default_factory=ServoWiringConfig)
 
 

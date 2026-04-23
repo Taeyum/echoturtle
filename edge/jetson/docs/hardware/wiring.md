@@ -30,6 +30,8 @@ Jetson-IO는 핀 하나씩이 아니라 기능 그룹 단위로 바뀌는 경우
 - `Pin 27 (I2C2 SDA)` -> IMU SDA
 - `Pin 28 (I2C2 SCL)` -> IMU SCL
 - `Pin 30 (GND)` -> IMU GND
+- `Pin 8 (UART TX)` -> GPS RX
+- `Pin 10 (UART RX)` -> GPS TX
 
 ### Group Side Effects
 
@@ -103,14 +105,29 @@ IMU는 `BNO085` 기준이며, Jetson 헤더에서는 `i2c2` 핀을 사용하고 
 | `Pin 28 (I2C2 SCL)` | `SCL` | I2C clock |
 | `Pin 30 (GND)` | `GND` | common ground |
 
-아직 IMU 값을 읽는 코드는 작성되지 않았고, 현재는 배선과 고정 핀만 확정한 상태다.
+IMU 콘솔 앱은 [bno085_console.py](/home/jetson/S14P31C205/edge/jetson/apps/bno085_console.py) 를 사용한다.
+
+## GPS Wiring
+
+GPS는 기본적으로 `NMEA UART` 모듈 기준이며, Jetson 헤더에서는 `UART` 핀을 사용하고 Linux에서는 기본적으로 `/dev/ttyTHS1 / 9600 baud`로 접근한다.
+
+| Jetson | GPS | Notes |
+| --- | --- | --- |
+| `Pin 1 (3.3V)` | `VCC` | 모듈 로직 전원, 반드시 모듈 사양 확인 |
+| `Pin 6 (GND)` | `GND` | common ground |
+| `Pin 8 (UART TX)` | `RX` | Jetson TX -> GPS RX |
+| `Pin 10 (UART RX)` | `TX` | Jetson RX <- GPS TX |
+
+GPS 콘솔 앱은 [gps_console.py](/home/jetson/S14P31C205/edge/jetson/apps/gps_console.py) 를 사용한다.
 
 ## Wiring Checklist
 
 - Jetson, PCA9685, MDD10A의 GND가 서로 공통인지 확인
 - Encoder와 IMU도 Jetson과 공통 GND인지 확인
+- GPS와도 Jetson 공통 GND인지 확인
 - 서보 전원은 Jetson 5V가 아니라 외부 전원을 사용
 - IMU가 3.3V 동작 장치인지 확인
+- GPS UART 전압 레벨이 Jetson과 같은 `3.3V`인지 확인
 - Jetson-IO 설정 후 재부팅했는지 확인
 - Jetson-IO에서 함께 바뀐 그룹 핀은 "참고 상태"로 보고, 실제 배선은 사용 핀 기준으로 확인
 - PWM 핀과 GPIO 핀이 뒤바뀌지 않았는지 확인
