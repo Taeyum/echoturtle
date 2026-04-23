@@ -1,0 +1,205 @@
+### =====================================================
+### Echo Turtle Monolithic — Engagement Service
+### Spec: docdoc/04_api/design/300_engagement-service-design-v3.md
+### Base: /api/v1
+### =====================================================
+
+@host = http://localhost:8080
+@accessToken = REPLACE_WITH_BEARER_JWT
+@guestSession = REPLACE_WITH_OPAQUE_GUEST_COOKIE
+@raidId = 6a59f8e2-681e-4d95-a3bd-7192d7470ffd
+@participationId = 11111111-2222-3333-4444-555555555555
+
+### -----------------------------------------------------
+### A. RAID 조회 / 생성 / 수정 / 취소 / 완료
+### -----------------------------------------------------
+
+### A-1. 공식 레이드 목록 조회 (공개)
+### GET /api/v1/raids/official?page=0&size=20
+GET {{host}}/api/v1/raids/official?page=0&size=20
+Accept: application/json
+
+### A-2. 시민 레이드 목록 조회 (공개)
+GET {{host}}/api/v1/raids/citizen?page=0&size=20
+Accept: application/json
+
+### A-3. 내 레이드 조회 (USER)
+GET {{host}}/api/v1/raids/me?page=0&size=20
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### A-4. 레이드 상세 조회 (공개)
+GET {{host}}/api/v1/raids/{{raidId}}
+Accept: application/json
+
+### A-5. 시민 레이드 생성
+POST {{host}}/api/v1/raids
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "서구 극락강 쓰담쓰담",
+  "description": "주말 아침 함께 청소해요",
+  "locationName": "광주광역시 서구 극락강",
+  "locationLat": 35.1490,
+  "locationLng": 126.9202,
+  "scheduledAt": "2026-04-25T09:00:00+09:00",
+  "capacity": 30
+}
+
+### A-6. 시민 레이드 수정
+PATCH {{host}}/api/v1/raids/{{raidId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "서구 극락강 쓰담쓰담 v2",
+  "capacity": 40
+}
+
+### A-7. 시민 레이드 취소
+POST {{host}}/api/v1/raids/{{raidId}}/cancellation-requests
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "reason": "기상 악화"
+}
+
+### A-8. 레이드 완료 정산 (ADMIN/시스템)
+POST {{host}}/api/v1/raids/{{raidId}}/completion
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "completedAt": "2026-04-25T11:30:00+09:00"
+}
+
+### -----------------------------------------------------
+### B. 홈 화면
+### -----------------------------------------------------
+
+### B-1. 홈 활성 카드 (활성 레이드 1개 + 진행 정보)
+GET {{host}}/api/v1/raids/home/active
+Accept: application/json
+
+### B-2. 홈 비활성 카드 (다음 예정 정보)
+GET {{host}}/api/v1/raids/home/idle
+Accept: application/json
+
+### -----------------------------------------------------
+### C. 참여 (Participation)
+### -----------------------------------------------------
+
+### C-1. 참여 신청 — request body 공백, X-User-Id 또는 Authorization 으로 식별
+### POST /api/v1/raids/{raidId}/participations
+POST {{host}}/api/v1/raids/{{raidId}}/participations
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{}
+
+### C-1-b. 게스트 참여 신청 (Cookie 만)
+POST {{host}}/api/v1/raids/{{raidId}}/participations
+Cookie: GUEST_SESSION={{guestSession}}
+Content-Type: application/json
+
+{}
+
+### C-2. 참여 예약 (planning 매핑 — 공개 alias)
+POST {{host}}/api/v1/participations/reservations
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "raidId": "{{raidId}}"
+}
+
+### C-3. 진행 중 레이드 현장 참여 (walk-in)
+POST {{host}}/api/v1/participations/walk-ins
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "raidId": "{{raidId}}"
+}
+
+### C-4. 참여 취소
+DELETE {{host}}/api/v1/participations/{{participationId}}
+Authorization: Bearer {{accessToken}}
+
+### C-5. QR 인증 (PATCH ... /verify)
+PATCH {{host}}/api/v1/participations/{{participationId}}/verify
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "qrToken": "qr_eyJhbGciOiJIUzI1NiJ9...",
+  "verifiedAt": "2026-04-25T09:30:00+09:00"
+}
+
+### C-5-b. (호환 alias) — planning 매핑 호환 endpoint
+POST {{host}}/api/v1/participations/{{participationId}}/qr-verifications
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "qrToken": "qr_eyJhbGciOiJIUzI1NiJ9..."
+}
+
+### C-6. QR 인증 공유 카드 (공개)
+GET {{host}}/api/v1/participations/{{participationId}}/share-card
+Accept: application/json
+
+### C-7. 내 참여 이력 (v3 신규)
+GET {{host}}/api/v1/users/me/participations?page=0&size=20
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### C-7-b. raidStatus 필터
+GET {{host}}/api/v1/users/me/participations?raidStatus=COMPLETED&page=0&size=20
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### -----------------------------------------------------
+### D. 거북이 / 랭킹 / 뱃지 / 활동
+### -----------------------------------------------------
+
+### D-1. 내 거북이 프로필
+GET {{host}}/api/v1/turtles/me
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### D-2. 주간 랭킹 (공개)
+GET {{host}}/api/v1/rankings/weekly?weekStart=2026-04-20
+Accept: application/json
+
+### D-3. 뱃지 목록 (공개)
+GET {{host}}/api/v1/badges
+Accept: application/json
+
+### D-4. 활동 기록 (cursor pagination)
+GET {{host}}/api/v1/turtles/me/activities?limit=20
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### D-4-b. 다음 페이지
+GET {{host}}/api/v1/turtles/me/activities?cursor=01906d84-8b01-71af-8c8f-a1b2c3d4e5f6&limit=20
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### -----------------------------------------------------
+### E. 레이드 기록 (heatmap 진입점)
+### -----------------------------------------------------
+
+### E-1. 공식 레이드 기록 목록 (공개)
+GET {{host}}/api/v1/raid-records/official?page=0&size=20
+Accept: application/json
+
+### E-2. 시민 레이드 기록 목록 (공개)
+GET {{host}}/api/v1/raid-records/citizen?page=0&size=20
+Accept: application/json
+
+### E-3. 시민 레이드 기록 상세 (공개) — 사진은 chat-media 에서 별도 호출
+GET {{host}}/api/v1/raid-records/citizen/{{raidId}}
+Accept: application/json
