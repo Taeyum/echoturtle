@@ -14,6 +14,11 @@ models/engines/*.plan
 !models/trained/.gitkeep
 !models/engines/.gitkeep
 
+# pretrained 모델 가중치는 ultralytics 자동 다운로드에 위임
+models/pretrained/*.pt
+models/pretrained/*.onnx
+!models/pretrained/.gitkeep
+
 # ─── Python 가상환경 ─────────────────────────────────
 venv/
 .venv/
