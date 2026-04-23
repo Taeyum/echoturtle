@@ -1,0 +1,49 @@
+# Jetson Orin Nano 전용 requirements (JetPack 6.x / Python 3.10 기준)
+#
+# ⚠️ 이 파일은 pip install -r 만으로는 충분하지 않습니다.
+#    PyTorch / torchvision은 NVIDIA가 제공하는 Jetson 전용 wheel을 써야 합니다.
+#
+# ─── 설치 순서 ─────────────────────────────────────────
+# 1) venv 생성 (conda 쓰지 않음)
+#    python3 -m venv ~/turtle-ai-jetson
+#    source ~/turtle-ai-jetson/bin/activate
+#
+# 2) PyTorch / torchvision — NVIDIA 공식 wheel
+#    https://developer.download.nvidia.com/compute/redist/jp/
+#    에서 JetPack 버전에 맞는 torch / torchvision whl 다운로드 후:
+#
+#    pip install torch-<version>-cp310-cp310-linux_aarch64.whl
+#    pip install torchvision-<version>-cp310-cp310-linux_aarch64.whl
+#
+#    ※ JetPack 버전 확인: cat /etc/nv_tegra_release
+#    ※ 참고: https://docs.nvidia.com/deeplearning/frameworks/install-pytorch-jetson-platform/
+#
+# 3) 시스템 패키지 (JetPack 기본 탑재)
+#    TensorRT, cuDNN, OpenCV는 JetPack 설치 시 자동 포함됨
+#    python -c "import tensorrt; print(tensorrt.__version__)" 로 확인
+#
+# 4) 이 파일의 나머지 패키지 설치
+#    pip install -r ai/env/requirements-jetson.txt
+# ───────────────────────────────────────────────────────
+
+# YOLO (PyTorch 의존성은 위에서 이미 설치했으므로 --no-deps 권장)
+ultralytics>=8.4
+
+# 이미지 / 데이터 처리
+numpy
+pillow
+pyyaml
+tqdm
+
+# RealSense SDK
+# Jetson에서는 librealsense를 소스 빌드 후 pyrealsense2 바인딩을 생성해야 함
+# 가이드: https://github.com/IntelRealSense/librealsense/blob/master/doc/installation_jetson.md
+# (pip install pyrealsense2는 x86_64 전용이라 Jetson에서 동작 안 함)
+
+# ONNX (TensorRT 변환용)
+onnx
+
+# MQTT 클라이언트 (서버와 통신)
+paho-mqtt
+
+# ROS2 노드는 rosdep / apt로 별도 설치 (pip 사용 안 함)
