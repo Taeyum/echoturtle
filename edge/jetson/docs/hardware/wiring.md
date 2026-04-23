@@ -32,6 +32,7 @@ Jetson-IO는 핀 하나씩이 아니라 기능 그룹 단위로 바뀌는 경우
 - `Pin 30 (GND)` -> IMU GND
 - `Pin 8 (UART TX)` -> GPS RX
 - `Pin 10 (UART RX)` -> GPS TX
+- `Pin 7 (GPIO)` -> Relay IN
 
 ### Group Side Effects
 
@@ -121,6 +122,18 @@ GPS는 `GY-NEO6MV2` 기준이며, Jetson 헤더에서는 `UART` 핀을 사용한
 GPS 콘솔 앱은 [gps_console.py](/home/jetson/S14P31C205/edge/jetson/apps/gps_console.py) 를 사용한다.
 
 `gpsd` 설정과 운영 절차는 [gpsd_setup.md](/home/jetson/S14P31C205/edge/jetson/docs/hardware/gpsd_setup.md) 를 참고한다.
+
+## Relay Wiring
+
+단일 릴레이는 GPIO 1개를 사용한다.
+
+| Jetson | Relay | Notes |
+| --- | --- | --- |
+| `Pin 7 (GPIO)` | `IN` | relay control input |
+| `Pin 2 (5V)` | `VCC` | relay module power |
+| `Pin 6 (GND)` | `GND` | common ground |
+
+기본 구성은 `active_low=True` 이므로 `GPIO LOW`가 relay ON 이다.
 
 ## Wiring Checklist
 

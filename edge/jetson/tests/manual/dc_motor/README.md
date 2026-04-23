@@ -2,7 +2,7 @@
 
 Jetson GPIO로 Cytron MDD10A의 2개 채널 `PWM1/DIR1`, `PWM2/DIR2`를 직접 제어해 DC 모터를 수동 시험하는 디렉터리다.
 
-사용자는 계속 `BOARD` 핀 번호를 기준으로 설정하면 되고, 내부에서는 단독 실행과 동시 실행이 같은 GPIO runtime 경로를 사용하도록 통일되어 있다.
+사용자는 계속 `BOARD` 핀 번호를 기준으로 설정하면 되고, GPIO 모드와 pin setup/cleanup 정책은 공통 드라이버 레이어에서만 관리한다.
 
 ## Default Wiring
 

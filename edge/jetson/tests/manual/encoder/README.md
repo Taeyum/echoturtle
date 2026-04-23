@@ -4,6 +4,8 @@
 
 현재 단계의 목표는 `ROS` 없이 콘솔에서 좌/우 엔코더 count가 실제로 변하는지 확인하는 것이다.
 
+실시간 관측 자체는 운영용 콘솔 앱을 사용하지만, 이 문서는 그 앱으로 수행하는 수동 검증 절차를 설명한다.
+
 ## Wiring
 
 배선 설명은 [wiring.md](/home/jetson/S14P31C205/edge/jetson/docs/hardware/wiring.md) 를 참고하고, 실제 코드에서 쓰는 고정 핀 값의 원본은 [pins.py](/home/jetson/S14P31C205/edge/jetson/configs/hardware/pins.py) 를 기준으로 한다.

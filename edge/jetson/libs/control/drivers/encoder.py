@@ -2,9 +2,9 @@ from dataclasses import dataclass
 import threading
 
 import Jetson.GPIO as GPIO
-from Jetson.GPIO import gpio_pin_data
 
 from jetson.configs.hardware.pins import HARDWARE_PINS
+from jetson.libs.control.drivers._gpio_runtime import cleanup_pins, ensure_board_mode, remove_event_detect, setup_input
 
 
 _QUADRATURE_TRANSITIONS = {
@@ -43,25 +43,22 @@ class DualEncoderConfig:
 class _QuadratureEncoder:
     def __init__(self, config: EncoderChannelConfig):
         self.config = config
-        self.runtime_pin_a = self._board_pin_to_tegra(config.pin_a)
-        self.runtime_pin_b = self._board_pin_to_tegra(config.pin_b)
+        self.runtime_pin_a = config.pin_a
+        self.runtime_pin_b = config.pin_b
         self._count = 0
         self._last_state = 0
         self._lock = threading.Lock()
 
     def setup(self):
-        GPIO.setup(self.runtime_pin_a, GPIO.IN)
-        GPIO.setup(self.runtime_pin_b, GPIO.IN)
+        setup_input(self.runtime_pin_a)
+        setup_input(self.runtime_pin_b)
         self._last_state = self._read_state()
         GPIO.add_event_detect(self.runtime_pin_a, GPIO.BOTH, callback=self._handle_edge)
         GPIO.add_event_detect(self.runtime_pin_b, GPIO.BOTH, callback=self._handle_edge)
 
     def cleanup(self):
         for pin in (self.runtime_pin_a, self.runtime_pin_b):
-            try:
-                GPIO.remove_event_detect(pin)
-            except Exception:
-                pass
+            remove_event_detect(pin)
 
     def get_count(self) -> int:
         with self._lock:
@@ -88,20 +85,6 @@ class _QuadratureEncoder:
         b = 1 if GPIO.input(self.runtime_pin_b) else 0
         return (a << 1) | b
 
-    def _board_pin_to_tegra(self, board_pin: int) -> str:
-        _, _, channel_data = gpio_pin_data.get_data()
-        board_info = channel_data["BOARD"].get(board_pin)
-        if board_info is None:
-            raise ValueError(f"Unknown BOARD pin: {board_pin}")
-        for tegra_name, tegra_info in channel_data["TEGRA_SOC"].items():
-            if (
-                tegra_info.line_offset == board_info.line_offset
-                and tegra_info.gpio_chip == board_info.gpio_chip
-            ):
-                return tegra_name
-        raise ValueError(f"Unable to map BOARD pin {board_pin} to a TEGRA_SOC pin")
-
-
 class DualMotorEncoderDriver:
     def __init__(self, config: DualEncoderConfig | None = None):
         self.config = config or DualEncoderConfig()
@@ -112,15 +95,7 @@ class DualMotorEncoderDriver:
     def setup(self):
         if self._initialized:
             return
-        GPIO.setwarnings(False)
-        current_mode = GPIO.getmode()
-        if current_mode is None:
-            GPIO.setmode(GPIO.TEGRA_SOC)
-        elif current_mode != GPIO.TEGRA_SOC:
-            raise RuntimeError(
-                "DualMotorEncoderDriver requires Jetson.GPIO TEGRA_SOC mode, "
-                f"but the current mode is {current_mode!r}."
-            )
+        ensure_board_mode("DualMotorEncoderDriver")
         self.left.setup()
         self.right.setup()
         self._initialized = True
@@ -141,17 +116,14 @@ class DualMotorEncoderDriver:
             self.left.cleanup()
             self.right.cleanup()
         finally:
-            try:
-                GPIO.cleanup(
-                    [
-                        self.left.runtime_pin_a,
-                        self.left.runtime_pin_b,
-                        self.right.runtime_pin_a,
-                        self.right.runtime_pin_b,
-                    ]
-                )
-            except Exception:
-                pass
+            cleanup_pins(
+                [
+                    self.left.runtime_pin_a,
+                    self.left.runtime_pin_b,
+                    self.right.runtime_pin_a,
+                    self.right.runtime_pin_b,
+                ]
+            )
             self._initialized = False
 
     def __enter__(self):
