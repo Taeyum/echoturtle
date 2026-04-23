@@ -1,0 +1,271 @@
+package kr.echoturtle.monolithicapp.user.application;
+
+import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
+import kr.echoturtle.monolithicapp.user.domain.AccountState;
+import kr.echoturtle.monolithicapp.user.domain.User;
+import kr.echoturtle.monolithicapp.user.domain.UserOAuthLink;
+import kr.echoturtle.monolithicapp.user.dto.GuestProvisionCommand;
+import kr.echoturtle.monolithicapp.user.dto.ProfileUpdateRequest;
+import kr.echoturtle.monolithicapp.user.dto.ProfileUpdateResponse;
+import kr.echoturtle.monolithicapp.user.dto.PromoteCommand;
+import kr.echoturtle.monolithicapp.user.dto.RegisterCommand;
+import kr.echoturtle.monolithicapp.user.dto.UserResponse;
+import kr.echoturtle.monolithicapp.user.error.UserErrorCode;
+import kr.echoturtle.monolithicapp.user.infrastructure.persistence.UserOAuthLinkRepository;
+import kr.echoturtle.monolithicapp.user.infrastructure.persistence.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * {@link UserService} 구현체.
+ *
+ * <p>설계 근거: API spec 200_user-service-design-v3, transaction-management.md.</p>
+ *
+ * <p>트랜잭션 경계 설계:</p>
+ * <ul>
+ *   <li>클래스 레벨 {@code @Transactional(readOnly = true)} — 조회 메서드 기본값.</li>
+ *   <li>쓰기 메서드는 {@code @Transactional}을 별도 선언하여 readOnly를 오버라이드한다.</li>
+ *   <li>외부 HTTP 호출은 본 클래스에 없다 — {@code OAuthLoginUseCase}에서 분리됨.</li>
+ * </ul>
+ *
+ * @since 2026-04-23
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class UserServiceImpl implements UserService {
+
+    private final UserRepository userRepo;
+    private final UserOAuthLinkRepository linkRepo;
+    private final UuidV7Generator uuidGen;
+
+    /**
+     * 게스트 사용자를 생성한다.
+     *
+     * <p>guestIdHint가 null이면 새 UUIDv7을 발급한다.
+     * 동일한 guestId가 이미 존재하면 {@code USER_002} 예외를 던진다.</p>
+     *
+     * @param command 게스트 생성 커맨드
+     * @return 생성된 게스트 사용자 응답
+     * @throws BusinessException guestId 중복 시 (USER_002)
+     * @since 2026-04-23
+     */
+    @Override
+    @Transactional
+    public UserResponse createGuest(final GuestProvisionCommand command) {
+        final UUID id = this.uuidGen.next();
+        final UUID guestId = (command.guestIdHint() == null)
+                ? this.uuidGen.next()
+                : command.guestIdHint();
+
+        if (this.userRepo.findByGuestId(guestId).isPresent()) {
+            throw new BusinessException(UserErrorCode.ALREADY_EXISTS, "이미 존재하는 guestId: " + guestId);
+        }
+
+        final User saved = this.userRepo.save(User.newGuest(id, guestId));
+        return toResponse(saved);
+    }
+
+    /**
+     * guestId로 사용자를 조회한다.
+     *
+     * @param guestId 게스트 세션 식별자
+     * @return 해당 guestId의 사용자 응답 (없으면 empty)
+     * @since 2026-04-23
+     */
+    @Override
+    public Optional<UserResponse> findByGuestId(final UUID guestId) {
+        return this.userRepo.findByGuestId(guestId).map(UserServiceImpl::toResponse);
+    }
+
+    /**
+     * 사용자 ID로 사용자를 조회한다.
+     *
+     * <p>미존재 시 USER_001, 익명화된 경우 USER_005를 던진다.</p>
+     *
+     * @param userId 사용자 ID
+     * @return 사용자 응답
+     * @throws BusinessException 사용자 미존재 (USER_001) 또는 익명화됨 (USER_005)
+     * @since 2026-04-23
+     */
+    @Override
+    public UserResponse findById(final UUID userId) {
+        final User user = this.userRepo.findById(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+        if (user.getAnonymizedAt() != null) {
+            throw new BusinessException(UserErrorCode.ANONYMIZED);
+        }
+        return toResponse(user);
+    }
+
+    /**
+     * 게스트 사용자를 등록 회원으로 전환한다.
+     *
+     * <p>UserOAuthLink 레코드를 생성하여 OAuth provider 연결 정보를 저장한다.</p>
+     *
+     * @param guestUserId 전환 대상 게스트 사용자 ID
+     * @param command     전환 커맨드
+     * @return 전환 완료된 사용자 응답
+     * @throws BusinessException 사용자 미존재 (USER_001), 이미 등록됨 (USER_003), 이메일 중복 (USER_002)
+     * @since 2026-04-23
+     */
+    @Override
+    @Transactional
+    public UserResponse promoteToRegistered(final UUID guestUserId, final PromoteCommand command) {
+        final User user = this.userRepo.findById(guestUserId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+        if (user.getAccountState() == AccountState.REGISTERED) {
+            throw new BusinessException(UserErrorCode.ALREADY_REGISTERED);
+        }
+
+        if (command.email() != null && this.userRepo.existsByEmail(command.email())) {
+            throw new BusinessException(UserErrorCode.ALREADY_EXISTS, "이미 사용 중인 이메일: " + command.email());
+        }
+
+        user.promote(command.email(), command.displayName());
+
+        this.linkRepo.save(UserOAuthLink.of(
+                this.uuidGen.next(),
+                guestUserId,
+                command.provider(),
+                command.externalId(),
+                command.email()
+        ));
+
+        return toResponse(user);
+    }
+
+    /**
+     * 신규 등록 회원을 생성한다.
+     *
+     * <p>기존에 동일한 (provider, externalId) OAuth 연결이 존재하면 기존 사용자를 반환하여
+     * 중복 생성을 방지한다 (Issue #13 리뷰어 Mi-3 우려 해소).</p>
+     *
+     * @param command 등록 커맨드
+     * @return 생성되거나 기존에 존재하는 사용자 응답
+     * @throws BusinessException 이메일 중복 시 (USER_002)
+     * @since 2026-04-23
+     */
+    @Override
+    @Transactional
+    public UserResponse createRegistered(final RegisterCommand command) {
+        // Mi-3 해소: 기존 OAuth 연결이 있으면 기존 사용자 반환 (재로그인 幂等)
+        final Optional<UserOAuthLink> existingLink =
+                this.linkRepo.findByProviderAndExternalId(command.provider(), command.externalId());
+        if (existingLink.isPresent()) {
+            final User existingUser = this.userRepo.findById(existingLink.get().getUserId())
+                    .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+            return toResponse(existingUser);
+        }
+
+        if (command.email() != null && this.userRepo.existsByEmail(command.email())) {
+            throw new BusinessException(UserErrorCode.ALREADY_EXISTS, "이미 사용 중인 이메일: " + command.email());
+        }
+
+        final UUID id = this.uuidGen.next();
+        final User saved = this.userRepo.save(
+                User.newRegistered(id, command.email(), command.displayName()));
+
+        this.linkRepo.save(UserOAuthLink.of(
+                this.uuidGen.next(),
+                id,
+                command.provider(),
+                command.externalId(),
+                command.email()
+        ));
+
+        return toResponse(saved);
+    }
+
+    /**
+     * 사용자의 마지막 활동 시각을 현재 시각으로 갱신한다.
+     *
+     * <p>비동기 처리로 요청 응답 지연을 방지한다.
+     * {@code MonolithicAppApplication}의 {@code @EnableAsync}가 활성화되어 있어야 한다.</p>
+     *
+     * @param userId 사용자 ID
+     * @since 2026-04-23
+     */
+    @Override
+    @Async
+    @Transactional
+    public void touchLastActiveAt(final UUID userId) {
+        this.userRepo.findById(userId).ifPresent(User::touch);
+    }
+
+    /**
+     * 현재 로그인한 사용자의 프로필을 조회한다.
+     *
+     * @param userId 사용자 ID
+     * @return 사용자 응답
+     * @throws BusinessException 사용자 미존재 (USER_001) 또는 익명화됨 (USER_005)
+     * @since 2026-04-23
+     */
+    @Override
+    public UserResponse getMe(final UUID userId) {
+        return findById(userId);
+    }
+
+    /**
+     * 현재 로그인한 사용자의 프로필(표시 이름)을 수정한다.
+     *
+     * @param userId 사용자 ID
+     * @param req    수정 요청
+     * @return 수정된 프로필 응답
+     * @throws BusinessException 사용자 미존재 시 (USER_001)
+     * @since 2026-04-23
+     */
+    @Override
+    @Transactional
+    public ProfileUpdateResponse updateMyProfile(final UUID userId, final ProfileUpdateRequest req) {
+        final User user = this.userRepo.findById(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+        user.updateDisplayName(req.displayName());
+        return new ProfileUpdateResponse(user.getId(), user.getDisplayName(), user.getUpdatedAt());
+    }
+
+    /**
+     * 현재 로그인한 사용자를 탈퇴(소프트 삭제)한다.
+     *
+     * <p>PII를 익명화하고 {@code anonymizedAt}을 설정한다.</p>
+     *
+     * @param userId 사용자 ID
+     * @throws BusinessException 사용자 미존재 시 (USER_001)
+     * @since 2026-04-23
+     */
+    @Override
+    @Transactional
+    public void deactivateMe(final UUID userId) {
+        final User user = this.userRepo.findById(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+        user.anonymize();
+    }
+
+    /**
+     * {@link User} 엔티티를 {@link UserResponse} DTO로 변환한다.
+     *
+     * @param user 변환 대상 엔티티
+     * @return 변환된 응답 DTO
+     */
+    private static UserResponse toResponse(final User user) {
+        return new UserResponse(
+                user.getId(),
+                user.getAccountState().name(),
+                user.getRole() == null ? null : user.getRole().name(),
+                user.getGuestId(),
+                user.getEmail(),
+                user.getDisplayName(),
+                user.getPromotedAt(),
+                user.getAnonymizedAt(),
+                user.getLastActiveAt(),
+                user.getCreatedAt()
+        );
+    }
+}
