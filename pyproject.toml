@@ -10,16 +10,11 @@ message_template = "{{change_type}}({{scope}}): {{message}}"
 schema_pattern = "(?s)(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\\(\\S+\\))?!?:( [^\\n\\r]+)+((?:\\n(?:[ \\t]*\\n)*|\\n)+(?:[ \\t]*\\n)*[a-zA-Z\\s]+)*$"
 
 scopes = [
-  "frontend",
-  "backend",
-  "infra",
+  "fe",
+  "be",
+  "em",
   "ai",
-  "edge",
-  "common",
-  "config",
-  "docs",
-  "test",
-  "deps"
+  "infra"
 ]
 
 types = [
