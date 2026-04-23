@@ -1,0 +1,133 @@
+# ================================
+# AI / 로컬 전용 문서 (GitLab 비공개)
+# ================================
+docdoc
+.claude
+CLAUDE.md
+
+# ================================
+# Java / Gradle / Maven
+# ================================
+*.class
+build/
+out/
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+target/
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+gradle-app.setting
+hs_err_pid*.log
+replay_pid*.log
+
+# ================================
+# Spring Boot
+# ================================
+HELP.md
+**/application-local.yml
+**/application-local.yaml
+**/application-secret.yml
+**/application-secret.yaml
+**/application-*-local.yml
+**/application-*-local.yaml
+
+# ================================
+# Environment & Secrets ⚠️ SECURITY
+# ================================
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Private keys / Certificates
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+*.cer
+*.crt
+*.csr
+
+# JWT RS256 specific
+jwt-private.pem
+jwt-public.pem
+*-private.pem
+*-private.key
+
+# AWS / OAuth / Service Account credentials
+aws-credentials*
+oauth-credentials*
+credentials.json
+service-account*.json
+*.gcp.json
+*-serviceaccount.json
+.aws/
+
+# General secret dirs
+secrets/
+private/
+keys/
+
+# ================================
+# Docker volumes (로컬 영속 데이터)
+# ================================
+postgres-data/
+redis-data/
+mongo-data/
+minio-data/
+docker-volumes/
+**/data/pgdata/
+**/data/redis/
+**/data/mongo/
+
+# ================================
+# Logs
+# ================================
+logs/
+log/
+*.log
+*.log.*
+*.log.gz
+
+# ================================
+# Test / Coverage
+# ================================
+**/src/test/generated/
+coverage/
+.jacoco/
+*.exec
+test-results/
+
+# ================================
+# Temporary / Backup
+# ================================
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+.nb-gradle/
+.~lock.*#
+
+# ================================
+# Node (frontend 혼재 대비)
+# ================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ================================
+# Build artifacts
+# ================================
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+!**/libs/*.jar
+*.war
+*.ear
+*.nar

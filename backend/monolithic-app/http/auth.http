@@ -1,0 +1,78 @@
+### =====================================================
+### Echo Turtle Monolithic — Auth Service
+### Spec: docdoc/04_api/design/100_auth-service-design-v4.md
+### Base: /api/v1/auth
+### =====================================================
+
+@host = http://localhost:8080
+@accessToken = REPLACE_WITH_BEARER_JWT
+@refreshToken = REPLACE_WITH_REFRESH_TOKEN
+@guestSession = REPLACE_WITH_OPAQUE_GUEST_COOKIE
+@oauthProvider = kakao
+
+### -----------------------------------------------------
+### 1. OAuth callback — 소셜 로그인 / 신규 가입
+### POST /api/v1/auth/oauth/{provider}/callback
+### Status: 200 OK
+### -----------------------------------------------------
+POST {{host}}/api/v1/auth/oauth/{{oauthProvider}}/callback
+Content-Type: application/json
+
+{
+  "authorizationCode": "4/0AX4XfW...",
+  "redirectUri": "http://localhost:3000/oauth/kakao/callback",
+  "deviceId": "web-chrome-1"
+}
+
+### Google
+POST {{host}}/api/v1/auth/oauth/google/callback
+Content-Type: application/json
+
+{
+  "authorizationCode": "4/0AY0e-...",
+  "redirectUri": "http://localhost:3000/oauth/google/callback"
+}
+
+### Naver
+POST {{host}}/api/v1/auth/oauth/naver/callback
+Content-Type: application/json
+
+{
+  "authorizationCode": "naver-auth-code",
+  "redirectUri": "http://localhost:3000/oauth/naver/callback",
+  "deviceId": "web-chrome-1"
+}
+
+### -----------------------------------------------------
+### 2. 토큰 재발급 (Rotation)
+### POST /api/v1/auth/token/refresh
+### Status: 200 OK
+### -----------------------------------------------------
+POST {{host}}/api/v1/auth/token/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### -----------------------------------------------------
+### 3. 로그아웃 (현재 세션)
+### DELETE /api/v1/auth/sessions/current
+### Status: 204 No Content
+### -----------------------------------------------------
+DELETE {{host}}/api/v1/auth/sessions/current
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### -----------------------------------------------------
+### 4. Guest Claim — guest 자격을 user 자격으로 흡수
+### POST /api/v1/auth/guest/claim
+### Status: 200 OK | 409 Conflict
+### -----------------------------------------------------
+POST {{host}}/api/v1/auth/guest/claim
+Authorization: Bearer {{accessToken}}
+Cookie: GUEST_SESSION={{guestSession}}

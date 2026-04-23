@@ -1,0 +1,24 @@
+### =====================================================
+### Echo Turtle Monolithic — Robot Device Service
+### Spec: docdoc/04_api/design/500_robot-device-service-design.md
+### Base: /api/v1/robot-devices
+###
+### 본 모놀리스에서는 MQTT/Kafka 미사용.
+### 로봇 위치 데이터는 데모용 mock 또는 batch insert 로 채워진다.
+### =====================================================
+
+@host = http://localhost:8080
+@raidId = 6a59f8e2-681e-4d95-a3bd-7192d7470ffd
+
+### -----------------------------------------------------
+### 1. 활성 로봇 위치 조회 (공개)
+### GET /api/v1/robot-devices/active-positions
+### -----------------------------------------------------
+
+### 전체 활성 로봇
+GET {{host}}/api/v1/robot-devices/active-positions
+Accept: application/json
+
+### raidId 필터
+GET {{host}}/api/v1/robot-devices/active-positions?raidId={{raidId}}
+Accept: application/json
