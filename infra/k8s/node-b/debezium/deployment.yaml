@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: debezium-connect
+  namespace: data
+  labels:
+    app: debezium-connect
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: debezium-connect
+  template:
+    metadata:
+      labels:
+        app: debezium-connect
+    spec:
+      # nodeSelector:
+      #   role: db
+      containers:
+        - name: debezium-connect
+          image: debezium/connect:2.7.3.Final
+          ports:
+            - containerPort: 8083
+          env:
+            - name: BOOTSTRAP_SERVERS
+              value: "kafka-0.kafka-svc.data.svc.cluster.local:9092"
+            - name: GROUP_ID
+              value: "turtle-debezium"
+            - name: CONFIG_STORAGE_TOPIC
+              value: "debezium.configs"
+            - name: OFFSET_STORAGE_TOPIC
+              value: "debezium.offsets"
+            - name: STATUS_STORAGE_TOPIC
+              value: "debezium.status"
+            - name: CONFIG_STORAGE_REPLICATION_FACTOR
+              value: "1"
+            - name: OFFSET_STORAGE_REPLICATION_FACTOR
+              value: "1"
+            - name: STATUS_STORAGE_REPLICATION_FACTOR
+              value: "1"
+          resources:
+            requests:
+              memory: "512Mi"
+            limits:
+              memory: "1024Mi"

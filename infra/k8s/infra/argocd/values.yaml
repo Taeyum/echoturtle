@@ -1,0 +1,32 @@
+server:
+  service:
+    type: NodePort
+  resources:
+    requests:
+      memory: "256Mi"
+    limits:
+      memory: "512Mi"
+
+controller:
+  resources:
+    requests:
+      memory: "256Mi"
+    limits:
+      memory: "512Mi"
+
+repoServer:
+  resources:
+    requests:
+      memory: "128Mi"
+    limits:
+      memory: "256Mi"
+
+redis:
+  resources:
+    requests:
+      memory: "64Mi"
+    limits:
+      memory: "128Mi"
+
+# nodeSelector:
+#   role: app

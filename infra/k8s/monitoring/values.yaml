@@ -1,0 +1,48 @@
+prometheus:
+  prometheusSpec:
+    resources:
+      requests:
+        memory: "128Mi"
+      limits:
+        memory: "256Mi"
+    retention: 7d
+    storageSpec: {}
+    # nodeSelector:
+    #   role: cache
+
+grafana:
+  adminPassword: "turtle-admin-1234"
+  service:
+    type: NodePort
+  resources:
+    requests:
+      memory: "64Mi"
+    limits:
+      memory: "200Mi"
+  # nodeSelector:
+  #   role: cache
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        memory: "32Mi"
+      limits:
+        memory: "100Mi"
+    # nodeSelector:
+    #   role: cache
+
+# minikube에서 리소스 절약
+kubeStateMetrics:
+  resources:
+    requests:
+      memory: "32Mi"
+    limits:
+      memory: "64Mi"
+
+nodeExporter:
+  resources:
+    requests:
+      memory: "32Mi"
+    limits:
+      memory: "64Mi"
