@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: robot-device-config
+  namespace: app
+data:
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgresql-svc.data:5432/turtledb"
+  SPRING_DATASOURCE_SCHEMA: "robot_device"
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
+  MONGODB_URI: "mongodb://mongodb-svc.cache:27017/sensor_telemetry"
+  REDIS_HOST: "redis-svc.cache"
+  REDIS_PORT: "6379"
+  SERVER_PORT: "8080"

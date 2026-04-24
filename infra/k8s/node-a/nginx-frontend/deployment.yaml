@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-frontend
+  namespace: app
+  labels:
+    app: nginx-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nginx-frontend
+  template:
+    metadata:
+      labels:
+        app: nginx-frontend
+    spec:
+      # nodeSelector:
+      #   role: app
+      containers:
+        - name: nginx-frontend
+          image: nginx
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              memory: "32Mi"
+            limits:
+              memory: "50Mi"

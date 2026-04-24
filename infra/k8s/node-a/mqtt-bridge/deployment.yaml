@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mqtt-bridge
+  namespace: app
+  labels:
+    app: mqtt-bridge
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: mqtt-bridge
+  template:
+    metadata:
+      labels:
+        app: mqtt-bridge
+    spec:
+      # nodeSelector:
+      #   role: app
+      containers:
+        - name: mqtt-bridge
+          image: nginx
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              memory: "192Mi"
+            limits:
+              memory: "256Mi"
+          envFrom:
+            - configMapRef:
+                name: mqtt-bridge-config

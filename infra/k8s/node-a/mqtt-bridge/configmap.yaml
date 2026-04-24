@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mqtt-bridge-config
+  namespace: app
+data:
+  EMQX_HOST: "emqx-svc.emqx"
+  EMQX_PORT: "1883"
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
+  MQTT_TOPIC: "$share/bridge-group/turtle/device/#"
+  SERVER_PORT: "8080"
