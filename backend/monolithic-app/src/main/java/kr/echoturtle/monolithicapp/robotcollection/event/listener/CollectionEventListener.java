@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -17,8 +18,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * {@link HeatmapRepository#upsertIncrementCount} PostgreSQL UPSERT로 동시 수거 이벤트의
  * lost update 없이 안전하게 카운트를 증가시킨다.</p>
  *
- * <p>트랜잭션: {@code @Async} + {@code AFTER_COMMIT} 조합으로 원래 트랜잭션 컨텍스트가 없으므로
- * {@code @Transactional}을 별도 선언하여 새 트랜잭션에서 {@code @Modifying} 쿼리를 실행한다.</p>
+ * <p>트랜잭션: {@code @Async} + {@code AFTER_COMMIT} 조합으로 원래 트랜잭션이 이미 커밋된 상태다.
+ * Spring은 이 경우 {@code @TransactionalEventListener} 메서드의 {@code @Transactional}이 반드시
+ * {@code REQUIRES_NEW} 또는 {@code NOT_SUPPORTED} 전파를 명시하도록 강제한다. UPSERT {@code @Modifying}
+ * 실행을 위한 새 트랜잭션이 필요하므로 {@code REQUIRES_NEW}로 선언한다.</p>
  *
  * @since 2026-04-24
  */
@@ -40,7 +43,7 @@ class CollectionEventListener {
      * @since 2026-04-24
      */
     @Async
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void on(final CollectionRecordedEvent event) {
         if (event.raidId() == null) {
