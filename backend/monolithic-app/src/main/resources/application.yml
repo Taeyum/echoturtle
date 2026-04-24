@@ -47,33 +47,31 @@ cookie:
   secure: ${COOKIE_SECURE:false}
   guest-session-ttl-seconds: ${GUEST_SESSION_TTL_SECONDS:2592000}
 
-jwt:
-  issuer: ${JWT_ISSUER:http://localhost:8080/auth}
-  key-id: ${JWT_KEY_ID:kid-default}
-  access-token-ttl-seconds: ${JWT_ACCESS_TOKEN_TTL_SECONDS:3600}
-  refresh-token-ttl-seconds: ${JWT_REFRESH_TOKEN_TTL_SECONDS:1209600}
-  rsa-private-key: ${JWT_RSA_PRIVATE_KEY:}
-  rsa-public-key: ${JWT_RSA_PUBLIC_KEY:}
+# -----------------------------------------------------------------
+# app.security.* — JwtKeyProperties / KakaoOAuthProperties / GoogleOAuthProperties prefix 일치
+# (기존 최상위 `jwt.*`, `oauth.*` 구조에서 2026-04-24 Issue #28에서 정규화)
+# -----------------------------------------------------------------
+app:
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:http://localhost:8080/auth}
+      kid: ${JWT_KEY_ID:kid-default}
+      access-ttl-seconds: ${JWT_ACCESS_TOKEN_TTL_SECONDS:3600}
+      refresh-ttl-seconds: ${JWT_REFRESH_TOKEN_TTL_SECONDS:1209600}
+      # PEM 미설정 시 JwtKeyConfig가 dev용 ephemeral RSA 키 자동 생성 (dev 편의). 운영은 반드시 주입
+      private-key-pem: ${JWT_RSA_PRIVATE_KEY:}
+      public-key-pem: ${JWT_RSA_PUBLIC_KEY:}
+    oauth:
+      kakao:
+        # @NotBlank 검증 통과용 dev placeholder — 실제 Kakao 로그인은 .env-dev로 override 필요
+        client-id: ${OAUTH_KAKAO_CLIENT_ID:dev-kakao-client-id-placeholder}
+        client-secret: ${OAUTH_KAKAO_CLIENT_SECRET:dev-kakao-secret-placeholder}
+        token-uri: ${OAUTH_KAKAO_TOKEN_URI:https://kauth.kakao.com/oauth/token}
+        user-info-uri: ${OAUTH_KAKAO_USER_INFO_URI:https://kapi.kakao.com/v2/user/me}
+      google:
+        client-id: ${OAUTH_GOOGLE_CLIENT_ID:dev-google-client-id-placeholder}
+        client-secret: ${OAUTH_GOOGLE_CLIENT_SECRET:dev-google-secret-placeholder}
+        token-uri: ${OAUTH_GOOGLE_TOKEN_URI:https://oauth2.googleapis.com/token}
+        user-info-uri: ${OAUTH_GOOGLE_USER_INFO_URI:https://openidconnect.googleapis.com/v1/userinfo}
 
-oauth:
-  kakao:
-    client-id: ${OAUTH_KAKAO_CLIENT_ID:}
-    client-secret: ${OAUTH_KAKAO_CLIENT_SECRET:}
-    redirect-uri: ${OAUTH_KAKAO_REDIRECT_URI:}
-  google:
-    client-id: ${OAUTH_GOOGLE_CLIENT_ID:}
-    client-secret: ${OAUTH_GOOGLE_CLIENT_SECRET:}
-    redirect-uri: ${OAUTH_GOOGLE_REDIRECT_URI:}
-  naver:
-    client-id: ${OAUTH_NAVER_CLIENT_ID:}
-    client-secret: ${OAUTH_NAVER_CLIENT_SECRET:}
-    redirect-uri: ${OAUTH_NAVER_REDIRECT_URI:}
-
-s3:
-  endpoint: ${S3_ENDPOINT:http://localhost:9000}
-  region: ${S3_REGION:us-east-1}
-  access-key: ${S3_ACCESS_KEY:}
-  secret-key: ${S3_SECRET_KEY:}
-  bucket: ${S3_BUCKET:turtle-photos}
-  public-url: ${S3_PUBLIC_URL:http://localhost:9000}
-  presigned-ttl-seconds: ${S3_PRESIGNED_TTL_SECONDS:600}
+# ===== S3 / 기타 도메인별 설정은 application-{dev,prod}.yml에서 프로파일별 override =====
