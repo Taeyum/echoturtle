@@ -48,6 +48,7 @@ spring:
           min-idle: 2
     mongodb:
       uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/echoturtle_chat}
+      uuid-representation: standard
 
 logging:
   level:

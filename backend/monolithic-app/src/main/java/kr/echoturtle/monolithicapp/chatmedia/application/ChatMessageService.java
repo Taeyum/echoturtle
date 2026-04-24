@@ -8,7 +8,7 @@ import kr.echoturtle.monolithicapp.chatmedia.event.ChatMessageSentEvent;
 import kr.echoturtle.monolithicapp.chatmedia.infrastructure.persistence.ChatMessageRepository;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
-import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
+import kr.echoturtle.monolithicapp.engagement.application.RaidQueryService;
 import kr.echoturtle.monolithicapp.user.application.UserService;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +27,9 @@ import java.util.UUID;
  * MongoDB를 저장소로 사용하며, MongoDB 트랜잭션은 Spring @Transactional 범위 밖에서 처리된다.
  * 메시지 전송 후 {@link ChatMessageSentEvent}를 발행한다.</p>
  *
+ * <p>레이드 존재 여부 검증은 engagement 도메인 내부 저장소를 직접 참조하지 않고
+ * {@link RaidQueryService} ACL을 통해 수행한다 (cross-domain 의존 격리).</p>
+ *
  * @since 2026-04-23
  */
 @Slf4j
@@ -40,7 +43,7 @@ public class ChatMessageService {
     private static final int FETCH_SIZE = DEFAULT_PAGE_SIZE + 1;
 
     private final ChatMessageRepository chatMessageRepository;
-    private final RaidRepository raidRepository;
+    private final RaidQueryService raidQueryService;
     private final UserService userService;
     private final UuidV7Generator uuidV7Generator;
     private final ApplicationEventPublisher eventPublisher;
@@ -120,12 +123,14 @@ public class ChatMessageService {
     /**
      * 레이드 존재 여부를 검증한다.
      *
+     * <p>{@link RaidQueryService}를 통해 검증하여 engagement.infrastructure 직접 참조를 방지한다.</p>
+     *
      * @param raidId 검증할 레이드 ID
      * @throws BusinessException 레이드 미존재 시 (CHAT_001)
      * @since 2026-04-23
      */
     private void validateRaidExists(final UUID raidId) {
-        if (!this.raidRepository.existsById(raidId)) {
+        if (!this.raidQueryService.existsById(raidId)) {
             throw new BusinessException(ChatErrorCode.CHAT_RAID_NOT_FOUND);
         }
     }

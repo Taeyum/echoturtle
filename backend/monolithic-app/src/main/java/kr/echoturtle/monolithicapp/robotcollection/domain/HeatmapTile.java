@@ -83,6 +83,8 @@ public class HeatmapTile {
      * <p>동시 호출 시 lost update가 발생할 수 있다. write path 구현(PostgreSQL UPSERT 또는
      * Pessimistic Lock) 전까지 이 메서드를 직접 호출하지 않는다 (Issue #22).</p>
      *
+     * <p>후속 이슈 FU-004에서 {@code @Deprecated} 선언 및 대체 write path(UPSERT 또는 Pessimistic Lock) 도입 예정.</p>
+     *
      * @param delta 증가량. 양수이어야 한다
      * @since 2026-04-23
      */

@@ -23,7 +23,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -32,6 +34,10 @@ import java.util.UUID;
  *
  * <p>{@link RaidCompletedEvent}는 {@code AFTER_COMMIT} 단계에서 {@code RewardSettlementListener}를 트리거한다.</p>
  *
+ * <p>페이지 목록 조회 시 참여자 수를 단건 반복 조회하던 N+1 문제를 배치 조회로 전환하였다.
+ * {@link ParticipationRepository#countGroupByRaidId}를 통해 페이지 내 모든 레이드의 참여자 수를
+ * 한 번의 GROUP BY 쿼리로 가져온다.</p>
+ *
  * @since 2026-04-23
  */
 @Slf4j
@@ -39,6 +45,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class RaidLifecycleService {
+
+    private static final List<ParticipationStatus> ACTIVE_STATUSES =
+            List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED, ParticipationStatus.COMPLETED);
 
     private final RaidRepository raidRepository;
     private final ParticipationRepository participationRepository;
@@ -57,7 +66,8 @@ public class RaidLifecycleService {
         Objects.requireNonNull(raidId, "raidId must not be null");
         final Raid raid = this.raidRepository.findById(raidId)
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
-        return RaidResponse.from(raid, this.currentCount(raidId));
+        final long count = this.singleCount(raidId);
+        return RaidResponse.from(raid, (int) count);
     }
 
     /**
@@ -80,11 +90,14 @@ public class RaidLifecycleService {
         if (raid.getStatus() != RaidStatus.COMPLETED || raid.getRaidType() != type) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
         }
-        return RaidResponse.from(raid, this.currentCount(raidId));
+        final long count = this.singleCount(raidId);
+        return RaidResponse.from(raid, (int) count);
     }
 
     /**
      * 레이드 유형별 목록을 페이지 조회한다.
+     *
+     * <p>배치 참여자 수 조회({@link ParticipationRepository#countGroupByRaidId})로 N+1을 방지한다.</p>
      *
      * @param type     레이드 유형
      * @param pageable 페이지 설정
@@ -94,11 +107,14 @@ public class RaidLifecycleService {
     public PageResponse<RaidResponse> findByType(final RaidType type, final Pageable pageable) {
         Objects.requireNonNull(type, "type must not be null");
         final Page<Raid> page = this.raidRepository.findByRaidType(type, pageable);
-        return PageResponse.of(page, r -> RaidResponse.from(r, this.currentCount(r.getId())));
+        final Map<UUID, Long> counts = this.batchCount(page);
+        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue()));
     }
 
     /**
      * COMPLETED 상태 레이드를 유형별로 페이지 조회한다 — 레이드 기록 조회용.
+     *
+     * <p>배치 참여자 수 조회로 N+1을 방지한다.</p>
      *
      * @param type     레이드 유형
      * @param pageable 페이지 설정
@@ -108,11 +124,14 @@ public class RaidLifecycleService {
     public PageResponse<RaidResponse> findCompletedByType(final RaidType type, final Pageable pageable) {
         Objects.requireNonNull(type, "type must not be null");
         final Page<Raid> page = this.raidRepository.findByRaidTypeAndStatus(type, RaidStatus.COMPLETED, pageable);
-        return PageResponse.of(page, r -> RaidResponse.from(r, this.currentCount(r.getId())));
+        final Map<UUID, Long> counts = this.batchCount(page);
+        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue()));
     }
 
     /**
      * 특정 생성자의 시민 레이드 목록을 페이지 조회한다 — "내가 만든 레이드" 조회용.
+     *
+     * <p>배치 참여자 수 조회로 N+1을 방지한다.</p>
      *
      * @param creatorId 생성자 ID
      * @param pageable  페이지 설정
@@ -122,7 +141,8 @@ public class RaidLifecycleService {
     public PageResponse<RaidResponse> findMyRaids(final UUID creatorId, final Pageable pageable) {
         Objects.requireNonNull(creatorId, "creatorId must not be null");
         final Page<Raid> page = this.raidRepository.findByCreatorIdAndRaidType(creatorId, RaidType.CITIZEN, pageable);
-        return PageResponse.of(page, r -> RaidResponse.from(r, this.currentCount(r.getId())));
+        final Map<UUID, Long> counts = this.batchCount(page);
+        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue()));
     }
 
     /**
@@ -181,7 +201,8 @@ public class RaidLifecycleService {
                 req.title(), req.description(), req.locationName(),
                 req.locationLat(), req.locationLng(), req.capacity(), req.scheduledAt());
         log.info("시민 레이드 수정 — raidId={}, actorId={}", raidId, actorId);
-        return RaidResponse.from(raid, this.currentCount(raidId));
+        final long count = this.singleCount(raidId);
+        return RaidResponse.from(raid, (int) count);
     }
 
     /**
@@ -238,10 +259,40 @@ public class RaidLifecycleService {
         log.info("레이드 완료 처리 — raidId={}, actorId={}", raidId, actorId);
     }
 
-    // APPLIED/VERIFIED/COMPLETED 상태 참여자 수 반환 — 페이지 목록 조회 시 N+1 발생 가능
-    private int currentCount(final UUID raidId) {
-        return (int) this.participationRepository.countByRaidIdAndStatusIn(
-                raidId,
-                List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED, ParticipationStatus.COMPLETED));
+    /**
+     * 페이지 결과에 포함된 레이드들의 참여자 수를 배치 조회하여 Map으로 반환한다.
+     *
+     * <p>단건 반복 조회(N+1) 대신 단일 GROUP BY 쿼리로 처리한다.</p>
+     *
+     * @param page 레이드 페이지
+     * @return raidId → 참여자 수 Map
+     * @since 2026-04-23
+     */
+    private Map<UUID, Long> batchCount(final Page<Raid> page) {
+        if (page.isEmpty()) {
+            return Map.of();
+        }
+        final List<UUID> raidIds = page.getContent().stream()
+                .map(Raid::getId)
+                .toList();
+        final List<Object[]> rows = this.participationRepository.countGroupByRaidId(raidIds, ACTIVE_STATUSES);
+        final Map<UUID, Long> result = new HashMap<>(rows.size());
+        for (final Object[] row : rows) {
+            result.put((UUID) row[0], ((Number) row[1]).longValue());
+        }
+        return result;
+    }
+
+    /**
+     * 단건 레이드의 현재 활성 참여자 수를 조회한다.
+     *
+     * <p>단건 조회(findById, updateCitizenRaid)에서는 배치가 불필요하므로 단건 count를 사용한다.</p>
+     *
+     * @param raidId 레이드 ID
+     * @return 활성 참여자 수
+     * @since 2026-04-23
+     */
+    private long singleCount(final UUID raidId) {
+        return this.participationRepository.countByRaidIdAndStatusIn(raidId, ACTIVE_STATUSES);
     }
 }

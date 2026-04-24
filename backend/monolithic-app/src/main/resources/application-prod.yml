@@ -51,6 +51,7 @@ spring:
           min-idle: 5
     mongodb:
       uri: ${SPRING_DATA_MONGODB_URI}
+      uuid-representation: standard
 
 server:
   tomcat:

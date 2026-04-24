@@ -1,9 +1,10 @@
 package kr.echoturtle.monolithicapp.robotcollection.application;
 
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.engagement.application.ParticipationQueryService;
+import kr.echoturtle.monolithicapp.engagement.application.RaidQueryService;
 import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
-import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
-import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
+import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.robotcollection.dto.HeatmapDetailResponse;
 import kr.echoturtle.monolithicapp.robotcollection.dto.HeatmapDetailResponse.HeatmapPoint;
 import kr.echoturtle.monolithicapp.robotcollection.dto.HeatmapDetailResponse.Stats;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -29,6 +31,11 @@ import java.util.UUID;
  * <p>레이드 존재 여부 검증, {@link TrashType} 유효성 검사, 타일 목록 조회,
  * 참여자 수·쓰레기 유형별 통계 집계를 담당한다. 모든 메서드는 읽기 전용 트랜잭션으로 실행된다.</p>
  *
+ * <p>engagement 도메인의 저장소(RaidRepository, ParticipationRepository)를 직접 참조하지 않고
+ * {@link RaidQueryService}, {@link ParticipationQueryService} ACL을 통해 접근한다
+ * (cross-domain 의존 격리). 참여자 수 조회는 배치 메서드({@link ParticipationQueryService#countActiveByRaidIds})를
+ * 사용하여 N+1 문제를 방지한다.</p>
+ *
  * @since 2026-04-23
  */
 @Service
@@ -36,10 +43,13 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class HeatmapService {
 
+    private static final List<ParticipationStatus> ACTIVE_STATUSES =
+            List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED, ParticipationStatus.COMPLETED);
+
     private final HeatmapRepository heatmapRepository;
     private final CollectionEventRepository eventRepository;
-    private final RaidRepository raidRepository;
-    private final ParticipationRepository participationRepository;
+    private final RaidQueryService raidQueryService;
+    private final ParticipationQueryService participationQueryService;
 
     /**
      * 레이드 ID 기준 히트맵 상세를 조회한다.
@@ -63,7 +73,7 @@ public class HeatmapService {
             }
         }
 
-        final var raid = this.raidRepository.findById(raidId)
+        final Raid raid = this.raidQueryService.findById(raidId)
                 .orElseThrow(() -> new BusinessException(RobotCollectionErrorCode.RCL_001));
 
         final List<HeatmapTile> tiles = this.resolveTiles(raidId, date, trashType);
@@ -72,9 +82,9 @@ public class HeatmapService {
                 .toList();
 
         final long totalCount = this.eventRepository.sumCountByRaidId(raidId);
-        final long participants = this.participationRepository.countByRaidIdAndStatusIn(
-                raidId,
-                List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED, ParticipationStatus.COMPLETED));
+        final Map<UUID, Long> participantCounts =
+                this.participationQueryService.countActiveByRaidIds(List.of(raidId), ACTIVE_STATUSES);
+        final long participants = participantCounts.getOrDefault(raidId, 0L);
 
         final List<Object[]> typeAgg = this.eventRepository.aggregateByRaidTrashType(raidId);
         final List<TrashTypeStat> collectionByType;
