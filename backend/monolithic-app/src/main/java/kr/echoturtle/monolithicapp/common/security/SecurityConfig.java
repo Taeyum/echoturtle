@@ -77,6 +77,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/oauth/**",
                                 "/api/v1/auth/token/refresh"
                         ).permitAll()
+                        // WebSocket 핸드셰이크 — SockJS HTTP 요청 허용 (STOMP 인증은 CONNECT 프레임에서 수행)
+                        .requestMatchers("/ws/chat/**").permitAll()
                         // 공개 GET — 조회 전용
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/raids/official",
