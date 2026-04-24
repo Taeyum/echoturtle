@@ -22,5 +22,8 @@ public enum ActivityType {
     PHOTO_UPLOADED,
 
     /** 뱃지 수여. */
-    BADGE_AWARDED
+    BADGE_AWARDED,
+
+    /** Optimistic Lock 재시도 한도 초과로 정산 실패. */
+    RETRY_EXCEEDED
 }
