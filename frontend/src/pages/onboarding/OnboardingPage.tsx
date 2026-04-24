@@ -180,7 +180,7 @@ function HandshakeVisual({ revealed }: { revealed: boolean }) {
         style={{
           backgroundImage: `url(${backgroundPng})`,
           backgroundSize: 'cover',
-          backgroundPosition: 'center',
+          backgroundPosition: 'center 30%',
         }}
         initial={{ opacity: 0 }}
         animate={{ opacity: revealed ? 1 : 0 }}
@@ -463,7 +463,7 @@ export default function OnboardingPage() {
           className="absolute inset-0"
         >
           {current === 0 ? null : current === 1 ? (
-            <div className="h-full w-full">
+            <div className="h-full w-full -translate-y-16">
               <TurtleScene variant="turtle" transparentBg cleanOnly />
             </div>
           ) : slide.scene === 'handshake' ? (
@@ -473,7 +473,7 @@ export default function OnboardingPage() {
               <motion.img
                 src={madTurtleImage}
                 alt="거북이 로봇"
-                className="max-h-[74%] max-w-[96%] -translate-y-12 object-contain"
+                className="max-h-[74%] max-w-[96%] -translate-y-28 object-contain"
                 initial={{ opacity: 0, scale: 0.7 }}
                 animate={{ opacity: 1, scale: 1, y: [0, -6, 0] }}
                 transition={{
