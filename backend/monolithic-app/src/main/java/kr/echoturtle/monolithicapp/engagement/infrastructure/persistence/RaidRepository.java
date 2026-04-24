@@ -87,4 +87,16 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Raid r where r.id = :id")
     Optional<Raid> findByIdForUpdate(@Param("id") UUID id);
+
+    /**
+     * 지정 상태 목록에 해당하는 레이드를 예정 일시 오름차순으로 최대 5건 조회한다 — 홈 화면 idle 카드용.
+     *
+     * <p>애플리케이션 레벨 Stream.limit(5) 대신 DB 레벨에서 TOP 5를 제한하여
+     * 불필요한 전체 로우 fetch를 방지한다.</p>
+     *
+     * @param statuses 조회할 상태 목록 (예: SCHEDULED)
+     * @return 예정 일시 오름차순 정렬된 레이드 목록 (최대 5건)
+     * @since 2026-04-23
+     */
+    List<Raid> findFirst5ByStatusInOrderByScheduledAtAsc(List<RaidStatus> statuses);
 }

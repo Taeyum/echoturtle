@@ -6,6 +6,8 @@ import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -104,4 +106,26 @@ public interface ParticipationRepository extends JpaRepository<Participation, UU
      * @since 2026-04-23
      */
     boolean existsByQrTokenUsed(String qrTokenUsed);
+
+    /**
+     * 복수 레이드의 활성 참여자 수를 단일 GROUP BY 쿼리로 집계한다 — N+1 방지용 배치 조회.
+     *
+     * <p>단건 {@link #countByRaidIdAndStatusIn}을 반복 호출하는 대신 이 메서드로
+     * 한 번의 쿼리에서 모든 레이드의 참여자 수를 조회한다.</p>
+     *
+     * @param raidIds  집계할 레이드 ID 목록
+     * @param statuses 집계 대상 상태 목록
+     * @return {@code Object[0]=raidId(UUID), Object[1]=count(Long)} 형태의 행 목록
+     * @since 2026-04-23
+     */
+    @Query("""
+            SELECT p.raidId, COUNT(p)
+            FROM Participation p
+            WHERE p.raidId IN :raidIds
+              AND p.status IN :statuses
+            GROUP BY p.raidId
+            """)
+    List<Object[]> countGroupByRaidId(
+            @Param("raidIds") List<UUID> raidIds,
+            @Param("statuses") List<ParticipationStatus> statuses);
 }
