@@ -1,17 +1,23 @@
 package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.engagement.domain.RankingWeeklySnapshot;
+import kr.echoturtle.monolithicapp.engagement.domain.Turtle;
 import kr.echoturtle.monolithicapp.engagement.dto.WeeklyRankingResponse;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RankingWeeklySnapshotRepository;
+import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.TurtleRepository;
 import kr.echoturtle.monolithicapp.user.application.UserService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -27,10 +33,12 @@ import java.util.List;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 @Transactional(readOnly = true)
 public class RankingService {
 
     private final RankingWeeklySnapshotRepository rankingRepository;
+    private final TurtleRepository turtleRepository;
     private final UserService userService;
 
     /**
@@ -67,5 +75,50 @@ public class RankingService {
                 .toList();
 
         return new WeeklyRankingResponse(week, entries);
+    }
+
+    /**
+     * 지정 기간의 주간 랭킹 스냅샷을 재산정하여 저장한다.
+     *
+     * <p>기존 동일 {@code weekStart} 스냅샷을 전량 삭제 후 재산정한다.
+     * {@link TurtleRepository#findAll()}로 전체 Turtle을 조회하여 {@code totalPoints} 내림차순으로 정렬하고
+     * 순위를 부여한 뒤 {@link RankingWeeklySnapshotRepository#saveAll}로 일괄 저장한다.</p>
+     *
+     * <p>Turtle 데이터가 없는 경우 삭제만 수행하고 저장 없이 종료한다.</p>
+     *
+     * @param weekStart 주간 시작일 (월요일)
+     * @param weekEnd   주간 종료일 (일요일)
+     * @since 2026-04-24
+     */
+    @Transactional
+    public void refreshWeeklySnapshot(final LocalDate weekStart, final LocalDate weekEnd) {
+        log.info("주간 랭킹 스냅샷 재산정 시작 — weekStart={}, weekEnd={}", weekStart, weekEnd);
+
+        int deleted = this.rankingRepository.deleteByWeekStart(weekStart);
+        log.info("기존 스냅샷 삭제 완료 — weekStart={}, deletedCount={}", weekStart, deleted);
+
+        List<Turtle> turtles = this.turtleRepository.findAll();
+        if (turtles.isEmpty()) {
+            log.info("랭킹 대상 Turtle 없음 — 스냅샷 생성 생략");
+            return;
+        }
+
+        List<Turtle> sorted = turtles.stream()
+                .sorted(Comparator.comparingInt(Turtle::getTotalPoints).reversed())
+                .toList();
+
+        List<RankingWeeklySnapshot> snapshots = new ArrayList<>(sorted.size());
+        for (int i = 0; i < sorted.size(); i++) {
+            Turtle turtle = sorted.get(i);
+            snapshots.add(RankingWeeklySnapshot.builder()
+                    .weekStart(weekStart)
+                    .userId(turtle.getUserId())
+                    .rank(i + 1)
+                    .points(turtle.getTotalPoints())
+                    .build());
+        }
+
+        this.rankingRepository.saveAll(snapshots);
+        log.info("주간 랭킹 스냅샷 저장 완료 — weekStart={}, count={}", weekStart, snapshots.size());
     }
 }
