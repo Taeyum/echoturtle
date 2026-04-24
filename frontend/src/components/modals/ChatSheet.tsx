@@ -102,20 +102,20 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-black/50 z-50 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-[2px]"
             onClick={handleClose}
           />
 
-          <motion.div
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 340, damping: 32 }}
-            className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-50 flex flex-col"
-            style={{ height: '75dvh' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex flex-col h-full bg-white rounded-t-3xl shadow-float overflow-hidden">
+          <div className="fixed inset-x-0 bottom-0 z-[70] flex justify-center" onClick={(e) => e.stopPropagation()}>
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 340, damping: 32 }}
+              className="flex w-full max-w-[430px] flex-col"
+              style={{ height: '75dvh' }}
+            >
+              <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-t-3xl bg-white shadow-float">
               <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 flex-shrink-0">
                 <div>
                   <p className="text-[15px] font-extrabold text-gray-900">💬 클린업 채팅</p>
@@ -134,7 +134,7 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 space-y-4">
                 {messages.length === 0 && (
                   <div className="text-center py-8">
                     <p className="text-[12px] font-semibold text-gray-300">아직 메시지가 없어요. 첫 메시지를 보내보세요.</p>
@@ -198,7 +198,7 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
                 )}
               </AnimatePresence>
 
-              <div className="flex items-center gap-2.5 px-4 py-3 border-t border-gray-100 flex-shrink-0 bg-white safe-bottom">
+              <div className="flex flex-shrink-0 items-center gap-2.5 border-t border-gray-100 bg-white px-4 py-3 safe-bottom">
                 <input
                   ref={inputRef}
                   type="text"
@@ -222,8 +222,9 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
                   <Send size={16} />
                 </button>
               </div>
-            </div>
-          </motion.div>
+              </div>
+            </motion.div>
+          </div>
         </>
       )}
     </AnimatePresence>

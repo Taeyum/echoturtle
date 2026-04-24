@@ -1,4 +1,4 @@
-﻿import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Settings } from 'lucide-react'
@@ -7,6 +7,7 @@ import { TURTLE_STAGES, BADGE_META, POINTS } from '@/constants/turtle'
 import { ROUTES } from '@/constants/routes'
 import TurtleIcon from '@/components/common/TurtleIcon'
 import type { MyTurtle, TurtleStage } from '@/types'
+import backgroundPng from '@/assets/background.png'
 
 const fadeUp = {
   hidden: { opacity: 0, y: 20 },
@@ -48,222 +49,269 @@ export default function MyTurtlePage() {
   const stages = Object.entries(TURTLE_STAGES) as [TurtleStage, { label: string; emoji: string; minLevel: number }][]
 
   return (
-    <div className="flex flex-col min-h-full bg-gray-50">
-      {/* Header */}
-      <header className="flex items-center justify-between h-14 px-4 bg-white border-b border-gray-100">
-        <h1 className="text-[16px] font-extrabold text-gray-900">내 거북이</h1>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-semibold text-gray-400">{turtle.stageName} {turtle.name}</span>
-          <button
-            onClick={() => navigate(ROUTES.MY_INFO)}
-            className="w-8 h-8 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center"
-          >
-            <Settings size={15} className="text-gray-500" />
-          </button>
-        </div>
-      </header>
+    <div
+      className="relative flex min-h-full flex-col overflow-hidden bg-[#eef9f5]"
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(244,255,251,0.96) 0%, rgba(237,249,255,0.96) 30%, rgba(248,250,252,0.98) 100%), url(${backgroundPng})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center top',
+      }}
+    >
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-white/45 blur-3xl" />
+        <div className="absolute left-[-48px] top-24 h-36 w-36 rounded-full bg-emerald-200/35 blur-3xl" />
+        <div className="absolute right-[-56px] top-44 h-44 w-44 rounded-full bg-sky-200/35 blur-3xl" />
+      </div>
 
-      {/* Hero — 초록 배경 */}
-      <motion.div
-        variants={fadeUp} initial="hidden" animate="visible" custom={0}
-        className="bg-mint-50 px-5 py-6 text-center"
-      >
-        <motion.div
-          className="text-[60px] leading-none mb-2"
-          animate={{ y: [0, -6, 0] }}
-          transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
+      <div className="relative z-10 flex-1 overflow-y-auto px-4 pb-24 pt-5">
+        <motion.section
+          variants={fadeUp}
+          initial="hidden"
+          animate="visible"
+          custom={0}
+          className="relative overflow-hidden rounded-[30px] border border-white/45 bg-white/58 p-5 shadow-[0_24px_60px_rgba(15,23,42,0.08)] backdrop-blur-xl"
         >
-          <TurtleIcon size={60} className="mx-auto" />
-        </motion.div>
-        <h2 className="text-[16px] font-extrabold text-turtle-eye">{turtle.name}</h2>
-        <p className="text-[11px] font-bold text-primary-600 mt-0.5 mb-3">
-          Lv.{turtle.level} · {turtle.stageName}
-        </p>
-
-        {/* EXP bar */}
-        <div className="h-[7px] bg-mint-200 rounded-full overflow-hidden mb-1">
-          <motion.div
-            className="h-full rounded-full bg-turtle-eye"
-            initial={{ width: 0 }}
-            animate={{ width: `${expPercent}%` }}
-            transition={{ duration: 1, ease: 'easeOut', delay: 0.3 }}
-          />
-        </div>
-        <div className="flex justify-between text-[10px] font-bold text-turtle-eye mb-3">
-          <span>{turtle.currentExp.toLocaleString()} / {turtle.nextLevelExp.toLocaleString()} EXP</span>
-          <span>Lv.{turtle.level + 1}까지 {(turtle.nextLevelExp - turtle.currentExp).toLocaleString()}</span>
-        </div>
-
-        {/* Stage pills */}
-        <div className="flex gap-1.5 justify-center flex-wrap">
-          {stages.map(([key, s], idx) => {
-            const isCurrent = key === turtle.stage
-            const isPast = s.minLevel < turtle.level
-
-            // 낮은 레벨 = 연한 초록, 높은 레벨 = 진한 초록
-            const pastColors = [
-              'bg-primary-100 text-primary-500', // Lv.1 알 — 연한 초록
-              'bg-primary-200 text-primary-700', // Lv.2 새끼 — 중간 초록
-              'bg-primary-400 text-white',       // Lv.3 수호자 — 진한 초록
-              'bg-gray-800 text-white',          // Lv.7 전설 — 어두운색
-            ]
-
-            return (
-              <div
-                key={key}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                  isCurrent
-                    ? 'bg-primary-600 text-white'
-                    : isPast
-                      ? pastColors[idx] ?? 'bg-mint-200 text-mint-600'
-                      : 'bg-gray-100 text-gray-400'
-                }`}
-              >
-                Lv.{s.minLevel} {s.label}
-              </div>
-            )
-          })}
-        </div>
-      </motion.div>
-
-      {/* Score row */}
-      <motion.div
-        variants={fadeUp} initial="hidden" animate="visible" custom={1}
-        className="grid grid-cols-3 border-b border-gray-100"
-      >
-        {[
-          { value: turtle.totalPoints, label: '총 점수', color: 'text-primary-600' },
-          { value: turtle.uploadCount, label: '업로드 수', color: 'text-gray-900' },
-          { value: turtle.raidCount, label: '레이드 참여', color: 'text-gray-900' },
-        ].map((s, i) => (
-          <div key={s.label} className={`bg-white py-3 text-center ${i > 0 ? 'border-l border-gray-100' : ''}`}>
-            <p className={`text-[20px] font-extrabold leading-none ${s.color}`}>{s.value.toLocaleString()}</p>
-            <p className="text-[10px] font-semibold text-gray-400 mt-1">{s.label}</p>
+          <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,0.24),rgba(110,231,183,0.08),rgba(125,211,252,0.16))]" />
+          <div className="relative flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[26px] font-black leading-[1.2] tracking-[-0.03em] text-slate-900">
+                {turtle.name}
+                <br />
+                함께 성장 중
+              </p>
+              <p className="mt-2 whitespace-nowrap text-[12px] font-medium leading-relaxed text-slate-500 sm:text-[13px]">
+                {turtle.stageName} 단계에서 다음 레벨을 향해 자라고 있어요.
+              </p>
+            </div>
+            <button
+              onClick={() => navigate(ROUTES.MY_INFO)}
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/50 bg-white/72 text-slate-500 shadow-[0_10px_24px_rgba(15,23,42,0.08)]"
+            >
+              <Settings size={17} />
+            </button>
           </div>
-        ))}
-      </motion.div>
 
-      <div className="px-4 py-4 space-y-4 pb-24">
-        {/* Ranking card — 그라데이션 */}
-        <motion.div
-          variants={fadeUp} initial="hidden" animate="visible" custom={2}
-          className="rounded-2xl p-4 pb-3"
-          style={{ background: 'linear-gradient(135deg, #0F6E56, #1D9E75)' }}
-        >
-          <p className="text-[11px] font-bold text-white/70 mb-2">🏆 전체 랭킹</p>
-          <div className="flex items-end gap-1 mb-1.5">
-            <span className="text-[36px] font-extrabold text-white leading-none">{ranking.rank}</span>
-            <span className="text-[14px] font-bold text-white/80 mb-1.5">위</span>
-            <div className="ml-auto text-right">
-              <p className="text-[22px] font-extrabold text-mint-200">상위 {ranking.topPercent}%</p>
-              <p className="text-[10px] font-semibold text-white/60">전체 {ranking.totalUsers.toLocaleString()}명 중</p>
+          <div className="relative mt-5 flex items-center gap-4">
+            <motion.div
+              className="relative flex h-[120px] w-[120px] shrink-0 items-center justify-center rounded-full bg-white/55"
+              animate={{ y: [0, -6, 0] }}
+              transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
+            >
+              <div className="absolute inset-0 rounded-full bg-white/55 blur-2xl" />
+              <TurtleIcon size={88} className="relative drop-shadow-[0_18px_28px_rgba(15,118,110,0.18)]" />
+            </motion.div>
+
+            <div className="min-w-0 flex-1">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">
+                  Lv.{turtle.level}
+                </span>
+                <span className="whitespace-nowrap rounded-full bg-sky-50 px-3 py-1 text-[11px] font-bold text-sky-700">
+                  {turtle.stageName}
+                </span>
+              </div>
+              <div className="mb-1 h-[8px] overflow-hidden rounded-full bg-slate-200/70">
+                <motion.div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${expPercent}%` }}
+                  transition={{ duration: 1, ease: 'easeOut', delay: 0.3 }}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] font-bold text-slate-500">
+                <span>
+                  {turtle.currentExp.toLocaleString()} / {turtle.nextLevelExp.toLocaleString()} EXP
+                </span>
+                <span>다음까지 {(turtle.nextLevelExp - turtle.currentExp).toLocaleString()}</span>
+              </div>
             </div>
           </div>
-          <div className="h-[5px] bg-white/20 rounded-full overflow-hidden mb-1">
-            <div
-              className="h-full rounded-full bg-mint-200"
-              style={{ width: `${100 - ranking.topPercent}%` }}
-            />
-          </div>
-          <p className="text-[10px] font-semibold text-white/60">
-            1위까지 {ranking.pointsToFirst.toLocaleString()}점 남았어요
-          </p>
-        </motion.div>
 
-        {/* Neighbors */}
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={3}>
-          <h3 className="text-[14px] font-extrabold text-gray-900 mb-2 px-1">내 주변 순위</h3>
-          <div className="rounded-xl overflow-hidden border border-gray-100">
-            {ranking.neighbors.map((n, idx) => (
-              <div
-                key={n.userId}
-                className={`flex items-center gap-2.5 px-3.5 py-2.5 ${
-                  n.isMe ? 'bg-mint-50' : 'bg-gray-50'
-                } ${idx > 0 ? 'border-t border-gray-100' : ''}`}
-              >
-                <span className={`w-6 text-center text-[12px] font-extrabold ${n.isMe ? 'text-turtle-eye' : 'text-gray-400'}`}>
-                  {n.rank}
-                </span>
-                {n.profileImageUrl ? (
-                  <img src={n.profileImageUrl} alt={n.nickname} className="w-7 h-7 rounded-full object-cover" />
-                ) : (
-                  <TurtleIcon size={24} />
-                )}
-                <div className="flex-1 min-w-0">
-                  <p className={`text-[12px] font-bold truncate ${n.isMe ? 'text-turtle-eye' : 'text-gray-800'}`}>
-                    {n.nickname}{n.isMe && ' (나)'}
-                  </p>
-                  <p className={`text-[10px] font-medium ${n.isMe ? 'text-primary-500' : 'text-gray-400'}`}>
-                    Lv.{n.level}{n.isMe && ` · ${n.stageName}`}
-                  </p>
-                </div>
-                <span className={`text-[13px] font-extrabold ${n.isMe ? 'text-turtle-eye' : 'text-gray-500'}`}>
-                  {n.totalPoints.toLocaleString()}점
-                </span>
-              </div>
-            ))}
-          </div>
-        </motion.div>
+          <div className="relative mt-4 flex flex-wrap justify-center gap-1">
+            {stages.map(([key, s], idx) => {
+              const isCurrent = key === turtle.stage
+              const isPast = s.minLevel < turtle.level
+              const pastColors = [
+                'bg-emerald-100 text-emerald-700',
+                'bg-emerald-200 text-emerald-800',
+                'bg-teal-500 text-white',
+                'bg-slate-800 text-white',
+              ]
 
-        {/* Badges */}
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={4}>
-          <h3 className="text-[14px] font-extrabold text-gray-900 mb-2 px-1">획득 뱃지</h3>
-          <div className="grid grid-cols-4 gap-3">
-            {turtle.badges.map((b) => {
-              const meta = BADGE_META[b.badgeType]
               return (
-                <div key={b.badgeId} className="flex flex-col items-center gap-1">
-                  <div
-                    className={`w-11 h-11 rounded-full flex items-center justify-center text-[20px] ${
-                      b.earned
-                        ? 'bg-mint-50 border-2 border-primary-500'
-                        : 'bg-gray-100 border-[1.5px] border-gray-200 opacity-40 grayscale'
-                    }`}
-                  >
-                    {meta.emoji}
-                  </div>
-                  <span className="text-[9px] font-bold text-gray-400 text-center">{meta.label}</span>
+                <div
+                  key={key}
+                  className={`rounded-full px-2 py-1 text-[9px] font-bold ${
+                    isCurrent
+                      ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 text-white'
+                      : isPast
+                        ? pastColors[idx] ?? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-white/70 text-slate-400'
+                  }`}
+                >
+                  Lv.{s.minLevel} {s.label}
                 </div>
               )
             })}
           </div>
-        </motion.div>
+        </motion.section>
 
-        {/* Point info */}
-        <motion.div
-          variants={fadeUp} initial="hidden" animate="visible" custom={5}
-          className="bg-mint-50 rounded-2xl px-4 py-3"
+        <motion.section
+          variants={fadeUp}
+          initial="hidden"
+          animate="visible"
+          custom={1}
+          className="mt-4 grid grid-cols-3 gap-2.5"
         >
-          <p className="text-[11px] font-extrabold text-turtle-eye mb-1.5">포인트 획득 방법</p>
-          <div className="flex gap-4">
-            <span className="text-[11px] font-semibold text-primary-600">📸 사진 업로드 +{POINTS.UPLOAD}P</span>
-            <span className="text-[11px] font-semibold text-primary-600">✅ QR 인증 +{POINTS.QR_VERIFY}P</span>
-          </div>
-        </motion.div>
+          {[
+            { value: turtle.totalPoints, label: '총 점수', color: 'text-emerald-600' },
+            { value: turtle.uploadCount, label: '업로드 수', color: 'text-slate-900' },
+            { value: turtle.raidCount, label: '클린업 참여', color: 'text-slate-900' },
+          ].map((s) => (
+            <div
+              key={s.label}
+              className="rounded-[24px] border border-white/45 bg-white/58 py-4 text-center shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg"
+            >
+              <p className={`text-[20px] font-extrabold leading-none ${s.color}`}>{s.value.toLocaleString()}</p>
+              <p className="mt-1 text-[10px] font-semibold text-slate-400">{s.label}</p>
+            </div>
+          ))}
+        </motion.section>
 
-        {/* Recent activity */}
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={6}>
-          <h3 className="text-[14px] font-extrabold text-gray-900 mb-2 px-1">최근 활동</h3>
-          {activities.length > 0 ? (
-            <div>
-              {activities.map((a, i) => (
+        <div className="mt-4 space-y-4">
+          <motion.section
+            variants={fadeUp}
+            initial="hidden"
+            animate="visible"
+            custom={2}
+            className="rounded-[28px] border border-white/45 p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg"
+            style={{
+              background:
+                'linear-gradient(145deg, rgba(16,185,129,0.84), rgba(20,184,166,0.78), rgba(56,189,248,0.7))',
+            }}
+          >
+            <p className="mb-2 text-[11px] font-bold text-white/72">전체 랭킹</p>
+            <div className="mb-1.5 flex items-end gap-1">
+              <span className="text-[36px] font-extrabold leading-none text-white">{ranking.rank}</span>
+              <span className="mb-1.5 text-[14px] font-bold text-white/80">위</span>
+              <div className="ml-auto text-right">
+                <p className="text-[22px] font-extrabold text-white">상위 {ranking.topPercent}%</p>
+                <p className="text-[10px] font-semibold text-white/70">전체 {ranking.totalUsers.toLocaleString()}명 중</p>
+              </div>
+            </div>
+            <div className="mb-1 h-[5px] overflow-hidden rounded-full bg-white/20">
+              <div className="h-full rounded-full bg-white/85" style={{ width: `${100 - ranking.topPercent}%` }} />
+            </div>
+            <p className="text-[10px] font-semibold text-white/70">1위까지 {ranking.pointsToFirst.toLocaleString()}점 남았어요</p>
+          </motion.section>
+
+          <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={3}>
+            <div className="mb-2 flex items-center justify-between px-1">
+              <h3 className="inline-flex items-center rounded-full border border-sky-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-sky-700 shadow-[0_8px_18px_rgba(56,189,248,0.08)]">
+                내 주변 순위
+              </h3>
+            </div>
+            <div className="overflow-hidden rounded-[26px] border border-white/45 bg-white/58 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+              {ranking.neighbors.map((n, idx) => (
                 <div
-                  key={a.activityId}
-                  className={`flex items-center gap-3 py-2.5 ${i > 0 ? 'border-t border-gray-100' : ''}`}
+                  key={n.userId}
+                  className={`flex items-center gap-2.5 px-4 py-3 ${
+                    n.isMe ? 'bg-emerald-50/75' : 'bg-transparent'
+                  } ${idx > 0 ? 'border-t border-white/45' : ''}`}
                 >
-                  <div className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                    i < 2 ? 'bg-primary-500' : 'bg-mint-300'
-                  }`} />
-                  <span className="flex-1 text-[12px] font-semibold text-gray-700">{a.description}</span>
-                  <span className="text-[12px] font-extrabold text-primary-600">+{a.points}</span>
-                  <span className="text-[10px] font-medium text-gray-400 w-14 text-right">{formatTimeAgo(a.createdAt)}</span>
+                  <span className={`w-6 text-center text-[12px] font-extrabold ${n.isMe ? 'text-emerald-700' : 'text-slate-400'}`}>
+                    {n.rank}
+                  </span>
+                  {n.profileImageUrl ? (
+                    <img src={n.profileImageUrl} alt={n.nickname} className="h-8 w-8 rounded-full object-cover" />
+                  ) : (
+                    <TurtleIcon size={28} />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className={`truncate text-[12px] font-bold ${n.isMe ? 'text-emerald-700' : 'text-slate-800'}`}>
+                      {n.nickname}
+                      {n.isMe && ' (나)'}
+                    </p>
+                    <p className={`text-[10px] font-medium ${n.isMe ? 'text-emerald-600' : 'text-slate-400'}`}>
+                      Lv.{n.level}
+                      {n.isMe && ` · ${n.stageName}`}
+                    </p>
+                  </div>
+                  <span className={`text-[13px] font-extrabold ${n.isMe ? 'text-emerald-700' : 'text-slate-500'}`}>
+                    {n.totalPoints.toLocaleString()}점
+                  </span>
                 </div>
               ))}
             </div>
-          ) : (
-            <p className="text-[12px] font-medium text-gray-300 text-center py-6">아직 활동 기록이 없어요</p>
-          )}
-        </motion.div>
+          </motion.section>
+
+          <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={4}>
+            <div className="mb-2 flex items-center justify-between px-1">
+              <h3 className="inline-flex items-center rounded-full border border-emerald-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-emerald-700 shadow-[0_8px_18px_rgba(16,185,129,0.08)]">
+                획득 배지
+              </h3>
+            </div>
+            <div className="grid grid-cols-4 gap-3 rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+              {turtle.badges.map((b) => {
+                const meta = BADGE_META[b.badgeType]
+                return (
+                  <div key={b.badgeId} className="flex flex-col items-center gap-1">
+                    <div
+                      className={`flex h-12 w-12 items-center justify-center rounded-full text-[20px] ${
+                        b.earned
+                          ? 'border-2 border-emerald-400 bg-emerald-50'
+                          : 'border border-slate-200 bg-slate-100 opacity-40 grayscale'
+                      }`}
+                    >
+                      {meta.emoji}
+                    </div>
+                    <span className="text-center text-[9px] font-bold text-slate-400">{meta.label}</span>
+                  </div>
+                )
+              })}
+            </div>
+          </motion.section>
+
+          <motion.section
+            variants={fadeUp}
+            initial="hidden"
+            animate="visible"
+            custom={5}
+            className="rounded-[26px] border border-white/45 bg-white/58 px-4 py-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg"
+          >
+            <p className="mb-2 text-[12px] font-extrabold text-slate-900">포인트 획득 방법</p>
+            <div className="flex flex-wrap gap-2">
+              <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-700">
+                사진 업로드 +{POINTS.UPLOAD}P
+              </span>
+              <span className="rounded-full bg-sky-50 px-3 py-1.5 text-[11px] font-semibold text-sky-700">
+                QR 인증 +{POINTS.QR_VERIFY}P
+              </span>
+            </div>
+          </motion.section>
+
+          <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={6}>
+            <div className="mb-2 flex items-center justify-between px-1">
+              <h3 className="inline-flex items-center rounded-full border border-slate-200/80 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-slate-700 shadow-[0_8px_18px_rgba(15,23,42,0.06)]">
+                최근 활동
+              </h3>
+            </div>
+            <div className="overflow-hidden rounded-[26px] border border-white/45 bg-white/58 px-4 py-2 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+              {activities.length > 0 ? (
+                activities.map((a, i) => (
+                  <div key={a.activityId} className={`flex items-center gap-3 py-3 ${i > 0 ? 'border-t border-white/45' : ''}`}>
+                    <div className={`h-2 w-2 flex-shrink-0 rounded-full ${i < 2 ? 'bg-emerald-500' : 'bg-sky-300'}`} />
+                    <span className="flex-1 text-[12px] font-semibold text-slate-700">{a.description}</span>
+                    <span className="text-[12px] font-extrabold text-emerald-600">+{a.points}</span>
+                    <span className="w-14 text-right text-[10px] font-medium text-slate-400">{formatTimeAgo(a.createdAt)}</span>
+                  </div>
+                ))
+              ) : (
+                <p className="py-8 text-center text-[12px] font-medium text-slate-300">아직 활동 기록이 없어요</p>
+              )}
+            </div>
+          </motion.section>
+        </div>
       </div>
     </div>
   )
@@ -271,19 +319,26 @@ export default function MyTurtlePage() {
 
 function TurtleSkeleton() {
   return (
-    <div className="flex flex-col min-h-full bg-gray-50 animate-pulse">
-      <div className="h-14 bg-white border-b border-gray-100 px-4 flex items-center">
-        <div className="w-24 h-5 bg-gray-200 rounded-lg" />
-      </div>
-      <div className="bg-mint-50 h-52" />
-      <div className="grid grid-cols-3 h-16 border-b border-gray-100">
-        {[0, 1, 2].map((i) => <div key={i} className="bg-white" />)}
-      </div>
-      <div className="px-4 py-4 space-y-4">
-        <div className="h-40 bg-gray-100 rounded-2xl" />
-        <div className="h-36 bg-gray-100 rounded-xl" />
+    <div
+      className="flex min-h-full flex-col animate-pulse bg-[#eef9f5]"
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(244,255,251,0.96) 0%, rgba(237,249,255,0.96) 30%, rgba(248,250,252,0.98) 100%), url(${backgroundPng})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center top',
+      }}
+    >
+      <div className="px-4 pb-24 pt-5">
+        <div className="h-[260px] rounded-[30px] bg-white/55" />
+        <div className="mt-4 grid grid-cols-3 gap-2.5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-20 rounded-[24px] bg-white/55" />
+          ))}
+        </div>
+        <div className="mt-4 space-y-4">
+          <div className="h-36 rounded-[28px] bg-white/55" />
+          <div className="h-40 rounded-[28px] bg-white/55" />
+        </div>
       </div>
     </div>
   )
 }
-

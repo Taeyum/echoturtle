@@ -40,7 +40,7 @@ export default function GlobalHeader() {
 
   return (
     <>
-      <header className="flex items-center justify-between h-14 px-4 bg-white sticky top-0 z-40 border-b border-gray-100">
+      <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-white/35 bg-white/70 px-4 backdrop-blur-xl shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
         <h1
           className="text-lg font-extrabold text-gray-900 flex items-center gap-1.5 cursor-pointer"
           onClick={() => navigate(ROUTES.HOME)}
@@ -52,7 +52,7 @@ export default function GlobalHeader() {
           {isLoggedIn ? (
             <button
               onClick={handleBellClick}
-              className="relative w-9 h-9 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center"
+              className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/50 bg-white/70 shadow-[0_8px_18px_rgba(15,23,42,0.08)]"
             >
               <Bell size={18} strokeWidth={2} className="text-gray-500" />
               {unreadCount > 0 && (
@@ -62,7 +62,7 @@ export default function GlobalHeader() {
           ) : (
             <button
               onClick={() => navigate(ROUTES.LOGIN)}
-              className="px-3 py-1.5 rounded-full bg-primary-500 text-white text-[12px] font-bold hover:bg-primary-600 transition-colors"
+              className="rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 px-3 py-1.5 text-[12px] font-bold text-white shadow-[0_12px_24px_rgba(14,165,233,0.2)] transition-all hover:brightness-105"
             >
               로그인
             </button>
@@ -101,7 +101,7 @@ export default function GlobalHeader() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-              className="fixed top-16 right-4 z-50 w-[calc(100%-32px)] max-w-[340px] bg-white rounded-2xl shadow-float border border-gray-100 overflow-hidden"
+              className="fixed top-16 right-4 z-50 w-[calc(100%-32px)] max-w-[340px] overflow-hidden rounded-[24px] border border-white/45 bg-white/78 shadow-[0_22px_48px_rgba(15,23,42,0.16)] backdrop-blur-xl"
             >
               <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
                 <span className="text-[14px] font-extrabold text-gray-900">알림</span>

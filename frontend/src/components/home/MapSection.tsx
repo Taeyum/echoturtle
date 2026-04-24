@@ -118,7 +118,7 @@ export default function MapSection({ turtles }: Props) {
 
   if (loadError) {
     return (
-      <div className="relative h-[220px] bg-gradient-to-br from-mint-50 via-primary-50 to-ocean-50 flex items-center justify-center flex-shrink-0">
+      <div className="mx-4 relative h-[236px] rounded-[28px] border border-white/45 bg-gradient-to-br from-mint-50/95 via-white/65 to-ocean-50/95 backdrop-blur-md shadow-[0_20px_50px_rgba(15,118,110,0.12)] flex items-center justify-center flex-shrink-0 overflow-hidden">
         <p className="text-[12px] font-semibold text-gray-400">
           지도를 불러올 수 없어요 (.env에 VITE_KAKAO_MAP_KEY 확인)
         </p>
@@ -127,14 +127,15 @@ export default function MapSection({ turtles }: Props) {
   }
 
   return (
-    <div className="relative h-[220px] flex-shrink-0">
+    <div className="mx-4 relative h-[236px] flex-shrink-0 overflow-hidden rounded-[28px] border border-white/45 bg-white/50 backdrop-blur-md shadow-[0_24px_60px_rgba(14,165,233,0.12)]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-16 bg-gradient-to-b from-white/28 to-transparent" />
       <div ref={containerRef} className="w-full h-full" />
 
       {/* 내 위치 버튼 */}
       <button
         onClick={handleMyLocation}
         disabled={locLoading || !mapReady}
-        className="absolute bottom-3 left-3 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/90 backdrop-blur shadow-card text-[11px] font-bold text-gray-600 hover:bg-white active:scale-95 transition-all disabled:opacity-50 z-10"
+        className="absolute bottom-3 left-3 flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/55 bg-white/82 backdrop-blur-md text-[11px] font-bold text-gray-700 shadow-[0_10px_24px_rgba(15,23,42,0.12)] hover:bg-white active:scale-95 transition-all disabled:opacity-50 z-10"
       >
         <RefreshCw size={13} className={locLoading ? 'animate-spin' : ''} />
         내 위치
@@ -142,7 +143,7 @@ export default function MapSection({ turtles }: Props) {
 
       {/* 로딩 오버레이 */}
       {!mapReady && !loadError && (
-        <div className="absolute inset-0 bg-gray-100 flex items-center justify-center">
+        <div className="absolute inset-0 bg-white/55 backdrop-blur-sm flex items-center justify-center">
           <div className="flex flex-col items-center gap-2">
             <span className="text-[32px] animate-bounce">🐢</span>
             <p className="text-[11px] font-semibold text-gray-400">지도 불러오는 중...</p>

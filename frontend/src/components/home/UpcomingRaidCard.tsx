@@ -14,41 +14,37 @@ export default function UpcomingRaidCard({ raid }: UpcomingRaidCardProps) {
 
   return (
     <div className="mx-4 mt-4">
-      <h2 className="text-sm font-bold text-gray-800 mb-2.5">다가오는 거북이 클린업</h2>
+      <h2 className="mb-2.5 text-sm font-bold text-slate-800">다가오는 거북이 클린업</h2>
 
-      <div className="bg-white rounded-2xl p-4 shadow-card border border-gray-100">
-        {/* Badges */}
-        <div className="flex items-center gap-2 mb-3">
-          <span className="px-2.5 py-1 rounded-full bg-ocean-100 text-ocean-600 text-[11px] font-bold">
+      <div className="rounded-[28px] border border-white/45 bg-white/55 p-4 backdrop-blur-xl shadow-[0_20px_48px_rgba(14,165,233,0.1)]">
+        <div className="mb-3 flex items-center gap-2">
+          <span className="rounded-full border border-sky-200/70 bg-sky-100/80 px-2.5 py-1 text-[11px] font-bold text-sky-700">
             {dday}
           </span>
-          <span className="px-2.5 py-1 rounded-full bg-primary-50 text-primary-600 text-[11px] font-bold">
+          <span className="rounded-full border border-emerald-200/70 bg-emerald-50/85 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
             예정
           </span>
         </div>
 
-        {/* Info */}
-        <h3 className="text-base font-extrabold text-gray-900 mb-1">
+        <h3 className="mb-1 text-base font-extrabold text-slate-900">
           {raid.title}
         </h3>
-        <p className="text-xs font-semibold text-gray-400 mb-1">{raid.location}</p>
-        <p className="text-xs font-semibold text-gray-400 mb-4">{formatDateTime(raid.scheduledAt)}</p>
+        <p className="mb-1 text-xs font-semibold text-slate-500">{raid.location}</p>
+        <p className="mb-4 text-xs font-semibold text-slate-500">{formatDateTime(raid.scheduledAt)}</p>
 
-        {/* Progress */}
-        <div className="h-2 bg-gray-100 rounded-full overflow-hidden mb-1.5">
+        <div className="mb-1.5 h-2 overflow-hidden rounded-full bg-slate-200/70">
           <div
-            className="h-full bg-gradient-to-r from-primary-400 to-primary-500 rounded-full transition-all duration-500"
+            className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-teal-400 to-sky-400 transition-all duration-500"
             style={{ width: `${Math.min(progressRate, 100)}%` }}
           />
         </div>
-        <p className="text-[10px] font-bold text-gray-400 mb-4">
+        <p className="mb-4 text-[10px] font-bold text-slate-500">
           {raid.participantCount}/{raid.targetCount}명 ({progressRate}%)
         </p>
 
-        {/* CTA */}
         <button
           onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
-          className="w-full py-3 rounded-xl bg-primary-500 text-white text-sm font-bold hover:bg-primary-600 active:bg-primary-700 transition-colors"
+          className="w-full rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3 text-sm font-bold text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)] transition-all hover:brightness-105 active:scale-[0.99]"
         >
           참여 신청하기
         </button>

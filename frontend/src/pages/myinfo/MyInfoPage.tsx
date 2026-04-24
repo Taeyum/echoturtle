@@ -2,27 +2,35 @@ import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Camera } from 'lucide-react'
+import { Camera, ChevronLeft } from 'lucide-react'
 import { userApi } from '@/api/user'
 import TurtleIcon from '@/components/common/TurtleIcon'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROUTES } from '@/constants/routes'
 import { registerPushSubscription, unregisterPushSubscription } from '@/utils/pushSubscription'
 import type { User, NotificationSettings } from '@/types'
+import backgroundPng from '@/assets/background.png'
 
 type MyInfoUser = User & { notificationSettings: NotificationSettings }
 
-/* ─── Toggle ─── */
-function Toggle({ value, onChange, disabled = false }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+function Toggle({
+  value,
+  onChange,
+  disabled = false,
+}: {
+  value: boolean
+  onChange: (v: boolean) => void
+  disabled?: boolean
+}) {
   return (
     <button
       onClick={() => onChange(!value)}
       disabled={disabled}
-      className="relative w-11 h-6 rounded-full transition-colors duration-200 flex-shrink-0"
-      style={{ background: value ? '#1D9E75' : 'rgba(0,0,0,0.08)' }}
+      className="relative h-6 w-11 flex-shrink-0 rounded-full transition-colors duration-200"
+      style={{ background: value ? '#14b8a6' : 'rgba(148,163,184,0.28)' }}
     >
       <motion.div
-        className="absolute top-[3px] w-[18px] h-[18px] bg-white rounded-full shadow-sm"
+        className="absolute top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow-sm"
         animate={{ left: value ? 21 : 3 }}
         transition={{ type: 'spring', stiffness: 500, damping: 30 }}
       />
@@ -30,40 +38,57 @@ function Toggle({ value, onChange, disabled = false }: { value: boolean; onChang
   )
 }
 
-/* ─── Delete modal ─── */
-function DeleteModal({ open, onClose, onConfirm, loading }: { open: boolean; onClose: () => void; onConfirm: () => void; loading: boolean }) {
+function DeleteModal({
+  open,
+  onClose,
+  onConfirm,
+  loading,
+}: {
+  open: boolean
+  onClose: () => void
+  onConfirm: () => void
+  loading: boolean
+}) {
   return (
     <AnimatePresence>
       {open && (
         <>
           <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/40 z-50" onClick={onClose}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/40"
+            onClick={onClose}
           />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[85%] max-w-[340px] bg-white rounded-2xl p-6 z-50 shadow-float"
-          >
-            <h3 className="text-[17px] font-extrabold text-gray-900 mb-2">정말 탈퇴하시겠어요?</h3>
-            <p className="text-[13px] font-medium text-gray-400 leading-relaxed mb-6">
-              탈퇴하면 거북이, 포인트, 뱃지 등<br />모든 데이터가 삭제되며 복구할 수 없어요.
-            </p>
-            <div className="flex gap-3">
-              <button onClick={onClose} className="flex-1 py-3 rounded-xl bg-gray-100 text-[14px] font-bold text-gray-600">취소</button>
-              <button onClick={onConfirm} disabled={loading} className="flex-1 py-3 rounded-xl bg-red-500 text-[14px] font-bold text-white">
-                {loading ? '처리 중...' : '탈퇴하기'}
-              </button>
-            </div>
-          </motion.div>
+          <div className="fixed inset-0 z-50 flex items-center justify-center px-5">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="w-full max-w-[340px] rounded-[28px] border border-white/45 bg-white/88 p-6 shadow-[0_30px_80px_rgba(15,23,42,0.18)] backdrop-blur-xl"
+            >
+              <h3 className="mb-2 text-[17px] font-extrabold text-slate-900">정말 탈퇴하시겠어요?</h3>
+              <p className="mb-6 text-[13px] font-medium leading-relaxed text-slate-500">
+                탈퇴하면 거북이, 포인트, 배지 등
+                <br />
+                모든 데이터가 삭제되며 복구할 수 없어요.
+              </p>
+              <div className="flex gap-3">
+                <button onClick={onClose} className="flex-1 rounded-2xl bg-slate-100 py-3 text-[14px] font-bold text-slate-600">
+                  취소
+                </button>
+                <button onClick={onConfirm} disabled={loading} className="flex-1 rounded-2xl bg-red-500 py-3 text-[14px] font-bold text-white">
+                  {loading ? '처리 중...' : '탈퇴하기'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
         </>
       )}
     </AnimatePresence>
   )
 }
 
-/* ─── Main ─── */
 export default function MyInfoPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -115,12 +140,21 @@ export default function MyInfoPage() {
 
   const deleteMutation = useMutation({
     mutationFn: () => userApi.deleteAccount(),
-    onSuccess: () => { storeLogout(); navigate(ROUTES.LOGIN, { replace: true }) },
+    onSuccess: () => {
+      storeLogout()
+      navigate(ROUTES.LOGIN, { replace: true })
+    },
   })
 
   function handleNicknameSave() {
-    if (nickname.length < 2 || nickname.length > 10) { setNicknameError('2~10자로 입력해주세요'); return }
-    if (/[^가-힣a-zA-Z0-9]/.test(nickname)) { setNicknameError('특수문자는 사용할 수 없어요'); return }
+    if (nickname.length < 2 || nickname.length > 10) {
+      setNicknameError('2~10자로 입력해주세요')
+      return
+    }
+    if (/[^가-힣a-zA-Z0-9]/.test(nickname)) {
+      setNicknameError('특수문자는 사용할 수 없어요')
+      return
+    }
     nicknameMutation.mutate(nickname)
   }
 
@@ -157,138 +191,161 @@ export default function MyInfoPage() {
   const socialLabel = userInfo?.socialProvider === 'kakao' ? '카카오 계정' : 'Google 계정'
 
   return (
-    <div className="flex flex-col min-h-full bg-white">
-      {/* Header */}
-      <header className="flex items-center justify-between h-14 px-4 bg-white border-b border-gray-100">
+    <div
+      className="relative flex min-h-full flex-col overflow-hidden bg-[#eef9f5]"
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(244,255,251,0.96) 0%, rgba(237,249,255,0.96) 30%, rgba(248,250,252,0.98) 100%), url(${backgroundPng})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center top',
+      }}
+    >
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-white/45 blur-3xl" />
+        <div className="absolute left-[-48px] top-24 h-36 w-36 rounded-full bg-emerald-200/35 blur-3xl" />
+        <div className="absolute right-[-56px] top-44 h-44 w-44 rounded-full bg-sky-200/35 blur-3xl" />
+      </div>
+
+      <header className="relative z-10 flex h-14 items-center px-4">
         <button
           onClick={() => navigate(-1)}
-          className="text-[13px] font-bold text-primary-600 bg-mint-50 px-2.5 py-1 rounded-lg"
+          className="inline-flex items-center gap-1 rounded-full border border-white/45 bg-white/70 px-3 py-1.5 text-[12px] font-bold text-slate-600 shadow-[0_8px_20px_rgba(15,23,42,0.06)] backdrop-blur-lg"
         >
-          ← 내 거북이
+          <ChevronLeft size={14} />
+          내 거북이
         </button>
-        <span className="text-[13px] font-bold text-gray-900">내 정보</span>
-        <div className="w-16" />
       </header>
 
-      <div className="flex-1 overflow-y-auto">
-        {/* Profile */}
-        <div className="py-6 text-center border-b border-gray-100">
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="relative w-[72px] h-[72px] rounded-full mx-auto mb-3 group"
-          >
-            {profileImage ? (
-              <img src={profileImage} alt="프로필" className="w-full h-full rounded-full object-cover border-[3px] border-primary-500" />
-            ) : (
-              <div className="w-full h-full rounded-full bg-mint-50 border-[3px] border-primary-500 flex items-center justify-center">
-                <TurtleIcon size={36} />
-              </div>
-            )}
-            <div className="absolute bottom-0 right-0 w-6 h-6 bg-primary-500 rounded-full flex items-center justify-center shadow-sm">
-              <Camera size={11} className="text-white" />
-            </div>
-          </button>
-          <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
-          <p className="text-[18px] font-extrabold text-gray-900 mb-1">{userInfo?.nickname ?? '...'}</p>
-          <p className="text-[12px] font-semibold text-gray-400">Lv.4 · 바다 수호자</p>
-        </div>
-
-        {/* 연결된 소셜 계정 */}
-        <div className="px-5 py-4 border-b border-gray-100">
-          <p className="text-[12px] font-bold text-gray-400 mb-2.5">연결된 소셜 계정</p>
-          <div className="flex items-center gap-3 px-3.5 py-3 bg-gray-50 rounded-xl">
-            <div className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 ${
-              userInfo?.socialProvider === 'kakao' ? 'bg-[#FEE500]' : 'bg-gray-200'
-            }`}>
-              {userInfo?.socialProvider === 'kakao' ? (
-                <svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2C6.477 2 2 6.149 2 11.25c0 3.223 1.726 6.078 4.38 7.854v3.271l3.995-2.198A11.26 11.26 0 0012 20.5c5.523 0 10-4.149 10-9.25S17.523 2 12 2z" fill="#3A1D1D"/></svg>
+      <div className="relative z-10 flex-1 overflow-y-auto px-4 pb-24 pt-1">
+        <section className="relative overflow-hidden rounded-[30px] border border-white/45 bg-white/58 p-5 shadow-[0_24px_60px_rgba(15,23,42,0.08)] backdrop-blur-xl">
+          <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,0.24),rgba(110,231,183,0.08),rgba(125,211,252,0.16))]" />
+          <div className="relative text-center">
+            <button onClick={() => fileInputRef.current?.click()} className="relative mx-auto mb-3 block h-[84px] w-[84px] rounded-full">
+              {profileImage ? (
+                <img src={profileImage} alt="프로필" className="h-full w-full rounded-full border-[3px] border-emerald-400 object-cover" />
               ) : (
-                <span className="text-[13px] font-bold text-gray-600">G</span>
-              )}
-            </div>
-            <div className="flex-1">
-              <p className="text-[13px] font-bold text-gray-800">{socialLabel}</p>
-              <p className="text-[11px] font-semibold text-gray-400">{userInfo?.socialEmail}</p>
-            </div>
-            <span className="text-[10px] font-bold text-primary-600 bg-mint-50 px-2 py-0.5 rounded-lg">연결됨</span>
-          </div>
-        </div>
-
-        {/* 닉네임 변경 */}
-        <div className="px-5 py-4 border-b border-gray-100">
-          <p className="text-[12px] font-bold text-gray-400 mb-2.5">닉네임 변경</p>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={nickname}
-              onChange={(e) => { setNickname(e.target.value); setNicknameError(''); setNicknameEditing(true) }}
-              maxLength={10}
-              onFocus={(e) => e.target.style.borderColor = '#1D9E75'}
-              onBlur={(e) => e.target.style.borderColor = 'rgba(0,0,0,0.08)'}
-              className="flex-1 py-2.5 px-3.5 text-[14px] font-bold text-gray-900 bg-gray-50 rounded-xl border-[1.5px] border-gray-100 outline-none transition-colors"
-              placeholder="닉네임"
-            />
-            <button
-              onClick={handleNicknameSave}
-              disabled={nicknameMutation.isPending}
-              className="px-4 py-2.5 rounded-xl bg-primary-500 text-white text-[13px] font-bold hover:bg-primary-600 transition-colors whitespace-nowrap disabled:opacity-50"
-            >
-              저장
-            </button>
-          </div>
-          {nicknameError ? (
-            <p className="text-[10px] font-semibold text-red-400 mt-1.5">{nicknameError}</p>
-          ) : (
-            <p className="text-[10px] font-semibold text-gray-400 mt-1.5">2~10자, 특수문자 제외</p>
-          )}
-        </div>
-
-        {/* 알림 설정 */}
-        <div className="px-5 py-4 border-b border-gray-100">
-          <p className="text-[12px] font-bold text-gray-400 mb-2.5">알림 설정</p>
-          <div className="space-y-3">
-            {[
-              { key: 'raidStart' as const, label: '레이드 시작 알림', desc: '신청한 레이드가 시작될 때' },
-              { key: 'pointsEarned' as const, label: '포인트 적립 알림', desc: '업로드·레이드 인증 완료 시' },
-              { key: 'raidEnd' as const, label: '레이드 종료 알림', desc: '참여한 레이드가 종료될 때' },
-            ].map(({ key, label, desc }) => (
-              <div key={key} className="flex items-center justify-between">
-                <div>
-                  <p className="text-[13px] font-bold text-gray-800">{label}</p>
-                  <p className="text-[10px] font-semibold text-gray-400">{desc}</p>
+                <div className="flex h-full w-full items-center justify-center rounded-full border-[3px] border-emerald-400 bg-white/72">
+                  <TurtleIcon size={42} />
                 </div>
-                <Toggle
-                  value={notifSettings[key]}
-                  onChange={(v) => handleNotificationToggle(key, v)}
-                  disabled={notifMutation.isPending || pushSyncing}
-                />
+              )}
+              <div className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-r from-emerald-500 to-sky-500 shadow-[0_8px_18px_rgba(16,185,129,0.2)]">
+                <Camera size={12} className="text-white" />
               </div>
-            ))}
+            </button>
+            <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
+
+            <p className="text-[24px] font-black tracking-[-0.03em] text-slate-900">{userInfo?.nickname ?? '...'}</p>
+            <p className="mt-1 text-[12px] font-semibold text-slate-500">{socialLabel}</p>
           </div>
-          {pushError && (
-            <p className="text-[10px] font-semibold text-red-400 mt-2">{pushError}</p>
-          )}
-        </div>
+        </section>
 
-        {/* 로그아웃 */}
-        <div className="px-5 py-4 border-b border-gray-100">
-          <button
-            onClick={() => { storeLogout(); navigate(ROUTES.HOME, { replace: true }) }}
-            className="w-full py-3 rounded-xl bg-gray-50 text-[14px] font-bold text-gray-500 border-[1.5px] border-gray-100 hover:bg-gray-100 transition-colors"
-          >
-            로그아웃
-          </button>
-        </div>
+        <div className="mt-4 space-y-4">
+          <section className="rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+            <div className="mb-3 flex items-center justify-between px-1">
+              <h3 className="inline-flex items-center rounded-full border border-sky-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-sky-700 shadow-[0_8px_18px_rgba(56,189,248,0.08)]">
+                연결된 계정
+              </h3>
+            </div>
+            <div className="flex items-center gap-3 rounded-[22px] bg-white/72 px-3.5 py-3">
+              <div
+                className={`flex h-10 w-10 items-center justify-center rounded-full ${
+                  userInfo?.socialProvider === 'kakao' ? 'bg-[#FEE500]' : 'bg-slate-200'
+                }`}
+              >
+                {userInfo?.socialProvider === 'kakao' ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2C6.477 2 2 6.149 2 11.25c0 3.223 1.726 6.078 4.38 7.854v3.271l3.995-2.198A11.26 11.26 0 0012 20.5c5.523 0 10-4.149 10-9.25S17.523 2 12 2z" fill="#3A1D1D"/></svg>
+                ) : (
+                  <span className="text-[13px] font-bold text-slate-600">G</span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-bold text-slate-800">{socialLabel}</p>
+                <p className="truncate text-[11px] font-semibold text-slate-400">{userInfo?.socialEmail}</p>
+              </div>
+              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">연결됨</span>
+            </div>
+          </section>
 
-        {/* 회원 탈퇴 */}
-        <div className="px-5 py-4 pb-8">
-          <p className="text-[11px] font-semibold text-gray-400 mb-2.5">계정 관리</p>
-          <button
-            onClick={() => setShowDeleteModal(true)}
-            className="w-full py-3 rounded-xl bg-transparent text-[13px] font-bold text-red-500 border-[1.5px] border-red-500 hover:bg-red-50 transition-colors"
-          >
-            회원 탈퇴
-          </button>
+          <section className="rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+            <div className="mb-3 flex items-center justify-between px-1">
+              <h3 className="inline-flex items-center rounded-full border border-emerald-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-emerald-700 shadow-[0_8px_18px_rgba(16,185,129,0.08)]">
+                닉네임 변경
+              </h3>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={nickname}
+                onChange={(e) => {
+                  setNickname(e.target.value)
+                  setNicknameError('')
+                  setNicknameEditing(true)
+                }}
+                maxLength={10}
+                className="flex-1 rounded-2xl border border-white/45 bg-white/75 px-3.5 py-3 text-[14px] font-bold text-slate-900 outline-none transition-colors focus:border-emerald-300"
+                placeholder="닉네임"
+              />
+              <button
+                onClick={handleNicknameSave}
+                disabled={nicknameMutation.isPending}
+                className="whitespace-nowrap rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 px-4 py-3 text-[13px] font-bold text-white shadow-[0_12px_28px_rgba(16,185,129,0.2)] disabled:opacity-50"
+              >
+                저장
+              </button>
+            </div>
+            {nicknameError ? (
+              <p className="mt-1.5 text-[10px] font-semibold text-red-400">{nicknameError}</p>
+            ) : (
+              <p className="mt-1.5 text-[10px] font-semibold text-slate-400">2~10자, 특수문자 제외</p>
+            )}
+          </section>
+
+          <section className="rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+            <div className="mb-3 flex items-center justify-between px-1">
+              <h3 className="inline-flex items-center rounded-full border border-slate-200/80 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-slate-700 shadow-[0_8px_18px_rgba(15,23,42,0.06)]">
+                알림 설정
+              </h3>
+            </div>
+            <div className="space-y-3">
+              {[
+                { key: 'raidStart' as const, label: '클린업 시작 알림', desc: '신청한 클린업이 시작될 때' },
+                { key: 'pointsEarned' as const, label: '포인트 적립 알림', desc: '업로드·인증 완료 시' },
+                { key: 'raidEnd' as const, label: '클린업 종료 알림', desc: '참여한 클린업이 종료될 때' },
+              ].map(({ key, label, desc }) => (
+                <div key={key} className="flex items-center justify-between rounded-[20px] bg-white/72 px-3.5 py-3">
+                  <div>
+                    <p className="text-[13px] font-bold text-slate-800">{label}</p>
+                    <p className="text-[10px] font-semibold text-slate-400">{desc}</p>
+                  </div>
+                  <Toggle
+                    value={notifSettings[key]}
+                    onChange={(v) => handleNotificationToggle(key, v)}
+                    disabled={notifMutation.isPending || pushSyncing}
+                  />
+                </div>
+              ))}
+            </div>
+            {pushError && <p className="mt-2 text-[10px] font-semibold text-red-400">{pushError}</p>}
+          </section>
+
+          <section className="rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+            <div className="grid gap-3">
+              <button
+                onClick={() => {
+                  storeLogout()
+                  navigate(ROUTES.HOME, { replace: true })
+                }}
+                className="w-full rounded-2xl border border-white/45 bg-white/72 py-3 text-[14px] font-bold text-slate-600"
+              >
+                로그아웃
+              </button>
+              <button
+                onClick={() => setShowDeleteModal(true)}
+                className="w-full rounded-2xl border border-red-200 bg-red-50/80 py-3 text-[13px] font-bold text-red-500"
+              >
+                회원 탈퇴
+              </button>
+            </div>
+          </section>
         </div>
       </div>
 
