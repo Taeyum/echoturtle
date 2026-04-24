@@ -1,0 +1,120 @@
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ROUTES } from '@/constants/routes'
+import { useAuthStore } from '@/stores/useAuthStore'
+
+// Pages
+import OnboardingPage       from '@/pages/onboarding/OnboardingPage'
+import HomePage             from '@/pages/home/HomePage'
+import RecordListPage       from '@/pages/record/RecordListPage'
+import RecordDetailPage     from '@/pages/record/RecordDetailPage'
+import UserRecordDetailPage from '@/pages/record/UserRecordDetailPage'
+import RaidPage             from '@/pages/raid/RaidPage'
+import RaidDetailPage       from '@/pages/raid/RaidDetailPage'
+import RaidCreatePage       from '@/pages/raid/RaidCreatePage'
+import MyTurtlePage         from '@/pages/turtle/MyTurtlePage'
+import QrSharePage          from '@/pages/share/QrSharePage'
+import LoginPage            from '@/pages/auth/LoginPage'
+import SignupPage           from '@/pages/auth/SignupPage'
+import SignupNicknamePage   from '@/pages/auth/SignupNicknamePage'
+import MyInfoPage           from '@/pages/myinfo/MyInfoPage'
+
+// Layout
+import BottomNav from '@/components/common/BottomNav'
+import GlobalHeader from '@/components/common/GlobalHeader'
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 1000 * 30,
+    },
+  },
+})
+
+/** 로그인 필요 라우트 */
+function PrivateRoute({ children }: { children: React.ReactNode }) {
+  const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
+  const location   = useLocation()
+  if (!isLoggedIn) {
+    return <Navigate to={ROUTES.LOGIN} state={{ from: location }} replace />
+  }
+  return <>{children}</>
+}
+
+/** BottomNav & GlobalHeader를 숨길 경로 */
+const NO_NAV_PATHS = [
+  ROUTES.ONBOARDING,
+  ROUTES.LOGIN,
+  ROUTES.SIGNUP,
+  ROUTES.SIGNUP_NICKNAME,
+]
+
+function shouldStartOnboarding(search: string) {
+  const params = new URLSearchParams(search)
+  const fromQr = params.get('from') === 'qr'
+  const onboardingDone = localStorage.getItem('onboarding_done') === 'true'
+  return fromQr && !onboardingDone
+}
+
+function Layout() {
+  const location = useLocation()
+  const showNav  = !NO_NAV_PATHS.some((p) => location.pathname.startsWith(p))
+
+  if (location.pathname === ROUTES.HOME && shouldStartOnboarding(location.search)) {
+    return <Navigate to={`${ROUTES.ONBOARDING}?from=qr`} replace />
+  }
+
+  if (location.pathname === ROUTES.ONBOARDING && !shouldStartOnboarding(location.search)) {
+    return <Navigate to={ROUTES.HOME} replace />
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      {showNav && <GlobalHeader />}
+      <main className={`flex-1 overflow-y-auto ${showNav ? 'pb-16' : ''}`}>
+        <Routes>
+          {/* 공개 라우트 */}
+          <Route path={ROUTES.ONBOARDING}    element={<OnboardingPage />} />
+          <Route path={ROUTES.HOME}          element={<HomePage />} />
+          <Route path={ROUTES.RECORD_LIST}   element={<RecordListPage />} />
+          <Route path={ROUTES.RECORD_DETAIL} element={<RecordDetailPage />} />
+          <Route path={ROUTES.USER_RECORD}   element={<UserRecordDetailPage />} />
+          <Route path={ROUTES.RAID}          element={<RaidPage />} />
+          <Route path={ROUTES.RAID_DETAIL}   element={<RaidDetailPage />} />
+          <Route path={ROUTES.SHARE}         element={<QrSharePage />} />
+          <Route path={ROUTES.LOGIN}         element={<LoginPage />} />
+          <Route path={ROUTES.SIGNUP}        element={<SignupPage />} />
+
+          {/* 로그인 필요 라우트 */}
+          <Route path={ROUTES.SIGNUP_NICKNAME} element={
+            <PrivateRoute><SignupNicknamePage /></PrivateRoute>
+          } />
+          <Route path={ROUTES.RAID_CREATE} element={
+            <PrivateRoute><RaidCreatePage /></PrivateRoute>
+          } />
+          <Route path={ROUTES.TURTLE} element={
+            <PrivateRoute><MyTurtlePage /></PrivateRoute>
+          } />
+          <Route path={ROUTES.MY_INFO} element={
+            <PrivateRoute><MyInfoPage /></PrivateRoute>
+          } />
+
+          {/* 404 → 홈 */}
+          <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
+        </Routes>
+      </main>
+      {showNav && <BottomNav />}
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <Layout />
+      </BrowserRouter>
+    </QueryClientProvider>
+  )
+}
