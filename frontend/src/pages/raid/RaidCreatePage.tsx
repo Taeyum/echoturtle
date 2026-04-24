@@ -7,6 +7,7 @@ import { raidApi } from '@/api/raid'
 import { ROUTES } from '@/constants/routes'
 import TurtleIcon from '@/components/common/TurtleIcon'
 import { isKakaoKeySet, loadKakaoMapSDK } from '@/utils/kakaoMap'
+import backgroundPng from '@/assets/background.png'
 
 const fadeUp = {
   hidden: { opacity: 0, y: 20 },
@@ -96,12 +97,13 @@ function MapPickerModal({
             className="fixed inset-0 bg-black/45 z-50"
             onClick={onClose}
           />
+          <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 30 }}
             transition={{ type: 'spring', stiffness: 320, damping: 30 }}
-            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[92%] max-w-[390px] bg-white rounded-2xl overflow-hidden z-50 shadow-float"
+            className="z-50 w-full max-w-[390px] overflow-hidden rounded-2xl bg-white shadow-float"
           >
             <div className="px-4 py-3 border-b border-gray-100">
               <p className="text-[14px] font-extrabold text-gray-900">지도에서 장소 선택</p>
@@ -141,6 +143,7 @@ function MapPickerModal({
               </div>
             </div>
           </motion.div>
+          </div>
         </>
       )}
     </AnimatePresence>
@@ -185,21 +188,34 @@ export default function RaidCreatePage() {
   }
 
   return (
-    <div className="flex flex-col min-h-full bg-white">
-      <header className="flex items-center h-14 px-4 bg-white border-b border-gray-100">
+    <div
+      className="relative flex min-h-full flex-col overflow-hidden bg-[#eef9f5]"
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(244,255,251,0.96) 0%, rgba(237,249,255,0.96) 30%, rgba(248,250,252,0.98) 100%), url(${backgroundPng})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center top',
+      }}
+    >
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-white/45 blur-3xl" />
+        <div className="absolute left-[-48px] top-24 h-36 w-36 rounded-full bg-emerald-200/35 blur-3xl" />
+        <div className="absolute right-[-56px] top-44 h-44 w-44 rounded-full bg-sky-200/35 blur-3xl" />
+      </div>
+
+      <header className="relative z-10 flex h-14 items-center border-b border-white/35 bg-white/70 px-4 backdrop-blur-xl shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
         <button onClick={() => navigate(-1)} className="mr-3">
           <ChevronLeft size={22} className="text-gray-600" />
         </button>
         <h1 className="text-[15px] font-extrabold text-gray-900">클린업 만들기</h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 pb-28">
+      <div className="relative z-10 flex-1 overflow-y-auto px-4 py-4 pb-28">
         <motion.div
           variants={fadeUp}
           initial="hidden"
           animate="visible"
           custom={0}
-          className="bg-mint-50 rounded-xl px-4 py-3 mb-5 flex items-center gap-2"
+          className="mb-5 flex items-center gap-2 rounded-[20px] border border-white/45 bg-white/58 px-4 py-3 backdrop-blur-lg shadow-[0_18px_40px_rgba(15,23,42,0.06)]"
         >
           <TurtleIcon size={18} />
           <span className="text-[12px] font-bold text-turtle-eye">로그인된 사용자만 클린업을 만들 수 있어요</span>
@@ -214,7 +230,7 @@ export default function RaidCreatePage() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="예: 충장로 봄맞이 클린데이"
-            className="w-full py-3 px-3.5 rounded-xl bg-gray-50 border-[1.5px] border-gray-100 text-[13px] font-semibold text-gray-900 outline-none focus:border-primary-400 transition-colors"
+            className="w-full rounded-2xl border border-white/45 bg-white/70 px-3.5 py-3 text-[13px] font-semibold text-gray-900 outline-none backdrop-blur-md transition-colors focus:border-primary-400"
           />
         </motion.div>
 
@@ -229,7 +245,7 @@ export default function RaidCreatePage() {
                 type="datetime-local"
                 value={startAt}
                 onChange={(e) => setStartAt(e.target.value)}
-                className="w-full py-2.5 px-3 rounded-xl bg-gray-50 border-[1.5px] border-gray-100 text-[12px] font-semibold outline-none focus:border-primary-400 transition-colors"
+                className="w-full rounded-2xl border border-white/45 bg-white/70 px-3 py-2.5 text-[12px] font-semibold outline-none backdrop-blur-md transition-colors focus:border-primary-400"
               />
             </div>
             <div className="flex-1">
@@ -238,7 +254,7 @@ export default function RaidCreatePage() {
                 type="datetime-local"
                 value={endAt}
                 onChange={(e) => setEndAt(e.target.value)}
-                className="w-full py-2.5 px-3 rounded-xl bg-gray-50 border-[1.5px] border-gray-100 text-[12px] font-semibold outline-none focus:border-primary-400 transition-colors"
+                className="w-full rounded-2xl border border-white/45 bg-white/70 px-3 py-2.5 text-[12px] font-semibold outline-none backdrop-blur-md transition-colors focus:border-primary-400"
               />
             </div>
           </div>
@@ -253,11 +269,11 @@ export default function RaidCreatePage() {
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             placeholder="예: 광주 동구 충장로 일대"
-            className="w-full py-3 px-3.5 rounded-xl bg-gray-50 border-[1.5px] border-gray-100 text-[13px] font-semibold text-gray-900 outline-none focus:border-primary-400 transition-colors"
+            className="w-full rounded-2xl border border-white/45 bg-white/70 px-3.5 py-3 text-[13px] font-semibold text-gray-900 outline-none backdrop-blur-md transition-colors focus:border-primary-400"
           />
           <button
             onClick={() => setShowMapPicker(true)}
-            className="w-full mt-1.5 py-2.5 rounded-xl bg-gray-50 border-[1.5px] border-dashed border-gray-200 text-[12px] font-bold text-gray-500"
+            className="mt-1.5 w-full rounded-2xl border border-dashed border-white/55 bg-white/64 py-2.5 text-[12px] font-bold text-gray-500 backdrop-blur-md"
           >
             <MapPin size={14} className="inline -mt-0.5" /> 지도에서 장소 선택하기
           </button>
@@ -275,7 +291,7 @@ export default function RaidCreatePage() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setTarget((t) => Math.max(5, t - 5))}
-              className="w-9 h-9 rounded-full bg-gray-50 border-[1.5px] border-gray-200 text-[18px] font-bold text-gray-500 flex items-center justify-center"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/45 bg-white/72 text-[18px] font-bold text-gray-500 backdrop-blur-md"
             >
               -
             </button>
@@ -285,7 +301,7 @@ export default function RaidCreatePage() {
             </div>
             <button
               onClick={() => setTarget((t) => Math.min(200, t + 5))}
-              className="w-9 h-9 rounded-full bg-mint-50 border-[1.5px] border-primary-400 text-[18px] font-bold text-primary-600 flex items-center justify-center"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50/85 text-[18px] font-bold text-primary-600"
             >
               +
             </button>
@@ -310,7 +326,7 @@ export default function RaidCreatePage() {
             onChange={(e) => setDescription(e.target.value.slice(0, 200))}
             placeholder="클린업에 대해 소개해 주세요.&#10;어떤 장소에서, 어떤 활동을 하는지 알려주세요!"
             rows={4}
-            className="w-full py-3 px-3.5 rounded-xl bg-gray-50 border-[1.5px] border-gray-100 text-[13px] font-semibold text-gray-900 outline-none focus:border-primary-400 transition-colors resize-none leading-relaxed"
+            className="w-full resize-none rounded-2xl border border-white/45 bg-white/70 px-3.5 py-3 text-[13px] font-semibold leading-relaxed text-gray-900 outline-none backdrop-blur-md transition-colors focus:border-primary-400"
           />
           <p className="text-[10px] font-semibold text-gray-400 text-right mt-1">{description.length} / 200자</p>
         </motion.div>
@@ -325,7 +341,7 @@ export default function RaidCreatePage() {
           disabled={!isValid || createMutation.isPending}
           className={`w-full py-4 rounded-xl text-[15px] font-extrabold transition-all ${
             isValid
-              ? 'bg-primary-500 text-white shadow-[0_8px_32px_rgba(34,197,94,0.3)]'
+              ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)]'
               : 'bg-gray-100 text-gray-300 cursor-not-allowed'
           }`}
         >
@@ -342,11 +358,12 @@ export default function RaidCreatePage() {
               exit={{ opacity: 0 }}
               className="fixed inset-0 bg-black/40 z-50"
             />
+            <div className="fixed inset-0 z-50 flex items-center justify-center px-5">
             <motion.div
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[85%] max-w-[320px] bg-white rounded-2xl p-6 z-50 shadow-float text-center"
+              className="w-full max-w-[320px] rounded-2xl bg-white p-6 text-center shadow-float"
             >
               <motion.div
                 animate={{ y: [0, -8, 0] }}
@@ -365,6 +382,7 @@ export default function RaidCreatePage() {
                 확인
               </motion.button>
             </motion.div>
+            </div>
           </>
         )}
       </AnimatePresence>

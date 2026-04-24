@@ -87,13 +87,13 @@ export default function UploadSheet({ open, raidId, raidType, lat, lng, onClose,
             onClick={handleClose}
           />
 
-          <motion.div
-            initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 340, damping: 32 }}
-            className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-50"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="bg-white rounded-t-3xl shadow-float overflow-hidden">
+          <div className="fixed inset-x-0 bottom-0 z-50 flex justify-center" onClick={(e) => e.stopPropagation()}>
+            <motion.div
+              initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 340, damping: 32 }}
+              className="w-full max-w-[430px]"
+            >
+              <div className="overflow-hidden rounded-t-3xl bg-white shadow-float">
               <div className="flex justify-center pt-3 pb-1">
                 <div className="w-10 h-1 rounded-full bg-gray-200" />
               </div>
@@ -223,8 +223,9 @@ export default function UploadSheet({ open, raidId, raidType, lat, lng, onClose,
                   </>
                 )}
               </div>
-            </div>
-          </motion.div>
+              </div>
+            </motion.div>
+          </div>
         </>
       )}
     </AnimatePresence>

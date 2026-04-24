@@ -8,10 +8,11 @@
     font-family: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
+    overflow-x: hidden;
   }
 
   #root {
-    @apply h-full max-w-[430px] mx-auto relative overflow-hidden bg-white;
+    @apply h-full max-w-[430px] mx-auto relative overflow-visible bg-white;
   }
 }
 

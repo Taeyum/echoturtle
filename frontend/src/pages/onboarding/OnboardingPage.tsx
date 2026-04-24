@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ROUTES } from '@/constants/routes'
@@ -6,6 +6,8 @@ import TurtleScene from '@/components/onboarding/TurtleScene'
 import backgroundGif from '@/assets/background.gif'
 import backgroundPng from '@/assets/background.png'
 import madTurtleImage from '@/assets/madturtle.png'
+import campaignGif from '@/assets/campaign.gif'
+import earthImage from '@/assets/earth.png'
 
 /* ─── slide data ─── */
 const SLIDES = [
@@ -134,12 +136,21 @@ const textSlide = {
   }),
 }
 
-/* ─── slide 4: handshake animation ─── */
-function HandshakeVisual() {
+/* ─── slide 4: campaign gif → background.png → handshake ─── */
+function HandshakeVisual({ revealed }: { revealed: boolean }) {
   const [taps, setTaps] = useState<{ id: number; x: number; y: number }[]>([])
   const emojis = ['💚', '🌱', '✨', '🌊', '♻️', '💫', '🐢', '🎉', '🌿', '💪']
+  const burstCenters = [
+    { left: '27%', top: '24%' },
+    { left: '58%', top: '22%' },
+    { left: '44%', top: '36%' },
+    { left: '72%', top: '40%' },
+    { left: '19%', top: '43%' },
+    { left: '53%', top: '31%' },
+  ]
 
   function handleTap(e: React.MouseEvent | React.TouchEvent) {
+    if (!revealed) return
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX
     const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY
@@ -152,65 +163,105 @@ function HandshakeVisual() {
 
   return (
     <div
-      className="w-full h-full flex items-center justify-center relative overflow-hidden"
+      className="w-full h-full relative overflow-hidden"
       onMouseDown={handleTap}
       onTouchStart={handleTap}
     >
-      {/* Handshake — pop in with bounce + pulse */}
-      <motion.div
-        className="absolute text-[160px] w-full text-center"
-        style={{ top: '18%' }}
-        initial={{ scale: 0, opacity: 0, rotate: -20 }}
-        animate={{ scale: [0, 1.1, 1], opacity: 1, rotate: 0 }}
-        transition={{
-          scale: { times: [0, 0.6, 1], duration: 0.8, delay: 0.3 },
-          opacity: { duration: 0.3, delay: 0.3 },
-          rotate: { duration: 0.6, delay: 0.3 },
-        }}
-      >
-        <motion.div
-          animate={{ scale: [1, 1.06, 1] }}
-          transition={{ delay: 2, duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
-        >
-          🤝
-        </motion.div>
-      </motion.div>
+      <motion.img
+        src={campaignGif}
+        alt="캠페인"
+        className="absolute inset-0 h-full w-full object-cover"
+        animate={{ opacity: revealed ? 0 : 1 }}
+        transition={{ duration: 1.5, ease: 'easeInOut' }}
+      />
 
-      {/* Glow behind */}
+      <motion.div
+        className="absolute inset-0"
+        style={{
+          backgroundImage: `url(${backgroundPng})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: revealed ? 1 : 0 }}
+        transition={{ duration: 1.5, ease: 'easeInOut' }}
+      />
+
+      <motion.div
+        className="pointer-events-none absolute bottom-0 left-0 right-0 h-[60%] bg-gradient-to-t from-black/50 via-black/20 to-transparent"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: revealed ? 1 : 0 }}
+        transition={{ duration: 1.2, delay: 0.4 }}
+      />
+
+      <div className="absolute inset-0 flex items-center justify-center" style={{ top: '-260px' }}>
+        <motion.div
+          initial={{ scale: 0, opacity: 0, rotate: -20 }}
+          animate={
+            revealed
+              ? { scale: [0, 1.15, 1], opacity: 1, rotate: 0 }
+              : { scale: 0, opacity: 0, rotate: -20 }
+          }
+          transition={{
+            scale: { times: [0, 0.6, 1], duration: 0.85, delay: 0.55 },
+            opacity: { duration: 0.3, delay: 0.55 },
+            rotate: { duration: 0.65, delay: 0.55 },
+          }}
+        >
+          <motion.img
+            src={earthImage}
+            alt="지구"
+            className="h-[1050px] w-[1050px] object-contain drop-shadow-[0_18px_32px_rgba(0,0,0,0.22)]"
+            animate={revealed ? { scale: [1, 1.05, 1], rotate: [0, -3, 3, 0] } : {}}
+            transition={{
+              scale: { delay: 6.8, duration: 2.8, repeat: Infinity, ease: 'easeInOut' },
+              rotate: { delay: 6.8, duration: 5, repeat: Infinity, ease: 'easeInOut' },
+            }}
+          />
+        </motion.div>
+      </div>
+
       <motion.div
         className="absolute left-1/2 -translate-x-1/2"
         style={{ top: '22%' }}
         initial={{ width: 0, height: 0, opacity: 0 }}
-        animate={{ width: 200, height: 200, opacity: 0.4 }}
-        transition={{ duration: 1, delay: 0.5, ease: 'easeOut' }}
+        animate={revealed ? { width: 200, height: 200, opacity: 0.4 } : { width: 0, height: 0, opacity: 0 }}
+        transition={{ duration: 1.1, delay: 0.8, ease: 'easeOut' }}
       >
-        <div className="w-full h-full rounded-full bg-green-300/40 blur-3xl" />
+        <div className="h-full w-full rounded-full bg-green-300/40 blur-3xl" />
       </motion.div>
 
-      {/* Initial sparkle burst */}
-      {['💚', '🌱', '✨', '🌊', '♻️', '💫', '🐢', '🎉'].map((emoji, i) => {
-        const angle = (i / 8) * Math.PI * 2
-        const radius = 90 + i * 12
-        return (
-          <motion.span
-            key={`init-${i}`}
-            className="absolute text-2xl"
-            style={{ top: '23%', left: '50%' }}
-            initial={{ x: 0, y: 0, opacity: 0, scale: 0 }}
-            animate={{
-              x: Math.cos(angle) * radius,
-              y: Math.sin(angle) * radius - 30,
-              opacity: [0, 1, 1, 0],
-              scale: [0, 1.3, 1, 0],
-            }}
-            transition={{ duration: 1.8, delay: 0.8 + i * 0.1, ease: 'easeOut' }}
-          >
-            {emoji}
-          </motion.span>
-        )
-      })}
+      {revealed &&
+        burstCenters.flatMap((center, centerIndex) =>
+          ['💚', '🌱', '✨', '🌊', '♻️', '💫', '🐢', '🎉'].map((emoji, i) => {
+            const angle = (i / 8) * Math.PI * 2
+            const radius = 54 + i * 13 + (centerIndex % 2 === 0 ? 16 : -10)
+            const offsetX = ((i % 3) - 1) * 18 + (centerIndex % 2 === 0 ? 14 : -12) + (centerIndex - 2) * 6
+            const offsetY = ((i % 2) * 14) - 10 + (centerIndex % 3 === 0 ? -12 : 6)
+            return (
+              <motion.span
+                key={`init-${centerIndex}-${i}`}
+                className="absolute text-2xl"
+                style={{ top: center.top, left: center.left }}
+                initial={{ x: 0, y: 0, opacity: 0, scale: 0 }}
+                animate={{
+                  x: Math.cos(angle) * radius + offsetX,
+                  y: Math.sin(angle) * radius - 20 + offsetY,
+                  opacity: [0, 1, 1, 0],
+                  scale: [0, 1.35, 1, 0],
+                }}
+                transition={{
+                  duration: 1.8,
+                  delay: 0.8 + centerIndex * 0.24 + i * 0.04,
+                  ease: 'easeOut',
+                }}
+              >
+                {emoji}
+              </motion.span>
+            )
+          }),
+        )}
 
-      {/* Tap-triggered particles */}
       {taps.map((tap) => (
         <div key={tap.id}>
           {Array.from({ length: 6 }).map((_, i) => {
@@ -219,7 +270,7 @@ function HandshakeVisual() {
             return (
               <motion.span
                 key={`${tap.id}-${i}`}
-                className="absolute text-xl pointer-events-none"
+                className="pointer-events-none absolute text-xl"
                 style={{ left: tap.x, top: tap.y }}
                 initial={{ x: 0, y: 0, opacity: 1, scale: 0.5 }}
                 animate={{
@@ -234,9 +285,8 @@ function HandshakeVisual() {
               </motion.span>
             )
           })}
-          {/* Tap ripple */}
           <motion.div
-            className="absolute rounded-full border-2 border-green-400/50 pointer-events-none"
+            className="pointer-events-none absolute rounded-full border-2 border-green-400/50"
             style={{ left: tap.x, top: tap.y, transform: 'translate(-50%, -50%)' }}
             initial={{ width: 0, height: 0, opacity: 0.6 }}
             animate={{ width: 120, height: 120, opacity: 0 }}
@@ -244,7 +294,6 @@ function HandshakeVisual() {
           />
         </div>
       ))}
-
     </div>
   )
 }
@@ -262,12 +311,12 @@ function WaveOverlay({ active }: { active: boolean }) {
           transition={{ type: 'spring', stiffness: 200, damping: 15, delay: 0.2 }}
           className="flex flex-col items-center"
         >
-          <p className="text-[13px] font-extrabold text-white tracking-widest uppercase mb-2 drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)]">
+          <p className="mb-2 text-[13px] font-extrabold uppercase tracking-widest text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)]">
             매년 바다로 유입되는 쓰레기
           </p>
           <div className="flex items-baseline gap-1">
             <motion.span
-              className="text-[64px] font-black tabular-nums leading-none drop-shadow-lg"
+              className="text-[64px] font-black leading-none tabular-nums drop-shadow-lg"
               style={{
                 background: 'linear-gradient(135deg, #ff6b4a, #ef4444)',
                 WebkitBackgroundClip: 'text',
@@ -293,18 +342,18 @@ function LiveBadge({ active }: { active: boolean }) {
       animate={{ opacity: 1, x: 0 }}
       transition={{ delay: 0.5, duration: 0.5 }}
     >
-      <div className="backdrop-blur-xl bg-white/80 border border-gray-200 rounded-2xl px-4 py-2.5 flex items-center gap-2.5 shadow-card">
+      <div className="flex items-center gap-2.5 rounded-2xl border border-gray-200 bg-white/80 px-4 py-2.5 shadow-card backdrop-blur-xl">
         <span className="relative flex h-2 w-2">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-500 opacity-75" />
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-75" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-green-500" />
         </span>
         <div>
-          <p className="text-[9px] font-bold text-gray-400 tracking-wider uppercase">
+          <p className="text-[9px] font-bold uppercase tracking-wider text-gray-400">
             오늘 수거량
           </p>
-          <p className="text-lg font-extrabold text-gray-900 tabular-nums leading-tight">
+          <p className="text-lg font-extrabold leading-tight tabular-nums text-gray-900">
             {count.toLocaleString()}
-            <span className="text-[10px] font-semibold text-gray-400 ml-1">건</span>
+            <span className="ml-1 text-[10px] font-semibold text-gray-400">건</span>
           </p>
         </div>
       </div>
@@ -318,11 +367,33 @@ export default function OnboardingPage() {
   const [current, setCurrent] = useState(0)
   const [direction, setDirection] = useState(1)
   const [touchStart, setTouchStart] = useState<number | null>(null)
+  const [handshakeRevealed, setHandshakeRevealed] = useState(false)
+  const [handshakeCycle, setHandshakeCycle] = useState(0)
 
   const slide = SLIDES[current]
   const isLast = current === SLIDES.length - 1
   const isFirst = current === 0
   const needsHighContrast = current <= 2
+  const hasTextCard = current <= 3
+  const needsReadableTextCard = current === 3
+  const showCampaignIntro = current === 3 && !handshakeRevealed
+  const effectiveBg = showCampaignIntro ? SLIDES[2].bg : slide.bg
+  const effectiveBackgroundStyle =
+    current === 0
+      ? {
+          backgroundImage: `url(${backgroundGif})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
+        }
+      : current === 1 || current === 2 || showCampaignIntro
+        ? {
+            backgroundImage: `url(${backgroundPng})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            backgroundRepeat: 'no-repeat',
+          }
+        : undefined
 
   function go(dir: number) {
     const next = current + dir
@@ -336,10 +407,10 @@ export default function OnboardingPage() {
     navigate(path, { replace: true })
   }
 
-  // swipe
   function handleTouchStart(e: React.TouchEvent) {
     setTouchStart(e.touches[0].clientX)
   }
+
   function handleTouchEnd(e: React.TouchEvent) {
     if (touchStart === null) return
     const diff = touchStart - e.changedTouches[0].clientX
@@ -350,30 +421,37 @@ export default function OnboardingPage() {
     setTouchStart(null)
   }
 
+  useEffect(() => {
+    if (current !== 3) {
+      setHandshakeRevealed(false)
+      return
+    }
+
+    let revealTimer: number | undefined
+    let cycleTimer: number | undefined
+
+    const startCycle = () => {
+      setHandshakeCycle((prev) => prev + 1)
+      setHandshakeRevealed(false)
+      revealTimer = window.setTimeout(() => setHandshakeRevealed(true), 5000)
+    }
+
+    startCycle()
+    cycleTimer = window.setInterval(startCycle, 8000)
+
+    return () => {
+      if (revealTimer) window.clearTimeout(revealTimer)
+      if (cycleTimer) window.clearInterval(cycleTimer)
+    }
+  }, [current])
+
   return (
     <div
-      className={`relative h-full overflow-hidden transition-all duration-700 bg-gradient-to-b ${slide.bg}`}
-      style={
-        current === 0
-          ? {
-              backgroundImage: `url(${backgroundGif})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-              backgroundRepeat: 'no-repeat',
-            }
-          : current === 1 || current === 2
-            ? {
-                backgroundImage: `url(${backgroundPng})`,
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-                backgroundRepeat: 'no-repeat',
-              }
-            : undefined
-      }
+      className={`relative h-full overflow-hidden bg-gradient-to-b transition-all duration-700 ${effectiveBg}`}
+      style={effectiveBackgroundStyle}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Scene — 3D or GIF */}
       <AnimatePresence mode="wait" custom={direction}>
         <motion.div
           key={slide.id + '-scene'}
@@ -385,17 +463,17 @@ export default function OnboardingPage() {
           className="absolute inset-0"
         >
           {current === 0 ? null : current === 1 ? (
-            <div className="w-full h-full">
+            <div className="h-full w-full">
               <TurtleScene variant="turtle" transparentBg cleanOnly />
             </div>
           ) : slide.scene === 'handshake' ? (
-            <HandshakeVisual />
+            <HandshakeVisual key={`handshake-${handshakeCycle}`} revealed={handshakeRevealed} />
           ) : slide.scene === 'gif' ? (
-            <div className="w-full h-full flex items-center justify-center">
+            <div className="flex h-full w-full items-center justify-center">
               <motion.img
                 src={madTurtleImage}
                 alt="거북이 로봇"
-                className="max-w-[96%] max-h-[74%] object-contain -translate-y-12"
+                className="max-h-[74%] max-w-[96%] -translate-y-12 object-contain"
                 initial={{ opacity: 0, scale: 0.7 }}
                 animate={{ opacity: 1, scale: 1, y: [0, -6, 0] }}
                 transition={{
@@ -412,24 +490,23 @@ export default function OnboardingPage() {
         </motion.div>
       </AnimatePresence>
 
-      {/* Slide 1 wave overlay */}
       <AnimatePresence>
         {current === 0 && <WaveOverlay active={current === 0} />}
       </AnimatePresence>
 
       {needsHighContrast && (
-        <div className="absolute bottom-0 left-0 right-0 h-[58%] bg-gradient-to-t from-black/45 via-black/20 to-transparent pointer-events-none" />
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[58%] bg-gradient-to-t from-black/45 via-black/20 to-transparent" />
       )}
 
-      {/* Live badge — rendered inside text area now */}
+      {needsReadableTextCard && (
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-[48%] bg-gradient-to-t from-black/70 via-black/45 to-transparent" />
+      )}
 
-      {/* Overlay UI */}
-      <div className="absolute inset-0 flex flex-col pointer-events-none z-20">
-        {/* Top bar */}
-        <div className="flex items-center justify-between px-5 pt-5 pb-2 pointer-events-auto">
-          <div className="flex-1 flex gap-1.5">
+      <div className="absolute inset-0 z-20 flex flex-col pointer-events-none">
+        <div className="flex items-center justify-between px-5 pb-2 pt-5 pointer-events-auto">
+          <div className="flex flex-1 gap-1.5">
             {SLIDES.map((_, i) => (
-              <div key={i} className="flex-1 h-[3px] rounded-full bg-black/10 overflow-hidden">
+              <div key={i} className="h-[3px] flex-1 overflow-hidden rounded-full bg-black/10">
                 <motion.div
                   className="h-full rounded-full"
                   initial={false}
@@ -445,17 +522,15 @@ export default function OnboardingPage() {
           {!isLast && (
             <button
               onClick={() => finish(ROUTES.HOME)}
-              className="ml-4 px-3 py-1.5 rounded-full text-[11px] font-extrabold text-white bg-black/35 border border-white/45 backdrop-blur-sm shadow-[0_4px_12px_rgba(0,0,0,0.35)] hover:bg-black/45 transition-colors"
+              className="ml-4 rounded-full border border-white/45 bg-black/35 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-[0_4px_12px_rgba(0,0,0,0.35)] backdrop-blur-sm transition-colors hover:bg-black/45"
             >
               건너뛰기
             </button>
           )}
         </div>
 
-        {/* Spacer — pushes text to bottom */}
         <div className="flex-1" />
 
-        {/* Text content */}
         <AnimatePresence mode="wait" custom={direction}>
           <motion.div
             key={slide.id + '-text'}
@@ -471,12 +546,12 @@ export default function OnboardingPage() {
               initial="hidden"
               animate="visible"
               exit={{ opacity: 0 }}
-              className="px-6 pb-2 pointer-events-auto"
+              className={`pointer-events-auto px-6 pb-2 ${needsReadableTextCard ? 'pb-3' : ''}`}
             >
               {slide.tag && (
                 <motion.div variants={fadeUp} className="mb-3">
                   <span
-                    className="inline-block px-3 py-1 rounded-full text-[11px] font-bold"
+                    className="inline-block rounded-full px-3 py-1 text-[11px] font-bold"
                     style={{
                       backgroundColor: `${slide.accent}15`,
                       color: slide.accent,
@@ -488,44 +563,73 @@ export default function OnboardingPage() {
                 </motion.div>
               )}
 
-              <motion.div variants={fadeUp} className="flex items-end justify-between gap-3 mb-3">
-              <h1
-                className={`text-[28px] font-extrabold leading-tight whitespace-pre-line ${
-                  needsHighContrast ? 'text-white drop-shadow-[0_3px_12px_rgba(0,0,0,0.5)]' : 'text-gray-900'
-                }`}
+              <div
+                className={
+                  hasTextCard
+                    ? needsReadableTextCard
+                      ? 'rounded-[28px] border border-white/12 bg-black/28 px-5 py-5 shadow-[0_18px_40px_rgba(0,0,0,0.24)] backdrop-blur-md'
+                      : 'rounded-[28px] border border-white/10 bg-black/18 px-5 py-5 shadow-[0_14px_32px_rgba(0,0,0,0.18)] backdrop-blur-sm'
+                    : ''
+                }
               >
-                  {slide.title.split(slide.highlight).map((part, i, arr) => (
-                    <span key={i}>
-                      {part}
-                      {i < arr.length - 1 && (
-                        <span style={{ color: 'highlightColor' in slide ? slide.highlightColor : slide.accent }}>{slide.highlight}</span>
-                      )}
-                    </span>
-                  ))}
-                </h1>
-                {current === 2 && <LiveBadge active={current === 2} />}
-              </motion.div>
+                <div className={needsReadableTextCard ? 'flex items-center justify-between gap-4' : ''}>
+                  <div className={needsReadableTextCard ? 'min-w-0 flex-1' : ''}>
+                    <motion.div variants={fadeUp} className="mb-3 flex items-end justify-between gap-3">
+                      <h1
+                        className={`whitespace-pre-line text-[28px] font-extrabold leading-tight ${
+                          needsHighContrast || needsReadableTextCard
+                            ? 'text-white drop-shadow-[0_3px_12px_rgba(0,0,0,0.5)]'
+                            : 'text-gray-900'
+                        }`}
+                      >
+                        {slide.title.split(slide.highlight).map((part, i, arr) => (
+                          <span key={i}>
+                            {part}
+                            {i < arr.length - 1 && (
+                              <span style={{ color: 'highlightColor' in slide ? slide.highlightColor : slide.accent }}>
+                                {slide.highlight}
+                              </span>
+                            )}
+                          </span>
+                        ))}
+                      </h1>
+                      {current === 2 && <LiveBadge active={current === 2} />}
+                    </motion.div>
 
-              <motion.p
-                variants={fadeUp}
-                className={`text-[14px] font-medium leading-relaxed whitespace-pre-line ${
-                  needsHighContrast ? 'text-white/90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]' : 'text-gray-400'
-                }`}
-              >
-                {slide.caption}
-              </motion.p>
+                    <motion.p
+                      variants={fadeUp}
+                      className={`whitespace-pre-line text-[14px] font-medium leading-relaxed ${
+                        needsHighContrast || needsReadableTextCard
+                          ? 'text-white/90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]'
+                          : 'text-gray-400'
+                      }`}
+                    >
+                      {slide.caption}
+                    </motion.p>
+                  </div>
+
+                  {needsReadableTextCard && (
+                    <motion.div
+                      variants={fadeUp}
+                      className="-ml-7 shrink-0 select-none text-[88px] leading-none text-white/90 drop-shadow-[0_8px_20px_rgba(0,0,0,0.35)]"
+                      aria-hidden="true"
+                    >
+                      🤝
+                    </motion.div>
+                  )}
+                </div>
+              </div>
             </motion.div>
           </motion.div>
         </AnimatePresence>
 
-        {/* Bottom controls */}
         <div className="px-6 pb-8 pt-4 pointer-events-auto">
           {!isLast ? (
             <motion.button
               whileTap={{ scale: 0.97 }}
               whileHover={{ scale: 1.01 }}
               onClick={() => go(1)}
-              className="w-full py-4 rounded-2xl text-[16px] font-bold transition-all duration-300"
+              className="w-full rounded-2xl py-4 text-[16px] font-bold transition-all duration-300"
               style={{
                 background: `linear-gradient(135deg, ${slide.accent}, ${slide.accent}cc)`,
                 color: 'white',
@@ -546,7 +650,7 @@ export default function OnboardingPage() {
                 transition={{ delay: 0.3 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => finish(ROUTES.RAID)}
-                className="w-full py-4 rounded-2xl text-[16px] font-bold text-white"
+                className="w-full rounded-2xl py-4 text-[16px] font-bold text-white"
                 style={{
                   background: 'linear-gradient(135deg, #22c55e, #16a34a)',
                   boxShadow: '0 8px 32px rgba(34,197,94,0.4)',
@@ -560,7 +664,7 @@ export default function OnboardingPage() {
                 transition={{ delay: 0.45 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => finish(ROUTES.HOME)}
-                className="w-full py-4 rounded-2xl text-[16px] font-bold text-gray-600 backdrop-blur-sm bg-white/70 border border-gray-200 hover:bg-white transition-colors shadow-sm"
+                className="w-full rounded-2xl border border-gray-200 bg-white/70 py-4 text-[16px] font-bold text-gray-600 shadow-sm backdrop-blur-sm transition-colors hover:bg-white"
               >
                 거북이 현황 보기
               </motion.button>
