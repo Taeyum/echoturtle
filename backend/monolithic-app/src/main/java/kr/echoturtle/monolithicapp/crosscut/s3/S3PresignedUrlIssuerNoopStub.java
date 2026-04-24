@@ -9,14 +9,15 @@ import java.time.Duration;
 /**
  * S3 Presigned URL 발급 No-op 스텁.
  *
- * <p>prod 프로파일이 아닌 환경(dev, test)에서 활성화된다.
- * 실제 S3/MinIO 연동 없이 더미 URL을 반환하여 로컬 개발 및 통합 테스트를 지원한다.</p>
+ * <p>test 프로파일에서만 활성화된다. 실제 S3/MinIO 연동 없이 더미 URL을 반환하여
+ * 자동화 테스트 환경에서 외부 의존성 없이 동작하도록 지원한다.
+ * dev/prod 환경에서는 {@link S3PresignedUrlIssuerAwsImpl}이 활성화된다.</p>
  *
  * @since 2026-04-23
  */
 @Slf4j
 @Component
-@Profile("!prod")
+@Profile("test")
 public class S3PresignedUrlIssuerNoopStub implements S3PresignedUrlIssuer {
 
     private static final String NOOP_URL_TEMPLATE = "https://noop.local/upload/%s";
