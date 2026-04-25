@@ -1,0 +1,137 @@
+package kr.echoturtle.monolithicapp;
+
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.junit.AnalyzeClasses;
+import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.library.freeze.FreezingArchRule;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+/**
+ * 프로덕션 코드의 아키텍처 규칙을 강제한다.
+ *
+ * <p>Step 1 (Task 002): {@code layeredArchitecture} + {@code noCycles} 최소 2 규칙 활성화.</p>
+ * <p>Step 2 (Task 003): {@code FreezingArchRule} baseline snapshot 생성.
+ * baseline: layered 168건, noCycles 125줄(auth↔common 사이클 등).</p>
+ * <p>Step 3 (Task 004): {@code GuestSessionFilter}/{@code JwtAuthFilter} 재배치 후 baseline 감소.
+ * 재배치 후 baseline: layered 165건, noCycles 83줄.</p>
+ * <p>Step 4 (Task 005): {@code commonHasNoDomainDependency} + {@code domainIsolation}
+ * + {@code namingConvention} strict 규칙 추가 및 baseline 0 수렴.</p>
+ * <p>Step 5 (Task 006): CI 게이트 등록.</p>
+ *
+ * <p>현재 도메인 패키지: {@code auth}, {@code user}, {@code engagement},
+ * {@code robotcollection}, {@code robotdevice}, {@code chatmedia}, {@code crosscut}, {@code common}.</p>
+ *
+ * <p>baseline 파일: {@code monolithic-app/archunit_store/} (팀 공유, .gitignore 제외).</p>
+ * <p>설정: {@code src/test/resources/archunit.properties} — {@code freeze.refreeze=false}.</p>
+ *
+ * @since 2026-04-25
+ */
+@AnalyzeClasses(
+        packages = "kr.echoturtle.monolithicapp",
+        importOptions = ImportOption.DoNotIncludeTests.class
+)
+class ArchitectureTest {
+
+    // =========================================================================
+    // Step 1+2: 기존 2 규칙 (FreezingArchRule — baseline 허용)
+    // =========================================================================
+
+    /**
+     * 계층형 아키텍처 의존성 방향을 강제한다.
+     *
+     * <p>기존 위반은 {@code archunit_store/} baseline으로 허용하고, 신규 위반만 즉시 실패시킨다.</p>
+     *
+     * <ul>
+     *   <li>api 계층은 어느 계층도 접근하지 않는다.</li>
+     *   <li>application 계층은 api 계층만 접근 가능하다.</li>
+     *   <li>domain 계층은 application, infrastructure 계층만 접근 가능하다.</li>
+     *   <li>infrastructure 계층은 application 계층만 접근 가능하다.</li>
+     * </ul>
+     */
+    @ArchTest
+    static final ArchRule layered = FreezingArchRule.freeze(
+            layeredArchitecture()
+                    .consideringAllDependencies()
+                    .layer("api").definedBy("..api..")
+                    .layer("application").definedBy("..application..")
+                    .layer("domain").definedBy("..domain..")
+                    .layer("infrastructure").definedBy("..infrastructure..")
+                    .whereLayer("api").mayNotBeAccessedByAnyLayer()
+                    .whereLayer("application").mayOnlyBeAccessedByLayers("api")
+                    .whereLayer("domain").mayOnlyBeAccessedByLayers("application", "infrastructure")
+                    .whereLayer("infrastructure").mayOnlyBeAccessedByLayers("application")
+    );
+
+    /**
+     * 최상위 도메인 슬라이스 간 순환 의존을 금지한다.
+     *
+     * <p>기존 위반은 {@code archunit_store/} baseline으로 허용하고, 신규 위반만 즉시 실패시킨다.</p>
+     * <p>패턴 {@code kr.echoturtle.monolithicapp.(*)..*} 의 첫 번째 캡처 그룹이 슬라이스 단위.</p>
+     */
+    @ArchTest
+    static final ArchRule noCycles = FreezingArchRule.freeze(
+            slices()
+                    .matching("kr.echoturtle.monolithicapp.(*)..")
+                    .should().beFreeOfCycles()
+    );
+
+    // =========================================================================
+    // Step 4: Strict 규칙 (FreezingArchRule 없음 — 신규 위반 즉시 실패)
+    // =========================================================================
+
+    /**
+     * {@code common} 패키지는 비즈니스 도메인 패키지에 의존하지 않는다.
+     *
+     * <p>{@code common}은 순수 유틸리티·설정·공통 오류 처리만 담당하며,
+     * 특정 도메인의 {@code .domain.} 하위 패키지를 참조해서는 안 된다.
+     * 이 규칙은 도메인 간 순환 의존 방지의 기반이 된다.</p>
+     *
+     * <p>대상 도메인: {@code user}, {@code auth}, {@code engagement},
+     * {@code robotcollection}, {@code robotdevice}, {@code chatmedia}.</p>
+     */
+    @ArchTest
+    static final ArchRule commonHasNoDomainDependency = noClasses()
+            .that().resideInAPackage("..common..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "..user.domain..",
+                    "..auth.domain..",
+                    "..engagement.domain..",
+                    "..robotcollection.domain..",
+                    "..robotdevice.domain..",
+                    "..chatmedia.domain..",
+                    "..chatmedia.photo.domain.."
+            )
+            .because("common 은 도메인에 독립적이어야 한다 — 도메인 간 순환 방지");
+
+    /**
+     * 각 도메인의 {@code .domain.} 패키지는 다른 도메인의 {@code .domain.} 패키지에 직접 의존하지 않는다.
+     *
+     * <p>도메인 모델 간 직접 참조 대신 애플리케이션 계층 경유 또는 이벤트 기반 통신을 사용한다.
+     * ArchUnit {@code slices().matching(...).should().notDependOnEachOther()} 패턴으로
+     * 모든 도메인 쌍(N×(N-1))의 교차 의존을 한 번에 강제한다.</p>
+     */
+    @ArchTest
+    static final ArchRule domainIsolation = slices()
+            .matching("kr.echoturtle.monolithicapp.(*).domain..")
+            .should().notDependOnEachOther()
+            .as("도메인 간 직접 의존 금지 — 애플리케이션 계층 경유");
+
+    /**
+     * {@code api} 패키지의 클래스 중 이름이 {@code Controller}로 끝나는 클래스는
+     * {@code @RestController} 또는 {@code @Controller} 어노테이션을 가져야 한다.
+     *
+     * <p>컨트롤러 네이밍 컨벤션과 Spring MVC 어노테이션 일관성을 강제한다.</p>
+     */
+    @ArchTest
+    static final ArchRule namingConvention = classes()
+            .that().resideInAPackage("..api..")
+            .and().haveSimpleNameEndingWith("Controller")
+            .should().beAnnotatedWith("org.springframework.web.bind.annotation.RestController")
+            .orShould().beAnnotatedWith("org.springframework.stereotype.Controller")
+            .as("api 패키지의 Controller 클래스는 @RestController 또는 @Controller 어노테이션을 가져야 한다");
+}
