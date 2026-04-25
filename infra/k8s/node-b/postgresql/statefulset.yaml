@@ -16,11 +16,11 @@ spec:
       labels:
         app: postgresql
     spec:
-      # nodeSelector:
-      #   role: db
+      nodeSelector:
+        role: db
       containers:
         - name: postgresql
-          image: postgres:16
+          image: postgres:16.4
           args: ["-c", "wal_level=logical", "-c", "max_replication_slots=4", "-c", "max_wal_senders=4"]
           ports:
             - containerPort: 5432
@@ -41,9 +41,9 @@ spec:
               mountPath: /docker-entrypoint-initdb.d
           resources:
             requests:
-              memory: "256Mi"
+              memory: "1Gi"
             limits:
-              memory: "512Mi"
+              memory: "2Gi"
       volumes:
         - name: init-scripts
           configMap:
@@ -53,6 +53,7 @@ spec:
         name: postgresql-data
       spec:
         accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
         resources:
           requests:
-            storage: 5Gi
+            storage: 20Gi

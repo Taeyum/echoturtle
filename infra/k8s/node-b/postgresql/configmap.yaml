@@ -4,6 +4,10 @@ metadata:
   name: postgresql-init
   namespace: data
 data:
+  00-create-extensions.sql: |
+    -- gen_random_uuid() 함수용
+    CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
   01-create-schemas.sql: |
     -- 서비스별 스키마 생성
     CREATE SCHEMA IF NOT EXISTS auth;
