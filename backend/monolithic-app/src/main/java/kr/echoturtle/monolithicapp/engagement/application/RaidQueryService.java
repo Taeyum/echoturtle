@@ -43,4 +43,14 @@ public interface RaidQueryService {
      * @since 2026-04-23
      */
     Optional<Raid> findById(UUID raidId);
+
+    /**
+     * 현재 진행 중인 레이드 수를 반환한다.
+     *
+     * <p>오늘의 수거 통계({@code today-stats}) 응답에서 {@code activeRaids} 필드 집계에 사용한다.</p>
+     *
+     * @return ACTIVE 상태 레이드 수. 0 이상의 정수
+     * @since 2026-04-26
+     */
+    int countActiveRaids();
 }

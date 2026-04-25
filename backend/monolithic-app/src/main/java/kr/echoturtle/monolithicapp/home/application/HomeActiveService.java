@@ -56,6 +56,7 @@ public class HomeActiveService {
         final Optional<Raid> activeRaid = this.raidRepository
                 .findTopByRaidTypeAndStatusOrderByStartAtDesc(RaidType.OFFICIAL, RaidStatus.ACTIVE);
         final TodayStatsResponse stats = this.collectionStatsService.today();
+        final long totalCollected = stats.todayStats().totalCollected();
         final long participants = activeRaid
                 .map(raid -> this.participationRepository.countByRaidIdAndStatusIn(
                         raid.getId(), ACTIVE_PARTICIPATION_STATUSES))
@@ -66,7 +67,7 @@ public class HomeActiveService {
                 .map(HomeActiveService::toRobotSummary)
                 .toList();
         final String motto = this.mottoPolicy.generate(new MottoContext(
-                stats.totalCount(),
+                totalCollected,
                 participants,
                 LocalDateTime.now(this.clock.withZone(KST))
         ));
@@ -74,13 +75,13 @@ public class HomeActiveService {
         return activeRaid
                 .map(raid -> new HomeActiveResponse(
                         true,
-                        new HomeActiveResponse.TodayStats(stats.totalCount(), participants),
+                        new HomeActiveResponse.TodayStats(totalCollected, participants),
                         toActiveRaidSummary(raid, participants),
                         robots,
                         motto))
                 .orElseGet(() -> new HomeActiveResponse(
                         false,
-                        new HomeActiveResponse.TodayStats(stats.totalCount(), 0L),
+                        new HomeActiveResponse.TodayStats(totalCollected, 0L),
                         null,
                         robots,
                         motto));
@@ -102,10 +103,13 @@ public class HomeActiveService {
     }
 
     private static HomeActiveResponse.RobotSummary toRobotSummary(final RobotDeviceResponse response) {
+        final RobotDeviceResponse.Location loc = response.location();
+        final Double lat = (loc != null) ? loc.latitude() : null;
+        final Double lng = (loc != null) ? loc.longitude() : null;
         return new HomeActiveResponse.RobotSummary(
                 response.robotCode(),
                 response.name(),
-                new HomeActiveResponse.Location(null, response.locationLat(), response.locationLng())
+                new HomeActiveResponse.Location(null, lat, lng)
         );
     }
 }

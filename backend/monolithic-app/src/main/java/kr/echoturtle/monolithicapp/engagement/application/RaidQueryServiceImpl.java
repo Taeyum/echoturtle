@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
+import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -49,5 +50,16 @@ public class RaidQueryServiceImpl implements RaidQueryService {
     public Optional<Raid> findById(final UUID raidId) {
         Objects.requireNonNull(raidId, "raidId는 필수입니다");
         return this.raidRepository.findById(raidId);
+    }
+
+    /**
+     * 현재 진행 중인 레이드 수를 반환한다.
+     *
+     * @return ACTIVE 상태 레이드 수. 0 이상의 정수
+     * @since 2026-04-26
+     */
+    @Override
+    public int countActiveRaids() {
+        return (int) this.raidRepository.countByStatus(RaidStatus.ACTIVE);
     }
 }
