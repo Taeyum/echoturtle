@@ -87,6 +87,7 @@ public class SecurityConfig {
                                 "/api/v1/raids/citizen",
                                 "/api/v1/raids/home/active",
                                 "/api/v1/raids/home/idle",
+                                "/api/v1/home/active",
                                 "/api/v2/home/active",
                                 "/api/v1/raids/{raidId}",
                                 "/api/v1/raid-records/official",

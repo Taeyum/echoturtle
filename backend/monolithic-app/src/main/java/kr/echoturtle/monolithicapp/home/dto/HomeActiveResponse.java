@@ -22,16 +22,44 @@ public record HomeActiveResponse(
         String mottoMessage
 ) {
 
+    /**
+     * 오늘의 수거·참여 통계 요약.
+     *
+     * @param totalCollected    오늘 총 수거 건수
+     * @param totalParticipants 오늘 활성 참여자 수
+     */
     public record TodayStats(long totalCollected, long totalParticipants) {
     }
 
+    /**
+     * 장소 좌표 정보.
+     *
+     * <p>{@code name}은 레이드 장소에만 존재하며, 로봇 위치에는 null 일 수 있다.</p>
+     *
+     * @param name 장소명 (없으면 null)
+     * @param lat  위도 (WGS84)
+     * @param lng  경도 (WGS84)
+     */
+    public record Location(String name, Double lat, Double lng) {
+    }
+
+    /**
+     * 활성 공식 레이드 요약.
+     *
+     * @param raidId               레이드 UUID
+     * @param type                 레이드 유형 (예: OFFICIAL)
+     * @param title                레이드 제목
+     * @param location             장소 좌표 정보
+     * @param capacity             정원
+     * @param verifiedParticipants 현재 활성 참여자 수
+     * @param startAt              시작 시각
+     * @param endAt                종료 시각
+     */
     public record ActiveRaidSummary(
             UUID raidId,
             String type,
             String title,
-            String locationName,
-            Double locationLat,
-            Double locationLng,
+            Location location,
             Integer capacity,
             long verifiedParticipants,
             OffsetDateTime startAt,
@@ -39,6 +67,13 @@ public record HomeActiveResponse(
     ) {
     }
 
-    public record RobotSummary(String robotCode, String name, Double latitude, Double longitude) {
+    /**
+     * 활성 로봇 위치 요약.
+     *
+     * @param robotCode 로봇 식별 코드
+     * @param name      로봇 표시명
+     * @param location  현재 위치 좌표 (name 은 null)
+     */
+    public record RobotSummary(String robotCode, String name, Location location) {
     }
 }

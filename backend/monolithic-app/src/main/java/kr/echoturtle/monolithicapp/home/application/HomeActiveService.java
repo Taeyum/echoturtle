@@ -93,9 +93,7 @@ public class HomeActiveService {
                 raid.getId(),
                 raid.getRaidType().name(),
                 raid.getTitle(),
-                raid.getLocationName(),
-                raid.getLocationLat(),
-                raid.getLocationLng(),
+                new HomeActiveResponse.Location(raid.getLocationName(), raid.getLocationLat(), raid.getLocationLng()),
                 raid.getCapacity(),
                 verifiedParticipants,
                 raid.getStartAt(),
@@ -107,8 +105,7 @@ public class HomeActiveService {
         return new HomeActiveResponse.RobotSummary(
                 response.robotCode(),
                 response.name(),
-                response.locationLat(),
-                response.locationLng()
+                new HomeActiveResponse.Location(null, response.locationLat(), response.locationLng())
         );
     }
 }
