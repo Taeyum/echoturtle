@@ -116,9 +116,10 @@ public class ParticipationService {
      * <p>동일한 {@code qr_token}이 이미 사용된 경우 ENG_007을 던진다.
      * 인증 후 {@link ParticipationVerifiedEvent}를 발행한다.</p>
      *
-     * <p>TOCTOU 대응: {@code existsByQrTokenUsed} 체크와 {@code markVerified} save 사이 동시 요청이 들어올 경우
-     * {@link DataIntegrityViolationException}을 catch하여 ENG_007로 매핑한다. {@code qr_token_used} 컬럼 UNIQUE 제약 DB migration은
-     * 후속 이슈 범위이며, 현재는 race window 축소만 가능 (동시성 완전 보장 불가).</p>
+     * <p>동시 스캔 race 는 V2 마이그레이션의 partial UNIQUE index
+     * {@code uq_engagement_participation_qr_token_used} 로 DB 레벨 방어된다.
+     * 경합 발생 시 {@link DataIntegrityViolationException}을 catch하여 ENG_007로 매핑하고
+     * 이미 인증된 Participation 을 반환한다.</p>
      *
      * @param participationId 인증할 참여 ID
      * @param req             QR 인증 요청 DTO (qrToken, verifiedAt)

@@ -8,8 +8,6 @@ import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtKeyProperties;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtTokenIssuer;
 import kr.echoturtle.monolithicapp.auth.infrastructure.persistence.RefreshTokenStore;
 import kr.echoturtle.monolithicapp.user.application.UserService;
-import kr.echoturtle.monolithicapp.user.dto.PromoteCommand;
-import kr.echoturtle.monolithicapp.user.dto.RegisterCommand;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,9 +25,9 @@ import java.util.UUID;
  * <p>처리 흐름:</p>
  * <ol>
  *   <li>provider 검증 + token exchange (외부 HTTP)</li>
- *   <li>UserService 호출: 게스트 세션 보유 시 promote, 없으면 createRegistered (각 메서드 내부 @Transactional)</li>
+ *   <li>UserService.findOrCreateOrPromote 호출: 게스트 세션 보유 시 승격, 없으면 신규 생성 또는 기존 회원 반환</li>
  *   <li>Access/Refresh JWT 발급 + RefreshTokenStore family 등록 (Redis)</li>
- *   <li>UserPromotedEvent 발행 (promote 경우)</li>
+ *   <li>UserPromotedEvent 발행 (게스트 승격 경우)</li>
  * </ol>
  *
  * <p>트랜잭션 경계 설계: 본 유스케이스는 OAuth 서버에 외부 HTTP 호출을 수행하므로
@@ -69,17 +67,12 @@ public class OAuthLoginUseCase {
         final OAuthClient client = this.registry.resolve(provider);
         final OAuthUserInfo info = client.exchange(req.authorizationCode(), req.redirectUri());
 
-        // 2. UserService 호출: 게스트 세션 보유 시 promote, 없으면 createRegistered
-        //    (각 메서드는 UserService 구현체 내부에서 자체 @Transactional 경계를 연다)
+        // 2. UserService 호출: 게스트 세션 보유 시 승격, 없으면 신규 생성 또는 기존 회원 반환
+        //    (UserServiceImpl.findOrCreateOrPromote 내부에서 단일 @Transactional 경계를 연다)
+        final UserService.UserOAuthResult result = this.userService.findOrCreateOrPromote(
+                info.email(), info.displayName(), info.provider(), info.externalId(), currentGuestUserId);
+        final UserResponse user = result.user();
         final boolean wasGuest = currentGuestUserId != null;
-        final UserResponse user;
-        if (wasGuest) {
-            user = this.userService.promoteToRegistered(currentGuestUserId,
-                    new PromoteCommand(info.email(), info.externalId(), info.provider(), info.displayName()));
-        } else {
-            user = this.userService.createRegistered(
-                    new RegisterCommand(info.email(), info.externalId(), info.provider(), info.displayName()));
-        }
 
         // 3. JWT 발급 (access + refresh + family) — Redis 작업, DB 트랜잭션 불필요
         final String access = this.issuer.issueAccess(user.id(), user.role(), user.accountState(), user.guestId());
@@ -94,7 +87,9 @@ public class OAuthLoginUseCase {
                     new UserPromotedEvent(user.id(), "GUEST", "REGISTERED", user.guestId()));
         }
 
-        final boolean isNewUser = wasGuest || user.promotedAt() != null;
+        // isNewUser: 이번 호출에서 실제로 생성 또는 승격이 발생한 경우에만 true
+        // (기존 회원 재로그인 시 false — F-3 버그 수정)
+        final boolean isNewUser = result.createdOrPromotedThisCall();
         final String signupStatus = (user.displayName() == null || user.displayName().isBlank())
                 ? "PROFILE_SETUP_REQUIRED" : "ACTIVE";
         final List<String> requiredActions = "PROFILE_SETUP_REQUIRED".equals(signupStatus)

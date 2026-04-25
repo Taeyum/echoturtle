@@ -3,6 +3,8 @@ spring:
     name: echoturtle-monolithic
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
+    group:
+      test: dev
   jackson:
     property-naming-strategy: LOWER_CAMEL_CASE
     default-property-inclusion: NON_NULL
