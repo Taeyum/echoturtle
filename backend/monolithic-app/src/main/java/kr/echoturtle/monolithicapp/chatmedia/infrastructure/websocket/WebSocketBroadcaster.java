@@ -52,7 +52,7 @@ public class WebSocketBroadcaster {
                 event.messageId(),
                 event.raidId(),
                 event.senderId(),
-                event.senderDisplayName(),
+                event.senderNickname(),
                 event.content(),
                 event.sentAt()
         );

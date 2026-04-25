@@ -57,7 +57,7 @@ public class UserController {
      * 현재 로그인한 사용자의 프로필(표시 이름)을 수정한다.
      *
      * @param principal JWT로부터 주입된 사용자 principal
-     * @param req       수정 요청 본문 (@Size(max=50) displayName)
+     * @param req       수정 요청 본문 (@Size(max=50) nickname)
      * @return 200 OK + 수정된 프로필 응답
      * @since 2026-04-23
      */

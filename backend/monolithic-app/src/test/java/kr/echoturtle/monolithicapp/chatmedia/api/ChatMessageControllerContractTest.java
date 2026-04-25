@@ -251,18 +251,63 @@ class ChatMessageControllerContractTest {
     }
 
     // ---------------------------------------------------------------------------
-    // TODO: M4 exit — senderNickname rename contract (Epic 06 Story 01 Task 006 완료 후 추가)
-    //
-    // 아래 케이스는 Epic 06 Story 00 ACCEPTED + Story 01 Task 006 완료 시점에 un-skip 한다.
-    //
-    // @Test
-    // @DisplayName("응답 messages[0].senderNickname 이 존재한다 (M4)")
-    // void sender_nickname_field_is_fixed() {
-    //     // Given: senderNickname 필드가 포함된 응답 stub
-    //     // When: GET /api/v1/chat/raids/{raidId}/messages
-    //     // Then:
-    //     //   jsonPath("$.messages[0].senderNickname").exists()
-    //     //   jsonPath("$.messages[0].senderDisplayName").doesNotExist()
-    // }
+    // M4 exit — senderNickname rename contract
+    // ---------------------------------------------------------------------------
+
+    /**
+     * senderNickname 필드가 응답에 존재하고, senderDisplayName 필드는 존재하지 않음을 고정한다.
+     */
+    @Nested
+    @DisplayName("senderNickname 응답 필드 contract (M4)")
+    class SenderNicknameFieldContract {
+
+        @Test
+        @DisplayName("응답 messages[0].senderNickname 이 존재한다")
+        void sender_nickname_field_exists_in_response() throws Exception {
+            // Given
+            final ChatMessageResponse message = new ChatMessageResponse(
+                    MESSAGE_ID,
+                    UUID.fromString(RAID_ID),
+                    UUID.randomUUID(),
+                    "닉네임",
+                    "안녕하세요",
+                    OffsetDateTime.now()
+            );
+            final ChatMessageCursorResponse stubResponse = new ChatMessageCursorResponse(
+                    List.of(message), null, false
+            );
+            given(chatMessageService.listMessages(any(UUID.class), any(), anyInt()))
+                    .willReturn(stubResponse);
+
+            // When & Then
+            mockMvc.perform(get("/api/v1/chat/raids/{raidId}/messages", RAID_ID))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.messages[0].senderNickname").value("닉네임"));
+        }
+
+        @Test
+        @DisplayName("응답 messages[0].senderDisplayName 필드는 존재하지 않는다")
+        void sender_display_name_field_must_not_exist_in_response() throws Exception {
+            // Given
+            final ChatMessageResponse message = new ChatMessageResponse(
+                    MESSAGE_ID,
+                    UUID.fromString(RAID_ID),
+                    UUID.randomUUID(),
+                    "닉네임",
+                    "안녕하세요",
+                    OffsetDateTime.now()
+            );
+            final ChatMessageCursorResponse stubResponse = new ChatMessageCursorResponse(
+                    List.of(message), null, false
+            );
+            given(chatMessageService.listMessages(any(UUID.class), any(), anyInt()))
+                    .willReturn(stubResponse);
+
+            // When & Then
+            mockMvc.perform(get("/api/v1/chat/raids/{raidId}/messages", RAID_ID))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.messages[0].senderDisplayName").doesNotExist());
+        }
+    }
     // ---------------------------------------------------------------------------
 }

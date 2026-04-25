@@ -8,19 +8,19 @@ import java.util.UUID;
 /**
  * 채팅 메시지 단건 응답 DTO.
  *
- * @param messageId         메시지 ID (UUIDv7 문자열, 커서로 활용 가능)
- * @param raidId            레이드 ID
- * @param senderId          발신자 사용자 ID
- * @param senderDisplayName 발신자 표시 이름
- * @param content           메시지 본문
- * @param sentAt            전송 일시
+ * @param messageId      메시지 ID (UUIDv7 문자열, 커서로 활용 가능)
+ * @param raidId         레이드 ID
+ * @param senderId       발신자 사용자 ID
+ * @param senderNickname 발신자 닉네임
+ * @param content        메시지 본문
+ * @param sentAt         전송 일시
  * @since 2026-04-23
  */
 public record ChatMessageResponse(
         String messageId,
         UUID raidId,
         UUID senderId,
-        String senderDisplayName,
+        String senderNickname,
         String content,
         OffsetDateTime sentAt
 ) {
@@ -37,7 +37,7 @@ public record ChatMessageResponse(
                 message.getId(),
                 message.getRaidId(),
                 message.getSenderId(),
-                message.getSenderDisplayName(),
+                message.getSenderNickname(),
                 message.getContent(),
                 message.getSentAt()
         );

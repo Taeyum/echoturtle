@@ -34,8 +34,8 @@ public class ChatMessage {
 
     private UUID senderId;
 
-    /** 발신자 표시 이름 — 전송 시점 스냅샷. */
-    private String senderDisplayName;
+    /** 발신자 닉네임 — 전송 시점 스냅샷. */
+    private String senderNickname;
 
     private String content;
 
@@ -46,14 +46,14 @@ public class ChatMessage {
             final String id,
             final UUID raidId,
             final UUID senderId,
-            final String senderDisplayName,
+            final String senderNickname,
             final String content,
             final OffsetDateTime sentAt
     ) {
         this.id = id;
         this.raidId = raidId;
         this.senderId = senderId;
-        this.senderDisplayName = senderDisplayName;
+        this.senderNickname = senderNickname;
         this.content = content;
         this.sentAt = sentAt;
     }
@@ -63,11 +63,11 @@ public class ChatMessage {
      *
      * <p>sentAt은 현재 시각으로 자동 설정된다.</p>
      *
-     * @param id                발급된 UUIDv7 문자열
-     * @param raidId            레이드 ID
-     * @param senderId          발신자 사용자 ID
-     * @param senderDisplayName 발신자 표시 이름
-     * @param content           메시지 본문
+     * @param id             발급된 UUIDv7 문자열
+     * @param raidId         레이드 ID
+     * @param senderId       발신자 사용자 ID
+     * @param senderNickname 발신자 닉네임
+     * @param content        메시지 본문
      * @return 생성된 ChatMessage 객체
      * @since 2026-04-23
      */
@@ -75,14 +75,14 @@ public class ChatMessage {
             final String id,
             final UUID raidId,
             final UUID senderId,
-            final String senderDisplayName,
+            final String senderNickname,
             final String content
     ) {
         return ChatMessage.builder()
                 .id(id)
                 .raidId(raidId)
                 .senderId(senderId)
-                .senderDisplayName(senderDisplayName)
+                .senderNickname(senderNickname)
                 .content(content)
                 .sentAt(OffsetDateTime.now())
                 .build();

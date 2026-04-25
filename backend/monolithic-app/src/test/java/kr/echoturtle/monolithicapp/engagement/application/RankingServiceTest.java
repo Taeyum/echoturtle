@@ -58,13 +58,13 @@ class RankingServiceTest {
         given(this.userService.findByIdIn(List.of(userId))).willReturn(Map.of(
                 userId,
                 new UserResponse(userId, "REGISTERED", "USER", null, "u@example.com",
-                        "랭커", null, null, null, null)
+                        "랭커", null, null, null, null)  // nickname = "랭커"
         ));
 
         final WeeklyRankingResponse response = this.rankingService.getWeekly(weekStart, 100);
 
         assertThat(response.entries()).hasSize(1);
-        assertThat(response.entries().get(0).displayName()).isEqualTo("랭커");
+        assertThat(response.entries().get(0).nickname()).isEqualTo("랭커");
         then(this.userService).should(never()).findById(any());
     }
 

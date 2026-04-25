@@ -62,15 +62,15 @@ public class RankingService {
                 .map(RankingWeeklySnapshot::getUserId)
                 .distinct()
                 .toList();
-        final Map<UUID, String> displayNamesByUserId = this.userService.findByIdIn(userIds)
+        final Map<UUID, String> nicknamesByUserId = this.userService.findByIdIn(userIds)
                 .entrySet()
                 .stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().displayName()));
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().nickname()));
 
         List<WeeklyRankingResponse.Entry> entries = rows.stream()
                 .map(snapshot -> new WeeklyRankingResponse.Entry(
                         snapshot.getUserId(),
-                        displayNamesByUserId.get(snapshot.getUserId()),
+                        nicknamesByUserId.get(snapshot.getUserId()),
                         snapshot.getRank(),
                         snapshot.getPoints()
                 ))

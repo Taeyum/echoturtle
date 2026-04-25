@@ -50,7 +50,7 @@ public interface UserService {
      * {@code isNewUser} 여부를 exhaustive 하게 결정한다.</p>
      *
      * @param email         OAuth provider로부터 받은 이메일
-     * @param displayName   OAuth provider로부터 받은 표시 이름 (nullable)
+     * @param nickname      OAuth provider로부터 받은 닉네임 (nullable)
      * @param provider      OAuth provider 식별자
      * @param externalId    OAuth provider의 사용자 고유 ID
      * @param guestUserId   현재 세션의 게스트 사용자 ID (게스트 세션 없으면 null)
@@ -58,7 +58,7 @@ public interface UserService {
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 이메일 중복 (USER_002), 사용자 미존재 (USER_001)
      * @since 2026-04-25
      */
-    UserCreationOutcome findOrCreateOrPromote(String email, String displayName, String provider,
+    UserCreationOutcome findOrCreateOrPromote(String email, String nickname, String provider,
                                               String externalId, UUID guestUserId);
 
     /**
@@ -114,7 +114,7 @@ public interface UserService {
      * 이메일 중복이면 {@code BusinessException(USER_002)}를 던진다.</p>
      *
      * @param guestUserId 전환 대상 게스트 사용자 ID
-     * @param command     전환 커맨드 (이메일, externalId, provider, displayName)
+     * @param command     전환 커맨드 (이메일, externalId, provider, nickname)
      * @return 전환 완료된 사용자 응답
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 사용자 미존재 (USER_001), 이미 등록됨 (USER_003), 이메일 중복 (USER_002)
      * @since 2026-04-23
@@ -136,7 +136,7 @@ public interface UserService {
      * <p>기존에 동일한 (provider, externalId) 연결이 존재하면 기존 사용자를 반환하여 중복 생성을 방지한다.
      * 이메일 중복이면 {@code BusinessException(USER_002)}를 던진다.</p>
      *
-     * @param command 등록 커맨드 (이메일, externalId, provider, displayName)
+     * @param command 등록 커맨드 (이메일, externalId, provider, nickname)
      * @return 생성되거나 기존 존재하는 사용자 응답
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 이메일 중복 시 (USER_002)
      * @since 2026-04-23
@@ -167,7 +167,7 @@ public interface UserService {
      * 현재 로그인한 사용자의 프로필을 수정한다.
      *
      * @param userId 사용자 ID
-     * @param req    수정 요청 (displayName)
+     * @param req    수정 요청 (nickname)
      * @return 수정된 프로필 응답
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 사용자 미존재 시 (USER_001)
      * @since 2026-04-23
@@ -178,7 +178,7 @@ public interface UserService {
      * 현재 로그인한 사용자를 탈퇴(소프트 삭제)한다.
      *
      * <p>PII를 익명화하고 {@code anonymizedAt}을 설정한다. DB의 {@code users_state_role_consistency}
-     * 제약에 따라 익명화 후 email/displayName/guestId가 모두 NULL이 된다.</p>
+     * 제약에 따라 익명화 후 email/nickname/guestId가 모두 NULL이 된다.</p>
      *
      * @param userId 사용자 ID
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 사용자 미존재 시 (USER_001)

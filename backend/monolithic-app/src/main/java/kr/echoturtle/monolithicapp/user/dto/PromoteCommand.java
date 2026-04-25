@@ -13,15 +13,15 @@ import jakarta.validation.constraints.NotBlank;
  * <p>필드명은 auth 도메인 호출부({@code OAuthLoginUseCase})와의 하위 호환을 위해
  * {@code externalId}/{@code provider}로 유지한다.</p>
  *
- * @param email       이메일 주소 (OAuth provider 동의에 따라 없을 수 있음 — nullable)
- * @param externalId  OAuth provider 측 사용자 ID
- * @param provider    OAuth provider 식별자 (KAKAO/GOOGLE/NAVER)
- * @param displayName 표시 이름 (nullable)
+ * @param email      이메일 주소 (OAuth provider 동의에 따라 없을 수 있음 — nullable)
+ * @param externalId OAuth provider 측 사용자 ID
+ * @param provider   OAuth provider 식별자 (KAKAO/GOOGLE/NAVER)
+ * @param nickname   닉네임 (nullable)
  * @since 2026-04-23
  */
 public record PromoteCommand(
         @Email String email,
         @NotBlank String externalId,
         @NotBlank String provider,
-        String displayName
+        String nickname
 ) {}

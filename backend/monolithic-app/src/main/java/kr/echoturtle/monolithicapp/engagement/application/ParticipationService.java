@@ -264,7 +264,7 @@ public class ParticipationService {
                 raid.getId(),
                 raid.getTitle(),
                 raid.getLocationName(),
-                user.displayName(),
+                user.nickname(),
                 participation.getVerifiedAt(),
                 "/share-cards/" + participation.getId() + ".png"
         );
@@ -272,7 +272,7 @@ public class ParticipationService {
 
     private ParticipationResponse.UserSummary toUserSummary(final UserResponse user) {
         return new ParticipationResponse.UserSummary(
-                user.id(), user.accountState(), user.role(), user.displayName());
+                user.id(), user.accountState(), user.role(), user.nickname());
     }
 
     private MyParticipationResponse toMyParticipation(
