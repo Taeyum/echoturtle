@@ -3,6 +3,7 @@ package kr.echoturtle.monolithicapp.common.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import kr.echoturtle.monolithicapp.common.api.LoginContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -53,6 +54,7 @@ public class CommonAuthenticationEntryPoint implements AuthenticationEntryPoint 
         problem.setDetail("인증이 필요한 리소스입니다.");
         problem.setInstance(URI.create(request.getRequestURI()));
         problem.setProperty("code", DEFAULT_AUTH_ERROR_CODE);
+        problem.setProperty("loginContext", LoginContext.fromRequestUri(request.getRequestURI()).name());
         problem.setProperty("timestamp", OffsetDateTime.now().toString());
 
         response.setStatus(HttpStatus.UNAUTHORIZED.value());

@@ -21,6 +21,9 @@ public enum UserErrorCode implements ErrorCode {
     /** 이미 등록 회원으로 전환된 사용자. */
     ALREADY_REGISTERED(HttpStatus.CONFLICT, "USER_003", "이미 등록된 회원입니다"),
 
+    /** guestId 형식이 유효하지 않음. */
+    INVALID_GUEST_ID_FORMAT(HttpStatus.BAD_REQUEST, "USER_004", "유효하지 않은 게스트 ID 형식입니다"),
+
     /** 익명화(탈퇴)된 사용자. */
     ANONYMIZED(HttpStatus.GONE, "USER_005", "탈퇴한 사용자입니다");
 

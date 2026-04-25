@@ -4,14 +4,20 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.net.URI;
 import java.util.List;
+import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.common.error.CommonErrorCode;
 import kr.echoturtle.monolithicapp.common.error.ErrorCode;
+import kr.echoturtle.monolithicapp.common.security.GuestPrincipal;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -21,9 +27,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  *
  * <ul>
  *   <li>{@link BusinessException} → ErrorCode 기반 ProblemDetail</li>
- *   <li>{@link MethodArgumentNotValidException} → 400 + 필드 오류 배열</li>
+ *   <li>{@link MethodArgumentNotValidException} → 400 + {@link FieldError} 배열</li>
  *   <li>{@link ConstraintViolationException} → 400 + 제약 위반 메시지</li>
- *   <li>{@link AuthenticationException} / {@link AccessDeniedException} → 401 / 403 (Filter 미처리 fallback)</li>
+ *   <li>{@link HttpMessageNotReadableException} → 400 + JSON 파싱 실패 메시지</li>
+ *   <li>{@link AuthenticationException} → 401 + loginContext (Filter 미처리 fallback)</li>
+ *   <li>{@link AccessDeniedException} → 403 + loginContext (GuestPrincipal 여부로 코드 분기)</li>
  *   <li>그 외 {@link Exception} → 500 (스택 로그 + 사용자 메시지 마스킹)</li>
  * </ul>
  *
@@ -34,9 +42,18 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
     /**
+     * 필드 검증 오류를 담는 응답 객체.
+     *
+     * @param field   검증에 실패한 필드명
+     * @param message 검증 실패 사유 메시지
+     * @since 2026-04-26
+     */
+    public record FieldError(String field, String message) {}
+
+    /**
      * BusinessException을 ErrorCode 기반 ProblemDetail로 변환한다.
      *
-     * @param ex 변환 대상 예외
+     * @param ex  변환 대상 예외
      * @param req 요청 (instance URI 추출용)
      * @return ProblemDetail 응답
      */
@@ -51,71 +68,106 @@ public class GlobalExceptionHandler {
     /**
      * Bean Validation 실패를 400 ProblemDetail + errors 배열로 변환한다.
      *
-     * @param ex 검증 실패 예외
+     * @param ex  검증 실패 예외
      * @param req 요청
-     * @return ProblemDetail 응답
+     * @return ProblemDetail 응답 (errors 필드에 {@link FieldError} 목록 포함)
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleValidation(final MethodArgumentNotValidException ex, final HttpServletRequest req) {
-        final ProblemDetail body = this.toProblem(HttpStatus.BAD_REQUEST, "COMMON_400", "요청 검증 실패", req);
-        final List<String> errors = ex.getBindingResult().getFieldErrors().stream()
-                .map(fe -> fe.getField() + ": " + fe.getDefaultMessage())
+        final ErrorCode ec = CommonErrorCode.VALIDATION_FAILED;
+        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ec.message(), req);
+        final List<FieldError> errors = ex.getBindingResult().getFieldErrors().stream()
+                .map(fe -> new FieldError(fe.getField(), fe.getDefaultMessage()))
                 .toList();
         body.setProperty("errors", errors);
-        return ResponseEntity.badRequest().body(body);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
     /**
      * {@code @Validated} 파라미터 제약 위반을 400 ProblemDetail로 변환한다.
      *
-     * @param ex 제약 위반 예외
+     * @param ex  제약 위반 예외
      * @param req 요청
      * @return ProblemDetail 응답
      */
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ProblemDetail> handleConstraint(final ConstraintViolationException ex, final HttpServletRequest req) {
-        final ProblemDetail body = this.toProblem(HttpStatus.BAD_REQUEST, "COMMON_400", ex.getMessage(), req);
-        return ResponseEntity.badRequest().body(body);
+        final ErrorCode ec = CommonErrorCode.VALIDATION_FAILED;
+        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ex.getMessage(), req);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+    }
+
+    /**
+     * 요청 본문 JSON 파싱 실패를 400 ProblemDetail로 변환한다.
+     *
+     * @param ex  파싱 실패 예외
+     * @param req 요청
+     * @return ProblemDetail 응답
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ProblemDetail> handleMalformedJson(final HttpMessageNotReadableException ex, final HttpServletRequest req) {
+        final ErrorCode ec = CommonErrorCode.MALFORMED_JSON;
+        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ec.message(), req);
+        log.warn("HttpMessageNotReadableException: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
     /**
      * Spring Security 인증 실패를 401 ProblemDetail로 변환한다 (Filter 미처리 fallback).
      *
-     * @param ex 인증 예외
+     * <p>요청 URI 기반으로 {@link LoginContext}를 추론하여 extension field로 포함한다.
+     *
+     * @param ex  인증 예외
      * @param req 요청
-     * @return ProblemDetail 응답
+     * @return ProblemDetail 응답 (loginContext 포함)
      */
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ProblemDetail> handleAuth(final AuthenticationException ex, final HttpServletRequest req) {
-        final ProblemDetail body = this.toProblem(HttpStatus.UNAUTHORIZED, "AUTH_401", ex.getMessage(), req);
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(body);
+        final ErrorCode ec = AuthErrorCode.TOKEN_INVALID;
+        final LoginContext ctx = LoginContext.fromRequestUri(req.getRequestURI());
+        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ec.message(), req);
+        body.setProperty("loginContext", ctx.name());
+        log.warn("AuthenticationException [{}] {}", ec.code(), ex.getMessage());
+        return ResponseEntity.status(ec.status()).body(body);
     }
 
     /**
      * Spring Security 권한 부족을 403 ProblemDetail로 변환한다 (Filter 미처리 fallback).
      *
-     * @param ex 권한 부족 예외
+     * <p>SecurityContext의 principal이 {@link GuestPrincipal}이면 게스트 전용 코드를 사용하고,
+     * 그 외에는 {@link CommonErrorCode#FORBIDDEN}을 사용한다.
+     * 요청 URI 기반으로 {@link LoginContext}를 추론하여 extension field로 포함한다.
+     *
+     * @param ex  권한 부족 예외
      * @param req 요청
-     * @return ProblemDetail 응답
+     * @return ProblemDetail 응답 (loginContext 포함)
      */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ProblemDetail> handleAccessDenied(final AccessDeniedException ex, final HttpServletRequest req) {
-        final ProblemDetail body = this.toProblem(HttpStatus.FORBIDDEN, "AUTH_403", ex.getMessage(), req);
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
+        final Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        final ErrorCode ec = (auth != null && auth.getPrincipal() instanceof GuestPrincipal)
+                ? AuthErrorCode.GUEST_FORBIDDEN
+                : CommonErrorCode.FORBIDDEN;
+        final LoginContext ctx = LoginContext.fromRequestUri(req.getRequestURI());
+        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ec.message(), req);
+        body.setProperty("loginContext", ctx.name());
+        log.warn("AccessDeniedException [{}] {}", ec.code(), ex.getMessage());
+        return ResponseEntity.status(ec.status()).body(body);
     }
 
     /**
      * 처리되지 않은 예외를 500 ProblemDetail로 변환한다 (사용자 메시지는 마스킹).
      *
-     * @param ex 미처리 예외
+     * @param ex  미처리 예외
      * @param req 요청
      * @return ProblemDetail 응답
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleUnknown(final Exception ex, final HttpServletRequest req) {
         log.error("Unhandled exception", ex);
-        final ProblemDetail body = this.toProblem(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다.", req);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
+        final ErrorCode ec = CommonErrorCode.INTERNAL_SERVER_ERROR;
+        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ec.message(), req);
+        return ResponseEntity.status(ec.status()).body(body);
     }
 
     private ProblemDetail toProblem(final HttpStatus status, final String code, final String detail, final HttpServletRequest req) {

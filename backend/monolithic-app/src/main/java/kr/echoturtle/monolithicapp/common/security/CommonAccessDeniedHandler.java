@@ -3,12 +3,18 @@ package kr.echoturtle.monolithicapp.common.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
+import kr.echoturtle.monolithicapp.common.api.LoginContext;
+import kr.echoturtle.monolithicapp.common.error.CommonErrorCode;
+import kr.echoturtle.monolithicapp.common.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 
@@ -19,7 +25,8 @@ import java.time.OffsetDateTime;
 /**
  * 인가 실패 시 RFC 9457 ProblemDetail 형식으로 403 응답을 작성한다.
  *
- * <p>설계 근거: docs/03_security.md §6</p>
+ * <p>게스트 주체({@link GuestPrincipal})이면 {@link AuthErrorCode#GUEST_FORBIDDEN},
+ * 그 외 인증된 사용자이면 {@link CommonErrorCode#FORBIDDEN} 으로 구분하여 응답한다.</p>
  *
  * @since 2026-04-22
  */
@@ -28,13 +35,17 @@ import java.time.OffsetDateTime;
 @RequiredArgsConstructor
 public class CommonAccessDeniedHandler implements AccessDeniedHandler {
 
-    private static final String DEFAULT_FORBIDDEN_CODE = "AUTH_FORBIDDEN";
     private static final String ERROR_TYPE_BASE = "https://errors.echoturtle.kr/";
 
     private final ObjectMapper objectMapper;
 
     /**
      * 403 응답을 생성한다.
+     *
+     * <p>주체가 {@link GuestPrincipal} 인 경우 게스트 전용 에러 코드를 사용하고,
+     * 그렇지 않으면 공통 FORBIDDEN 코드를 사용한다.
+     * 응답 본문에는 {@code loginContext} 필드를 포함하여 클라이언트가
+     * 로그인 후 적절한 화면으로 복귀할 수 있도록 안내한다.</p>
      *
      * @param request  요청
      * @param response 응답
@@ -47,12 +58,18 @@ public class CommonAccessDeniedHandler implements AccessDeniedHandler {
                        final AccessDeniedException ex) throws IOException {
         log.debug("인가 거부: path={}, message={}", request.getRequestURI(), ex.getMessage());
 
-        final ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.FORBIDDEN);
-        problem.setType(URI.create(ERROR_TYPE_BASE + DEFAULT_FORBIDDEN_CODE));
+        final Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        final ErrorCode code = (auth != null && auth.getPrincipal() instanceof GuestPrincipal)
+                ? AuthErrorCode.GUEST_FORBIDDEN
+                : CommonErrorCode.FORBIDDEN;
+
+        final ProblemDetail problem = ProblemDetail.forStatus(code.status());
+        problem.setType(URI.create(ERROR_TYPE_BASE + code.code()));
         problem.setTitle("Forbidden");
-        problem.setDetail("해당 리소스에 접근할 권한이 없습니다.");
+        problem.setDetail(code.message());
         problem.setInstance(URI.create(request.getRequestURI()));
-        problem.setProperty("code", DEFAULT_FORBIDDEN_CODE);
+        problem.setProperty("code", code.code());
+        problem.setProperty("loginContext", LoginContext.fromRequestUri(request.getRequestURI()).name());
         problem.setProperty("timestamp", OffsetDateTime.now().toString());
 
         response.setStatus(HttpStatus.FORBIDDEN.value());
