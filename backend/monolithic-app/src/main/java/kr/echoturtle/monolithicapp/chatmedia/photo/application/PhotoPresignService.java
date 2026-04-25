@@ -89,7 +89,7 @@ public class PhotoPresignService {
         this.photoRepository.save(photo);
 
         log.debug("사진 Presign 발급 완료 — photoId={}, raidId={}, uploaderId={}", photoId, raidId, uploaderId);
-        return new PresignResponse(presigned.uploadUrl(), presigned.objectKey(), presigned.expiresIn());
+        return new PresignResponse(UUID.fromString(photoId), presigned.uploadUrl(), presigned.expiresIn(), presigned.objectKey());
     }
 
     /**

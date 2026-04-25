@@ -14,6 +14,7 @@ import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -38,9 +39,7 @@ import java.util.UUID;
 public class ChatMessageService {
 
     private static final int DEFAULT_PAGE_SIZE = 20;
-
-    /** DB 조회 건수 = pageSize + 1 — 다음 페이지 존재 여부 판별용. */
-    private static final int FETCH_SIZE = DEFAULT_PAGE_SIZE + 1;
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final ChatMessageRepository chatMessageRepository;
     private final RaidQueryService raidQueryService;
@@ -92,32 +91,38 @@ public class ChatMessageService {
     /**
      * 레이드의 채팅 메시지를 커서 페이지네이션으로 조회한다.
      *
-     * <p>Repository에서 pageSize+1건({@code FETCH_SIZE=21})을 fetch하여
-     * 다음 페이지 존재 여부를 판별한다.</p>
+     * <p>Repository에서 {@code fetchSize = limit + 1}건을 fetch하여
+     * 다음 페이지 존재 여부를 판별한다. limit 범위 보정은 호출자(Controller)의
+     * {@code @Min(1) @Max(100)} 검증 이후에도 방어적으로 적용된다.</p>
      *
      * @param raidId 조회할 레이드 ID
      * @param cursor 마지막으로 수신한 메시지의 ID (null이면 첫 페이지)
+     * @param limit  한 페이지에 반환할 최대 메시지 수 (1~100)
      * @return 채팅 메시지 커서 페이지네이션 응답
      * @throws BusinessException 레이드 미존재 시 ({@link ChatErrorCode#CHAT_RAID_NOT_FOUND})
      * @since 2026-04-23
      */
-    public ChatMessageCursorResponse listMessages(final UUID raidId, final String cursor) {
+    public ChatMessageCursorResponse listMessages(final UUID raidId, final String cursor, final int limit) {
         Objects.requireNonNull(raidId, "raidId는 필수입니다");
 
         validateRaidExists(raidId);
 
+        final int pageSize = Math.min(Math.max(limit, 1), MAX_PAGE_SIZE);
+        final int fetchSize = pageSize + 1;
+        final Pageable pageable = Pageable.ofSize(fetchSize);
+
         final List<ChatMessage> rawMessages;
         if (cursor == null) {
-            rawMessages = this.chatMessageRepository.findTop21ByRaidIdOrderByIdDesc(raidId);
+            rawMessages = this.chatMessageRepository.findByRaidIdOrderByIdDesc(raidId, pageable);
         } else {
-            rawMessages = this.chatMessageRepository.findTop21ByRaidIdAndIdLessThanOrderByIdDesc(raidId, cursor);
+            rawMessages = this.chatMessageRepository.findByRaidIdAndIdLessThanOrderByIdDesc(raidId, cursor, pageable);
         }
 
         final List<ChatMessageResponse> responses = rawMessages.stream()
                 .map(ChatMessageResponse::from)
                 .toList();
 
-        return ChatMessageCursorResponse.of(responses, DEFAULT_PAGE_SIZE);
+        return ChatMessageCursorResponse.of(responses, pageSize);
     }
 
     /**
