@@ -100,7 +100,7 @@ public class HeatmapService {
                     .toList();
         }
 
-        final Stats summary = new Stats(totalCount, participants, points.size());
+        final Stats summary = new Stats(totalCount, participants, points.size(), 0L);
 
         return new HeatmapDetailResponse(raidId, raid.getTitle(), date, summary, points, collectionByType);
     }

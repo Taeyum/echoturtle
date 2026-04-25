@@ -1,6 +1,8 @@
 package kr.echoturtle.monolithicapp.robotcollection.application;
 
+import kr.echoturtle.monolithicapp.engagement.application.RaidQueryService;
 import kr.echoturtle.monolithicapp.robotcollection.dto.TodayStatsResponse;
+import kr.echoturtle.monolithicapp.robotcollection.dto.TodayStatsResponse.TodayStats;
 import kr.echoturtle.monolithicapp.robotcollection.dto.TodayStatsResponse.TrashTypeCount;
 import kr.echoturtle.monolithicapp.robotcollection.infrastructure.persistence.CollectionEventRepository;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,7 @@ public class CollectionStatsService {
 
     private final CollectionEventRepository repository;
     private final Clock clock;
+    private final RaidQueryService raidQueryService;
 
     /**
      * KST 자정 기준 오늘의 수거 통계를 반환한다.
@@ -44,6 +47,7 @@ public class CollectionStatsService {
 
         final long totalCount = this.repository.sumCountByCollectedAtBetween(from, to);
         final int activeRobots = this.repository.countDistinctRobotsBetween(from, to);
+        final int activeRaids = this.raidQueryService.countActiveRaids();
         final List<Object[]> agg = this.repository.aggregateByTrashTypeBetween(from, to);
 
         final String topTrashType = agg.isEmpty() ? null : (String) agg.get(0)[0];
@@ -61,6 +65,7 @@ public class CollectionStatsService {
                     .toList();
         }
 
-        return new TodayStatsResponse(today, totalCount, activeRobots, topTrashType, collectionByType);
+        final TodayStats todayStats = new TodayStats(totalCount, activeRobots, activeRaids, topTrashType, collectionByType);
+        return new TodayStatsResponse(today, todayStats);
     }
 }

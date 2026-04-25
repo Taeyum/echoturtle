@@ -1,10 +1,7 @@
 package kr.echoturtle.monolithicapp.robotdevice.api;
 
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-import kr.echoturtle.monolithicapp.robotdevice.domain.RobotDeviceResponse;
 import kr.echoturtle.monolithicapp.robotdevice.application.RobotDeviceQueryService;
+import kr.echoturtle.monolithicapp.robotdevice.domain.RobotDeviceResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,10 +9,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
 /**
  * 로봇 디바이스 REST API 컨트롤러.
  *
- * <p>기본 경로: {@code /api/v1/robot-devices}</p>
  * <p>{@code GET /active-positions} 엔드포인트는 {@code SecurityConfig}에서 permitAll로 등록되어 있다.</p>
  *
  * @since 2026-04-23
@@ -34,15 +35,15 @@ public class RobotDeviceController {
      * 파라미터를 생략하면 전체 활성 로봇 목록을 반환한다.</p>
      *
      * @param raidId 필터링할 레이드 ID (선택, nullable)
-     * @return 200 OK + 활성 로봇 디바이스 응답 목록
+     * @return 200 OK + wrapper 형태의 활성 로봇 디바이스 응답
      * @since 2026-04-23
      */
     @GetMapping("/active-positions")
-    public ResponseEntity<List<RobotDeviceResponse>> getActivePositions(
+    public ResponseEntity<RobotDeviceListResponse> getActivePositions(
             @RequestParam(required = false) final UUID raidId
     ) {
-        final List<RobotDeviceResponse> result =
+        final List<RobotDeviceResponse> robots =
                 this.robotDeviceQueryService.findActivePositions(Optional.ofNullable(raidId));
-        return ResponseEntity.ok(result);
+        return ResponseEntity.ok(new RobotDeviceListResponse(robots, OffsetDateTime.now()));
     }
 }

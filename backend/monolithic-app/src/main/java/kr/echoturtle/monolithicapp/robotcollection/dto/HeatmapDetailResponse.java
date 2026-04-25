@@ -34,17 +34,17 @@ public record HeatmapDetailResponse(
     /**
      * 히트맵 포인트 DTO — 타일 위치, 수거 횟수, 밀도 등급.
      *
-     * @param tileId  타일 식별자
-     * @param lat     타일 중심 위도
-     * @param lng     타일 중심 경도
-     * @param count   수거 횟수
-     * @param density 밀도 등급
+     * @param tileId    타일 식별자
+     * @param latitude  타일 중심 위도
+     * @param longitude 타일 중심 경도
+     * @param count     수거 횟수
+     * @param density   밀도 등급
      * @since 2026-04-23
      */
     public record HeatmapPoint(
             String tileId,
-            double lat,
-            double lng,
+            double latitude,
+            double longitude,
             int count,
             DensityLevel density
     ) {
@@ -72,13 +72,15 @@ public record HeatmapDetailResponse(
      *
      * @param totalCount   총 수거 개수
      * @param participants 참여자 수
-     * @param tileCount    타일 수
+     * @param tileCount    집계된 타일 수
+     * @param uncollected  미수거 타일 수
      * @since 2026-04-23
      */
     public record Stats(
             long totalCount,
             long participants,
-            int tileCount
+            int tileCount,
+            long uncollected
     ) {
     }
 

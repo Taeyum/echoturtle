@@ -81,7 +81,9 @@ class HomeActiveServiceTest {
         given(this.raidRepository.findTopByRaidTypeAndStatusOrderByStartAtDesc(
                 RaidType.OFFICIAL, RaidStatus.ACTIVE)).willReturn(Optional.of(raid));
         given(this.collectionStatsService.today())
-                .willReturn(new TodayStatsResponse(LocalDate.of(2026, 4, 25), 12L, 2, null, List.of()));
+                .willReturn(new TodayStatsResponse(
+                        LocalDate.of(2026, 4, 25),
+                        new TodayStatsResponse.TodayStats(12L, 2, 0, null, List.of())));
         given(this.participationRepository.countByRaidIdAndStatusIn(eq(raidId), any()))
                 .willReturn(7L);
         given(this.robotDeviceQueryService.findActivePositions(Optional.of(raidId))).willReturn(List.of());
@@ -103,7 +105,9 @@ class HomeActiveServiceTest {
         given(this.raidRepository.findTopByRaidTypeAndStatusOrderByStartAtDesc(
                 RaidType.OFFICIAL, RaidStatus.ACTIVE)).willReturn(Optional.empty());
         given(this.collectionStatsService.today())
-                .willReturn(new TodayStatsResponse(LocalDate.of(2026, 4, 25), 0L, 0, null, List.of()));
+                .willReturn(new TodayStatsResponse(
+                        LocalDate.of(2026, 4, 25),
+                        new TodayStatsResponse.TodayStats(0L, 0, 0, null, List.of())));
         given(this.robotDeviceQueryService.findActivePositions(Optional.empty())).willReturn(List.of());
         given(this.mottoPolicy.generate(any())).willReturn("오늘도 시작해요");
 

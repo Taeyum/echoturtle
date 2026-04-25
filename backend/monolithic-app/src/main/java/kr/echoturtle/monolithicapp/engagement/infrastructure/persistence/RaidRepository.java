@@ -109,4 +109,13 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
      * @since 2026-04-23
      */
     List<Raid> findFirst5ByStatusInOrderByScheduledAtAsc(List<RaidStatus> statuses);
+
+    /**
+     * 특정 상태인 레이드 수를 반환한다.
+     *
+     * @param status 조회할 레이드 상태
+     * @return 해당 상태의 레이드 수
+     * @since 2026-04-26
+     */
+    long countByStatus(RaidStatus status);
 }

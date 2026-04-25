@@ -8,22 +8,36 @@ import java.util.List;
 /**
  * 오늘의 수거 통계 응답 DTO.
  *
- * <p>KST 자정 기준으로 집계된 당일 수거 데이터를 반환한다.</p>
+ * <p>KST 자정 기준으로 집계된 당일 수거 데이터를 반환한다.
+ * {@code date} 메타데이터와 통계 본문({@code todayStats})을 분리하여 구성한다.</p>
  *
- * @param date             집계 기준 날짜 (KST)
- * @param totalCount       오늘 총 수거 개수
- * @param activeRobots     오늘 활동한 고유 로봇 수
- * @param topTrashType     가장 많이 수거된 쓰레기 유형 (없으면 null)
- * @param collectionByType 쓰레기 유형별 상세 집계 목록
+ * @param date       집계 기준 날짜 (KST)
+ * @param todayStats 당일 수거 통계 상세
  * @since 2026-04-23
  */
 public record TodayStatsResponse(
         LocalDate date,
-        long totalCount,
-        int activeRobots,
-        String topTrashType,
-        List<TrashTypeCount> collectionByType
+        TodayStats todayStats
 ) {
+
+    /**
+     * 당일 수거 통계 상세 DTO.
+     *
+     * @param totalCollected   오늘 총 수거 개수
+     * @param activeRobots     오늘 활동한 고유 로봇 수
+     * @param activeRaids      현재 진행 중인 레이드 수
+     * @param topTrashType     가장 많이 수거된 쓰레기 유형 (없으면 null)
+     * @param collectionByType 쓰레기 유형별 상세 집계 목록
+     * @since 2026-04-26
+     */
+    public record TodayStats(
+            long totalCollected,
+            int activeRobots,
+            int activeRaids,
+            String topTrashType,
+            List<TrashTypeCount> collectionByType
+    ) {
+    }
 
     /**
      * 쓰레기 유형별 수거 횟수 및 비율 DTO.
