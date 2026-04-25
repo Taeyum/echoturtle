@@ -71,7 +71,7 @@ public class OAuthLoginUseCase {
         // 2. UserService 호출: 게스트 세션 보유 시 승격, 없으면 신규 생성 또는 기존 회원 반환
         //    (UserServiceImpl.findOrCreateOrPromote 내부에서 단일 @Transactional 경계를 연다)
         final UserCreationOutcome outcome = this.userService.findOrCreateOrPromote(
-                info.email(), info.displayName(), info.provider(), info.externalId(), currentGuestUserId);
+                info.email(), info.nickname(), info.provider(), info.externalId(), currentGuestUserId);
         final UserResponse user = outcome.user();
         final boolean wasGuest = currentGuestUserId != null;
 
@@ -94,7 +94,7 @@ public class OAuthLoginUseCase {
             case UserCreationOutcome.PromotedFromGuest p -> true;
             case UserCreationOutcome.LoggedInExisting e -> false;
         };
-        final String signupStatus = (user.displayName() == null || user.displayName().isBlank())
+        final String signupStatus = (user.nickname() == null || user.nickname().isBlank())
                 ? "PROFILE_SETUP_REQUIRED" : "ACTIVE";
         final List<String> requiredActions = "PROFILE_SETUP_REQUIRED".equals(signupStatus)
                 ? List.of("SET_NICKNAME") : List.of();
@@ -103,7 +103,7 @@ public class OAuthLoginUseCase {
                 user.id(), user,
                 access, refresh.token(), "Bearer", this.jwtKeyProperties.accessTtlSeconds(),
                 isNewUser, signupStatus, requiredActions,
-                new AuthSessionResponse.Profile(info.displayName(), info.provider()),
+                new AuthSessionResponse.Profile(info.nickname(), info.provider()),
                 wasGuest);
     }
 }

@@ -67,9 +67,9 @@ public record ParticipationResponse(
      * @param id           사용자 ID
      * @param accountState 계정 상태 문자열
      * @param role         역할 문자열
-     * @param displayName  표시 이름
+     * @param nickname     닉네임
      * @since 2026-04-23
      */
-    public record UserSummary(UUID id, String accountState, String role, String displayName) {
+    public record UserSummary(UUID id, String accountState, String role, String nickname) {
     }
 }

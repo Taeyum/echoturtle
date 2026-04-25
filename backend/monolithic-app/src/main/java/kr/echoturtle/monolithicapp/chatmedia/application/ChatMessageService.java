@@ -69,17 +69,17 @@ public class ChatMessageService {
         validateRaidExists(raidId);
 
         final UserResponse sender = this.userService.findById(senderId);
-        final String displayName = resolveDisplayName(sender);
+        final String nickname = resolveNickname(sender);
 
         final String messageId = this.uuidV7Generator.next().toString();
-        final ChatMessage message = ChatMessage.create(messageId, raidId, senderId, displayName, content);
+        final ChatMessage message = ChatMessage.create(messageId, raidId, senderId, nickname, content);
         final ChatMessage saved = this.chatMessageRepository.save(message);
 
         this.eventPublisher.publishEvent(new ChatMessageSentEvent(
                 saved.getId(),
                 saved.getRaidId(),
                 saved.getSenderId(),
-                saved.getSenderDisplayName(),
+                saved.getSenderNickname(),
                 saved.getContent(),
                 saved.getSentAt()
         ));
@@ -141,18 +141,18 @@ public class ChatMessageService {
     }
 
     /**
-     * 사용자 응답에서 표시 이름을 추출한다.
+     * 사용자 응답에서 닉네임을 추출한다.
      *
-     * <p>displayName이 없는 경우(게스트 초기 상태 등) "알 수 없음"을 반환한다.</p>
+     * <p>nickname이 없는 경우(게스트 초기 상태 등) "알 수 없음"을 반환한다.</p>
      *
      * @param user 사용자 응답 DTO
-     * @return 표시 이름 (null이면 "알 수 없음")
+     * @return 닉네임 (null이면 "알 수 없음")
      * @since 2026-04-23
      */
-    private String resolveDisplayName(final UserResponse user) {
-        if (user.displayName() == null || user.displayName().isBlank()) {
+    private String resolveNickname(final UserResponse user) {
+        if (user.nickname() == null || user.nickname().isBlank()) {
             return "알 수 없음";
         }
-        return user.displayName();
+        return user.nickname();
     }
 }

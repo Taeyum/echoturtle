@@ -61,7 +61,7 @@ public class UserServiceImpl implements UserService {
      * 없으면 신규 생성 후 {@link UserCreationOutcome.NewlyCreated}를 반환한다.</p>
      *
      * @param email       OAuth provider로부터 받은 이메일
-     * @param displayName OAuth provider로부터 받은 표시 이름 (nullable)
+     * @param nickname    OAuth provider로부터 받은 닉네임 (nullable)
      * @param provider    OAuth provider 식별자
      * @param externalId  OAuth provider의 사용자 고유 ID
      * @param guestUserId 현재 세션의 게스트 사용자 ID (게스트 세션 없으면 null)
@@ -71,12 +71,12 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     @Transactional
-    public UserCreationOutcome findOrCreateOrPromote(final String email, final String displayName,
+    public UserCreationOutcome findOrCreateOrPromote(final String email, final String nickname,
                                                      final String provider, final String externalId,
                                                      final UUID guestUserId) {
         if (guestUserId != null) {
             final UserResponse promoted = promoteToRegistered(guestUserId,
-                    new PromoteCommand(email, externalId, provider, displayName));
+                    new PromoteCommand(email, externalId, provider, nickname));
             return new UserCreationOutcome.PromotedFromGuest(promoted);
         }
 
@@ -90,7 +90,7 @@ public class UserServiceImpl implements UserService {
         }
 
         // 신규 생성 — createRegistered 위임 (내부에서 OAuth 링크 저장 포함)
-        final UserResponse created = createRegistered(new RegisterCommand(email, externalId, provider, displayName));
+        final UserResponse created = createRegistered(new RegisterCommand(email, externalId, provider, nickname));
         return new UserCreationOutcome.NewlyCreated(created);
     }
 
@@ -201,7 +201,7 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException(UserErrorCode.ALREADY_EXISTS, "이미 사용 중인 이메일: " + command.email());
         }
 
-        user.promote(command.email(), command.displayName());
+        user.promote(command.email(), command.nickname());
 
         this.linkRepo.save(UserOAuthLink.of(
                 this.uuidGen.next(),
@@ -258,7 +258,7 @@ public class UserServiceImpl implements UserService {
 
         final UUID id = this.uuidGen.next();
         final User saved = this.userRepo.save(
-                User.newRegistered(id, command.email(), command.displayName()));
+                User.newRegistered(id, command.email(), command.nickname()));
 
         this.linkRepo.save(UserOAuthLink.of(
                 this.uuidGen.next(),
@@ -304,7 +304,7 @@ public class UserServiceImpl implements UserService {
      * 현재 로그인한 사용자의 프로필(표시 이름)을 수정한다.
      *
      * @param userId 사용자 ID
-     * @param req    수정 요청
+     * @param req    수정 요청 (nickname)
      * @return 수정된 프로필 응답
      * @throws BusinessException 사용자 미존재 시 (USER_001)
      * @since 2026-04-23
@@ -314,8 +314,8 @@ public class UserServiceImpl implements UserService {
     public ProfileUpdateResponse updateMyProfile(final UUID userId, final ProfileUpdateRequest req) {
         final User user = this.userRepo.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
-        user.updateDisplayName(req.displayName());
-        return new ProfileUpdateResponse(user.getId(), user.getDisplayName(), user.getUpdatedAt());
+        user.updateNickname(req.nickname());
+        return new ProfileUpdateResponse(user.getId(), user.getNickname(), user.getUpdatedAt());
     }
 
     /**
@@ -348,7 +348,7 @@ public class UserServiceImpl implements UserService {
                 user.getRole() == null ? null : user.getRole().name(),
                 user.getGuestId(),
                 user.getEmail(),
-                user.getDisplayName(),
+                user.getNickname(),
                 user.getPromotedAt(),
                 user.getAnonymizedAt(),
                 user.getLastActiveAt(),

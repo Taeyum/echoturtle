@@ -69,7 +69,7 @@ class OAuthLoginUseCaseTest {
     private static final String PROVIDER = "GOOGLE";
     private static final String EXTERNAL_ID = "ext-123";
     private static final String EMAIL = "u@example.com";
-    private static final String DISPLAY_NAME = "테스트유저";
+    private static final String NICKNAME = "테스트유저";
     private static final String ACCESS_TOKEN = "access-jwt-token";
 
     /**
@@ -78,7 +78,7 @@ class OAuthLoginUseCaseTest {
     private void stubOAuthExchange() {
         given(this.registry.resolve(PROVIDER)).willReturn(this.oAuthClient);
         given(this.oAuthClient.exchange(any(), any()))
-                .willReturn(new OAuthUserInfo(PROVIDER, EXTERNAL_ID, EMAIL, DISPLAY_NAME, null));
+                .willReturn(new OAuthUserInfo(PROVIDER, EXTERNAL_ID, EMAIL, NICKNAME, null));
     }
 
     /**
@@ -104,7 +104,7 @@ class OAuthLoginUseCaseTest {
                 "USER",
                 null,
                 EMAIL,
-                DISPLAY_NAME,
+                NICKNAME,
                 promotedAt,
                 null,
                 Instant.now(),
@@ -133,7 +133,7 @@ class OAuthLoginUseCaseTest {
             stubJwtIssue(userId);
 
             given(userService.findOrCreateOrPromote(
-                    eq(EMAIL), eq(DISPLAY_NAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull()))
+                    eq(EMAIL), eq(NICKNAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull()))
                     .willReturn(new UserCreationOutcome.NewlyCreated(userResponse));
 
             // When
@@ -144,7 +144,7 @@ class OAuthLoginUseCaseTest {
             assertThat(response.isNewUser()).isTrue();
             assertThat(response.accessToken()).isEqualTo(ACCESS_TOKEN);
             verify(userService).findOrCreateOrPromote(
-                    eq(EMAIL), eq(DISPLAY_NAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull());
+                    eq(EMAIL), eq(NICKNAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull());
         }
     }
 
@@ -163,7 +163,7 @@ class OAuthLoginUseCaseTest {
             stubJwtIssue(userId);
 
             given(userService.findOrCreateOrPromote(
-                    eq(EMAIL), eq(DISPLAY_NAME), eq(PROVIDER), eq(EXTERNAL_ID), eq(guestUserId)))
+                    eq(EMAIL), eq(NICKNAME), eq(PROVIDER), eq(EXTERNAL_ID), eq(guestUserId)))
                     .willReturn(new UserCreationOutcome.PromotedFromGuest(userResponse));
 
             // When
@@ -174,7 +174,7 @@ class OAuthLoginUseCaseTest {
             assertThat(response.isNewUser()).isTrue();
             assertThat(response.invalidateGuestSession()).isTrue();
             verify(userService).findOrCreateOrPromote(
-                    eq(EMAIL), eq(DISPLAY_NAME), eq(PROVIDER), eq(EXTERNAL_ID), eq(guestUserId));
+                    eq(EMAIL), eq(NICKNAME), eq(PROVIDER), eq(EXTERNAL_ID), eq(guestUserId));
         }
     }
 
@@ -192,7 +192,7 @@ class OAuthLoginUseCaseTest {
             stubJwtIssue(userId);
 
             given(userService.findOrCreateOrPromote(
-                    eq(EMAIL), eq(DISPLAY_NAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull()))
+                    eq(EMAIL), eq(NICKNAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull()))
                     .willReturn(new UserCreationOutcome.LoggedInExisting(userResponse));
 
             // When
@@ -202,7 +202,7 @@ class OAuthLoginUseCaseTest {
             // Then
             assertThat(response.isNewUser()).isFalse();
             verify(userService).findOrCreateOrPromote(
-                    eq(EMAIL), eq(DISPLAY_NAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull());
+                    eq(EMAIL), eq(NICKNAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull());
         }
     }
 }

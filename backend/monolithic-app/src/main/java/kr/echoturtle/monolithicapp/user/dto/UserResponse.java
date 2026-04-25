@@ -15,7 +15,7 @@ import java.util.UUID;
  * @param role          사용자 역할 문자열 (USER/ADMIN/SUPER_ADMIN/RAID_MANAGER, GUEST이면 null)
  * @param guestId       게스트 세션 ID (GUEST이면 not null, REGISTERED이면 null)
  * @param email         이메일 주소 (REGISTERED이면 not null, 익명화 후 null)
- * @param displayName   표시 이름 (nullable)
+ * @param nickname      닉네임 (nullable)
  * @param promotedAt    게스트→등록 회원 전환 시각 (REGISTERED이면 not null)
  * @param anonymizedAt  익명화(탈퇴) 시각 (nullable)
  * @param lastActiveAt  마지막 활동 시각
@@ -28,7 +28,7 @@ public record UserResponse(
         String role,
         UUID guestId,
         String email,
-        String displayName,
+        String nickname,
         Instant promotedAt,
         Instant anonymizedAt,
         Instant lastActiveAt,

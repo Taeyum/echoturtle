@@ -30,7 +30,7 @@ import java.util.UUID;
  * <ul>
  *   <li>GUEST: role=NULL, guestId≠NULL, email=NULL, promotedAt=NULL</li>
  *   <li>REGISTERED: role≠NULL, email≠NULL, promotedAt≠NULL</li>
- *   <li>익명화: anonymizedAt≠NULL이면 email/displayName/guestId 모두 NULL</li>
+ *   <li>익명화: anonymizedAt≠NULL이면 email/nickname/guestId 모두 NULL</li>
  * </ul>
  *
  * @since 2026-04-23
@@ -61,8 +61,8 @@ public class User extends BaseEntity {
     @Column(name = "email", length = 255)
     private String email;
 
-    @Column(name = "display_name", length = 50)
-    private String displayName;
+    @Column(name = "nickname", length = 50)
+    private String nickname;
 
     @Column(name = "promoted_at")
     private Instant promotedAt;
@@ -84,7 +84,7 @@ public class User extends BaseEntity {
      * @param role          사용자 역할 (GUEST이면 null)
      * @param guestId       게스트 ID (GUEST이면 not null)
      * @param email         이메일 (REGISTERED이면 not null)
-     * @param displayName   표시 이름 (nullable)
+     * @param nickname      닉네임 (nullable)
      * @param promotedAt    전환 시각 (REGISTERED이면 not null)
      * @param anonymizedAt  익명화 시각 (nullable)
      * @param lastActiveAt  마지막 활동 시각
@@ -92,7 +92,7 @@ public class User extends BaseEntity {
      */
     @Builder(access = AccessLevel.PRIVATE)
     private User(final UUID id, final AccountState accountState, final UserRole role,
-                 final UUID guestId, final String email, final String displayName,
+                 final UUID guestId, final String email, final String nickname,
                  final Instant promotedAt, final Instant anonymizedAt, final Instant lastActiveAt,
                  final Instant claimedAt) {
         this.id = id;
@@ -100,7 +100,7 @@ public class User extends BaseEntity {
         this.role = role;
         this.guestId = guestId;
         this.email = email;
-        this.displayName = displayName;
+        this.nickname = nickname;
         this.promotedAt = promotedAt;
         this.anonymizedAt = anonymizedAt;
         this.lastActiveAt = lastActiveAt;
@@ -123,7 +123,7 @@ public class User extends BaseEntity {
                 .role(null)
                 .guestId(guestId)
                 .email(null)
-                .displayName(null)
+                .nickname(null)
                 .promotedAt(null)
                 .anonymizedAt(null)
                 .lastActiveAt(Instant.now())
@@ -136,12 +136,12 @@ public class User extends BaseEntity {
      *
      * <p>REGISTERED 상태 제약: role≠NULL, email≠NULL, promotedAt≠NULL.</p>
      *
-     * @param id          애플리케이션에서 발급한 UUIDv7
-     * @param email       이메일 주소
-     * @param displayName 표시 이름 (nullable)
+     * @param id       애플리케이션에서 발급한 UUIDv7
+     * @param email    이메일 주소
+     * @param nickname 닉네임 (nullable)
      * @return 신규 등록 회원 User 인스턴스
      */
-    public static User newRegistered(final UUID id, final String email, final String displayName) {
+    public static User newRegistered(final UUID id, final String email, final String nickname) {
         final Instant now = Instant.now();
         return User.builder()
                 .id(id)
@@ -149,7 +149,7 @@ public class User extends BaseEntity {
                 .role(UserRole.USER)
                 .guestId(null)
                 .email(email)
-                .displayName(displayName)
+                .nickname(nickname)
                 .promotedAt(now)
                 .anonymizedAt(null)
                 .lastActiveAt(now)
@@ -163,11 +163,11 @@ public class User extends BaseEntity {
      * <p>REGISTERED 상태 제약을 충족하도록 role, email, promotedAt을 설정한다.
      * 이미 REGISTERED인 경우 {@link IllegalStateException}을 던진다.</p>
      *
-     * @param email       이메일 주소
-     * @param displayName 표시 이름 (nullable)
+     * @param email    이메일 주소
+     * @param nickname 닉네임 (nullable)
      * @throws IllegalStateException 이미 REGISTERED 상태인 경우
      */
-    public void promote(final String email, final String displayName) {
+    public void promote(final String email, final String nickname) {
         if (this.accountState == AccountState.REGISTERED) {
             throw new IllegalStateException("이미 등록된 회원입니다");
         }
@@ -175,7 +175,7 @@ public class User extends BaseEntity {
         this.accountState = AccountState.REGISTERED;
         this.role = UserRole.USER;
         this.email = email;
-        this.displayName = displayName;
+        this.nickname = nickname;
         this.promotedAt = now;
         this.lastActiveAt = now;
     }
@@ -197,23 +197,23 @@ public class User extends BaseEntity {
     }
 
     /**
-     * 표시 이름을 변경한다.
+     * 닉네임을 변경한다.
      *
-     * @param name 새 표시 이름 (null이면 기존 값 유지)
+     * @param name 새 닉네임 (null이면 기존 값 유지)
      */
-    public void updateDisplayName(final String name) {
-        this.displayName = name;
+    public void updateNickname(final String name) {
+        this.nickname = name;
     }
 
     /**
      * 사용자 PII를 익명화한다 (소프트 삭제).
      *
      * <p>DB {@code users_state_role_consistency} CHECK 제약의 익명화 분기:
-     * anonymizedAt≠NULL이면 email/displayName/guestId가 모두 NULL이어야 한다.</p>
+     * anonymizedAt≠NULL이면 email/nickname/guestId가 모두 NULL이어야 한다.</p>
      */
     public void anonymize() {
         this.email = null;
-        this.displayName = null;
+        this.nickname = null;
         this.guestId = null;
         this.anonymizedAt = Instant.now();
     }

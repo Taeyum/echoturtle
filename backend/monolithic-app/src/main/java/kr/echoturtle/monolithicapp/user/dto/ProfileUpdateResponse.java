@@ -8,13 +8,13 @@ import java.util.UUID;
  *
  * <p>{@code PATCH /api/v1/users/me} 성공 시 반환된다.</p>
  *
- * @param id          사용자 ID
- * @param displayName 변경된 표시 이름
- * @param updatedAt   변경 시각 (JPA Auditing {@code updatedAt})
+ * @param id        사용자 ID
+ * @param nickname  변경된 닉네임
+ * @param updatedAt 변경 시각 (JPA Auditing {@code updatedAt})
  * @since 2026-04-23
  */
 public record ProfileUpdateResponse(
         UUID id,
-        String displayName,
+        String nickname,
         OffsetDateTime updatedAt
 ) {}
