@@ -78,7 +78,7 @@ public class ChatPhotoController {
      * @throws BusinessException 인증되지 않은 사용자인 경우 (HTTP 403)
      * @since 2026-04-23
      */
-    @PostMapping("/presign")
+    @PostMapping("/presigned")
     public ResponseEntity<PresignResponse> presign(
             @PathVariable final UUID raidId,
             @AuthenticationPrincipal final Object rawPrincipal,
@@ -100,15 +100,17 @@ public class ChatPhotoController {
      * 이미 확정된 사진에 대해 멱등성을 보장한다.</p>
      *
      * @param raidId       사진이 속한 레이드 ID
+     * @param photoId      확정할 사진 ID
      * @param rawPrincipal 인증 principal. GuestPrincipal이면 403을 반환한다
      * @param request      업로드 확정 요청 DTO
      * @return 확정된 사진 응답 (200 OK)
      * @throws BusinessException 인증되지 않은 사용자인 경우 (HTTP 403)
      * @since 2026-04-23
      */
-    @PostMapping("/confirm")
+    @PostMapping("/{photoId}/confirm")
     public ResponseEntity<PhotoResponse> confirm(
             @PathVariable final UUID raidId,
+            @PathVariable final UUID photoId,
             @AuthenticationPrincipal final Object rawPrincipal,
             @Valid @RequestBody final ConfirmRequest request
     ) {

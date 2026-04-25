@@ -36,6 +36,7 @@ public class PhotoQueryService {
     private final PhotoRepository photoRepository;
     private final RaidRepository raidRepository;
     private final ParticipationRepository participationRepository;
+    private final PhotoUrlAssembler photoUrlAssembler;
 
     /**
      * 레이드의 확정된 사진 목록을 커서 페이지네이션으로 조회한다.
@@ -75,7 +76,10 @@ public class PhotoQueryService {
         }
 
         final List<PhotoResponse> responses = rawPhotos.stream()
-                .map(PhotoResponse::from)
+                .map(photo -> PhotoResponse.from(
+                        photo,
+                        this.photoUrlAssembler.assemble(raidId, UUID.fromString(photo.getId()))
+                ))
                 .toList();
 
         return PhotoCursorResponse.of(responses, DEFAULT_PAGE_SIZE);

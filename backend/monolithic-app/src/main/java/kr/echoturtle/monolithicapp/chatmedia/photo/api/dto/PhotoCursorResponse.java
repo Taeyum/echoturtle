@@ -30,7 +30,7 @@ public record PhotoCursorResponse(
     public static PhotoCursorResponse of(final List<PhotoResponse> photos, final int pageSize) {
         final boolean hasNext = photos.size() > pageSize;
         final List<PhotoResponse> content = hasNext ? photos.subList(0, pageSize) : photos;
-        final String nextCursor = hasNext ? content.get(content.size() - 1).id() : null;
+        final String nextCursor = hasNext ? content.get(content.size() - 1).photoId().toString() : null;
         return new PhotoCursorResponse(content, nextCursor, hasNext);
     }
 }

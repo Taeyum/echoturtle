@@ -32,6 +32,7 @@ public class PhotoConfirmService {
 
     private final PhotoRepository photoRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final PhotoUrlAssembler photoUrlAssembler;
 
     /**
      * 사진 업로드를 확정하고 확정 이벤트를 발행한다.
@@ -56,7 +57,7 @@ public class PhotoConfirmService {
 
         if (photo.isConfirmed()) {
             log.debug("이미 확정된 사진 — photoId={}, uploaderId={}", photo.getId(), uploaderId);
-            return PhotoResponse.from(photo);
+            return toResponse(raidId, photo);
         }
 
         photo.confirm();
@@ -71,6 +72,19 @@ public class PhotoConfirmService {
         ));
 
         log.debug("사진 확정 완료 — photoId={}, raidId={}, uploaderId={}", saved.getId(), raidId, uploaderId);
-        return PhotoResponse.from(saved);
+        return toResponse(raidId, saved);
+    }
+
+    /**
+     * Photo 도메인 객체를 외부 응답 DTO로 변환한다.
+     *
+     * @param raidId 사진이 속한 레이드 ID
+     * @param photo  변환할 사진 도메인 객체
+     * @return 외부 응답 DTO
+     * @since 2026-04-26
+     */
+    private PhotoResponse toResponse(final UUID raidId, final Photo photo) {
+        final String imageUrl = this.photoUrlAssembler.assemble(raidId, UUID.fromString(photo.getId()));
+        return PhotoResponse.from(photo, imageUrl);
     }
 }

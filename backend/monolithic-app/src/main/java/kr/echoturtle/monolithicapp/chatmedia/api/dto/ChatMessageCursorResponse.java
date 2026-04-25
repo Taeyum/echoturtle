@@ -31,7 +31,7 @@ public record ChatMessageCursorResponse(
         // pageSize+1건 fetch로 다음 페이지 존재 여부를 판별하고, 초과분을 잘라낸다.
         final boolean hasNext = messages.size() > pageSize;
         final List<ChatMessageResponse> content = hasNext ? messages.subList(0, pageSize) : messages;
-        final String nextCursor = hasNext ? content.get(content.size() - 1).id() : null;
+        final String nextCursor = hasNext ? content.get(content.size() - 1).messageId() : null;
         return new ChatMessageCursorResponse(content, nextCursor, hasNext);
     }
 }
