@@ -1,8 +1,10 @@
 package kr.echoturtle.monolithicapp.engagement.infrastructure.persistence;
 
 import kr.echoturtle.monolithicapp.engagement.domain.Turtle;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -15,4 +17,13 @@ import java.util.UUID;
  * @since 2026-04-23
  */
 public interface TurtleRepository extends JpaRepository<Turtle, UUID> {
+
+    /**
+     * 누적 포인트 내림차순으로 Turtle을 제한 조회한다.
+     *
+     * @param pageable 제한 조건
+     * @return 포인트 내림차순 Turtle 목록
+     * @since 2026-04-25
+     */
+    List<Turtle> findByOrderByTotalPointsDesc(Pageable pageable);
 }

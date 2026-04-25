@@ -9,6 +9,9 @@ import kr.echoturtle.monolithicapp.user.dto.RegisterCommand;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 
 import java.util.Optional;
+import java.util.Map;
+import java.util.Collection;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -94,6 +97,16 @@ public interface UserService {
     UserResponse findById(UUID userId);
 
     /**
+     * 사용자 ID 목록으로 사용자를 배치 조회한다.
+     *
+     * @param userIds 사용자 ID 목록
+     * @return 사용자 ID별 응답 Map
+     * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 조회되지 않는 사용자가 있으면 USER_001
+     * @since 2026-04-25
+     */
+    Map<UUID, UserResponse> findByIdIn(Collection<UUID> userIds);
+
+    /**
      * 게스트 사용자를 등록 회원으로 전환한다.
      *
      * <p>게스트 계정의 데이터를 유지하면서 OAuth 정보를 연결한다.
@@ -107,6 +120,15 @@ public interface UserService {
      * @since 2026-04-23
      */
     UserResponse promoteToRegistered(UUID guestUserId, PromoteCommand command);
+
+    /**
+     * 게스트 쿠키 흡수 감사 시각을 기록한다.
+     *
+     * @param userId    사용자 ID
+     * @param claimedAt 흡수 처리 시각
+     * @since 2026-04-25
+     */
+    void markClaimed(UUID userId, Instant claimedAt);
 
     /**
      * 신규 등록 회원을 생성한다.

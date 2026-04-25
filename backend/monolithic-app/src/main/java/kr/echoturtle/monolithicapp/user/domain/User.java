@@ -73,6 +73,9 @@ public class User extends BaseEntity {
     @Column(name = "last_active_at", nullable = false)
     private Instant lastActiveAt;
 
+    @Column(name = "claimed_at")
+    private Instant claimedAt;
+
     /**
      * 내부 빌더 생성자 — {@link Builder}를 통해서만 호출한다.
      *
@@ -85,11 +88,13 @@ public class User extends BaseEntity {
      * @param promotedAt    전환 시각 (REGISTERED이면 not null)
      * @param anonymizedAt  익명화 시각 (nullable)
      * @param lastActiveAt  마지막 활동 시각
+     * @param claimedAt     게스트 쿠키 흡수 감사 시각
      */
     @Builder(access = AccessLevel.PRIVATE)
     private User(final UUID id, final AccountState accountState, final UserRole role,
                  final UUID guestId, final String email, final String displayName,
-                 final Instant promotedAt, final Instant anonymizedAt, final Instant lastActiveAt) {
+                 final Instant promotedAt, final Instant anonymizedAt, final Instant lastActiveAt,
+                 final Instant claimedAt) {
         this.id = id;
         this.accountState = accountState;
         this.role = role;
@@ -99,6 +104,7 @@ public class User extends BaseEntity {
         this.promotedAt = promotedAt;
         this.anonymizedAt = anonymizedAt;
         this.lastActiveAt = lastActiveAt;
+        this.claimedAt = claimedAt;
     }
 
     /**
@@ -121,6 +127,7 @@ public class User extends BaseEntity {
                 .promotedAt(null)
                 .anonymizedAt(null)
                 .lastActiveAt(Instant.now())
+                .claimedAt(null)
                 .build();
     }
 
@@ -146,6 +153,7 @@ public class User extends BaseEntity {
                 .promotedAt(now)
                 .anonymizedAt(null)
                 .lastActiveAt(now)
+                .claimedAt(null)
                 .build();
     }
 
@@ -177,6 +185,15 @@ public class User extends BaseEntity {
      */
     public void touch() {
         this.lastActiveAt = Instant.now();
+    }
+
+    /**
+     * 게스트 쿠키 흡수 감사 시각을 기록한다.
+     *
+     * @param at 흡수 처리 시각
+     */
+    public void markClaimed(final Instant at) {
+        this.claimedAt = java.util.Objects.requireNonNull(at, "claimedAt");
     }
 
     /**
