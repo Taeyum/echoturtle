@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.user.application;
 
+import kr.echoturtle.monolithicapp.user.domain.UserCreationOutcome;
 import kr.echoturtle.monolithicapp.user.dto.GuestProvisionCommand;
 import kr.echoturtle.monolithicapp.user.dto.ProfileUpdateRequest;
 import kr.echoturtle.monolithicapp.user.dto.ProfileUpdateResponse;
@@ -11,7 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * User 도메인 서비스 인터페이스 — 내부(internal) 7개 + 공개(public) 3개 메서드.
+ * User 도메인 서비스 인터페이스 — 내부(internal) 6개 + 공개(public) 3개 메서드.
  *
  * <p>Internal 메서드는 auth 도메인 등 다른 도메인에서 호출한다:</p>
  * <ul>
@@ -26,9 +27,9 @@ import java.util.UUID;
  *
  * <p>Public 메서드는 {@link kr.echoturtle.monolithicapp.user.api.UserController}에서 호출한다:</p>
  * <ul>
- *   <li>{@link #getMe} — {@code GET /api/v1/users/me}</li>
- *   <li>{@link #updateMyProfile} — {@code PATCH /api/v1/users/me}</li>
- *   <li>{@link #deactivateMe} — {@code DELETE /api/v1/users/me}</li>
+ *   <li>{@link #getMe}</li>
+ *   <li>{@link #updateMyProfile}</li>
+ *   <li>{@link #deactivateMe}</li>
  * </ul>
  *
  * <p>설계 근거: API spec 200_user-service-design-v3 §4</p>
@@ -38,35 +39,24 @@ import java.util.UUID;
 public interface UserService {
 
     /**
-     * OAuth 흐름에서 사용자 조회/생성/승격 결과를 담는 DTO.
-     *
-     * <p>P1 Story {@code 04_oauth_sealed_outcome_refactor}에서 {@code UserCreationOutcome} sealed interface로
-     * 대체될 예정이다. 현재는 boolean 기반 최소 구현으로 {@code isNewUser} 오판 버그를 복구한다.</p>
-     *
-     * @param user                      처리된 사용자 응답
-     * @param createdOrPromotedThisCall 이번 호출에서 신규 생성 또는 승격이 발생했으면 {@code true}
-     * @since 2026-04-25
-     */
-    record UserOAuthResult(UserResponse user, boolean createdOrPromotedThisCall) {}
-
-    /**
      * OAuth 흐름에서 사용자를 조회/생성/승격한다.
      *
      * <p>게스트 세션이 존재하면 해당 게스트를 등록 회원으로 승격하고, 없으면 신규 등록 회원을 생성한다.
      * 기존에 동일한 (provider, externalId) OAuth 연결이 있으면 기존 사용자를 반환한다 (재로그인 멱등).
-     * 이번 호출에서 실제로 생성 또는 승격이 발생한 경우에만 {@code createdOrPromotedThisCall=true}를 반환한다.</p>
+     * 반환된 {@link UserCreationOutcome}의 variant를 switch pattern matching 으로 처리하여
+     * {@code isNewUser} 여부를 exhaustive 하게 결정한다.</p>
      *
      * @param email         OAuth provider로부터 받은 이메일
      * @param displayName   OAuth provider로부터 받은 표시 이름 (nullable)
      * @param provider      OAuth provider 식별자
      * @param externalId    OAuth provider의 사용자 고유 ID
      * @param guestUserId   현재 세션의 게스트 사용자 ID (게스트 세션 없으면 null)
-     * @return 처리된 사용자와 신규 생성/승격 여부 플래그
+     * @return 처리 결과를 나타내는 {@link UserCreationOutcome} (NewlyCreated / PromotedFromGuest / LoggedInExisting)
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 이메일 중복 (USER_002), 사용자 미존재 (USER_001)
      * @since 2026-04-25
      */
-    UserOAuthResult findOrCreateOrPromote(String email, String displayName, String provider,
-                                          String externalId, UUID guestUserId);
+    UserCreationOutcome findOrCreateOrPromote(String email, String displayName, String provider,
+                                              String externalId, UUID guestUserId);
 
     /**
      * 게스트 사용자를 생성한다.
