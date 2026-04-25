@@ -1,0 +1,24 @@
+# H2 in-memory 기반 @DataJpaTest Slice 테스트 전용 설정 (profile: test-slice)
+#
+# 주의: V1 migration 에 CREATE EXTENSION (pgcrypto), PL/pgSQL 트리거가 포함되어 있어
+# H2 에서 Flyway 실행이 불가하다. 따라서 Flyway 를 비활성화하고 JPA ddl-auto: create-drop 으로
+# 엔티티 기반 스키마를 자동 생성한다.
+# PostgreSQL 특정 기능(JSONB, partial index 등)이 포함된 테스트는 AbstractIntegrationTest 를 사용한다.
+spring:
+  datasource:
+    url: jdbc:h2:mem:sliceTestDb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;NON_KEYWORDS=VALUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+        jdbc:
+          time_zone: UTC
+        format_sql: true
+    show-sql: true
+  flyway:
+    enabled: false

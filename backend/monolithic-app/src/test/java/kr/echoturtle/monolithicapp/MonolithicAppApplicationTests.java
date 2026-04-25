@@ -1,30 +1,29 @@
 package kr.echoturtle.monolithicapp;
 
-import org.junit.jupiter.api.Disabled;
+import kr.echoturtle.monolithicapp._support.AbstractIntegrationTest;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 
 /**
  * 애플리케이션 컨텍스트 로드 스모크 테스트.
  *
- * <p>{@code test} 프로파일을 활성화하여 {@code dev} 설정을 상속받되
- * {@link kr.echoturtle.monolithicapp.crosscut.s3.S3PresignedUrlIssuerNoopStub}이
- * 주입되도록 한다. 실제 DB/Redis/Mongo 인프라는 docker compose 또는 Testcontainers로
- * 사전 기동되어 있어야 한다.</p>
+ * <p>{@link AbstractIntegrationTest} 상속으로 Testcontainers PostgreSQL 기반의
+ * 전체 ApplicationContext 로딩을 검증한다.</p>
  *
- * <p>현재 단위 테스트 단계에서는 외부 인프라 의존성을 충족할 수 없어 비활성화한다.
- * Testcontainers 기반 인프라 부트스트랩 도입 후 재활성화한다.</p>
+ * <p>S3는 {@code test} 프로파일이 활성화되면 {@code S3PresignedUrlIssuerNoopStub}이
+ * 주입되어 실제 MinIO/S3 접속 없이 동작한다.</p>
  *
- * @since 2026-04-24
+ * <p>Redis / MongoDB 는 현재 dev 인프라(application-dev.yml) 기본값을 사용하므로
+ * 해당 서비스가 기동되어 있어야 한다. 완전한 격리가 필요하면 하위 베이스 클래스에
+ * Redis/MongoDB 컨테이너를 추가한다.</p>
+ *
+ * @since 2026-04-25
  */
-@Disabled("외부 인프라 의존 — Testcontainers 도입 후 활성화")
-@SpringBootTest
-@ActiveProfiles("test")
-class MonolithicAppApplicationTests {
+class MonolithicAppApplicationTests extends AbstractIntegrationTest {
 
     @Test
+    @DisplayName("Testcontainers PostgreSQL 기반 전체 ApplicationContext 로딩 검증")
     void contextLoads() {
+        // ApplicationContext 가 정상적으로 로드되면 테스트 통과
     }
-
 }
