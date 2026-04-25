@@ -4,10 +4,13 @@ import kr.echoturtle.monolithicapp.auth.api.dto.ClaimResponse;
 import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.security.GuestSessionStore;
+import kr.echoturtle.monolithicapp.integration.GuestClaimedEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,7 +35,7 @@ import java.util.UUID;
 public class AuthClaimService {
 
     private final GuestSessionStore guestStore;
-    // 향후: ParticipationService.transferOwnership(guestUserId, userId) 호출 가능
+    private final ApplicationEventPublisher events;
 
     /**
      * 게스트 자격을 등록 사용자에 흡수한다.
@@ -54,7 +57,7 @@ public class AuthClaimService {
             return new ClaimResponse(userId, null, true);
         }
         final UUID claimedGuestId = guestIdOpt.get();
-        // TODO: engagement.ParticipationService.transferOwnership(claimedGuestId, userId) — Issue N 구현 예정
+        this.events.publishEvent(new GuestClaimedEvent(userId, Instant.now()));
         this.guestStore.invalidate(guestCookieValue);
         return new ClaimResponse(userId, claimedGuestId, true);
     }

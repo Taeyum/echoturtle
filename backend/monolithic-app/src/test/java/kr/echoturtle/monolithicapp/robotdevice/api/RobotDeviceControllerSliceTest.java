@@ -1,8 +1,8 @@
 package kr.echoturtle.monolithicapp.robotdevice.api;
 
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
-import kr.echoturtle.monolithicapp.common.security.GuestSessionFilter;
-import kr.echoturtle.monolithicapp.common.security.JwtAuthFilter;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.robotdevice.application.RobotDeviceQueryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

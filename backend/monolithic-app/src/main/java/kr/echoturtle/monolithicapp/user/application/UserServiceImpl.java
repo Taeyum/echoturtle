@@ -20,8 +20,14 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Optional;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * {@link UserService} 구현체.
@@ -148,6 +154,29 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
+     * 사용자 ID 목록으로 사용자를 배치 조회한다.
+     *
+     * @param userIds 사용자 ID 목록
+     * @return 사용자 ID별 응답 Map
+     * @since 2026-04-25
+     */
+    @Override
+    public Map<UUID, UserResponse> findByIdIn(final Collection<UUID> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        final Map<UUID, UserResponse> usersById = this.userRepo.findAllById(userIds)
+                .stream()
+                .filter(user -> user.getAnonymizedAt() == null)
+                .map(UserServiceImpl::toResponse)
+                .collect(Collectors.toMap(UserResponse::id, Function.identity()));
+        if (usersById.size() != userIds.stream().distinct().count()) {
+            throw new BusinessException(UserErrorCode.USER_NOT_FOUND);
+        }
+        return usersById;
+    }
+
+    /**
      * 게스트 사용자를 등록 회원으로 전환한다.
      *
      * <p>UserOAuthLink 레코드를 생성하여 OAuth provider 연결 정보를 저장한다.</p>
@@ -161,7 +190,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserResponse promoteToRegistered(final UUID guestUserId, final PromoteCommand command) {
-        final User user = this.userRepo.findById(guestUserId)
+        final User user = this.userRepo.findByIdForUpdate(guestUserId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
 
         if (user.getAccountState() == AccountState.REGISTERED) {
@@ -183,6 +212,21 @@ public class UserServiceImpl implements UserService {
         ));
 
         return toResponse(user);
+    }
+
+    /**
+     * 게스트 쿠키 흡수 감사 시각을 기록한다.
+     *
+     * @param userId    사용자 ID
+     * @param claimedAt 흡수 처리 시각
+     * @since 2026-04-25
+     */
+    @Override
+    @Transactional
+    public void markClaimed(final UUID userId, final Instant claimedAt) {
+        final User user = this.userRepo.findById(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+        user.markClaimed(claimedAt);
     }
 
     /**

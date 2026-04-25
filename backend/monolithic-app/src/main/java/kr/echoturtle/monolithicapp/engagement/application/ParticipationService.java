@@ -31,8 +31,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 참여 서비스 — 신청/QR 인증/취소/이력 조회/공유 카드 조회를 담당한다.
@@ -222,7 +225,23 @@ public class ParticipationService {
         final Page<Participation> page = (statusFilter == null)
                 ? this.participationRepository.findByUserId(userId, pageable)
                 : this.participationRepository.findByUserIdAndStatus(userId, statusFilter, pageable);
-        return PageResponse.of(page, this::toMyParticipation);
+        final List<Participation> participations = page.getContent();
+        final List<UUID> raidIds = participations.stream()
+                .map(Participation::getRaidId)
+                .distinct()
+                .toList();
+        final Map<UUID, Raid> raidsById = this.raidRepository.findAllById(raidIds)
+                .stream()
+                .collect(Collectors.toMap(Raid::getId, Function.identity()));
+        final List<MyParticipationResponse> content = participations.stream()
+                .map(participation -> toMyParticipation(participation, raidsById))
+                .toList();
+        return new PageResponse<>(content, new PageResponse.PageMeta(
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages()
+        ));
     }
 
     /**
@@ -256,9 +275,13 @@ public class ParticipationService {
                 user.id(), user.accountState(), user.role(), user.displayName());
     }
 
-    private MyParticipationResponse toMyParticipation(final Participation participation) {
-        final Raid raid = this.raidRepository.findById(participation.getRaidId())
-                .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+    private MyParticipationResponse toMyParticipation(
+            final Participation participation,
+            final Map<UUID, Raid> raidsById) {
+        final Raid raid = raidsById.get(participation.getRaidId());
+        if (raid == null) {
+            throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
+        }
         final String description = (participation.getActorStateAtCreation() == ActorState.GUEST)
                 ? "비회원 참여 — 보상 제외" : "회원 참여 — 보상 지급";
         final Integer earnedPoints = (participation.getActorStateAtCreation() == ActorState.REGISTERED

@@ -56,6 +56,16 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
     List<Raid> findByStatusOrderByStartAtDesc(RaidStatus status);
 
     /**
+     * 유형과 상태가 일치하는 최신 레이드를 단건 조회한다.
+     *
+     * @param raidType 레이드 유형
+     * @param status   레이드 상태
+     * @return 시작 일시가 가장 최근인 레이드
+     * @since 2026-04-25
+     */
+    Optional<Raid> findTopByRaidTypeAndStatusOrderByStartAtDesc(RaidType raidType, RaidStatus status);
+
+    /**
      * 복수 상태로 조회하여 예정 일시 오름차순으로 반환한다.
      *
      * @param statuses 레이드 상태 목록

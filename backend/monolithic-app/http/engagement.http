@@ -83,6 +83,10 @@ Content-Type: application/json
 GET {{host}}/api/v1/raids/home/active
 Accept: application/json
 
+### B-1-b. 홈 활성 composite v2
+GET {{host}}/api/v2/home/active
+Accept: application/json
+
 ### B-2. 홈 비활성 카드 (다음 예정 정보)
 GET {{host}}/api/v1/raids/home/idle
 Accept: application/json

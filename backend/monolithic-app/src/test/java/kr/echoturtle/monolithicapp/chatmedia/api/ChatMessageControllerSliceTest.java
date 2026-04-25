@@ -2,8 +2,8 @@ package kr.echoturtle.monolithicapp.chatmedia.api;
 
 import kr.echoturtle.monolithicapp.chatmedia.application.ChatMessageService;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
-import kr.echoturtle.monolithicapp.common.security.GuestSessionFilter;
-import kr.echoturtle.monolithicapp.common.security.JwtAuthFilter;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

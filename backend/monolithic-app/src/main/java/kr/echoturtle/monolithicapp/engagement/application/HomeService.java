@@ -29,6 +29,7 @@ public class HomeService {
      * @return ACTIVE 상태 레이드 응답 목록
      * @since 2026-04-23
      */
+    @Deprecated(forRemoval = true, since = "2026-04-25")
     public List<RaidResponse> getActive() {
         return this.raidRepository.findByStatusOrderByStartAtDesc(RaidStatus.ACTIVE)
                 .stream()
