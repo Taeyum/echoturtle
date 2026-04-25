@@ -82,6 +82,19 @@ Jetson은 MDD10A의 PWM/DIR 입력을 직접 제어한다.
 | `Pin 33 (PWM)` | `PWM2` | right motor speed |
 | `Pin 34 (GND)` | `GND` | common ground |
 
+MDD10A 보드의 수동 테스트 버튼 기준은 아래처럼 맞춘다.
+
+| MDD10A Button | Expected Wheel Motion |
+| --- | --- |
+| `M1A` | left wheel forward |
+| `M1B` | left wheel reverse |
+| `M2A` | right wheel forward |
+| `M2B` | right wheel reverse |
+
+이 프로젝트의 코드 기준은 `PWM1/DIR1 = left motor`, `PWM2/DIR2 = right motor`다.
+현재 하드웨어 방향 설정은 [pins.py](/home/jetson/S14P31C205/edge/jetson/configs/hardware/pins.py)의 `left_forward_high`, `right_forward_high` 값을 따른다.
+MDD10A 버튼 기준으로 `A = forward`, `B = reverse`가 되도록 배선을 맞춘 뒤, 코드의 forward 명령이 반대로 움직이면 이 값을 수정한다.
+
 ## Encoder Wiring
 
 엔코더 입력은 GPIO 4개를 사용한다.
@@ -93,7 +106,10 @@ Jetson은 MDD10A의 PWM/DIR 입력을 직접 제어한다.
 | `Pin 19 (GPIO)` | `Right Encoder A` | right wheel encoder channel A |
 | `Pin 21 (GPIO)` | `Right Encoder B` | right wheel encoder channel B |
 
-엔코더 count 확인용 콘솔 앱은 [encoder_console.py](/home/jetson/S14P31C205/edge/jetson/apps/encoder_console.py) 를 사용한다.
+엔코더 방향 보정은 [pins.py](/home/jetson/S14P31C205/edge/jetson/configs/hardware/pins.py)의 `left_invert_direction`, `right_invert_direction` 값을 따른다.
+현재 기준은 forward 주행 시 left/right encoder count가 모두 양수로 증가하도록 `right_invert_direction=True`로 둔다.
+
+엔코더 count 확인용 콘솔은 [encoder_console.py](/home/jetson/S14P31C205/edge/jetson/tests/manual/encoder/encoder_console.py) 를 사용한다.
 
 ## IMU Wiring
 
@@ -106,7 +122,7 @@ IMU는 `BNO085` 기준이며, Jetson 헤더에서는 `i2c2` 핀을 사용하고 
 | `Pin 28 (I2C2 SCL)` | `SCL` | I2C clock |
 | `Pin 30 (GND)` | `GND` | common ground |
 
-IMU 콘솔 앱은 [bno085_console.py](/home/jetson/S14P31C205/edge/jetson/apps/bno085_console.py) 를 사용한다.
+IMU 콘솔은 [imu_console.py](/home/jetson/S14P31C205/edge/jetson/tests/manual/imu/imu_console.py) 를 사용한다.
 
 ## GPS Wiring
 
@@ -119,7 +135,7 @@ GPS는 `GY-NEO6MV2` 기준이며, Jetson 헤더에서는 `UART` 핀을 사용한
 | `Pin 8 (UART TX)` | `RX` | Jetson TX -> GPS RX |
 | `Pin 10 (UART RX)` | `TX` | Jetson RX <- GPS TX |
 
-GPS 콘솔 앱은 [gps_console.py](/home/jetson/S14P31C205/edge/jetson/apps/gps_console.py) 를 사용한다.
+GPS 콘솔은 [gps_console.py](/home/jetson/S14P31C205/edge/jetson/tests/manual/gps/gps_console.py) 를 사용한다.
 
 `gpsd` 설정과 운영 절차는 [gpsd_setup.md](/home/jetson/S14P31C205/edge/jetson/docs/hardware/gpsd_setup.md) 를 참고한다.
 

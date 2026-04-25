@@ -20,12 +20,12 @@ class MDD10AConfig:
     left: MotorChannelConfig = MotorChannelConfig(
         pwm_pin=HARDWARE_PINS.mdd10a.left_pwm_pin,
         dir_pin=HARDWARE_PINS.mdd10a.left_dir_pin,
-        forward_high=True,
+        forward_high=HARDWARE_PINS.mdd10a.left_forward_high,
     )
     right: MotorChannelConfig = MotorChannelConfig(
         pwm_pin=HARDWARE_PINS.mdd10a.right_pwm_pin,
         dir_pin=HARDWARE_PINS.mdd10a.right_dir_pin,
-        forward_high=True,
+        forward_high=HARDWARE_PINS.mdd10a.right_forward_high,
     )
     pwm_frequency: int = DEFAULT_PWM_FREQUENCY
 

@@ -4,7 +4,7 @@ import sys
 import time
 
 # Allow direct script execution from anywhere.
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../.."))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../.."))
 
 try:
     from jetson.libs.control import GPSConfig, GPSDriver

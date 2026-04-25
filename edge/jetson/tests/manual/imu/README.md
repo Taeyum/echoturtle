@@ -4,7 +4,7 @@
 
 현재 단계의 목표는 `ROS` 없이 콘솔에서 아래 값이 보이는지 확인하는 것이다.
 
-실시간 관측 자체는 운영용 콘솔 앱을 사용하지만, 이 문서는 그 앱으로 수행하는 수동 검증 절차를 설명한다.
+실시간 관측은 이 디렉터리의 콘솔 스크립트로 수행한다.
 
 - `accel`
 - `gyro`
@@ -42,7 +42,7 @@ sudo apt install -y python3-pip python3-dev python3-venv python3-smbus i2c-tools
 
 ```bash
 source .venv/bin/activate
-python jetson/apps/bno085_console.py
+python jetson/tests/manual/imu/imu_console.py
 ```
 
 ## Success Criteria

@@ -1,6 +1,11 @@
 from dataclasses import dataclass, field
 
 
+# Default hardware wiring for the current shared Jetson setup.
+# Some pin assignments or polarity values may become robot-specific later; keep
+# per-robot overrides under `jetson/configs/robots/<robot>/` when that happens.
+
+
 @dataclass(frozen=True)
 class JetsonIOPinConfig:
     pin_13: str = "gpio"
@@ -33,8 +38,10 @@ class PCA9685WiringConfig:
 class MDD10AWiringConfig:
     left_dir_pin: int = 31
     left_pwm_pin: int = 32
+    left_forward_high: bool = False
     right_dir_pin: int = 29
     right_pwm_pin: int = 33
+    right_forward_high: bool = False
     gnd_pin: int = 34
 
 
@@ -42,8 +49,10 @@ class MDD10AWiringConfig:
 class EncoderWiringConfig:
     left_a_pin: int = 16
     left_b_pin: int = 18
+    left_invert_direction: bool = False
     right_a_pin: int = 19
     right_b_pin: int = 21
+    right_invert_direction: bool = True
 
 
 @dataclass(frozen=True)

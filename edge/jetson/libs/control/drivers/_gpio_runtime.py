@@ -15,10 +15,11 @@ def ensure_board_mode(consumer_name: str) -> None:
         GPIO.setmode(GPIO.BOARD)
         return
     if current_mode != GPIO.BOARD:
-        raise RuntimeError(
-            f"{consumer_name} requires Jetson.GPIO BOARD mode, "
-            f"but the current mode is {current_mode!r}."
-        )
+        # Some I2C helpers imported by the servo stack set a Jetson.GPIO mode
+        # before GPIO-backed drivers touch any pins. Reset that stale mode so
+        # motor/encoder/relay code can consistently use BOARD pin numbers.
+        GPIO.cleanup()
+        GPIO.setmode(GPIO.BOARD)
 
 
 def setup_output(pin: int, initial: int) -> None:
