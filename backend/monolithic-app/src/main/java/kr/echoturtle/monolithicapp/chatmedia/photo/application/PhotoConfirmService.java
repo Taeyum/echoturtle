@@ -38,22 +38,30 @@ public class PhotoConfirmService {
      * 사진 업로드를 확정하고 확정 이벤트를 발행한다.
      *
      * <p>uploaderId와 objectKey를 함께 검증하여 타인의 presign 결과를 도용할 수 없도록 한다.
+     * fetch된 photo.id와 path 파라미터 photoId가 일치하는지 추가 검증하여 ID 조작을 차단한다.
      * 이미 confirmed=true인 경우 멱등성을 위해 예외 없이 현재 상태를 반환한다.</p>
      *
      * @param raidId     사진이 속한 레이드 ID
+     * @param photoId    확정할 사진 ID (path 파라미터)
      * @param uploaderId 업로더 사용자 ID (SecurityContext에서 추출)
      * @param objectKey  확정할 S3 객체 키
      * @return 확정된 사진 응답 DTO
-     * @throws BusinessException objectKey 매칭 실패 시 ({@link ChatErrorCode#PHOTO_CONFIRM_NOT_FOUND})
+     * @throws BusinessException objectKey 매칭 실패 시 ({@link ChatErrorCode#PHOTO_CONFIRM_NOT_FOUND}),
+     *                           photoId 불일치 시 ({@link ChatErrorCode#PHOTO_ID_MISMATCH})
      * @since 2026-04-23
      */
-    public PhotoResponse confirm(final UUID raidId, final UUID uploaderId, final String objectKey) {
+    public PhotoResponse confirm(final UUID raidId, final UUID photoId, final UUID uploaderId, final String objectKey) {
         Objects.requireNonNull(raidId, "raidId는 필수입니다");
+        Objects.requireNonNull(photoId, "photoId는 필수입니다");
         Objects.requireNonNull(uploaderId, "uploaderId는 필수입니다");
         Objects.requireNonNull(objectKey, "objectKey는 필수입니다");
 
         final Photo photo = this.photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey)
                 .orElseThrow(() -> new BusinessException(ChatErrorCode.PHOTO_CONFIRM_NOT_FOUND));
+
+        if (!photo.getId().equals(photoId.toString())) {
+            throw new BusinessException(ChatErrorCode.PHOTO_ID_MISMATCH);
+        }
 
         if (photo.isConfirmed()) {
             log.debug("이미 확정된 사진 — photoId={}, uploaderId={}", photo.getId(), uploaderId);
