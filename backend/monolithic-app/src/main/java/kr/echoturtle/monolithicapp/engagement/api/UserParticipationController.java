@@ -28,17 +28,17 @@ public class UserParticipationController {
     /**
      * 현재 로그인한 사용자의 참여 이력을 페이지 조회한다.
      *
-     * @param principal JWT에서 추출된 사용자 principal
-     * @param status    참여 상태 필터 — {@link ParticipationStatus} enum 값 (선택, null이면 전체)
-     * @param pageable  페이지 설정
+     * @param principal           JWT에서 추출된 사용자 principal
+     * @param participationStatus 참여 상태 필터 — {@link ParticipationStatus} enum 값 (선택, null이면 전체)
+     * @param pageable            페이지 설정
      * @return 내 참여 이력 페이지 응답
      * @since 2026-04-23
      */
     @GetMapping
     public PageResponse<MyParticipationResponse> list(
             @AuthenticationPrincipal final UserPrincipal principal,
-            @RequestParam(value = "status", required = false) final ParticipationStatus status,
+            @RequestParam(value = "participationStatus", required = false) final ParticipationStatus participationStatus,
             final Pageable pageable) {
-        return this.participationService.findMyParticipations(principal.userId(), status, pageable);
+        return this.participationService.findMyParticipations(principal.userId(), participationStatus, pageable);
     }
 }

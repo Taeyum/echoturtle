@@ -14,10 +14,10 @@ import kr.echoturtle.monolithicapp.auth.application.AuthClaimService;
 import kr.echoturtle.monolithicapp.auth.application.LogoutService;
 import kr.echoturtle.monolithicapp.auth.application.OAuthLoginUseCase;
 import kr.echoturtle.monolithicapp.auth.application.TokenRefreshUseCase;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
 import kr.echoturtle.monolithicapp.common.security.GuestPrincipal;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -48,12 +48,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AuthController {
 
-    private static final String GUEST_COOKIE = "GUEST_SESSION";
-
     private final OAuthLoginUseCase oauthLogin;
     private final TokenRefreshUseCase tokenRefresh;
     private final LogoutService logout;
     private final AuthClaimService claim;
+    private final AuthCookieFactory cookieFactory;
 
     /**
      * OAuth Authorization Code 콜백을 처리하여 JWT를 발급한다.
@@ -77,7 +76,7 @@ public class AuthController {
         final UUID guestUserId = (principal instanceof GuestPrincipal gp) ? gp.userId() : null;
         final AuthSessionResponse body = this.oauthLogin.login(provider, req, guestUserId);
         if (body.invalidateGuestSession()) {
-            response.addHeader("Set-Cookie", expireGuestCookie().toString());
+            response.addHeader("Set-Cookie", this.cookieFactory.buildExpireGuestCookie().toString());
         }
         return ResponseEntity.ok(body);
     }
@@ -121,10 +120,10 @@ public class AuthController {
             @AuthenticationPrincipal final UserPrincipal user,
             final HttpServletRequest request,
             final HttpServletResponse response) {
-        final String cookieValue = readCookie(request, GUEST_COOKIE);
+        final String cookieValue = readCookie(request, AuthCookieFactory.GUEST_COOKIE_NAME);
         final ClaimResponse body = this.claim.claim(user == null ? null : user.userId(), cookieValue);
         if (body.invalidateGuestSession()) {
-            response.addHeader("Set-Cookie", expireGuestCookie().toString());
+            response.addHeader("Set-Cookie", this.cookieFactory.buildExpireGuestCookie().toString());
         }
         return ResponseEntity.ok(body);
     }
@@ -146,20 +145,5 @@ public class AuthController {
             }
         }
         return null;
-    }
-
-    /**
-     * GUEST_SESSION 쿠키를 즉시 만료시키는 ResponseCookie를 생성한다.
-     *
-     * @return Max-Age=0 설정의 GUEST_SESSION 쿠키
-     */
-    private static ResponseCookie expireGuestCookie() {
-        return ResponseCookie.from(GUEST_COOKIE, "")
-                .path("/")
-                .httpOnly(true)
-                .secure(true)
-                .sameSite("Lax")
-                .maxAge(0)
-                .build();
     }
 }
