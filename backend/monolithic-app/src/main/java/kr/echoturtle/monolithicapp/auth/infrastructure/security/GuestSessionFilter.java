@@ -1,4 +1,4 @@
-package kr.echoturtle.monolithicapp.common.security;
+package kr.echoturtle.monolithicapp.auth.infrastructure.security;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -6,6 +6,8 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import kr.echoturtle.monolithicapp.auth.application.GuestSessionService;
+import kr.echoturtle.monolithicapp.common.security.GuestAuthentication;
+import kr.echoturtle.monolithicapp.common.security.GuestPrincipal;
 import kr.echoturtle.monolithicapp.user.application.UserService;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +31,10 @@ import java.util.UUID;
  *   <li>guestId에 해당하는 User가 없으면 skip한다.</li>
  * </ul>
  *
- * @since 2026-04-23
+ * <p>이전 위치: {@code common.security.GuestSessionFilter}.
+ * ArchUnit commonHasNoDomainDependency 규칙 준수를 위해 {@code auth.infrastructure.security}로 이동.</p>
+ *
+ * @since 2026-04-25
  */
 @Slf4j
 @Component

@@ -1,4 +1,4 @@
-package kr.echoturtle.monolithicapp.common.security;
+package kr.echoturtle.monolithicapp.auth.infrastructure.security;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -7,6 +7,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtClaims;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtTokenValidator;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.common.security.UserAuthentication;
+import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -27,7 +29,10 @@ import java.io.IOException;
  *       {@code CommonAuthenticationEntryPoint}가 401 응답을 처리한다.</li>
  * </ul>
  *
- * @since 2026-04-23
+ * <p>이전 위치: {@code common.security.JwtAuthFilter}.
+ * ArchUnit commonHasNoDomainDependency 규칙 준수를 위해 {@code auth.infrastructure.security}로 이동.</p>
+ *
+ * @since 2026-04-25
  */
 @Slf4j
 @Component
