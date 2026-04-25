@@ -63,6 +63,10 @@ dependencies {
     implementation "com.fasterxml.uuid:java-uuid-generator:${javaUuidGeneratorVersion}"  // UUIDv7
     runtimeOnly   'io.micrometer:micrometer-registry-prometheus'
 
+    // ===== Observability — Micrometer Tracing bridge (MDC traceId/spanId 주입 용) =====
+    // exporter (opentelemetry-exporter-otlp) 는 Phase 4 Collector 도입 시점에 추가
+    implementation 'io.micrometer:micrometer-tracing-bridge-otel'
+
     // ===== Lombok =====
     compileOnly        'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'

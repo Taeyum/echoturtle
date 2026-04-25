@@ -28,16 +28,21 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus
+        include: health,info,metrics,prometheus,loggers,threaddump,httpexchanges
       base-path: /actuator
   endpoint:
     health:
       show-details: when_authorized
       probes:
         enabled: true
+    httpexchanges:
+      enabled: true
   metrics:
     tags:
       application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}  # bridge 만 활성화, exporter 미설정 (Phase 4 Collector 도입 시 OTLP 추가)
 
 # ===== 공통 도메인별 설정 =====
 
