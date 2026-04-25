@@ -1,0 +1,19 @@
+robot_id: robot_a
+
+physical:
+  wheel_diameter_m: 0.10
+  wheel_base_m: 0.32
+
+drive:
+  max_linear_speed_mps: 0.5
+  max_angular_speed_rps: 1.0
+
+capabilities:
+  relay: true
+  speaker: false
+
+relay:
+  enabled: true
+
+speaker:
+  enabled: false

@@ -1,0 +1,24 @@
+robot_id: default
+
+physical:
+  wheel_diameter_m: 0.10
+  wheel_base_m: 0.32
+
+drive:
+  max_linear_speed_mps: 0.5
+  max_angular_speed_rps: 1.0
+
+capabilities:
+  relay: true
+  speaker: true
+
+relay:
+  enabled: true
+
+speaker:
+  enabled: true
+  backend: bluetooth
+  device_name: "M1"
+  device_mac: "41:42:B9:9E:7E:45"
+  warmup_silence_ms: 1000
+  volume_percent: 60

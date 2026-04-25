@@ -29,6 +29,6 @@ edge/
 ## 메모
 
 - ROS2 패키지는 `jetson/ros2_ws/src` 아래에 만든다.
-- 로봇별 설정은 `jetson/configs/robots` 아래에 분리한다.
+- 현재 Jetson이 사용할 로봇 프로파일은 `jetson/configs/robot.yaml`의 `selected_profile`로 고르고, 실제 프로파일 값은 `jetson/configs/robots` 아래에 둔다.
 - Jetson 코드와 MCU 코드, 설계 파일을 한 폴더에 섞어 두지 않는다.
 - Jetson에서 사용하는 고정 핀/채널 값의 원본은 `jetson/configs/hardware/pins.py`에 두고, 운영 문서는 `jetson/docs/`에서 관리한다.

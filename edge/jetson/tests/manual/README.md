@@ -19,6 +19,7 @@
 
 - `gps/gps_console.py`: GPS 수신 상태 확인
 - `imu/imu_console.py`: IMU 입력 확인
+- `speaker/speaker_test.py`: Bluetooth 스피커 연결 및 재생 상태 확인
 - `encoder/encoder_console.py`: 손으로 돌려 모터 엔코더 raw count 확인
 - `encoder/encoder_calibration.py`: 모터로 천천히 돌려 counts-per-revolution 수동 측정
 - `relay/relay_test.py`: 릴레이 ON/OFF 시퀀스 확인

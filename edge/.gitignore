@@ -21,3 +21,8 @@ dist/
 .DS_Store
 .vscode/
 .idea/
+
+# Robot-local sound assets
+jetson/configs/sounds/**/*.mp3
+jetson/configs/sounds/**/*.wav
+jetson/configs/sounds/**/*.ogg
