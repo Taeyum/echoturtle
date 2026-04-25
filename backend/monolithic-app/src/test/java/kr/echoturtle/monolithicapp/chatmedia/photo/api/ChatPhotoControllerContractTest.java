@@ -263,7 +263,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_contains_photoId() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -282,7 +282,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_contains_imageUrl() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -301,7 +301,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_contains_visibility() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -320,7 +320,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_contains_uploadedAt() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -339,7 +339,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_fields_are_fixed() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -361,7 +361,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_does_not_contain_objectKey() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then

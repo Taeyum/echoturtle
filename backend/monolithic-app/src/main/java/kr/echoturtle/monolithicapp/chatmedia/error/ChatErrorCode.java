@@ -6,7 +6,7 @@ import org.springframework.http.HttpStatus;
 /**
  * 채팅/미디어 도메인 에러 코드 정의.
  *
- * <p>CHAT_001~005: 채팅 메시지 오류 / CHAT_006(GUEST_NOT_ALLOWED, 403) / CHAT_007~011: 사진·미디어 오류.</p>
+ * <p>CHAT_001~005: 채팅 메시지 오류 / CHAT_006(GUEST_NOT_ALLOWED, 403) / CHAT_007~014: 사진·미디어 오류.</p>
  *
  * @since 2026-04-23
  */
@@ -43,7 +43,16 @@ public enum ChatErrorCode implements ErrorCode {
     PHOTO_UNSUPPORTED_TYPE(HttpStatus.BAD_REQUEST, "CHAT_010", "지원하지 않는 파일 형식입니다"),
 
     /** 파일 크기 초과. */
-    PHOTO_FILE_TOO_LARGE(HttpStatus.BAD_REQUEST, "CHAT_011", "파일 크기가 허용 한도를 초과했습니다");
+    PHOTO_FILE_TOO_LARGE(HttpStatus.BAD_REQUEST, "CHAT_011", "파일 크기가 허용 한도를 초과했습니다"),
+
+    /** binary 스트림 조회 대상 사진 없음. */
+    PHOTO_NOT_FOUND(HttpStatus.NOT_FOUND, "CHAT_012", "사진을 찾을 수 없습니다"),
+
+    /** binary 스트림 조회 권한 없음 — 레이드 비참여자가 PARTICIPANTS_ONLY 사진 접근 시도. */
+    PHOTO_NOT_PARTICIPANT(HttpStatus.FORBIDDEN, "CHAT_013", "레이드 참여자만 접근할 수 있는 사진입니다"),
+
+    /** confirm 요청의 photoId와 objectKey 가 일치하지 않음. */
+    PHOTO_ID_MISMATCH(HttpStatus.BAD_REQUEST, "CHAT_014", "사진 ID와 객체 키가 일치하지 않습니다");
 
     private final HttpStatus httpStatus;
     private final String code;
