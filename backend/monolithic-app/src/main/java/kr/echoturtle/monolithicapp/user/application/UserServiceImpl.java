@@ -4,6 +4,7 @@ import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.user.domain.AccountState;
 import kr.echoturtle.monolithicapp.user.domain.User;
+import kr.echoturtle.monolithicapp.user.domain.UserCreationOutcome;
 import kr.echoturtle.monolithicapp.user.domain.UserOAuthLink;
 import kr.echoturtle.monolithicapp.user.dto.GuestProvisionCommand;
 import kr.echoturtle.monolithicapp.user.dto.ProfileUpdateRequest;
@@ -48,42 +49,43 @@ public class UserServiceImpl implements UserService {
     /**
      * OAuth 흐름에서 사용자를 조회/생성/승격한다.
      *
-     * <p>게스트 세션이 존재하면 {@link #promoteToRegistered}를 통해 승격하고,
-     * 없으면 {@link #createRegistered}를 통해 신규 생성한다.
-     * 기존 OAuth 연결이 존재하면 재로그인으로 판단하여 {@code createdOrPromotedThisCall=false}를 반환한다.</p>
+     * <p>게스트 세션이 존재하면 {@link #promoteToRegistered}를 통해 게스트를 등록 회원으로 승격하고
+     * {@link UserCreationOutcome.PromotedFromGuest}를 반환한다.
+     * 게스트 세션이 없으면 기존 OAuth 연결을 확인하여, 존재하면 {@link UserCreationOutcome.LoggedInExisting},
+     * 없으면 신규 생성 후 {@link UserCreationOutcome.NewlyCreated}를 반환한다.</p>
      *
      * @param email       OAuth provider로부터 받은 이메일
      * @param displayName OAuth provider로부터 받은 표시 이름 (nullable)
      * @param provider    OAuth provider 식별자
      * @param externalId  OAuth provider의 사용자 고유 ID
      * @param guestUserId 현재 세션의 게스트 사용자 ID (게스트 세션 없으면 null)
-     * @return 처리된 사용자와 신규 생성/승격 여부 플래그
+     * @return 처리 결과를 나타내는 {@link UserCreationOutcome}
      * @throws BusinessException 이메일 중복 (USER_002), 사용자 미존재 (USER_001)
      * @since 2026-04-25
      */
     @Override
     @Transactional
-    public UserOAuthResult findOrCreateOrPromote(final String email, final String displayName,
-                                                 final String provider, final String externalId,
-                                                 final UUID guestUserId) {
+    public UserCreationOutcome findOrCreateOrPromote(final String email, final String displayName,
+                                                     final String provider, final String externalId,
+                                                     final UUID guestUserId) {
         if (guestUserId != null) {
             final UserResponse promoted = promoteToRegistered(guestUserId,
                     new PromoteCommand(email, externalId, provider, displayName));
-            return new UserOAuthResult(promoted, true);
+            return new UserCreationOutcome.PromotedFromGuest(promoted);
         }
 
-        // 기존 OAuth 연결 확인 — 존재하면 재로그인(createdOrPromotedThisCall=false)
+        // 기존 OAuth 연결 확인 — 존재하면 재로그인
         final Optional<UserOAuthLink> existingLink =
                 this.linkRepo.findByProviderAndExternalId(provider, externalId);
         if (existingLink.isPresent()) {
             final User existingUser = this.userRepo.findById(existingLink.get().getUserId())
                     .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
-            return new UserOAuthResult(toResponse(existingUser), false);
+            return new UserCreationOutcome.LoggedInExisting(toResponse(existingUser));
         }
 
         // 신규 생성 — createRegistered 위임 (내부에서 OAuth 링크 저장 포함)
         final UserResponse created = createRegistered(new RegisterCommand(email, externalId, provider, displayName));
-        return new UserOAuthResult(created, true);
+        return new UserCreationOutcome.NewlyCreated(created);
     }
 
     /**

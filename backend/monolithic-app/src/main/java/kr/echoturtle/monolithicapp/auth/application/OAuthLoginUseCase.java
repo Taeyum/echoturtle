@@ -8,6 +8,7 @@ import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtKeyProperties;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtTokenIssuer;
 import kr.echoturtle.monolithicapp.auth.infrastructure.persistence.RefreshTokenStore;
 import kr.echoturtle.monolithicapp.user.application.UserService;
+import kr.echoturtle.monolithicapp.user.domain.UserCreationOutcome;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,9 +70,9 @@ public class OAuthLoginUseCase {
 
         // 2. UserService 호출: 게스트 세션 보유 시 승격, 없으면 신규 생성 또는 기존 회원 반환
         //    (UserServiceImpl.findOrCreateOrPromote 내부에서 단일 @Transactional 경계를 연다)
-        final UserService.UserOAuthResult result = this.userService.findOrCreateOrPromote(
+        final UserCreationOutcome outcome = this.userService.findOrCreateOrPromote(
                 info.email(), info.displayName(), info.provider(), info.externalId(), currentGuestUserId);
-        final UserResponse user = result.user();
+        final UserResponse user = outcome.user();
         final boolean wasGuest = currentGuestUserId != null;
 
         // 3. JWT 발급 (access + refresh + family) — Redis 작업, DB 트랜잭션 불필요
@@ -87,9 +88,12 @@ public class OAuthLoginUseCase {
                     new UserPromotedEvent(user.id(), "GUEST", "REGISTERED", user.guestId()));
         }
 
-        // isNewUser: 이번 호출에서 실제로 생성 또는 승격이 발생한 경우에만 true
-        // (기존 회원 재로그인 시 false — F-3 버그 수정)
-        final boolean isNewUser = result.createdOrPromotedThisCall();
+        // isNewUser: sealed outcome switch pattern matching 으로 결정 (default 분기 없음 — exhaustiveness 강제)
+        final boolean isNewUser = switch (outcome) {
+            case UserCreationOutcome.NewlyCreated c -> true;
+            case UserCreationOutcome.PromotedFromGuest p -> true;
+            case UserCreationOutcome.LoggedInExisting e -> false;
+        };
         final String signupStatus = (user.displayName() == null || user.displayName().isBlank())
                 ? "PROFILE_SETUP_REQUIRED" : "ACTIVE";
         final List<String> requiredActions = "PROFILE_SETUP_REQUIRED".equals(signupStatus)

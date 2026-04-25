@@ -7,6 +7,7 @@ import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtKeyProperties;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtTokenIssuer;
 import kr.echoturtle.monolithicapp.auth.infrastructure.persistence.RefreshTokenStore;
 import kr.echoturtle.monolithicapp.user.application.UserService;
+import kr.echoturtle.monolithicapp.user.domain.UserCreationOutcome;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -31,7 +32,9 @@ import static org.mockito.Mockito.verify;
 /**
  * {@link OAuthLoginUseCase}의 {@code isNewUser} 판정 로직을 검증하는 단위 테스트.
  *
- * <p>F-3 버그 수정(기존 회원 재로그인 시 {@code isNewUser=false} 반환) 회귀 방지가 핵심 목적이다.
+ * <p>sealed {@link UserCreationOutcome} 의 3가지 variant(NewlyCreated / PromotedFromGuest / LoggedInExisting)
+ * 별 {@code isNewUser} 반환값을 검증한다.
+ * F-3 버그 수정(기존 회원 재로그인 시 {@code isNewUser=false} 반환) 회귀 방지가 핵심 목적이다.
  * 외부 의존성(OAuth 서버, DB, Redis)은 모두 Mockito로 대체한다.</p>
  *
  * @since 2026-04-25
@@ -131,7 +134,7 @@ class OAuthLoginUseCaseTest {
 
             given(userService.findOrCreateOrPromote(
                     eq(EMAIL), eq(DISPLAY_NAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull()))
-                    .willReturn(new UserService.UserOAuthResult(userResponse, true));
+                    .willReturn(new UserCreationOutcome.NewlyCreated(userResponse));
 
             // When
             final AuthSessionResponse response =
@@ -161,7 +164,7 @@ class OAuthLoginUseCaseTest {
 
             given(userService.findOrCreateOrPromote(
                     eq(EMAIL), eq(DISPLAY_NAME), eq(PROVIDER), eq(EXTERNAL_ID), eq(guestUserId)))
-                    .willReturn(new UserService.UserOAuthResult(userResponse, true));
+                    .willReturn(new UserCreationOutcome.PromotedFromGuest(userResponse));
 
             // When
             final AuthSessionResponse response =
@@ -182,7 +185,7 @@ class OAuthLoginUseCaseTest {
         @Test
         @DisplayName("기존 등록 회원 재로그인 시 isNewUser=false를 반환한다")
         void existingUserRelogin_returnsIsNewUserFalse() {
-            // Given: promotedAt이 null이 아닌 기존 등록 회원 (버그 수정 전 true를 반환하던 케이스)
+            // Given: promotedAt 이 null 이 아닌 기존 등록 회원 (sealed 도입 전 boolean 휴리스틱이 오판하던 케이스)
             final UUID userId = UUID.randomUUID();
             final UserResponse userResponse = buildUserResponse(userId, Instant.now().minusSeconds(3600));
             stubOAuthExchange();
@@ -190,7 +193,7 @@ class OAuthLoginUseCaseTest {
 
             given(userService.findOrCreateOrPromote(
                     eq(EMAIL), eq(DISPLAY_NAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull()))
-                    .willReturn(new UserService.UserOAuthResult(userResponse, false));
+                    .willReturn(new UserCreationOutcome.LoggedInExisting(userResponse));
 
             // When
             final AuthSessionResponse response =
