@@ -1,0 +1,20 @@
+actions:
+  correct:
+    mode: random
+    files:
+      - sounds/correct/correct.mp3
+
+  trick:
+    mode: random
+    files:
+      - sounds/trick/baby_byebye.mp3
+      - sounds/trick/baby_hello.mp3
+      - sounds/trick/baby_ohaw.mp3
+      - sounds/trick/gun_fire.mp3
+      - sounds/trick/gun_reload.mp3
+      - sounds/trick/lol_crazy.mp3
+      - sounds/trick/lol_kill.mp3
+      - sounds/trick/lol_lose.mp3
+      - sounds/trick/lol_mia.mp3
+      - sounds/trick/lol_miamia.mp3
+      - sounds/trick/lol_win.mp3
