@@ -4,7 +4,7 @@ import sys
 import time
 
 # Allow direct script execution from anywhere.
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../.."))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../.."))
 
 from jetson.configs.hardware.pins import HARDWARE_PINS
 
@@ -16,7 +16,7 @@ except ModuleNotFoundError as exc:
         raise SystemExit(
             "Missing Python package 'board'. Run this app with the project virtualenv, for example:\n"
             "  source .venv/bin/activate\n"
-            "  python jetson/apps/bno085_console.py"
+            "  python jetson/tests/manual/imu/imu_console.py"
         ) from exc
     raise
 

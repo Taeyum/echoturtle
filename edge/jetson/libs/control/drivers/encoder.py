@@ -31,12 +31,12 @@ class DualEncoderConfig:
     left: EncoderChannelConfig = EncoderChannelConfig(
         pin_a=HARDWARE_PINS.encoder.left_a_pin,
         pin_b=HARDWARE_PINS.encoder.left_b_pin,
-        invert_direction=False,
+        invert_direction=HARDWARE_PINS.encoder.left_invert_direction,
     )
     right: EncoderChannelConfig = EncoderChannelConfig(
         pin_a=HARDWARE_PINS.encoder.right_a_pin,
         pin_b=HARDWARE_PINS.encoder.right_b_pin,
-        invert_direction=False,
+        invert_direction=HARDWARE_PINS.encoder.right_invert_direction,
     )
 
 
@@ -47,6 +47,7 @@ class _QuadratureEncoder:
         self.runtime_pin_b = config.pin_b
         self._count = 0
         self._last_state = 0
+        self._invalid_transitions = 0
         self._lock = threading.Lock()
 
     def setup(self):
@@ -64,21 +65,39 @@ class _QuadratureEncoder:
         with self._lock:
             return self._count
 
+    def get_state(self) -> int:
+        return self._read_state()
+
+    def get_snapshot(self) -> tuple[int, int, int]:
+        with self._lock:
+            return self._count, self._read_state(), self._invalid_transitions
+
+    def poll(self):
+        with self._lock:
+            self._apply_state(self._read_state())
+
     def reset(self):
         with self._lock:
             self._count = 0
+            self._invalid_transitions = 0
             self._last_state = self._read_state()
 
     def _handle_edge(self, _channel):
         with self._lock:
-            current_state = self._read_state()
-            if current_state == self._last_state:
-                return
-            delta = _QUADRATURE_TRANSITIONS.get((self._last_state, current_state), 0)
-            if self.config.invert_direction:
-                delta *= -1
-            self._count += delta
+            self._apply_state(self._read_state())
+
+    def _apply_state(self, current_state: int):
+        if current_state == self._last_state:
+            return
+        delta = _QUADRATURE_TRANSITIONS.get((self._last_state, current_state))
+        if delta is None:
+            self._invalid_transitions += 1
             self._last_state = current_state
+            return
+        if self.config.invert_direction:
+            delta *= -1
+        self._count += delta
+        self._last_state = current_state
 
     def _read_state(self) -> int:
         a = 1 if GPIO.input(self.runtime_pin_a) else 0
@@ -103,6 +122,15 @@ class DualMotorEncoderDriver:
     def get_counts(self) -> tuple[int, int]:
         self.setup()
         return self.left.get_count(), self.right.get_count()
+
+    def get_snapshots(self) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+        self.setup()
+        return self.left.get_snapshot(), self.right.get_snapshot()
+
+    def poll(self):
+        self.setup()
+        self.left.poll()
+        self.right.poll()
 
     def reset(self):
         self.setup()

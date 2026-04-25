@@ -27,7 +27,7 @@ def parse_args():
     parser.add_argument(
         "--disable-channel2",
         action="store_true",
-        help="Only test channel 1",
+        help="Only test channel 1 forward/reverse instead of paired drive maneuvers",
     )
     parser.add_argument(
         "--frequency",
@@ -38,8 +38,8 @@ def parse_args():
     parser.add_argument(
         "--duties",
         type=str,
-        default="10,50,100",
-        help="Comma-separated duty cycle list in percent (default: 10,50,100)",
+        default="20,30",
+        help="Comma-separated duty cycle list in percent (default: 20,30)",
     )
     parser.add_argument(
         "--step-seconds",
@@ -60,27 +60,21 @@ def parse_args():
         help="Seconds to wait after changing direction (default: 0.2)",
     )
     parser.add_argument(
-        "--reverse-too",
-        action="store_true",
-        default=True,
-        help="Also test the opposite direction after the first pass (default: enabled)",
-    )
-    parser.add_argument(
         "--forward-only",
         action="store_true",
-        help="Skip the reverse-direction pass",
+        help="Only run the forward maneuver",
     )
     parser.add_argument(
         "--forward1-value",
         choices=["high", "low"],
-        default="high",
-        help="Logic level treated as forward direction on DIR1 (default: high)",
+        default="high" if HARDWARE_PINS.mdd10a.left_forward_high else "low",
+        help="Logic level treated as forward direction on DIR1 (default: pins.py)",
     )
     parser.add_argument(
         "--forward2-value",
         choices=["high", "low"],
-        default="high",
-        help="Logic level treated as forward direction on DIR2 (default: high)",
+        default="high" if HARDWARE_PINS.mdd10a.right_forward_high else "low",
+        help="Logic level treated as forward direction on DIR2 (default: pins.py)",
     )
     return parser.parse_args()
 
@@ -96,7 +90,7 @@ def parse_duties(raw_value):
             raise ValueError(f"Invalid duty cycle: {duty}. Use 0 to 100.")
         duties.append(duty)
     if not duties:
-        return [10, 50, 100]
+        return [20, 30]
     return duties
 
 
@@ -104,51 +98,68 @@ def level_from_name(name):
     return name == "high"
 
 
-def duty_to_speed(dir_is_forward, duty):
-    speed = duty / 100.0
-    return speed if dir_is_forward else -speed
+def duty_to_speed(duty, sign):
+    return (duty / 100.0) * sign
 
 
-def run_direction(channel_name, dir_name, dir_is_forward, duties, apply_speed, step_seconds, stop_seconds, settle_seconds):
-    print(f"{channel_name} {dir_name}: speed_sign={'+' if dir_is_forward else '-'}")
+def run_maneuver(name, left_sign, right_sign, duty, apply_speeds, step_seconds, stop_seconds, settle_seconds):
+    left_speed = duty_to_speed(duty, left_sign)
+    right_speed = duty_to_speed(duty, right_sign)
+
+    print(f"{name}: left={left_speed:.2f}, right={right_speed:.2f}")
     time.sleep(settle_seconds)
+    apply_speeds(left_speed, right_speed)
+    time.sleep(step_seconds)
 
-    for duty in duties:
-        print(f"{channel_name} {dir_name}: duty={duty:.1f}%")
-        apply_speed(duty_to_speed(dir_is_forward, duty))
-        time.sleep(step_seconds)
-
-    print(f"{channel_name} {dir_name}: stop")
-    apply_speed(0.0)
+    print(f"{name}: stop")
+    apply_speeds(0.0, 0.0)
     time.sleep(stop_seconds)
 
 
-def run_channel(channel_name, apply_speed, duties, frequency, step_seconds, stop_seconds, settle_seconds, reverse_too):
-    print(
-        f"Starting {channel_name}: frequency={frequency}Hz, duties={duties}"
-    )
-
-    run_direction(
-        channel_name,
-        "forward",
-        True,
-        duties,
-        apply_speed,
-        step_seconds,
-        stop_seconds,
-        settle_seconds,
-    )
-    if reverse_too:
-        run_direction(
-            channel_name,
-            "reverse",
-            False,
-            duties,
-            apply_speed,
-            step_seconds,
-            stop_seconds,
-            settle_seconds,
+def run_paired_drive_sequence(duties, frequency, apply_speeds, step_seconds, stop_seconds, settle_seconds, forward_only):
+    maneuvers = [("forward", 1.0, 1.0)]
+    if not forward_only:
+        maneuvers.extend(
+            [
+                ("reverse", -1.0, -1.0),
+                ("spin_left", -1.0, 1.0),
+                ("spin_right", 1.0, -1.0),
+            ]
         )
+
+    print(f"Starting paired drive: frequency={frequency}Hz, duties={duties}")
+    for duty in duties:
+        print(f"=== duty={duty:.1f}% ===")
+        for name, left_sign, right_sign in maneuvers:
+            run_maneuver(
+                name,
+                left_sign,
+                right_sign,
+                duty,
+                apply_speeds,
+                step_seconds,
+                stop_seconds,
+                settle_seconds,
+            )
+
+
+def run_single_channel_sequence(channel_name, apply_speed, duties, frequency, step_seconds, stop_seconds, settle_seconds, forward_only):
+    print(f"Starting {channel_name}: frequency={frequency}Hz, duties={duties}")
+    signs = [("forward", 1.0)]
+    if not forward_only:
+        signs.append(("reverse", -1.0))
+
+    for duty in duties:
+        print(f"=== {channel_name} duty={duty:.1f}% ===")
+        for name, sign in signs:
+            speed = duty_to_speed(duty, sign)
+            print(f"{channel_name} {name}: speed={speed:.2f}")
+            time.sleep(settle_seconds)
+            apply_speed(speed)
+            time.sleep(step_seconds)
+            print(f"{channel_name} {name}: stop")
+            apply_speed(0.0)
+            time.sleep(stop_seconds)
 
 
 def main():
@@ -172,27 +183,26 @@ def main():
 
     try:
         controller.setup()
-        run_channel(
-            "channel1",
-            lambda speed: controller.set_motor_speeds(speed, 0.0),
-            duties,
-            args.frequency,
-            args.step_seconds,
-            args.stop_seconds,
-            args.settle_seconds,
-            not args.forward_only and args.reverse_too,
-        )
-
-        if not args.disable_channel2:
-            run_channel(
-                "channel2",
-                lambda speed: controller.set_motor_speeds(0.0, speed),
+        if args.disable_channel2:
+            run_single_channel_sequence(
+                "channel1",
+                lambda speed: controller.set_motor_speeds(speed, 0.0),
                 duties,
                 args.frequency,
                 args.step_seconds,
                 args.stop_seconds,
                 args.settle_seconds,
-                not args.forward_only and args.reverse_too,
+                args.forward_only,
+            )
+        else:
+            run_paired_drive_sequence(
+                duties,
+                args.frequency,
+                controller.set_motor_speeds,
+                args.step_seconds,
+                args.stop_seconds,
+                args.settle_seconds,
+                args.forward_only,
             )
     finally:
         controller.cleanup()

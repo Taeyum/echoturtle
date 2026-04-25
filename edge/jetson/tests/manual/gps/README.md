@@ -4,7 +4,7 @@
 
 현재 단계의 목표는 `ROS` 없이 콘솔에서 아래 값이 보이는지 확인하는 것이다.
 
-실시간 관측 자체는 운영용 콘솔 앱을 사용하지만, 이 문서는 그 앱으로 수행하는 수동 검증 절차를 설명한다.
+실시간 관측은 이 디렉터리의 콘솔 스크립트로 수행한다.
 
 - `lat`
 - `lon`
@@ -57,13 +57,13 @@ sudo systemctl restart gpsd
 ## Run
 
 ```bash
-python jetson/apps/gps_console.py
+python jetson/tests/manual/gps/gps_console.py
 ```
 
 기본값은 `127.0.0.1:2947` 이고, 필요하면 `gpsd` 주소를 바꿔 실행한다.
 
 ```bash
-python jetson/apps/gps_console.py --host 192.168.0.10 --port 2947
+python jetson/tests/manual/gps/gps_console.py --host 192.168.0.10 --port 2947
 ```
 
 실시간 수신 확인은 먼저 `gpsd` 쪽에서 장치가 잡히는지 보는 편이 빠르다.

@@ -63,7 +63,7 @@ gpspipe -w
 
 ```bash
 source .venv/bin/activate
-python jetson/apps/gps_console.py
+python jetson/tests/manual/gps/gps_console.py
 ```
 
 예상 출력:
