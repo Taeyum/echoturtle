@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 전역 예외를 RFC 9457 ProblemDetail로 변환한다.
@@ -36,6 +37,7 @@ import org.springframework.web.servlet.NoHandlerFoundException;
  *   <li>{@link AuthenticationException} → 401 + loginContext (Filter 미처리 fallback)</li>
  *   <li>{@link AccessDeniedException} → 403 + loginContext (GuestPrincipal 여부로 코드 분기)</li>
  *   <li>{@link NoHandlerFoundException} → 404 (매핑되지 않은 URL)</li>
+ *   <li>{@link NoResourceFoundException} → 404 (정적 리소스 fallback에서 미발견)</li>
  *   <li>그 외 {@link Exception} → 500 (스택 로그 + 사용자 메시지 마스킹)</li>
  * </ul>
  *
@@ -199,6 +201,28 @@ public class GlobalExceptionHandler {
                 HttpStatus.NOT_FOUND, "COMMON_404",
                 "요청한 리소스를 찾을 수 없습니다.", req);
         log.info("NoHandlerFoundException: {} {}", ex.getHttpMethod(), ex.getRequestURL());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+    }
+
+    /**
+     * Spring 6.x 의 정적 리소스 fallback 단계에서 발생하는 {@link NoResourceFoundException} 을 404 ProblemDetail 로 변환한다.
+     *
+     * <p>{@code add-mappings=false} 설정에도 {@link NoHandlerFoundException} 이 아닌 본 예외가 던져지는 경로
+     * (예: 컨트롤러 미매핑 + 정적 핸들러도 매칭 실패)를 명시적으로 처리하여
+     * catch-all {@link #handleUnknown(Exception, HttpServletRequest)} 의 500 변환에 흡수되지 않도록 한다.</p>
+     *
+     * @param ex  정적 리소스 미발견 예외
+     * @param req 요청
+     * @return 404 ProblemDetail 응답
+     * @since 2026-04-27
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNoResource(
+            final NoResourceFoundException ex, final HttpServletRequest req) {
+        final ProblemDetail body = this.problemDetailFactory.of(
+                HttpStatus.NOT_FOUND, "COMMON_404",
+                "요청한 리소스를 찾을 수 없습니다.", req);
+        log.info("NoResourceFoundException: GET {}", req.getRequestURI());
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
     }
 

@@ -9,13 +9,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -40,7 +44,7 @@ class GlobalExceptionHandlerTest {
             @Size(max = 5) String bio
     ) {}
 
-    /** 테스트 전용 컨트롤러 — validation을 트리거하기 위한 더미 엔드포인트. */
+    /** 테스트 전용 컨트롤러 — validation 및 예외 핸들러 트리거를 위한 더미 엔드포인트. */
     @RestController
     static class StubController {
 
@@ -49,6 +53,11 @@ class GlobalExceptionHandlerTest {
 
         @PostMapping("/test/multi")
         public void multi(@Valid @RequestBody MultiFieldRequest req) {}
+
+        @GetMapping("/test/no-resource")
+        public void noResource() throws NoResourceFoundException {
+            throw new NoResourceFoundException(HttpMethod.GET, "api/v1/notifications/unread-count");
+        }
     }
 
     private MockMvc mockMvc;
@@ -205,6 +214,48 @@ class GlobalExceptionHandlerTest {
                     .andExpect(jsonPath("$.errors").isArray())
                     .andExpect(jsonPath("$.errors[0].field").isString())
                     .andExpect(jsonPath("$.errors[0].message").isString());
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // NoResourceFoundException 핸들러
+    // -------------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("Negative Test: NoResourceFoundException → 404 변환")
+    class NoResourceFoundCase {
+
+        @Test
+        @DisplayName("NoResourceFoundException 발생 시 404 를 반환한다")
+        void handleNoResource_404로_변환된다() throws Exception {
+            // Given — StubController 가 NoResourceFoundException 을 throw
+
+            // When & Then
+            mockMvc.perform(get("/test/no-resource"))
+                    .andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("NoResourceFoundException 발생 시 응답 code 가 COMMON_404 이다")
+        void handleNoResource_codeIsCommon404() throws Exception {
+            // Given — StubController 가 NoResourceFoundException 을 throw
+
+            // When & Then
+            mockMvc.perform(get("/test/no-resource"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("COMMON_404"));
+        }
+
+        @Test
+        @DisplayName("NoResourceFoundException 발생 시 catch-all 500 으로 흡수되지 않는다")
+        void handleNoResource_notAbsorbedBy500() throws Exception {
+            // Given — NoResourceFoundException 은 catch-all Exception 핸들러가 아닌
+            // handleNoResource 핸들러가 처리해야 한다
+
+            // When & Then
+            mockMvc.perform(get("/test/no-resource"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(status().is4xxClientError());
         }
     }
 }

@@ -216,6 +216,64 @@ class UserControllerContractTest {
     }
 
     // -----------------------------------------------------------------------
+    // PATCH /notifications (stub)
+    // -----------------------------------------------------------------------
+
+    /**
+     * 알림 설정 stub 엔드포인트의 200 응답 contract를 고정한다.
+     */
+    @Nested
+    @DisplayName("PATCH /api/v1/users/me/notifications — 알림 설정 stub contract")
+    class NotificationStubEndpoint {
+
+        @Test
+        @DisplayName("updateMyNotificationSettings_엔드포인트는_success_true를_반환한다")
+        void updateMyNotificationSettings_엔드포인트는_success_true를_반환한다() throws Exception {
+            // Given
+            final String requestBody = "{\"raidStart\": true, \"pointsEarned\": true, \"raidEnd\": false}";
+
+            // When & Then
+            mockMvc.perform(patch("/api/v1/users/me/notifications")
+                            .with(authentication(userAuth()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(requestBody))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true));
+        }
+
+        @Test
+        @DisplayName("alias 경로도 동일하게 200 success true를 반환한다")
+        void notifications_alias_경로도_200_success_true() throws Exception {
+            // Given
+            final String requestBody = "{\"raidStart\": false, \"pointsEarned\": false, \"raidEnd\": true}";
+
+            // When & Then
+            mockMvc.perform(patch("/users/me/notifications")
+                            .with(authentication(userAuth()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(requestBody))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true));
+        }
+
+        @Test
+        @DisplayName("인증 없이 알림 설정 요청하면 401을 반환한다")
+        void notifications_인증_없으면_401() throws Exception {
+            // Given
+            final String requestBody = "{\"raidStart\": true, \"pointsEarned\": true, \"raidEnd\": false}";
+
+            // When & Then
+            mockMvc.perform(patch("/api/v1/users/me/notifications")
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(requestBody))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // DELETE
     // -----------------------------------------------------------------------
 
