@@ -42,9 +42,7 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "fileName": "cleanup.jpg",
   "contentType": "image/jpeg",
-  "fileSize": 1245678,
   "visibility": "PUBLIC"
 }
 
@@ -64,7 +62,7 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "etag": "\"9a0364b9e99bb480dd25e1f0284c8555\""
+  "objectKey": "photos/{{raidId}}/{{photoId}}.jpg"
 }
 
 ### -----------------------------------------------------
@@ -87,4 +85,12 @@ Accept: application/json
 ###   wscat -c ws://localhost:8080/ws/chat -H "Authorization: Bearer {{accessToken}}"
 ### -----------------------------------------------------
 GET {{host}}/ws/chat
+
+### -----------------------------------------------------
+### 8. Photo binary relay (USER)
+### GET /api/v1/chat/raids/{raidId}/photos/{photoId}/binary
+### -----------------------------------------------------
+GET {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/binary
+Authorization: Bearer {{accessToken}}
+Accept: image/*
 # placeholder — 실제로는 ws:// 프로토콜로 STOMP CONNECT

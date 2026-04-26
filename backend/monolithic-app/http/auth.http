@@ -9,6 +9,21 @@
 @refreshToken = REPLACE_WITH_REFRESH_TOKEN
 @guestSession = REPLACE_WITH_OPAQUE_GUEST_COOKIE
 @oauthProvider = kakao
+@googleClientId = 674533475095-jco98tkn59337nklji0hhm7br7fvnd83.apps.googleusercontent.com
+@googleRedirectUri = http://localhost:8080/login/oauth2/code/google
+@googleRedirectUriEncoded = http%3A%2F%2Flocalhost%3A8080%2Flogin%2Foauth2%2Fcode%2Fgoogle
+@googleAuthorizationCode = 4/F0Aci98E-nKCpJWGVPO9B2KWxMtyNbPBhWsPspivP7MgF2LS7PuHmte6g5pbdLMvCJ6YzuxA
+
+### -----------------------------------------------------
+### 0. Google authorization code request
+### Browser login URL:
+### https://accounts.google.com/o/oauth2/v2/auth?client_id=674533475095-jco98tkn59337nklji0hhm7br7fvnd83.apps.googleusercontent.com&redirect_uri=http%3A%2F%2Flocalhost%3A8080%2Flogin%2Foauth2%2Fcode%2Fgoogle&response_type=code&scope=openid%20email%20profile&prompt=consent
+###
+### Open this URL in a browser, sign in, then copy the code= value from the address bar.
+### A 401 page after redirect is okay if the address bar contains code=...
+### -----------------------------------------------------
+GET https://accounts.google.com/o/oauth2/v2/auth?client_id={{googleClientId}}&redirect_uri={{googleRedirectUriEncoded}}&response_type=code&scope=openid%20email%20profile&prompt=consent
+Accept: text/html
 
 ### -----------------------------------------------------
 ### 1. OAuth callback — 소셜 로그인 / 신규 가입
@@ -29,8 +44,8 @@ POST {{host}}/api/v1/auth/oauth/google/callback
 Content-Type: application/json
 
 {
-  "authorizationCode": "4/0AY0e-...",
-  "redirectUri": "http://localhost:3000/oauth/google/callback"
+  "authorizationCode": "{{googleAuthorizationCode}}",
+  "redirectUri": "{{googleRedirectUri}}"
 }
 
 ### Naver
