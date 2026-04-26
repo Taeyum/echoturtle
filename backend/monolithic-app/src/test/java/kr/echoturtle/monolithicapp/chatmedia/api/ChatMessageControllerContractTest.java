@@ -6,6 +6,8 @@ import kr.echoturtle.monolithicapp.chatmedia.api.dto.ChatMessageCursorResponse;
 import kr.echoturtle.monolithicapp.chatmedia.api.dto.ChatMessageResponse;
 import kr.echoturtle.monolithicapp.chatmedia.application.ChatMessageService;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
+import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
+import kr.echoturtle.monolithicapp.common.config.ClockConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -52,7 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         }
 )
 @AutoConfigureMockMvc(addFilters = false)
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class, ProblemDetailFactory.class, ClockConfig.class})
 class ChatMessageControllerContractTest {
 
     private static final String RAID_ID = "11111111-1111-1111-1111-111111111111";

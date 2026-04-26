@@ -2,6 +2,8 @@ package kr.echoturtle.monolithicapp.chatmedia.api;
 
 import kr.echoturtle.monolithicapp.chatmedia.application.ChatMessageService;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
+import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
+import kr.echoturtle.monolithicapp.common.config.ClockConfig;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import org.junit.jupiter.api.DisplayName;
@@ -34,7 +36,7 @@ import org.springframework.test.web.servlet.MockMvc;
                 )
         }
 )
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class, ProblemDetailFactory.class, ClockConfig.class})
 class ChatMessageControllerSliceTest {
 
     @Autowired
