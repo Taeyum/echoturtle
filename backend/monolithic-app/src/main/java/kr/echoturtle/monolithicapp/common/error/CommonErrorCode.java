@@ -20,6 +20,9 @@ public enum CommonErrorCode implements ErrorCode {
     /** 요청 파라미터 또는 바디 검증 실패. */
     VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "COMMON_003", "요청 검증에 실패했습니다"),
 
+    /** 허용되지 않은 HTTP 메서드로 매핑된 엔드포인트를 호출. */
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "COMMON_405", "허용되지 않은 HTTP 메서드입니다"),
+
     /** 서버 내부 오류. */
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다");
 
