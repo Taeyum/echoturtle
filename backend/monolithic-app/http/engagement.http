@@ -43,7 +43,7 @@ Content-Type: application/json
   "locationName": "광주광역시 서구 극락강",
   "locationLat": 35.1490,
   "locationLng": 126.9202,
-  "scheduledAt": "2026-04-25T09:00:00+09:00",
+  "scheduledAt": "2026-12-25T09:00:00+09:00",
   "capacity": 30
 }
 
@@ -87,6 +87,10 @@ Accept: application/json
 GET {{host}}/api/v2/home/active
 Accept: application/json
 
+### B-1-c. Home active composite v1
+GET {{host}}/api/v1/home/active
+Accept: application/json
+
 ### B-2. 홈 비활성 카드 (다음 예정 정보)
 GET {{host}}/api/v1/raids/home/idle
 Accept: application/json
@@ -109,6 +113,10 @@ Cookie: GUEST_SESSION={{guestSession}}
 Content-Type: application/json
 
 {}
+
+### C-2. Participation detail (public by current SecurityConfig)
+GET {{host}}/api/v1/participations/{{participationId}}
+Accept: application/json
 
 ### C-2. 참여 예약 (planning 매핑 — 공개 alias)
 POST {{host}}/api/v1/participations/reservations
@@ -180,6 +188,11 @@ Accept: application/json
 
 ### D-3. 뱃지 목록 (공개)
 GET {{host}}/api/v1/badges
+Accept: application/json
+
+### D-3-b. My badges (USER)
+GET {{host}}/api/v1/turtles/me/badges
+Authorization: Bearer {{accessToken}}
 Accept: application/json
 
 ### D-4. 활동 기록 (cursor pagination)

@@ -19,6 +19,11 @@ GET {{host}}/api/v1/users/me
 Authorization: Bearer {{accessToken}}
 Accept: application/json
 
+### 1-b. Legacy alias: GET /users/me
+GET {{host}}/users/me
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
 ### -----------------------------------------------------
 ### 2. 본인 프로필 수정 (displayName)
 ### PATCH /api/v1/users/me
@@ -31,7 +36,16 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "displayName": "환경지킴이"
+  "nickname": "eco-keeper"
+}
+
+### 2-a. Legacy alias: PATCH /users/me
+PATCH {{host}}/users/me
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "nickname": "eco-keeper"
 }
 
 ### -----------------------------------------------------
@@ -44,7 +58,7 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "displayName": "환경지킴이"
+  "nickname": "eco-keeper"
 }
 
 ### -----------------------------------------------------
@@ -68,6 +82,10 @@ Content-Type: application/json
 ### Status: 204 No Content
 ### -----------------------------------------------------
 DELETE {{host}}/api/v1/users/me
+Authorization: Bearer {{accessToken}}
+
+### 4-a. Legacy alias: DELETE /users/me
+DELETE {{host}}/users/me
 Authorization: Bearer {{accessToken}}
 
 ### -----------------------------------------------------
