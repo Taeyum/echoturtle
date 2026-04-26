@@ -131,7 +131,7 @@ class HomeControllerV2SliceTest {
             HomeControllerV2SliceTest.this.mockMvc.perform(get("/api/v2/home/active"))
                     .andExpect(status().isOk())
                     .andExpect(header().string("Sunset", "Sun, 31 May 2026 00:00:00 GMT"))
-                    .andExpect(header().string("Link", "</api/v1/home/active>; rel=\"successor-version\""));
+                    .andExpect(header().string("Link", "<http://localhost:8080/api/v1/home/active>; rel=\"successor-version\""));
         }
     }
 }
