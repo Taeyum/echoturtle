@@ -3,6 +3,7 @@ package kr.echoturtle.monolithicapp.home.api;
 import kr.echoturtle.monolithicapp.home.application.HomeActiveService;
 import kr.echoturtle.monolithicapp.home.dto.HomeActiveResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,9 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class HomeControllerV2 {
 
     private static final String SUNSET_DATE = "Sun, 31 May 2026 00:00:00 GMT";
-    private static final String V1_SUCCESSOR = "</api/v1/home/active>; rel=\"successor-version\"";
 
     private final HomeActiveService homeActiveService;
+
+    @Value("${app.public.base-url:http://localhost:8080}")
+    private String publicBaseUrl;
 
     /**
      * 홈 활성 화면 composite 응답을 조회한다 (정식 V1 엔드포인트).
@@ -46,10 +49,11 @@ public class HomeControllerV2 {
     @Deprecated(since = "2026-04-26", forRemoval = true)
     @GetMapping("/api/v2/home/active")
     public ResponseEntity<HomeActiveResponse> getHomeActive() {
+        final String successorLink = "<" + this.publicBaseUrl + "/api/v1/home/active>; rel=\"successor-version\"";
         return ResponseEntity.ok()
                 .header("Deprecation", "true")
                 .header("Sunset", SUNSET_DATE)
-                .header("Link", V1_SUCCESSOR)
+                .header("Link", successorLink)
                 .body(this.homeActiveService.getActiveComposite());
     }
 }
