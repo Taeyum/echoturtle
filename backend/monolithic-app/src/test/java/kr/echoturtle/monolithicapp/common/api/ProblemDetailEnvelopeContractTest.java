@@ -328,6 +328,33 @@ class ProblemDetailEnvelopeContractTest {
     }
 
     // -----------------------------------------------------------------------
+    // HttpRequestMethodNotSupported handler — 405 envelope
+    // -----------------------------------------------------------------------
+
+    /**
+     * 허용되지 않은 HTTP 메서드 호출이 6축 envelope을 반환함을 고정한다.
+     */
+    @Nested
+    @DisplayName("HttpRequestMethodNotSupported handler — 405 envelope 6축 고정")
+    class MethodNotAllowedEnvelope {
+
+        @Test
+        @DisplayName("GET only 엔드포인트에 POST 호출 시 405 envelope을 반환한다")
+        void method_not_allowed_envelope은_code_COMMON_405_포함() throws Exception {
+            mockMvc.perform(post("/test/envelope/business")
+                            .with(authentication(userAuth()))
+                            .with(csrf()))
+                    .andExpect(status().isMethodNotAllowed())
+                    .andExpect(jsonPath("$.type").isString())
+                    .andExpect(jsonPath("$.title").isString())
+                    .andExpect(jsonPath("$.status").value(405))
+                    .andExpect(jsonPath("$.detail").isString())
+                    .andExpect(jsonPath("$.instance").isString())
+                    .andExpect(jsonPath("$.code").value("COMMON_405"));
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // instance URI — internal/admin/actuator 경로 redacted
     // -----------------------------------------------------------------------
 

@@ -18,6 +18,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -199,6 +200,25 @@ public class GlobalExceptionHandler {
                 "요청한 리소스를 찾을 수 없습니다.", req);
         log.info("NoHandlerFoundException: {} {}", ex.getHttpMethod(), ex.getRequestURL());
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+    }
+
+    /**
+     * 허용되지 않은 HTTP 메서드 호출을 405 ProblemDetail로 변환한다.
+     *
+     * <p>Spring MVC 기본 동작은 단순 status 응답이므로 명시 핸들러로 envelope 통일성을 보장한다.</p>
+     *
+     * @param ex  메서드 미지원 예외
+     * @param req 요청
+     * @return ProblemDetail 응답
+     * @since 2026-04-26
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ProblemDetail> handleMethodNotAllowed(
+            final HttpRequestMethodNotSupportedException ex, final HttpServletRequest req) {
+        final ErrorCode ec = CommonErrorCode.METHOD_NOT_ALLOWED;
+        final ProblemDetail body = this.problemDetailFactory.of(ec, ec.message(), req);
+        log.warn("HttpRequestMethodNotSupportedException: {} {}", ex.getMethod(), req.getRequestURI());
+        return ResponseEntity.status(ec.status()).body(body);
     }
 
     /**
