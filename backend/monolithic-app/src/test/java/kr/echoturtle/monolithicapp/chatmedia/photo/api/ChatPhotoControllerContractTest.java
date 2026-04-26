@@ -2,14 +2,18 @@ package kr.echoturtle.monolithicapp.chatmedia.photo.api;
 
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
-import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PhotoResponse;
+import kr.echoturtle.monolithicapp.chatmedia.error.ChatErrorCode;
 import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PhotoCursorResponse;
+import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PhotoResponse;
 import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PresignResponse;
+import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoConfirmService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoPresignService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoQueryService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.domain.PhotoVisibility;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
+import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
+import kr.echoturtle.monolithicapp.common.config.ClockConfig;
 import kr.echoturtle.monolithicapp.common.security.UserAuthentication;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +36,7 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -57,7 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 )
         }
 )
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class, ProblemDetailFactory.class, ClockConfig.class})
 class ChatPhotoControllerContractTest {
 
     private static final String RAID_ID   = "11111111-1111-1111-1111-111111111111";
@@ -401,6 +406,111 @@ class ChatPhotoControllerContractTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
                     .andExpect(status().isBadRequest());
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // presign 201 / confirm 200 성공 코드 고정 (production draft 승격 조건)
+    // -----------------------------------------------------------------------
+
+    /**
+     * presign 201 Created / confirm 200 OK success code를 contract로 고정한다.
+     */
+    @Nested
+    @DisplayName("success code envelope — presign 201 / confirm 200 고정")
+    class SuccessCode {
+
+        @Test
+        @DisplayName("presign 성공은 201 Created를 반환한다")
+        void presign_성공은_201_Created() throws Exception {
+            // Given
+            given(photoPresignService.issuePresign(
+                    eq(UUID.fromString(RAID_ID)), any(UUID.class), any(), any()))
+                    .willReturn(stubPresignResponse());
+
+            // When & Then
+            mockMvc.perform(post("/api/v1/chat/raids/{raidId}/photos/presigned", RAID_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"contentType\":\"image/jpeg\",\"visibility\":\"PUBLIC\"}"))
+                    .andExpect(status().isCreated());
+        }
+
+        @Test
+        @DisplayName("confirm 성공은 200 OK를 반환한다")
+        void confirm_성공은_200_OK() throws Exception {
+            // Given
+            given(photoConfirmService.confirm(
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)),
+                    any(UUID.class), eq(OBJECT_KEY)))
+                    .willReturn(stubPhotoResponse());
+
+            // When & Then
+            mockMvc.perform(post("/api/v1/chat/raids/{raidId}/photos/{photoId}/confirm",
+                            RAID_ID, PHOTO_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // CHAT_011 / CHAT_014 error envelope 고정 (production draft 승격 조건)
+    // -----------------------------------------------------------------------
+
+    /**
+     * CHAT_011(PHOTO_FILE_TOO_LARGE) / CHAT_014(PHOTO_ID_MISMATCH) error envelope을 contract로 고정한다.
+     */
+    @Nested
+    @DisplayName("error envelope — CHAT_011 / CHAT_014 고정")
+    class ErrorEnvelope {
+
+        @Test
+        @DisplayName("파일 크기 초과는 400 CHAT_011 PHOTO_FILE_TOO_LARGE envelope을 반환한다")
+        void 파일_크기_초과는_400_CHAT_011_PHOTO_FILE_TOO_LARGE() throws Exception {
+            // Given
+            willThrow(new BusinessException(ChatErrorCode.PHOTO_FILE_TOO_LARGE))
+                    .given(photoPresignService).issuePresign(any(), any(), any(), any());
+
+            // When & Then
+            mockMvc.perform(post("/api/v1/chat/raids/{raidId}/photos/presigned", RAID_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"contentType\":\"image/jpeg\",\"visibility\":\"PUBLIC\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("CHAT_011"))
+                    .andExpect(jsonPath("$.status").value(400))
+                    .andExpect(jsonPath("$.instance").exists())
+                    .andExpect(jsonPath("$.type").isString())
+                    .andExpect(jsonPath("$.title").isString())
+                    .andExpect(jsonPath("$.detail").isString());
+        }
+
+        @Test
+        @DisplayName("confirm photoId objectKey mismatch는 400 CHAT_014 PHOTO_ID_MISMATCH envelope을 반환한다")
+        void confirm_photoId_objectKey_mismatch는_400_CHAT_014_PHOTO_ID_MISMATCH() throws Exception {
+            // Given
+            willThrow(new BusinessException(ChatErrorCode.PHOTO_ID_MISMATCH))
+                    .given(photoConfirmService).confirm(any(), any(), any(), any());
+
+            // When & Then
+            mockMvc.perform(post("/api/v1/chat/raids/{raidId}/photos/{photoId}/confirm",
+                            RAID_ID, PHOTO_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("CHAT_014"))
+                    .andExpect(jsonPath("$.status").value(400))
+                    .andExpect(jsonPath("$.instance").exists())
+                    .andExpect(jsonPath("$.type").isString())
+                    .andExpect(jsonPath("$.title").isString())
+                    .andExpect(jsonPath("$.detail").isString());
         }
     }
 

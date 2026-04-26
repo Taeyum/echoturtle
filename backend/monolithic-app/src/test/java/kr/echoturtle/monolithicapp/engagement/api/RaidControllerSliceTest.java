@@ -1,6 +1,8 @@
 package kr.echoturtle.monolithicapp.engagement.api;
 
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
+import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
+import kr.echoturtle.monolithicapp.common.config.ClockConfig;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.engagement.application.HomeService;
@@ -35,7 +37,7 @@ import org.springframework.test.web.servlet.MockMvc;
                 )
         }
 )
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class, ProblemDetailFactory.class, ClockConfig.class})
 class RaidControllerSliceTest {
 
     @Autowired

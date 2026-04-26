@@ -6,6 +6,8 @@ import kr.echoturtle.monolithicapp.chatmedia.error.ChatErrorCode;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoBinaryService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoBinaryService.PhotoBinary;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
+import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
+import kr.echoturtle.monolithicapp.common.config.ClockConfig;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.security.UserAuthentication;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
@@ -52,7 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 )
         }
 )
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class, ProblemDetailFactory.class, ClockConfig.class})
 class ChatPhotoBinaryControllerContractTest {
 
     private static final String RAID_ID  = "11111111-1111-1111-1111-111111111111";

@@ -3,6 +3,8 @@ package kr.echoturtle.monolithicapp.robotdevice.api;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
+import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
+import kr.echoturtle.monolithicapp.common.config.ClockConfig;
 import kr.echoturtle.monolithicapp.robotdevice.application.RobotDeviceQueryService;
 import kr.echoturtle.monolithicapp.robotdevice.domain.RobotDeviceResponse;
 import kr.echoturtle.monolithicapp.robotdevice.domain.RobotDeviceStatus;
@@ -47,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 )
         }
 )
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class, ProblemDetailFactory.class, ClockConfig.class})
 class RobotDeviceControllerSliceTest {
 
     @Autowired
