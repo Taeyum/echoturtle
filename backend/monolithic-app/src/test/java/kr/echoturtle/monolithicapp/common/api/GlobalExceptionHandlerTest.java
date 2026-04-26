@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.time.Clock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -55,9 +56,10 @@ class GlobalExceptionHandlerTest {
 
     @BeforeEach
     void setUp() {
+        final ProblemDetailFactory factory = new ProblemDetailFactory(Clock.systemUTC());
         this.mockMvc = MockMvcBuilders
                 .standaloneSetup(new StubController())
-                .setControllerAdvice(new GlobalExceptionHandler())
+                .setControllerAdvice(new GlobalExceptionHandler(factory))
                 .build();
     }
 
