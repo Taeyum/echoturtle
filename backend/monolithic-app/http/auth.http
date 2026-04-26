@@ -8,11 +8,11 @@
 @accessToken = REPLACE_WITH_BEARER_JWT
 @refreshToken = REPLACE_WITH_REFRESH_TOKEN
 @guestSession = REPLACE_WITH_OPAQUE_GUEST_COOKIE
-@oauthProvider = kakao
+@oauthProvider = google
 @googleClientId = 674533475095-jco98tkn59337nklji0hhm7br7fvnd83.apps.googleusercontent.com
 @googleRedirectUri = http://localhost:8080/login/oauth2/code/google
 @googleRedirectUriEncoded = http%3A%2F%2Flocalhost%3A8080%2Flogin%2Foauth2%2Fcode%2Fgoogle
-@googleAuthorizationCode = 4/F0Aci98E-nKCpJWGVPO9B2KWxMtyNbPBhWsPspivP7MgF2LS7PuHmte6g5pbdLMvCJ6YzuxA
+@googleAuthorizationCode = REPLACE_WITH_GOOGLE_AUTH_CODE
 
 ### -----------------------------------------------------
 ### 0. Google authorization code request

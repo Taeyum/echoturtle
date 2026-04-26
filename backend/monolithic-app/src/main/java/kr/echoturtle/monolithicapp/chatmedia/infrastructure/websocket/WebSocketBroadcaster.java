@@ -9,6 +9,9 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+
 /**
  * {@link ChatMessageSentEvent}를 수신하여 STOMP 구독자에게 broadcast하는 컴포넌트.
  *
@@ -54,7 +57,7 @@ public class WebSocketBroadcaster {
                 event.senderId(),
                 event.senderNickname(),
                 event.content(),
-                event.sentAt()
+                OffsetDateTime.ofInstant(event.sentAt(), ZoneOffset.UTC)
         );
         try {
             this.messagingTemplate.convertAndSend(destination, payload);
