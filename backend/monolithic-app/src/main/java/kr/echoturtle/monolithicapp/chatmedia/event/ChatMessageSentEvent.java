@@ -1,6 +1,6 @@
 package kr.echoturtle.monolithicapp.chatmedia.event;
 
-import java.time.OffsetDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -23,6 +23,6 @@ public record ChatMessageSentEvent(
         UUID senderId,
         String senderNickname,
         String content,
-        OffsetDateTime sentAt
+        Instant sentAt
 ) {
 }

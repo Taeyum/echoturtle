@@ -8,7 +8,7 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
-import java.time.OffsetDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -39,7 +39,7 @@ public class ChatMessage {
 
     private String content;
 
-    private OffsetDateTime sentAt;
+    private Instant sentAt;
 
     @Builder
     private ChatMessage(
@@ -48,7 +48,7 @@ public class ChatMessage {
             final UUID senderId,
             final String senderNickname,
             final String content,
-            final OffsetDateTime sentAt
+            final Instant sentAt
     ) {
         this.id = id;
         this.raidId = raidId;
@@ -84,7 +84,7 @@ public class ChatMessage {
                 .senderId(senderId)
                 .senderNickname(senderNickname)
                 .content(content)
-                .sentAt(OffsetDateTime.now())
+                .sentAt(Instant.now())
                 .build();
     }
 }

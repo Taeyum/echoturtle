@@ -3,6 +3,7 @@ package kr.echoturtle.monolithicapp.chatmedia.api.dto;
 import kr.echoturtle.monolithicapp.chatmedia.domain.ChatMessage;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 /**
@@ -39,7 +40,7 @@ public record ChatMessageResponse(
                 message.getSenderId(),
                 message.getSenderNickname(),
                 message.getContent(),
-                message.getSentAt()
+                OffsetDateTime.ofInstant(message.getSentAt(), ZoneOffset.UTC)
         );
     }
 }
