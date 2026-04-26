@@ -19,9 +19,12 @@ public enum RobotCollectionErrorCode implements ErrorCode {
     RCL_001(HttpStatus.NOT_FOUND, "RCL_001", "존재하지 않는 레이드입니다."),
 
     /**
-     * bbox 쿼리 파라미터가 {@code minLng,minLat,maxLng,maxLat} 형식을 따르지 않는다 (HTTP 422).
+     * bbox 쿼리 파라미터가 {@code minLng,minLat,maxLng,maxLat} 형식을 따르지 않는다 (HTTP 400).
+     *
+     * <p>query parameter 형식 위반은 {@link HttpStatus#BAD_REQUEST}로 응답한다.
+     * limit 범위 초과 등 다른 형식 카테고리 위반과 동일하게 분류한다.
      */
-    RCL_002(HttpStatus.UNPROCESSABLE_ENTITY, "RCL_002", "올바르지 않은 bbox 형식입니다."),
+    RCL_002(HttpStatus.BAD_REQUEST, "RCL_002", "올바르지 않은 bbox 형식입니다."),
 
     /**
      * 요청한 조건(raidId·날짜·유형 조합)에 해당하는 히트맵 타일이 없다 (HTTP 404).

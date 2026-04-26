@@ -21,6 +21,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 전역 예외 → RFC 9457 ProblemDetail 변환.
@@ -153,6 +154,28 @@ public class GlobalExceptionHandler {
         body.setProperty("loginContext", ctx.name());
         log.warn("AccessDeniedException [{}] {}", ec.code(), ex.getMessage());
         return ResponseEntity.status(ec.status()).body(body);
+    }
+
+    /**
+     * 컨트롤러에서 명시적으로 throw한 {@link ResponseStatusException}을 그 status 그대로 ProblemDetail로 변환한다.
+     *
+     * <p>{@link #handleUnknown(Exception, HttpServletRequest)}의 catch-all 500 변환에 흡수되지 않도록
+     * 보다 구체적인 핸들러로 분리한다. status·reason은 예외 자신에서 추출하고 code는 status 코드 기반으로
+     * {@code COMMON_<status>} 형식을 사용한다.
+     *
+     * @param ex  ResponseStatusException
+     * @param req 요청
+     * @return ProblemDetail 응답 (status는 {@link ResponseStatusException#getStatusCode()})
+     * @since 2026-04-26
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ProblemDetail> handleResponseStatus(final ResponseStatusException ex, final HttpServletRequest req) {
+        final HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+        final String code = "COMMON_" + status.value();
+        final String detail = ex.getReason() != null ? ex.getReason() : status.getReasonPhrase();
+        final ProblemDetail body = this.toProblem(status, code, detail, req);
+        log.warn("ResponseStatusException [{}] {}", status.value(), detail);
+        return ResponseEntity.status(status).body(body);
     }
 
     /**
