@@ -6,6 +6,8 @@ import kr.echoturtle.monolithicapp.auth.application.OAuthLoginUseCase;
 import kr.echoturtle.monolithicapp.auth.application.TokenRefreshUseCase;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
+import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
+import kr.echoturtle.monolithicapp.common.config.ClockConfig;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +40,7 @@ import org.springframework.test.web.servlet.MockMvc;
                 )
         }
 )
-@Import({GlobalExceptionHandler.class, AuthCookieFactory.class})
+@Import({GlobalExceptionHandler.class, AuthCookieFactory.class, ProblemDetailFactory.class, ClockConfig.class})
 class AuthControllerSliceTest {
 
     @Autowired

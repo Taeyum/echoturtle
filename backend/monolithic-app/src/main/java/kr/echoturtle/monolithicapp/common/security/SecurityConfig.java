@@ -2,10 +2,13 @@ package kr.echoturtle.monolithicapp.common.security;
 
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
+import kr.echoturtle.monolithicapp.common.web.CorrelationIdFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.core.Ordered;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -107,6 +110,23 @@ public class SecurityConfig {
                 .addFilterBefore(this.guestSessionFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(this.jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    /**
+     * CorrelationIdFilter를 서블릿 컨테이너 레벨에 최우선으로 등록한다.
+     *
+     * <p>SecurityFilterChain보다 앞에 위치하여 인증 단계에서도 traceId를 사용할 수 있도록 한다.</p>
+     *
+     * @param filter CorrelationIdFilter 빈
+     * @return FilterRegistrationBean
+     */
+    @Bean
+    public FilterRegistrationBean<CorrelationIdFilter> correlationIdFilterRegistration(
+            final CorrelationIdFilter filter) {
+        final FilterRegistrationBean<CorrelationIdFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        registration.addUrlPatterns("/*");
+        return registration;
     }
 
     /**

@@ -2,13 +2,13 @@ package kr.echoturtle.monolithicapp.common.api;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
-import java.net.URI;
 import java.util.List;
 import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.error.CommonErrorCode;
 import kr.echoturtle.monolithicapp.common.error.ErrorCode;
 import kr.echoturtle.monolithicapp.common.security.GuestPrincipal;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -22,9 +22,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.NoHandlerFoundException;
 
 /**
- * 전역 예외 → RFC 9457 ProblemDetail 변환.
+ * 전역 예외를 RFC 9457 ProblemDetail로 변환한다.
  *
  * <ul>
  *   <li>{@link BusinessException} → ErrorCode 기반 ProblemDetail</li>
@@ -33,6 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li>{@link HttpMessageNotReadableException} → 400 + JSON 파싱 실패 메시지</li>
  *   <li>{@link AuthenticationException} → 401 + loginContext (Filter 미처리 fallback)</li>
  *   <li>{@link AccessDeniedException} → 403 + loginContext (GuestPrincipal 여부로 코드 분기)</li>
+ *   <li>{@link NoHandlerFoundException} → 404 (매핑되지 않은 URL)</li>
  *   <li>그 외 {@link Exception} → 500 (스택 로그 + 사용자 메시지 마스킹)</li>
  * </ul>
  *
@@ -40,7 +42,10 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @Slf4j
 @RestControllerAdvice
+@RequiredArgsConstructor
 public class GlobalExceptionHandler {
+
+    private final ProblemDetailFactory problemDetailFactory;
 
     /**
      * 필드 검증 오류를 담는 응답 객체.
@@ -61,7 +66,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ProblemDetail> handleBusiness(final BusinessException ex, final HttpServletRequest req) {
         final ErrorCode ec = ex.getErrorCode();
-        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ex.getMessage(), req);
+        final ProblemDetail body = this.problemDetailFactory.of(ec, ex.getMessage(), req);
         log.warn("BusinessException [{}] {}", ec.code(), ex.getMessage());
         return ResponseEntity.status(ec.status()).body(body);
     }
@@ -76,11 +81,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleValidation(final MethodArgumentNotValidException ex, final HttpServletRequest req) {
         final ErrorCode ec = CommonErrorCode.VALIDATION_FAILED;
-        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ec.message(), req);
+        final ProblemDetail body = this.problemDetailFactory.of(ec, ec.message(), req);
         final List<FieldError> errors = ex.getBindingResult().getFieldErrors().stream()
                 .map(fe -> new FieldError(fe.getField(), fe.getDefaultMessage()))
                 .toList();
-        body.setProperty("errors", errors);
+        this.problemDetailFactory.withFieldErrors(body, errors);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
@@ -94,7 +99,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ProblemDetail> handleConstraint(final ConstraintViolationException ex, final HttpServletRequest req) {
         final ErrorCode ec = CommonErrorCode.VALIDATION_FAILED;
-        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ex.getMessage(), req);
+        final ProblemDetail body = this.problemDetailFactory.of(ec, ex.getMessage(), req);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
@@ -108,7 +113,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ProblemDetail> handleMalformedJson(final HttpMessageNotReadableException ex, final HttpServletRequest req) {
         final ErrorCode ec = CommonErrorCode.MALFORMED_JSON;
-        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ec.message(), req);
+        final ProblemDetail body = this.problemDetailFactory.of(ec, ec.message(), req);
         log.warn("HttpMessageNotReadableException: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
@@ -116,7 +121,7 @@ public class GlobalExceptionHandler {
     /**
      * Spring Security 인증 실패를 401 ProblemDetail로 변환한다 (Filter 미처리 fallback).
      *
-     * <p>요청 URI 기반으로 {@link LoginContext}를 추론하여 extension field로 포함한다.
+     * <p>요청 URI 기반으로 {@link LoginContext}를 추론하여 extension field로 포함한다.</p>
      *
      * @param ex  인증 예외
      * @param req 요청
@@ -125,9 +130,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ProblemDetail> handleAuth(final AuthenticationException ex, final HttpServletRequest req) {
         final ErrorCode ec = AuthErrorCode.TOKEN_INVALID;
-        final LoginContext ctx = LoginContext.fromRequestUri(req.getRequestURI());
-        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ec.message(), req);
-        body.setProperty("loginContext", ctx.name());
+        final ProblemDetail body = this.problemDetailFactory.of(ec, ec.message(), req);
+        this.problemDetailFactory.withLoginContext(body, LoginContext.fromRequestUri(req.getRequestURI()).name());
         log.warn("AuthenticationException [{}] {}", ec.code(), ex.getMessage());
         return ResponseEntity.status(ec.status()).body(body);
     }
@@ -137,7 +141,7 @@ public class GlobalExceptionHandler {
      *
      * <p>SecurityContext의 principal이 {@link GuestPrincipal}이면 게스트 전용 코드를 사용하고,
      * 그 외에는 {@link CommonErrorCode#FORBIDDEN}을 사용한다.
-     * 요청 URI 기반으로 {@link LoginContext}를 추론하여 extension field로 포함한다.
+     * 요청 URI 기반으로 {@link LoginContext}를 추론하여 extension field로 포함한다.</p>
      *
      * @param ex  권한 부족 예외
      * @param req 요청
@@ -149,9 +153,8 @@ public class GlobalExceptionHandler {
         final ErrorCode ec = (auth != null && auth.getPrincipal() instanceof GuestPrincipal)
                 ? AuthErrorCode.GUEST_FORBIDDEN
                 : CommonErrorCode.FORBIDDEN;
-        final LoginContext ctx = LoginContext.fromRequestUri(req.getRequestURI());
-        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ec.message(), req);
-        body.setProperty("loginContext", ctx.name());
+        final ProblemDetail body = this.problemDetailFactory.of(ec, ec.message(), req);
+        this.problemDetailFactory.withLoginContext(body, LoginContext.fromRequestUri(req.getRequestURI()).name());
         log.warn("AccessDeniedException [{}] {}", ec.code(), ex.getMessage());
         return ResponseEntity.status(ec.status()).body(body);
     }
@@ -160,8 +163,7 @@ public class GlobalExceptionHandler {
      * 컨트롤러에서 명시적으로 throw한 {@link ResponseStatusException}을 그 status 그대로 ProblemDetail로 변환한다.
      *
      * <p>{@link #handleUnknown(Exception, HttpServletRequest)}의 catch-all 500 변환에 흡수되지 않도록
-     * 보다 구체적인 핸들러로 분리한다. status·reason은 예외 자신에서 추출하고 code는 status 코드 기반으로
-     * {@code COMMON_<status>} 형식을 사용한다.
+     * 보다 구체적인 핸들러로 분리한다.</p>
      *
      * @param ex  ResponseStatusException
      * @param req 요청
@@ -173,9 +175,30 @@ public class GlobalExceptionHandler {
         final HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
         final String code = "COMMON_" + status.value();
         final String detail = ex.getReason() != null ? ex.getReason() : status.getReasonPhrase();
-        final ProblemDetail body = this.toProblem(status, code, detail, req);
+        final ProblemDetail body = this.problemDetailFactory.of(status, code, detail, req);
         log.warn("ResponseStatusException [{}] {}", status.value(), detail);
         return ResponseEntity.status(status).body(body);
+    }
+
+    /**
+     * 매핑되지 않은 URL 요청을 404 ProblemDetail로 변환한다.
+     *
+     * <p>{@code spring.mvc.throw-exception-if-no-handler-found=true} 및
+     * {@code spring.web.resources.add-mappings=false} 설정과 함께 동작한다.</p>
+     *
+     * @param ex  매핑 없음 예외
+     * @param req 요청
+     * @return ProblemDetail 응답
+     * @since 2026-04-26
+     */
+    @ExceptionHandler(NoHandlerFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNoHandler(
+            final NoHandlerFoundException ex, final HttpServletRequest req) {
+        final ProblemDetail body = this.problemDetailFactory.of(
+                HttpStatus.NOT_FOUND, "COMMON_404",
+                "요청한 리소스를 찾을 수 없습니다.", req);
+        log.info("NoHandlerFoundException: {} {}", ex.getHttpMethod(), ex.getRequestURL());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
     }
 
     /**
@@ -189,17 +212,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ProblemDetail> handleUnknown(final Exception ex, final HttpServletRequest req) {
         log.error("Unhandled exception", ex);
         final ErrorCode ec = CommonErrorCode.INTERNAL_SERVER_ERROR;
-        final ProblemDetail body = this.toProblem(ec.status(), ec.code(), ec.message(), req);
+        final ProblemDetail body = this.problemDetailFactory.of(ec, ec.message(), req);
         return ResponseEntity.status(ec.status()).body(body);
-    }
-
-    private ProblemDetail toProblem(final HttpStatus status, final String code, final String detail, final HttpServletRequest req) {
-        final ProblemDetail pd = ProblemDetail.forStatus(status);
-        pd.setType(URI.create("https://echoturtle.kr/errors/" + code));
-        pd.setTitle(status.getReasonPhrase());
-        pd.setDetail(detail);
-        pd.setInstance(URI.create(req.getRequestURI()));
-        pd.setProperty("code", code);
-        return pd;
     }
 }

@@ -3,6 +3,8 @@ package kr.echoturtle.monolithicapp.engagement.api;
 import kr.echoturtle.monolithicapp.auth.application.GuestSessionService;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtTokenValidator;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
+import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
+import kr.echoturtle.monolithicapp.common.config.ClockConfig;
 import kr.echoturtle.monolithicapp.common.security.GuestAuthentication;
 import kr.echoturtle.monolithicapp.common.security.GuestPrincipal;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
@@ -60,7 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 )
         }
 )
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class})
 class RaidParticipationControllerTest {
 
     @Autowired
