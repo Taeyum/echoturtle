@@ -11,7 +11,7 @@ const participationKey = (raidId: string | number) => ['participation', String(r
  * 를 제공하기 전까지 /users/me/participations 전체를 받아 raidId 로 필터한다.
  * BE endpoint 도입 시 아래 SWAP POINT 로 표시된 블록만 단일 호출로 교체.
  */
-export function useMyParticipation(raidId: string | number) {
+export function useMyParticipation(raidId: string) {
   const queryClient = useQueryClient()
   const key = participationKey(raidId)
 
@@ -26,10 +26,7 @@ export function useMyParticipation(raidId: string | number) {
       //   return data ?? null
       // 로 정정한다.
       const { data } = await participationApi.getMyHistory({ size: 100 })
-      const numericRaidId = Number(raidId)
-      const found = data.items.find((p) =>
-        Number.isNaN(numericRaidId) ? String(p.raidId) === String(raidId) : p.raidId === numericRaidId,
-      )
+      const found = data.items.find((p) => p.raidId === raidId)
       return found ?? null
     },
     staleTime: 30_000,

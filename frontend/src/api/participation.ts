@@ -1,5 +1,7 @@
 import { apiClient } from './client'
+import { toPagedResponse, type PageResponse } from './mappers/pageMapper'
 import type { ParticipationPage, ParticipationResponse, ParticipationStatus } from '@/types/participation'
+import type { VerifyResponse } from '@/types'
 
 export interface VerifyParticipationBody {
   qrToken: string
@@ -7,18 +9,23 @@ export interface VerifyParticipationBody {
 }
 
 export const participationApi = {
-  apply: (raidId: number | string) =>
+  apply: (raidId: string) =>
     apiClient.post<ParticipationResponse>(`/raids/${raidId}/participations`),
 
-  cancel: (participationId: number | string) =>
+  cancel: (participationId: string) =>
     apiClient.delete<void>(`/participations/${participationId}`),
 
-  verify: (participationId: number | string, body: VerifyParticipationBody) =>
-    apiClient.patch<ParticipationResponse>(`/participations/${participationId}/verify`, body),
+  verify: (participationId: string, body: VerifyParticipationBody) =>
+    apiClient.patch<VerifyResponse>(`/participations/${participationId}/verify`, body),
 
-  getById: (participationId: number | string) =>
+  getById: (participationId: string) =>
     apiClient.get<ParticipationResponse>(`/participations/${participationId}`),
 
+  getShareCard: (participationId: string) =>
+    apiClient.get(`/participations/${participationId}/share-card`),
+
   getMyHistory: (params?: { participationStatus?: ParticipationStatus; page?: number; size?: number }) =>
-    apiClient.get<ParticipationPage>('/users/me/participations', { params }),
+    apiClient
+      .get<PageResponse<ParticipationPage['items'][number]>>('/users/me/participations', { params })
+      .then((r) => ({ data: toPagedResponse(r.data) })),
 }

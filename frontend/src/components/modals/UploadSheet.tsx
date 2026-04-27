@@ -172,7 +172,7 @@ export default function UploadSheet({ open, raidId, raidType, lat, lng, onClose,
                       <div className="grid grid-cols-2 gap-2">
                         {([
                           { value: 'PUBLIC' as Visibility, label: '전체 공개', desc: '모든 사용자가 볼 수 있어요', Icon: Globe },
-                          { value: 'RAID_ONLY' as Visibility, label: '참여자만', desc: '이 클린업 참여자만 볼 수 있어요', Icon: Lock },
+                          { value: 'PARTICIPANTS_ONLY' as Visibility, label: '참여자만', desc: '이 클린업 참여자만 볼 수 있어요', Icon: Lock },
                         ] as const).map(({ value, label, desc, Icon }) => (
                           <button
                             key={value}

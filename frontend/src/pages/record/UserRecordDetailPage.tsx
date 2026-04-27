@@ -3,11 +3,11 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronLeft, Plus, Check } from 'lucide-react'
-import { raidApi } from '@/api/raid'
+import { raidApi, type ChatPhotoResponse } from '@/api/raid'
 import { useAuthStore } from '@/stores/useAuthStore'
 import TurtleIcon from '@/components/common/TurtleIcon'
 import UploadSheet from '@/components/modals/UploadSheet'
-import type { Raid, RaidPhoto, PagedResponse } from '@/types'
+import type { Raid } from '@/types'
 
 const BANNER_GRADIENTS = [
   'linear-gradient(135deg, #0F6E56 0%, #1D9E75 50%, #5DCAA5 100%)',
@@ -41,9 +41,9 @@ export default function UserRecordDetailPage() {
     enabled: !!id,
   })
 
-  const { data: photosData } = useQuery<PagedResponse<RaidPhoto>>({
+  const { data: photosData } = useQuery<{ photos: ChatPhotoResponse[] }>({
     queryKey: ['user-raid', id, 'photos'],
-    queryFn: () => raidApi.getUserRaidPhotos(id!, { page: 1, size: 20 }).then((r) => r.data),
+    queryFn: () => raidApi.getUserRaidPhotos(id!).then((r) => ({ photos: r.data.photos })),
     enabled: !!id,
   })
 
@@ -60,7 +60,7 @@ export default function UserRecordDetailPage() {
     )
   }
 
-  const photos = photosData?.items ?? []
+  const photos = photosData?.photos ?? []
   const bannerGradient = BANNER_GRADIENTS[raid.raidId.charCodeAt(raid.raidId.length - 1) % BANNER_GRADIENTS.length]
 
   return (
@@ -152,8 +152,8 @@ export default function UserRecordDetailPage() {
           <div className="grid grid-cols-3 gap-2">
             {photos.map((photo) => (
               <div key={photo.photoId} className="relative aspect-square rounded-xl overflow-hidden bg-gray-100">
-                <img src={photo.thumbnailUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
-                {photo.visibility === 'RAID_ONLY' && (
+                <img src={photo.imageUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
+                {photo.visibility === 'PARTICIPANTS_ONLY' && (
                   <div className="absolute top-1.5 right-1.5 bg-black/50 backdrop-blur-sm rounded-md px-1.5 py-0.5 text-[9px] font-bold text-white">🔒</div>
                 )}
               </div>
