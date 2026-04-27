@@ -19,7 +19,7 @@ const fadeUp = {
 
 export default function SignupNicknamePage() {
   const navigate = useNavigate()
-  const { user, setUser } = useAuthStore()
+  const { user, setUser, setSignupStatus } = useAuthStore()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [nickname, setNickname] = useState('')
@@ -72,6 +72,7 @@ export default function SignupNicknamePage() {
       if (user) {
         setUser({ ...user, nickname: res.data.nickname })
       }
+      setSignupStatus('ACTIVE')
       navigate(ROUTES.HOME, { replace: true })
     } catch (err: any) {
       const code = err.response?.data?.code

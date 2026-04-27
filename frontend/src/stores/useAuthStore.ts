@@ -6,25 +6,30 @@ interface AuthState {
   user: User | null
   accessToken: string | null
   refreshToken: string | null
+  signupStatus: 'PROFILE_SETUP_REQUIRED' | 'ACTIVE' | null
 
-  setUser:   (user: User) => void
+  setUser: (user: User) => void
   setTokens: (accessToken: string, refreshToken: string) => void
-  logout:    () => void
+  setSignupStatus: (status: 'PROFILE_SETUP_REQUIRED' | 'ACTIVE') => void
+  logout: () => void
   isLoggedIn: () => boolean
 }
 
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
-      user:         null,
-      accessToken:  null,
+      user: null,
+      accessToken: null,
       refreshToken: null,
+      signupStatus: null,
 
       setUser: (user) => set({ user }),
 
       setTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
 
-      logout: () => set({ user: null, accessToken: null, refreshToken: null }),
+      setSignupStatus: (signupStatus) => set({ signupStatus }),
+
+      logout: () => set({ user: null, accessToken: null, refreshToken: null, signupStatus: null }),
 
       isLoggedIn: () => !!get().accessToken,
     }),
@@ -34,8 +39,8 @@ export const useAuthStore = create<AuthState>()(
       // 프로덕션: accessToken은 메모리에만 유지
       partialize: (state) =>
         import.meta.env.DEV
-          ? { accessToken: state.accessToken, refreshToken: state.refreshToken, user: state.user }
-          : { refreshToken: state.refreshToken, user: state.user },
+          ? { accessToken: state.accessToken, refreshToken: state.refreshToken, user: state.user, signupStatus: state.signupStatus }
+          : { refreshToken: state.refreshToken, user: state.user, signupStatus: state.signupStatus },
     },
   ),
 )
