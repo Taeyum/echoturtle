@@ -39,10 +39,10 @@ export default function QrCertModal({ open, result, onClose }: Props) {
         await navigator.share({
           title: 'EchoTurtle 레이드 참여 인증!',
           text: '오늘 환경 지킴 캠페인에 참여했어요 🐢',
-          url: window.location.origin + buildRoute.share(result.raidId),
+          url: window.location.origin + buildRoute.share(result.participationId),
         })
       } else {
-        await navigator.clipboard.writeText(window.location.origin + buildRoute.share(result.raidId))
+        await navigator.clipboard.writeText(window.location.origin + buildRoute.share(result.participationId))
         alert('링크가 복사됐어요!')
       }
     } catch {
@@ -53,7 +53,7 @@ export default function QrCertModal({ open, result, onClose }: Props) {
   const handleSharePage = () => {
     if (!result) return
     onClose()
-    navigate(buildRoute.share(result.raidId), {
+    navigate(buildRoute.share(result.participationId), {
       state: {
         pointsEarned: 0,
         isGuest: result.actorStateAtCreation === 'GUEST',
