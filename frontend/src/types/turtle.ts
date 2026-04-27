@@ -37,6 +37,18 @@ export interface TurtleBadgeResponse {
   awardedAt: string | null
 }
 
+export interface WeeklyRankingEntryResponse {
+  userId: string
+  nickname: string
+  rank: number
+  points: number
+}
+
+export interface WeeklyRankingResponse {
+  weekStart: string
+  entries: WeeklyRankingEntryResponse[]
+}
+
 export interface MyTurtle {
   turtleId: string
   level: number
@@ -65,4 +77,11 @@ export interface TurtleBadge {
   pointThreshold: number
   earned: boolean
   earnedAt: string | null
+}
+
+export interface WeeklyRankingEntry {
+  userId: string
+  nickname: string
+  rank: number
+  points: number
 }

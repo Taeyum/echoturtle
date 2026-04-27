@@ -1,18 +1,42 @@
-import { useState, useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AnimatePresence, motion } from 'framer-motion'
 import { Camera, ChevronLeft } from 'lucide-react'
-import { userApi } from '@/api/user'
 import { authApi } from '@/api/auth'
+import { userApi } from '@/api/user'
 import TurtleIcon from '@/components/common/TurtleIcon'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { ROUTES } from '@/constants/routes'
+import { useAuthStore } from '@/stores/useAuthStore'
+import type { NotificationSettings, UserProfileResponse } from '@/types'
 import { registerPushSubscription, unregisterPushSubscription } from '@/utils/pushSubscription'
-import type { User, NotificationSettings } from '@/types'
 import backgroundPng from '@/assets/background.png'
 
-type MyInfoUser = User & { notificationSettings: NotificationSettings }
+type MyInfoUser = UserProfileResponse & { notificationSettings: NotificationSettings }
+
+const NOTIFICATION_SETTINGS_KEY = 'myinfo_notification_settings'
+const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  raidStart: true,
+  pointsEarned: true,
+  raidEnd: false,
+}
+
+function loadNotificationSettings(): NotificationSettings {
+  if (typeof window === 'undefined') return DEFAULT_NOTIFICATION_SETTINGS
+
+  try {
+    const raw = window.localStorage.getItem(NOTIFICATION_SETTINGS_KEY)
+    if (!raw) return DEFAULT_NOTIFICATION_SETTINGS
+    return { ...DEFAULT_NOTIFICATION_SETTINGS, ...(JSON.parse(raw) as Partial<NotificationSettings>) }
+  } catch {
+    return DEFAULT_NOTIFICATION_SETTINGS
+  }
+}
+
+function saveNotificationSettings(settings: NotificationSettings) {
+  if (typeof window === 'undefined') return
+  window.localStorage.setItem(NOTIFICATION_SETTINGS_KEY, JSON.stringify(settings))
+}
 
 function Toggle({
   value,
@@ -70,7 +94,7 @@ function DeleteModal({
             >
               <h3 className="mb-2 text-[17px] font-extrabold text-slate-900">정말 탈퇴하시겠어요?</h3>
               <p className="mb-6 text-[13px] font-medium leading-relaxed text-slate-500">
-                탈퇴하면 거북이, 포인트, 배지 등
+                탈퇴하면 거북이, 포인트, 뱃지 등
                 <br />
                 모든 데이터가 삭제되며 복구할 수 없어요.
               </p>
@@ -107,14 +131,14 @@ export default function MyInfoPage() {
   const { data: userInfo } = useQuery<MyInfoUser>({
     queryKey: ['user', 'me'],
     queryFn: async () => {
-      const data = (await userApi.getMe()).data as User & { notificationSettings?: NotificationSettings }
+      const data = (await userApi.getMe()).data
       return {
         ...data,
-        notificationSettings: data.notificationSettings ?? { raidStart: true, pointsEarned: true, raidEnd: false },
+        notificationSettings: loadNotificationSettings(),
       }
     },
     select: (data) => {
-      if (!nicknameEditing && nickname === '') setNickname(data.nickname)
+      if (!nicknameEditing && nickname === '') setNickname(data.nickname ?? '')
       return data
     },
   })
@@ -134,19 +158,26 @@ export default function MyInfoPage() {
     },
   })
 
+  const notifSettings = userInfo?.notificationSettings ?? DEFAULT_NOTIFICATION_SETTINGS
+
   const notifMutation = useMutation({
     mutationFn: (settings: Partial<NotificationSettings>) => userApi.updateNotifications(settings),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['user', 'me'] }),
+    onSuccess: (_, settings) => {
+      const nextSettings = { ...notifSettings, ...settings }
+      saveNotificationSettings(nextSettings)
+      queryClient.setQueryData<MyInfoUser>(['user', 'me'], (prev) =>
+        prev ? { ...prev, notificationSettings: nextSettings } : prev,
+      )
+    },
   })
 
-  // 서버 세션 무효화 후 로컬 store clear. refreshToken 이 없으면 API 호출은 생략 (graceful degradation).
   async function performLogout() {
     const rt = useAuthStore.getState().refreshToken
     if (rt) {
       try {
         await authApi.logout(rt)
       } catch {
-        // 서버 측 실패해도 로컬 logout 은 진행
+        // Ignore server logout failure and clear local session anyway.
       }
     }
     storeLogout()
@@ -201,8 +232,9 @@ export default function MyInfoPage() {
     }
   }
 
-  const notifSettings = userInfo?.notificationSettings ?? { raidStart: true, pointsEarned: true, raidEnd: false }
-  const socialLabel = userInfo?.socialProvider === 'kakao' ? '카카오 계정' : 'Google 계정'
+  const provider = user?.socialProvider
+  const socialLabel = provider === 'kakao' ? '카카오 계정' : provider === 'google' ? 'Google 계정' : '연결된 계정'
+  const socialEmail = userInfo?.email ?? user?.socialEmail ?? ''
 
   return (
     <div
@@ -260,12 +292,8 @@ export default function MyInfoPage() {
               </h3>
             </div>
             <div className="flex items-center gap-3 rounded-[22px] bg-white/72 px-3.5 py-3">
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-full ${
-                  userInfo?.socialProvider === 'kakao' ? 'bg-[#FEE500]' : 'bg-slate-200'
-                }`}
-              >
-                {userInfo?.socialProvider === 'kakao' ? (
+              <div className={`flex h-10 w-10 items-center justify-center rounded-full ${provider === 'kakao' ? 'bg-[#FEE500]' : 'bg-slate-200'}`}>
+                {provider === 'kakao' ? (
                   <svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2C6.477 2 2 6.149 2 11.25c0 3.223 1.726 6.078 4.38 7.854v3.271l3.995-2.198A11.26 11.26 0 0012 20.5c5.523 0 10-4.149 10-9.25S17.523 2 12 2z" fill="#3A1D1D"/></svg>
                 ) : (
                   <span className="text-[13px] font-bold text-slate-600">G</span>
@@ -273,7 +301,7 @@ export default function MyInfoPage() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-bold text-slate-800">{socialLabel}</p>
-                <p className="truncate text-[11px] font-semibold text-slate-400">{userInfo?.socialEmail}</p>
+                <p className="truncate text-[11px] font-semibold text-slate-400">{socialEmail || '이메일 정보 없음'}</p>
               </div>
               <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">연결됨</span>
             </div>

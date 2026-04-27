@@ -1,15 +1,22 @@
 import { apiClient } from './client'
-import type { User, NotificationSettings, Notification, PagedResponse } from '@/types'
+import type {
+  Notification,
+  NotificationActionResponse,
+  NotificationSettings,
+  PagedResponse,
+  UserProfileResponse,
+  UserProfileUpdateResponse,
+} from '@/types'
 
 export const userApi = {
   getMe: () =>
-    apiClient.get<User>('/users/me'),
+    apiClient.get<UserProfileResponse>('/users/me'),
 
-  updateProfile: (patch: { nickname?: string; profileImageUrl?: string }) =>
-    apiClient.patch<User>('/users/me', patch),
+  updateProfile: (patch: { nickname?: string }) =>
+    apiClient.patch<UserProfileUpdateResponse>('/users/me', patch),
 
   updateNotifications: (settings: Partial<NotificationSettings>) =>
-    apiClient.patch('/users/me/notifications', settings),
+    apiClient.patch<NotificationActionResponse>('/users/me/notifications', settings),
 
   deleteAccount: () =>
     apiClient.delete('/users/me'),
@@ -21,8 +28,8 @@ export const userApi = {
     apiClient.get<PagedResponse<Notification>>('/notifications', { params }),
 
   readNotification: (notificationId: string) =>
-    apiClient.patch(`/notifications/${notificationId}/read`),
+    apiClient.patch<NotificationActionResponse>(`/notifications/${notificationId}/read`),
 
   readAllNotifications: () =>
-    apiClient.post('/notifications/read-all'),
+    apiClient.post<NotificationActionResponse>('/notifications/read-all'),
 }

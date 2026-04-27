@@ -2,9 +2,36 @@
 export interface User {
   userId: string
   nickname: string
-  socialProvider: 'kakao' | 'google'
-  socialEmail: string
+  socialProvider?: 'kakao' | 'google'
+  socialEmail?: string
   createdAt: string
+  id?: string
+  accountState?: 'GUEST' | 'REGISTERED'
+  role?: string | null
+  guestId?: string | null
+  email?: string | null
+  promotedAt?: string | null
+  anonymizedAt?: string | null
+  lastActiveAt?: string | null
+}
+
+export interface UserProfileResponse {
+  id: string
+  accountState: 'GUEST' | 'REGISTERED'
+  role: string | null
+  guestId: string | null
+  email: string | null
+  nickname: string | null
+  promotedAt: string | null
+  anonymizedAt: string | null
+  lastActiveAt: string | null
+  createdAt: string
+}
+
+export interface UserProfileUpdateResponse {
+  id: string
+  nickname: string
+  updatedAt: string
 }
 
 export interface AuthTokens {
@@ -113,6 +140,10 @@ export interface NotificationSettings {
   raidStart: boolean
   pointsEarned: boolean
   raidEnd: boolean
+}
+
+export interface NotificationActionResponse {
+  success: boolean
 }
 
 // ===== Heatmap =====

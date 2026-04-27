@@ -18,6 +18,7 @@ import LoginPage            from '@/pages/auth/LoginPage'
 import SignupPage           from '@/pages/auth/SignupPage'
 import SignupNicknamePage   from '@/pages/auth/SignupNicknamePage'
 import MyInfoPage           from '@/pages/myinfo/MyInfoPage'
+import NotificationPage     from '@/pages/notification/NotificationPage'
 
 // Layout
 import BottomNav from '@/components/common/BottomNav'
@@ -48,6 +49,7 @@ const NO_NAV_PATHS = [
   ROUTES.LOGIN,
   ROUTES.SIGNUP,
   ROUTES.SIGNUP_NICKNAME,
+  ROUTES.NOTIFICATIONS,
 ]
 
 function shouldStartOnboarding(search: string) {
@@ -98,6 +100,9 @@ function Layout() {
           } />
           <Route path={ROUTES.MY_INFO} element={
             <PrivateRoute><MyInfoPage /></PrivateRoute>
+          } />
+          <Route path={ROUTES.NOTIFICATIONS} element={
+            <PrivateRoute><NotificationPage /></PrivateRoute>
           } />
 
           {/* 404 → 홈 */}
