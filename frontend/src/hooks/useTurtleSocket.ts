@@ -6,7 +6,7 @@ import { FEATURES } from '@/config/features'
 import type { TurtleRobot, RobotStatus, HomeSummary } from '@/types'
 
 interface TurtleMoveData {
-  id: 'mom' | 'baby'
+  robotCode: string
   lat: number
   lng: number
   batteryPercent: number
@@ -16,11 +16,11 @@ interface TurtleMoveData {
 }
 
 export interface TrashCollectedData {
-  turtleId: 'mom' | 'baby'
+  robotCode: string
   lat: number
   lng: number
   category: string
-  summary: HomeSummary
+  todayStats: { totalCollected: number; totalParticipants: number }
   motivationMessage: string
   occurredAt: string
 }
@@ -33,7 +33,7 @@ interface RaidStatusChangeData {
 }
 
 interface HomeStatusQueryData {
-  summary?: HomeSummary
+  summary?: HomeSummary  // query cache holds HomeStatus; summary maps todayStats from socket
 }
 
 const MOCK_CATEGORIES = ['cigarette', 'plastic', 'can', 'vinyl', 'general']
@@ -73,7 +73,7 @@ function useRealSocket({ initialTurtles = [], enabled = true }: Options) {
         const d = data as TurtleMoveData
         setTurtles((prev) =>
           (prev ?? initialTurtles).map((t) =>
-            t.id === d.id
+            t.robotCode === d.robotCode
               ? {
                   ...t,
                   lat: d.lat,
@@ -92,15 +92,25 @@ function useRealSocket({ initialTurtles = [], enabled = true }: Options) {
         const d = data as TrashCollectedData
         setLastCollect(d)
         queryClient.setQueriesData<HomeStatusQueryData>(
-          { queryKey: ['home', 'status'] },
-          (old) => (old ? { ...old, summary: { ...old.summary, ...d.summary } } : old),
+          { queryKey: ['home', 'active'] },
+          (old) =>
+            old
+              ? {
+                  ...old,
+                  summary: {
+                    ...(old.summary ?? { mode: 'today' as const }),
+                    collectedCount: d.todayStats.totalCollected,
+                    participantCount: d.todayStats.totalParticipants,
+                  },
+                }
+              : old,
         )
       }
 
       if (event === SOCKET_EVENTS.RAID_STATUS_CHANGE) {
         const d = data as RaidStatusChangeData
         void d
-        queryClient.invalidateQueries({ queryKey: ['home', 'status'] })
+        queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
         queryClient.invalidateQueries({ queryKey: ['raids'] })
       }
     },
@@ -179,18 +189,28 @@ function useMockSocket({ initialTurtles = [], enabled = true }: Options) {
         const turtle = base[Math.floor(Math.random() * base.length)]
         const category = MOCK_CATEGORIES[Math.floor(Math.random() * MOCK_CATEGORIES.length)]
         const payload: TrashCollectedData = {
-          turtleId: turtle.id,
+          robotCode: turtle.robotCode,
           lat: turtle.lat,
           lng: turtle.lng,
           category,
-          summary: { mode: 'today', collectedCount: countRef.current, participantCount: 32 },
+          todayStats: { totalCollected: countRef.current, totalParticipants: 32 },
           motivationMessage: `오늘 거북이가 바다거북 ${countRef.current}마리를 지켰어요 🐢`,
           occurredAt: new Date().toISOString(),
         }
         setLastCollect(payload)
         queryClient.setQueriesData<HomeStatusQueryData>(
-          { queryKey: ['home', 'status'] },
-          (old) => (old ? { ...old, summary: payload.summary } : old),
+          { queryKey: ['home', 'active'] },
+          (old) =>
+            old
+              ? {
+                  ...old,
+                  summary: {
+                    ...(old.summary ?? { mode: 'today' as const }),
+                    collectedCount: payload.todayStats.totalCollected,
+                    participantCount: payload.todayStats.totalParticipants,
+                  },
+                }
+              : old,
         )
         return base
       })

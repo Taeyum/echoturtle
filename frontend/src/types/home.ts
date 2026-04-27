@@ -1,26 +1,34 @@
-import type { TrashCategory } from '@/types'
-
-export interface HomeActiveResponse {
-  hasActiveRaid: boolean
-  todayStats: { totalPickups: number; totalWeight: number }
-  activeRaid: ActiveRaidInfo | null
-  robots: RobotInfo[]
-  mottoMessage: string | null
+export interface Location {
+  name: string | null
+  lat: number | null
+  lng: number | null
 }
 
-export interface ActiveRaidInfo {
+export interface ActiveRaidSummary {
   raidId: string
+  type: string
   title: string
-  startedAt: string
-  endsAt: string | null
-  participantCount: number
-  collectedCount: number
+  location: Location
+  capacity: number | null
+  verifiedParticipants: number
+  startAt: string
+  endAt: string
 }
 
-export interface RobotInfo {
+export interface RobotSummary {
   robotCode: string
   name: string
-  location: string
-  /** 카테고리는 옵션 — robot 이 마지막으로 인식한 분류가 있으면 노출 */
-  lastCategory?: TrashCategory
+  location: Location
+}
+
+/** 백엔드 홈 composite 응답 (raw) — Home Service API v1 */
+export interface HomeActiveResponse {
+  hasActiveRaid: boolean
+  todayStats: {
+    totalCollected: number
+    totalParticipants: number
+  }
+  activeRaid: ActiveRaidSummary | null
+  robots: RobotSummary[]
+  mottoMessage: string
 }

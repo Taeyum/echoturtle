@@ -1,4 +1,5 @@
 import type { Raid, HomeStatus } from '@/types'
+import type { HomeActiveResponse } from '@/types/home'
 import type {
   TurtleActivityCursorResponse,
   TurtleBadgeResponse,
@@ -57,7 +58,7 @@ export const mockHomeStatusActive: HomeStatus = {
   },
   turtles: [
     {
-      id: 'mom',
+      robotCode: 'rt-001',
       name: '엄마 거북이',
       lat: 35.1531,
       lng: 129.1185,
@@ -67,7 +68,7 @@ export const mockHomeStatusActive: HomeStatus = {
       updatedAt: new Date().toISOString(),
     },
     {
-      id: 'baby',
+      robotCode: 'rt-002',
       name: '아기 거북이',
       lat: 35.1540,
       lng: 129.1190,
@@ -155,6 +156,49 @@ export const mockHomeStatusIdle: HomeStatus = {
 
 /** 기본으로 active 상태 내보내기 (호환용) */
 export const mockHomeStatus = mockHomeStatusActive
+
+/** BE Home Service API v1 응답 형태 (GET /api/v1/home/active) */
+export const mockHomeActiveResponse: HomeActiveResponse = {
+  hasActiveRaid: true,
+  todayStats: {
+    totalCollected: 247,
+    totalParticipants: 32,
+  },
+  activeRaid: {
+    raidId: 'raid-001',
+    type: 'OFFICIAL',
+    title: '광안리 해변 대청소',
+    location: { name: '부산 광안리 해수욕장', lat: 35.1531, lng: 129.1185 },
+    capacity: 50,
+    verifiedParticipants: 32,
+    startAt: new Date(Date.now() - 1000 * 60 * 60).toISOString(),
+    endAt: new Date(Date.now() + 1000 * 60 * 60 * 2).toISOString(),
+  },
+  robots: [
+    {
+      robotCode: 'rt-001',
+      name: '엄마 거북이',
+      location: { name: null, lat: 35.1531, lng: 129.1185 },
+    },
+    {
+      robotCode: 'rt-002',
+      name: '아기 거북이',
+      location: { name: null, lat: 35.154, lng: 129.119 },
+    },
+  ],
+  mottoMessage: '오늘 거북이가 바다거북 247마리를 지켰어요 🐢',
+}
+
+export const mockHomeIdleResponse: HomeActiveResponse = {
+  hasActiveRaid: false,
+  todayStats: {
+    totalCollected: 12480,
+    totalParticipants: 1024,
+  },
+  activeRaid: null,
+  robots: [],
+  mottoMessage: '지금까지 거북이가 바다거북 12,480마리를 지켰어요 🐢',
+}
 
 export const mockTurtleStats: TurtleStatsResponse = {
   userId: 'user-001',
