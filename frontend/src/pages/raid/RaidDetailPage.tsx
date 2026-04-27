@@ -351,7 +351,6 @@ export default function RaidDetailPage() {
       <QrScannerSheet
         open={showScanner}
         raidId={id!}
-        raidType={raid.raidType}
         onClose={() => setShowScanner(false)}
         onSuccess={handleVerifySuccess}
       />

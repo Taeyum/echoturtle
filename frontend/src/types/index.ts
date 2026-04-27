@@ -124,7 +124,7 @@ export interface HeatmapPoint {
 }
 
 // ===== RaidPhoto =====
-export type Visibility = 'PUBLIC' | 'RAID_ONLY'
+export type Visibility = 'PUBLIC' | 'PARTICIPANTS_ONLY'
 
 export interface RaidPhoto {
   photoId: string
@@ -187,12 +187,11 @@ export interface ShareResponse {
 
 // ===== QR 인증 =====
 export interface VerifyResponse {
+  id: string
+  participationId: string
   raidId: string
-  raidType: RaidType
-  myStatus: MyRaidStatus
+  userId: string
+  actorStateAtCreation: 'GUEST' | 'REGISTERED'
+  status: 'VERIFIED'
   verifiedAt: string
-  pointsEarned: number
-  totalPoints: number
-  isGuest: boolean
-  message: string
 }
