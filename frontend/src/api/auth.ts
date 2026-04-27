@@ -1,16 +1,44 @@
 import { apiClient } from './client'
-import type { AuthTokens, AuthResponse } from '@/types'
+import { getOrCreateDeviceId } from '@/utils/deviceId'
+import type { AuthTokens } from '@/types'
+import type { AuthSessionResponse } from '@/types/auth'
+
+interface OAuthCallbackBody {
+  authorizationCode: string
+  redirectUri: string
+  deviceId: string
+}
+
+interface LogoutBody {
+  refreshToken: string
+}
+
+function buildOAuthBody(authorizationCode: string, redirectUri: string): OAuthCallbackBody {
+  return {
+    authorizationCode,
+    redirectUri,
+    deviceId: getOrCreateDeviceId(),
+  }
+}
 
 export const authApi = {
-  googleCallback: (code: string) =>
-    apiClient.post<AuthResponse>('/auth/google/callback', { code }),
+  googleCallback: (authorizationCode: string, redirectUri: string) =>
+    apiClient.post<AuthSessionResponse>(
+      '/auth/oauth/google/callback',
+      buildOAuthBody(authorizationCode, redirectUri),
+    ),
 
-  kakaoCallback: (code: string) =>
-    apiClient.post<AuthResponse>('/auth/kakao/callback', { code }),
+  kakaoCallback: (authorizationCode: string, redirectUri: string) =>
+    apiClient.post<AuthSessionResponse>(
+      '/auth/oauth/kakao/callback',
+      buildOAuthBody(authorizationCode, redirectUri),
+    ),
 
   refresh: (refreshToken: string) =>
-    apiClient.post<AuthTokens>('/auth/refresh', { refreshToken }),
+    apiClient.post<AuthTokens>('/auth/token/refresh', { refreshToken }),
 
-  logout: () =>
-    apiClient.post('/auth/logout'),
+  logout: (refreshToken: string) =>
+    apiClient.delete<void>('/auth/sessions/current', {
+      data: { refreshToken } as LogoutBody,
+    }),
 }

@@ -4,11 +4,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, MapPin, Check } from 'lucide-react'
 import { raidApi } from '@/api/raid'
+import { participationApi } from '@/api/participation'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROUTES, buildRoute } from '@/constants/routes'
 import QrScannerSheet from '@/components/modals/QrScannerSheet'
 import QrCertModal from '@/components/modals/QrCertModal'
-import type { Raid, PagedResponse, VerifyResponse } from '@/types'
+import type { Raid, PagedResponse, VerifyResponse, RaidType } from '@/types'
 import backgroundPng from '@/assets/background.png'
 import turtleDefaultImage from '@/assets/turtle_default.png'
 
@@ -44,12 +45,12 @@ function RaidCard({
   onQR,
 }: {
   raid: Raid
-  type: 'official' | 'user'
+  type: RaidType
   onDetail: () => void
   onApply: () => void
   onQR: () => void
 }) {
-  const isActive = raid.status === 'active'
+  const isActive = raid.status === 'ACTIVE'
   const progress = raid.targetCount > 0 ? Math.min((raid.participantCount / raid.targetCount) * 100, 100) : 0
 
   return (
@@ -69,7 +70,7 @@ function RaidCard({
         >
           {isActive ? '진행 중' : `예정 · ${dDay(raid.scheduledAt)}`}
         </span>
-        {type === 'user' && raid.hostNickname && (
+        {type === 'CITIZEN' && raid.hostNickname && (
           <span className="ml-auto text-[10px] font-semibold text-slate-400">by {raid.hostNickname}</span>
         )}
       </div>
@@ -245,20 +246,23 @@ export default function RaidPage() {
   const queryClient = useQueryClient()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
   const [tab, setTab] = useState<'official' | 'user' | 'mine'>('official')
-  const [mineTypeFilter, setMineTypeFilter] = useState<{ official: boolean; user: boolean }>({
-    official: true,
-    user: true,
+  const [mineTypeFilter, setMineTypeFilter] = useState<{ OFFICIAL: boolean; CITIZEN: boolean }>({
+    OFFICIAL: true,
+    CITIZEN: true,
   })
   const [showApplyToast, setShowApplyToast] = useState(false)
   const [showCancelToast, setShowCancelToast] = useState(false)
-  const [scanTarget, setScanTarget] = useState<{ raidId: string; raidType: 'official' | 'user' } | null>(null)
+  const [scanTarget, setScanTarget] = useState<{ raidId: string; raidType: RaidType } | null>(null)
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null)
-  const [cancelTarget, setCancelTarget] = useState<{ raidId: string; raidType: 'official' | 'user'; title: string } | null>(null)
+  const [cancelTarget, setCancelTarget] = useState<{ raidId: string; raidType: RaidType; title: string } | null>(null)
 
+  // 리스트 컨텍스트라 여러 raidId 를 다루므로 useRaidParticipation 훅을 적용하지 않고
+  // participationApi 를 직접 호출. 캐시 동기화는 onSuccess 에서 setQueryData 로 수행.
   const applyMutation = useMutation({
-    mutationFn: ({ raidId, raidType }: { raidId: string; raidType: 'official' | 'user' }) =>
-      raidType === 'official' ? raidApi.apply(raidId) : raidApi.applyUserRaid(raidId),
-    onSuccess: () => {
+    mutationFn: ({ raidId }: { raidId: string; raidType: RaidType }) =>
+      participationApi.apply(raidId).then((r) => r.data),
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(['participation', String(variables.raidId)], data)
       setShowApplyToast(true)
       setTimeout(() => setShowApplyToast(false), 2500)
       queryClient.invalidateQueries({ queryKey: ['raids'] })
@@ -268,10 +272,20 @@ export default function RaidPage() {
     },
   })
 
+  // BE 가 raidId 기반 cancel 을 제공하지 않으므로 history 조회 후 participationId 로 cancel.
+  // 향후 GET /raids/{id}/participations/me 도입 시 단일 호출로 정리 가능.
   const cancelApplyMutation = useMutation({
-    mutationFn: ({ raidId, raidType }: { raidId: string; raidType: 'official' | 'user' }) =>
-      raidType === 'official' ? raidApi.cancelApply(raidId) : raidApi.cancelUserRaidApply(raidId),
-    onSuccess: () => {
+    mutationFn: async ({ raidId }: { raidId: string; raidType: RaidType }) => {
+      const { data } = await participationApi.getMyHistory({ size: 100 })
+      const target = data.items.find(
+        (p) => String(p.raidId) === String(raidId) && p.status === 'APPLIED',
+      )
+      if (!target) throw new Error('no active participation')
+      await participationApi.cancel(target.id)
+      return { raidId, participationId: target.id }
+    },
+    onSuccess: (result) => {
+      queryClient.removeQueries({ queryKey: ['participation', String(result.raidId)] })
       setCancelTarget(null)
       setShowCancelToast(true)
       setTimeout(() => setShowCancelToast(false), 2500)
@@ -281,7 +295,7 @@ export default function RaidPage() {
     },
   })
 
-  function handleApply(raidId: string, raidType: 'official' | 'user') {
+  function handleApply(raidId: string, raidType: RaidType) {
     if (!isLoggedIn) {
       navigate(ROUTES.LOGIN)
       return
@@ -289,7 +303,7 @@ export default function RaidPage() {
     applyMutation.mutate({ raidId, raidType })
   }
 
-  function handleQR(raidId: string, raidType: 'official' | 'user') {
+  function handleQR(raidId: string, raidType: RaidType) {
     setScanTarget({ raidId, raidType })
   }
 
@@ -305,21 +319,21 @@ export default function RaidPage() {
   function handleVerifySuccess(result: VerifyResponse) {
     setScanTarget(null)
     setVerifyResult(result)
-    queryClient.invalidateQueries({ queryKey: ['my-turtle'] })
+    queryClient.invalidateQueries({ queryKey: ['turtles', 'me'] })
     queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
   }
 
   const { data: officialData } = useQuery<PagedResponse<Raid>>({
     queryKey: ['raids', 'all'],
-    queryFn: () => raidApi.getList({ page: 1, size: 50 }).then((r) => r.data),
+    queryFn: () => raidApi.getOfficialRaids({ page: 1, size: 50 }),
   })
   const { data: userData } = useQuery<PagedResponse<Raid>>({
     queryKey: ['user-raids', 'all'],
-    queryFn: () => raidApi.getUserRaidList({ page: 1, size: 50 }).then((r) => r.data),
+    queryFn: () => raidApi.getCitizenRaids({ page: 1, size: 50 }),
   })
   const { data: myData } = useQuery({
     queryKey: ['me', 'raids'],
-    queryFn: () => raidApi.getMyRaids({ page: 1 }).then((r) => r.data),
+    queryFn: () => raidApi.getMyRaids({ page: 1 }),
     enabled: isLoggedIn,
   })
 
@@ -327,14 +341,14 @@ export default function RaidPage() {
   const userRaids = userData?.items ?? []
   const myRaids = myData?.items ?? []
   const visibleMineRaids = myRaids.filter((raid) => mineTypeFilter[raid.raidType])
-  const upcomingMyRaids = visibleMineRaids.filter((raid) => raid.status !== 'ended')
-  const completedMyRaids = visibleMineRaids.filter((raid) => raid.status === 'ended')
+  const upcomingMyRaids = visibleMineRaids.filter((raid) => raid.status !== 'COMPLETED')
+  const completedMyRaids = visibleMineRaids.filter((raid) => raid.status === 'COMPLETED')
 
-  const activeOfficial = officialRaids.filter((r) => r.status === 'active')
-  const scheduledOfficial = officialRaids.filter((r) => r.status === 'scheduled')
-  const endedOfficial = officialRaids.filter((r) => r.status === 'ended')
-  const activeUser = userRaids.filter((r) => r.status === 'active')
-  const scheduledUser = userRaids.filter((r) => r.status === 'scheduled')
+  const activeOfficial = officialRaids.filter((r) => r.status === 'ACTIVE')
+  const scheduledOfficial = officialRaids.filter((r) => r.status === 'SCHEDULED')
+  const endedOfficial = officialRaids.filter((r) => r.status === 'COMPLETED')
+  const activeUser = userRaids.filter((r) => r.status === 'ACTIVE')
+  const scheduledUser = userRaids.filter((r) => r.status === 'SCHEDULED')
 
   return (
     <div
@@ -420,10 +434,10 @@ export default function RaidPage() {
                 <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
                   <RaidCard
                     raid={raid}
-                    type="official"
+                    type="OFFICIAL"
                     onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
-                    onApply={() => handleApply(raid.raidId, 'official')}
-                    onQR={() => handleQR(raid.raidId, 'official')}
+                    onApply={() => handleApply(raid.raidId, 'OFFICIAL')}
+                    onQR={() => handleQR(raid.raidId, 'OFFICIAL')}
                   />
                 </motion.div>
               ))}
@@ -479,10 +493,10 @@ export default function RaidPage() {
                       <motion.div key={r.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
                         <RaidCard
                           raid={r}
-                          type="user"
+                          type="CITIZEN"
                           onDetail={() => navigate(buildRoute.raidDetail(r.raidId))}
-                          onApply={() => handleApply(r.raidId, 'user')}
-                          onQR={() => handleQR(r.raidId, 'user')}
+                          onApply={() => handleApply(r.raidId, 'CITIZEN')}
+                          onQR={() => handleQR(r.raidId, 'CITIZEN')}
                         />
                       </motion.div>
                     ))}
@@ -496,10 +510,10 @@ export default function RaidPage() {
                       <motion.div key={r.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
                         <RaidCard
                           raid={r}
-                          type="user"
+                          type="CITIZEN"
                           onDetail={() => navigate(buildRoute.raidDetail(r.raidId))}
-                          onApply={() => handleApply(r.raidId, 'user')}
-                          onQR={() => handleQR(r.raidId, 'user')}
+                          onApply={() => handleApply(r.raidId, 'CITIZEN')}
+                          onQR={() => handleQR(r.raidId, 'CITIZEN')}
                         />
                       </motion.div>
                     ))}
@@ -518,8 +532,8 @@ export default function RaidPage() {
               <div className="px-4 py-4">
                 <div className="mb-4 flex gap-2">
                   {[
-                    { key: 'official' as const, label: '거북이' },
-                    { key: 'user' as const, label: '여러분' },
+                    { key: 'OFFICIAL' as const, label: '거북이' },
+                    { key: 'CITIZEN' as const, label: '여러분' },
                   ].map((item) => {
                     const checked = mineTypeFilter[item.key]
                     return (
@@ -571,7 +585,7 @@ export default function RaidPage() {
                         custom={i}
                         onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
                         className={`mb-2.5 cursor-pointer rounded-[24px] border p-4 backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98] ${
-                          raid.status === 'active'
+                          raid.status === 'ACTIVE'
                             ? 'border-white/50 bg-white/64 shadow-[0_20px_42px_rgba(245,158,11,0.12)]'
                             : 'border-white/45 bg-white/56 shadow-[0_18px_40px_rgba(15,23,42,0.08)]'
                         }`}
@@ -579,24 +593,24 @@ export default function RaidPage() {
                         <div className="mb-1.5 flex items-center gap-2">
                           <span
                             className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                              raid.status === 'active' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'
+                              raid.status === 'ACTIVE' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'
                             }`}
                           >
-                            {raid.status === 'active' ? '오늘 진행 중' : `예정 · ${dDay(raid.scheduledAt)}`}
+                            {raid.status === 'ACTIVE' ? '오늘 진행 중' : `예정 · ${dDay(raid.scheduledAt)}`}
                           </span>
                           <span className="ml-auto text-[9px] font-bold text-emerald-600">✓ 신청완료</span>
                         </div>
                         <p className="mb-1 text-[14px] font-extrabold text-slate-900">{raid.title}</p>
                         <p className="text-[11px] font-semibold text-slate-500">
                           <MapPin size={12} className="inline -mt-0.5" /> {raid.location} ·{' '}
-                          {raid.raidType === 'official' ? '거북이' : '여러분'}
+                          {raid.raidType === 'OFFICIAL' ? '거북이' : '여러분'}
                         </p>
-                        {raid.status === 'active' && (
+                        {raid.status === 'ACTIVE' && (
                           <div className="mt-2.5 rounded-2xl bg-amber-50/90 px-3 py-2 text-[11px] font-bold text-amber-700">
                             현장에서 QR을 찍어야 인증 완료돼요 📷
                           </div>
                         )}
-                        {raid.status === 'scheduled' && (
+                        {raid.status === 'SCHEDULED' && (
                           <div className="mt-2.5 flex justify-end" onClick={(e) => e.stopPropagation()}>
                             <button
                               onClick={() => handleCancelRequest(raid)}
@@ -638,7 +652,7 @@ export default function RaidPage() {
                             완료 ✓
                           </span>
                           <span className="ml-auto text-[9px] font-semibold text-slate-400">
-                            {formatDate(raid.scheduledAt)} · {raid.raidType === 'official' ? '거북이' : '여러분'}
+                            {formatDate(raid.scheduledAt)} · {raid.raidType === 'OFFICIAL' ? '거북이' : '여러분'}
                           </span>
                         </div>
                         <p className="mb-1 text-[14px] font-extrabold text-slate-900">{raid.title}</p>
@@ -678,7 +692,7 @@ export default function RaidPage() {
       <QrScannerSheet
         open={!!scanTarget}
         raidId={scanTarget?.raidId ?? ''}
-        raidType={scanTarget?.raidType ?? 'official'}
+        raidType={scanTarget?.raidType ?? 'OFFICIAL'}
         onClose={() => setScanTarget(null)}
         onSuccess={handleVerifySuccess}
       />

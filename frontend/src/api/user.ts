@@ -5,8 +5,8 @@ export const userApi = {
   getMe: () =>
     apiClient.get<User>('/users/me'),
 
-  updateNickname: (nickname: string) =>
-    apiClient.patch<User>('/users/me/nickname', { nickname }),
+  updateProfile: (patch: { nickname?: string; profileImageUrl?: string }) =>
+    apiClient.patch<User>('/users/me', patch),
 
   updateNotifications: (settings: Partial<NotificationSettings>) =>
     apiClient.patch('/users/me/notifications', settings),

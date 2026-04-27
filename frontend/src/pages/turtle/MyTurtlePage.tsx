@@ -3,10 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Settings } from 'lucide-react'
 import { turtleApi } from '@/api/turtle'
-import { TURTLE_STAGES, BADGE_META, POINTS } from '@/constants/turtle'
+import { toMyTurtle, toTurtleActivities, toTurtleBadges } from '@/api/mappers/turtleMapper'
+import { POINTS, TURTLE_STAGES } from '@/constants/turtle'
 import { ROUTES } from '@/constants/routes'
 import TurtleIcon from '@/components/common/TurtleIcon'
-import type { MyTurtle, TurtleStage } from '@/types'
+import type { TurtleActivity, TurtleBadge, TurtleStage } from '@/types/turtle'
 import backgroundPng from '@/assets/background.png'
 
 const fadeUp = {
@@ -20,7 +21,7 @@ const fadeUp = {
 
 function formatTimeAgo(dateStr: string) {
   const diff = Date.now() - new Date(dateStr).getTime()
-  const mins = Math.floor(diff / 60000)
+  const mins = Math.max(0, Math.floor(diff / 60000))
   if (mins < 60) return `${mins}분 전`
   const hours = Math.floor(mins / 60)
   if (hours < 24) return `${hours}시간 전`
@@ -28,24 +29,44 @@ function formatTimeAgo(dateStr: string) {
   return `${days}일 전`
 }
 
+function badgeFallbackLabel(code: string) {
+  return code.slice(0, 1).toUpperCase()
+}
+
 export default function MyTurtlePage() {
   const navigate = useNavigate()
 
-  const { data: turtle, isLoading } = useQuery<MyTurtle>({
-    queryKey: ['my-turtle'],
-    queryFn: () => turtleApi.getMyTurtle().then((r) => r.data),
+  const turtleQuery = useQuery({
+    queryKey: ['turtles', 'me'],
+    queryFn: () => turtleApi.getMyTurtle().then((r) => toMyTurtle(r.data)),
   })
 
-  const { data: activitiesData } = useQuery({
-    queryKey: ['my-turtle', 'activities'],
-    queryFn: () => turtleApi.getActivities({ page: 1, size: 10 }).then((r) => r.data),
+  const activitiesQuery = useQuery({
+    queryKey: ['turtles', 'me', 'activities'],
+    queryFn: () => turtleApi.getActivities({ limit: 10 }).then((r) => toTurtleActivities(r.data)),
   })
 
-  if (isLoading || !turtle) return <TurtleSkeleton />
+  const badgesQuery = useQuery({
+    queryKey: ['turtles', 'me', 'badges'],
+    queryFn: () => turtleApi.getBadges().then((r) => toTurtleBadges(r.data)),
+  })
 
-  const activities = activitiesData?.items ?? []
-  const { ranking } = turtle
-  const expPercent = Math.min((turtle.currentExp / turtle.nextLevelExp) * 100, 100)
+  if (turtleQuery.isLoading) return <TurtleSkeleton />
+
+  if (turtleQuery.isError) {
+    return <TurtleMessage message="내 거북이 정보를 불러오지 못했어요." />
+  }
+
+  const turtle = turtleQuery.data
+  if (!turtle) {
+    return <TurtleMessage message="내 거북이 정보가 아직 없어요." />
+  }
+
+  const activities = activitiesQuery.data ?? []
+  const badges = badgesQuery.data ?? []
+  const expPercent = turtle.nextLevelExp > 0
+    ? Math.min((turtle.currentExp / turtle.nextLevelExp) * 100, 100)
+    : 0
   const stages = Object.entries(TURTLE_STAGES) as [TurtleStage, { label: string; emoji: string; minLevel: number }][]
 
   return (
@@ -74,12 +95,12 @@ export default function MyTurtlePage() {
           <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,0.24),rgba(110,231,183,0.08),rgba(125,211,252,0.16))]" />
           <div className="relative flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[26px] font-black leading-[1.2] tracking-[-0.03em] text-slate-900">
-                {turtle.name}
+              <p className="text-[26px] font-black leading-[1.2] text-slate-900">
+                내 거북이
                 <br />
-                함께 성장 중
+                바다를 향해 성장 중
               </p>
-              <p className="mt-2 whitespace-nowrap text-[12px] font-medium leading-relaxed text-slate-500 sm:text-[13px]">
+              <p className="mt-2 text-[12px] font-medium leading-relaxed text-slate-500 sm:text-[13px]">
                 {turtle.stageName} 단계에서 다음 레벨을 향해 자라고 있어요.
               </p>
             </div>
@@ -128,9 +149,9 @@ export default function MyTurtlePage() {
           </div>
 
           <div className="relative mt-4 flex flex-wrap justify-center gap-1">
-            {stages.map(([key, s], idx) => {
+            {stages.map(([key, stageInfo], idx) => {
               const isCurrent = key === turtle.stage
-              const isPast = s.minLevel < turtle.level
+              const isPast = stageInfo.minLevel < turtle.level
               const pastColors = [
                 'bg-emerald-100 text-emerald-700',
                 'bg-emerald-200 text-emerald-800',
@@ -149,7 +170,7 @@ export default function MyTurtlePage() {
                         : 'bg-white/70 text-slate-400'
                   }`}
                 >
-                  Lv.{s.minLevel} {s.label}
+                  Lv.{stageInfo.minLevel} {stageInfo.label}
                 </div>
               )
             })}
@@ -161,122 +182,30 @@ export default function MyTurtlePage() {
           initial="hidden"
           animate="visible"
           custom={1}
-          className="mt-4 grid grid-cols-3 gap-2.5"
+          className="mt-4 grid grid-cols-2 gap-2.5"
         >
           {[
             { value: turtle.totalPoints, label: '총 점수', color: 'text-emerald-600' },
-            { value: turtle.uploadCount, label: '업로드 수', color: 'text-slate-900' },
-            { value: turtle.raidCount, label: '클린업 참여', color: 'text-slate-900' },
-          ].map((s) => (
+            { value: turtle.totalPickups, label: '누적 수거', color: 'text-slate-900' },
+          ].map((stat) => (
             <div
-              key={s.label}
+              key={stat.label}
               className="rounded-[24px] border border-white/45 bg-white/58 py-4 text-center shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg"
             >
-              <p className={`text-[20px] font-extrabold leading-none ${s.color}`}>{s.value.toLocaleString()}</p>
-              <p className="mt-1 text-[10px] font-semibold text-slate-400">{s.label}</p>
+              <p className={`text-[20px] font-extrabold leading-none ${stat.color}`}>{stat.value.toLocaleString()}</p>
+              <p className="mt-1 text-[10px] font-semibold text-slate-400">{stat.label}</p>
             </div>
           ))}
         </motion.section>
 
         <div className="mt-4 space-y-4">
-          <motion.section
-            variants={fadeUp}
-            initial="hidden"
-            animate="visible"
-            custom={2}
-            className="rounded-[28px] border border-white/45 p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg"
-            style={{
-              background:
-                'linear-gradient(145deg, rgba(16,185,129,0.84), rgba(20,184,166,0.78), rgba(56,189,248,0.7))',
-            }}
-          >
-            <p className="mb-2 text-[11px] font-bold text-white/72">전체 랭킹</p>
-            <div className="mb-1.5 flex items-end gap-1">
-              <span className="text-[36px] font-extrabold leading-none text-white">{ranking.rank}</span>
-              <span className="mb-1.5 text-[14px] font-bold text-white/80">위</span>
-              <div className="ml-auto text-right">
-                <p className="text-[22px] font-extrabold text-white">상위 {ranking.topPercent}%</p>
-                <p className="text-[10px] font-semibold text-white/70">전체 {ranking.totalUsers.toLocaleString()}명 중</p>
-              </div>
-            </div>
-            <div className="mb-1 h-[5px] overflow-hidden rounded-full bg-white/20">
-              <div className="h-full rounded-full bg-white/85" style={{ width: `${100 - ranking.topPercent}%` }} />
-            </div>
-            <p className="text-[10px] font-semibold text-white/70">1위까지 {ranking.pointsToFirst.toLocaleString()}점 남았어요</p>
-          </motion.section>
-
-          <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={3}>
-            <div className="mb-2 flex items-center justify-between px-1">
-              <h3 className="inline-flex items-center rounded-full border border-sky-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-sky-700 shadow-[0_8px_18px_rgba(56,189,248,0.08)]">
-                내 주변 순위
-              </h3>
-            </div>
-            <div className="overflow-hidden rounded-[26px] border border-white/45 bg-white/58 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
-              {ranking.neighbors.map((n, idx) => (
-                <div
-                  key={n.userId}
-                  className={`flex items-center gap-2.5 px-4 py-3 ${
-                    n.isMe ? 'bg-emerald-50/75' : 'bg-transparent'
-                  } ${idx > 0 ? 'border-t border-white/45' : ''}`}
-                >
-                  <span className={`w-6 text-center text-[12px] font-extrabold ${n.isMe ? 'text-emerald-700' : 'text-slate-400'}`}>
-                    {n.rank}
-                  </span>
-                  {n.profileImageUrl ? (
-                    <img src={n.profileImageUrl} alt={n.nickname} className="h-8 w-8 rounded-full object-cover" />
-                  ) : (
-                    <TurtleIcon size={28} />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className={`truncate text-[12px] font-bold ${n.isMe ? 'text-emerald-700' : 'text-slate-800'}`}>
-                      {n.nickname}
-                      {n.isMe && ' (나)'}
-                    </p>
-                    <p className={`text-[10px] font-medium ${n.isMe ? 'text-emerald-600' : 'text-slate-400'}`}>
-                      Lv.{n.level}
-                      {n.isMe && ` · ${n.stageName}`}
-                    </p>
-                  </div>
-                  <span className={`text-[13px] font-extrabold ${n.isMe ? 'text-emerald-700' : 'text-slate-500'}`}>
-                    {n.totalPoints.toLocaleString()}점
-                  </span>
-                </div>
-              ))}
-            </div>
-          </motion.section>
-
-          <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={4}>
-            <div className="mb-2 flex items-center justify-between px-1">
-              <h3 className="inline-flex items-center rounded-full border border-emerald-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-emerald-700 shadow-[0_8px_18px_rgba(16,185,129,0.08)]">
-                획득 배지
-              </h3>
-            </div>
-            <div className="grid grid-cols-4 gap-3 rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
-              {turtle.badges.map((b) => {
-                const meta = BADGE_META[b.badgeType]
-                return (
-                  <div key={b.badgeId} className="flex flex-col items-center gap-1">
-                    <div
-                      className={`flex h-12 w-12 items-center justify-center rounded-full text-[20px] ${
-                        b.earned
-                          ? 'border-2 border-emerald-400 bg-emerald-50'
-                          : 'border border-slate-200 bg-slate-100 opacity-40 grayscale'
-                      }`}
-                    >
-                      {meta.emoji}
-                    </div>
-                    <span className="text-center text-[9px] font-bold text-slate-400">{meta.label}</span>
-                  </div>
-                )
-              })}
-            </div>
-          </motion.section>
+          <BadgeSection badges={badges} isLoading={badgesQuery.isLoading} isError={badgesQuery.isError} />
 
           <motion.section
             variants={fadeUp}
             initial="hidden"
             animate="visible"
-            custom={5}
+            custom={3}
             className="rounded-[26px] border border-white/45 bg-white/58 px-4 py-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg"
           >
             <p className="mb-2 text-[12px] font-extrabold text-slate-900">포인트 획득 방법</p>
@@ -290,29 +219,111 @@ export default function MyTurtlePage() {
             </div>
           </motion.section>
 
-          <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={6}>
-            <div className="mb-2 flex items-center justify-between px-1">
-              <h3 className="inline-flex items-center rounded-full border border-slate-200/80 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-slate-700 shadow-[0_8px_18px_rgba(15,23,42,0.06)]">
-                최근 활동
-              </h3>
-            </div>
-            <div className="overflow-hidden rounded-[26px] border border-white/45 bg-white/58 px-4 py-2 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
-              {activities.length > 0 ? (
-                activities.map((a, i) => (
-                  <div key={a.activityId} className={`flex items-center gap-3 py-3 ${i > 0 ? 'border-t border-white/45' : ''}`}>
-                    <div className={`h-2 w-2 flex-shrink-0 rounded-full ${i < 2 ? 'bg-emerald-500' : 'bg-sky-300'}`} />
-                    <span className="flex-1 text-[12px] font-semibold text-slate-700">{a.description}</span>
-                    <span className="text-[12px] font-extrabold text-emerald-600">+{a.points}</span>
-                    <span className="w-14 text-right text-[10px] font-medium text-slate-400">{formatTimeAgo(a.createdAt)}</span>
-                  </div>
-                ))
-              ) : (
-                <p className="py-8 text-center text-[12px] font-medium text-slate-300">아직 활동 기록이 없어요</p>
-              )}
-            </div>
-          </motion.section>
+          <ActivitySection
+            activities={activities}
+            isLoading={activitiesQuery.isLoading}
+            isError={activitiesQuery.isError}
+          />
         </div>
       </div>
+    </div>
+  )
+}
+
+function BadgeSection({
+  badges,
+  isLoading,
+  isError,
+}: {
+  badges: TurtleBadge[]
+  isLoading: boolean
+  isError: boolean
+}) {
+  return (
+    <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={2}>
+      <div className="mb-2 flex items-center justify-between px-1">
+        <h3 className="inline-flex items-center rounded-full border border-emerald-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-emerald-700 shadow-[0_8px_18px_rgba(16,185,129,0.08)]">
+          획득 뱃지
+        </h3>
+      </div>
+      <div className="grid grid-cols-2 gap-3 rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+        {isLoading && <p className="col-span-2 py-6 text-center text-[12px] font-medium text-slate-300">뱃지를 불러오는 중이에요.</p>}
+        {isError && <p className="col-span-2 py-6 text-center text-[12px] font-medium text-red-400">뱃지를 불러오지 못했어요.</p>}
+        {!isLoading && !isError && badges.length === 0 && (
+          <p className="col-span-2 py-6 text-center text-[12px] font-medium text-slate-300">아직 표시할 뱃지가 없어요.</p>
+        )}
+        {!isLoading && !isError && badges.map((badge) => (
+          <div key={badge.badgeId} className={`rounded-[20px] bg-white/72 p-3 ${badge.earned ? '' : 'opacity-45 grayscale'}`}>
+            <div className="mb-2 flex items-center gap-2">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-emerald-100 bg-emerald-50 text-[13px] font-extrabold text-emerald-700">
+                {badge.iconUrl ? (
+                  <img src={badge.iconUrl} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  badgeFallbackLabel(badge.code)
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-[12px] font-extrabold text-slate-800">{badge.title}</p>
+                <p className="text-[10px] font-semibold text-slate-400">{badge.pointThreshold.toLocaleString()}P</p>
+              </div>
+            </div>
+            <p className="line-clamp-2 text-[10px] font-medium leading-relaxed text-slate-500">{badge.description}</p>
+          </div>
+        ))}
+      </div>
+    </motion.section>
+  )
+}
+
+function ActivitySection({
+  activities,
+  isLoading,
+  isError,
+}: {
+  activities: TurtleActivity[]
+  isLoading: boolean
+  isError: boolean
+}) {
+  return (
+    <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={4}>
+      <div className="mb-2 flex items-center justify-between px-1">
+        <h3 className="inline-flex items-center rounded-full border border-slate-200/80 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-slate-700 shadow-[0_8px_18px_rgba(15,23,42,0.06)]">
+          최근 활동
+        </h3>
+      </div>
+      <div className="overflow-hidden rounded-[26px] border border-white/45 bg-white/58 px-4 py-2 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+        {isLoading && <p className="py-8 text-center text-[12px] font-medium text-slate-300">활동 기록을 불러오는 중이에요.</p>}
+        {isError && <p className="py-8 text-center text-[12px] font-medium text-red-400">활동 기록을 불러오지 못했어요.</p>}
+        {!isLoading && !isError && activities.length > 0 ? (
+          activities.map((activity, index) => (
+            <div key={activity.activityId} className={`flex items-center gap-3 py-3 ${index > 0 ? 'border-t border-white/45' : ''}`}>
+              <div className={`h-2 w-2 flex-shrink-0 rounded-full ${index < 2 ? 'bg-emerald-500' : 'bg-sky-300'}`} />
+              <span className="flex-1 text-[12px] font-semibold text-slate-700">{activity.description}</span>
+              <span className="text-[12px] font-extrabold text-emerald-600">+{activity.points}</span>
+              <span className="w-14 text-right text-[10px] font-medium text-slate-400">{formatTimeAgo(activity.createdAt)}</span>
+            </div>
+          ))
+        ) : null}
+        {!isLoading && !isError && activities.length === 0 && (
+          <p className="py-8 text-center text-[12px] font-medium text-slate-300">아직 활동 기록이 없어요.</p>
+        )}
+      </div>
+    </motion.section>
+  )
+}
+
+function TurtleMessage({ message }: { message: string }) {
+  return (
+    <div
+      className="flex min-h-full flex-col items-center justify-center gap-3 bg-[#eef9f5] px-6 text-center"
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(244,255,251,0.96) 0%, rgba(237,249,255,0.96) 30%, rgba(248,250,252,0.98) 100%), url(${backgroundPng})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center top',
+      }}
+    >
+      <TurtleIcon size={64} />
+      <p className="text-[14px] font-bold text-slate-600">{message}</p>
     </div>
   )
 }
@@ -329,14 +340,14 @@ function TurtleSkeleton() {
     >
       <div className="px-4 pb-24 pt-5">
         <div className="h-[260px] rounded-[30px] bg-white/55" />
-        <div className="mt-4 grid grid-cols-3 gap-2.5">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-20 rounded-[24px] bg-white/55" />
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          {[0, 1].map((item) => (
+            <div key={item} className="h-20 rounded-[24px] bg-white/55" />
           ))}
         </div>
         <div className="mt-4 space-y-4">
-          <div className="h-36 rounded-[28px] bg-white/55" />
           <div className="h-40 rounded-[28px] bg-white/55" />
+          <div className="h-36 rounded-[28px] bg-white/55" />
         </div>
       </div>
     </div>

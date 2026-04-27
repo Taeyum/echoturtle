@@ -68,7 +68,7 @@ export default function SignupNicknamePage() {
 
     setIsSubmitting(true)
     try {
-      const res = await userApi.updateNickname(nickname)
+      const res = await userApi.updateProfile({ nickname })
       if (user) {
         setUser({ ...user, nickname: res.data.nickname })
       }

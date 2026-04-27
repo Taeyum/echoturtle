@@ -2,6 +2,7 @@
 import { io, type Socket } from 'socket.io-client'
 import { useQueryClient } from '@tanstack/react-query'
 import { SOCKET_URL, SOCKET_EVENTS } from '@/constants/socket'
+import { FEATURES } from '@/config/features'
 import type { TurtleRobot, RobotStatus, HomeSummary } from '@/types'
 
 interface TurtleMoveData {
@@ -108,6 +109,8 @@ function useRealSocket({ initialTurtles = [], enabled = true }: Options) {
 
   useEffect(() => {
     if (!enabled) return
+    // 백엔드가 robot realtime topic 을 노출하기 전까지 실 socket 연결을 건너뛴다.
+    if (!FEATURES.turtleRealtime) return
 
     const target = resolveSocketIoTarget(SOCKET_URL)
     const socket = io(target.url, {

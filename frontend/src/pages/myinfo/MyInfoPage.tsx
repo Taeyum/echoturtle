@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Camera, ChevronLeft } from 'lucide-react'
 import { userApi } from '@/api/user'
+import { authApi } from '@/api/auth'
 import TurtleIcon from '@/components/common/TurtleIcon'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROUTES } from '@/constants/routes'
@@ -119,7 +120,7 @@ export default function MyInfoPage() {
   })
 
   const nicknameMutation = useMutation({
-    mutationFn: (name: string) => userApi.updateNickname(name),
+    mutationFn: (name: string) => userApi.updateProfile({ nickname: name }),
     onSuccess: (res) => {
       if (user) setUser({ ...user, nickname: res.data.nickname })
       setNicknameEditing(false)
@@ -137,6 +138,19 @@ export default function MyInfoPage() {
     mutationFn: (settings: Partial<NotificationSettings>) => userApi.updateNotifications(settings),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['user', 'me'] }),
   })
+
+  // 서버 세션 무효화 후 로컬 store clear. refreshToken 이 없으면 API 호출은 생략 (graceful degradation).
+  async function performLogout() {
+    const rt = useAuthStore.getState().refreshToken
+    if (rt) {
+      try {
+        await authApi.logout(rt)
+      } catch {
+        // 서버 측 실패해도 로컬 logout 은 진행
+      }
+    }
+    storeLogout()
+  }
 
   const deleteMutation = useMutation({
     mutationFn: () => userApi.deleteAccount(),
@@ -331,8 +345,7 @@ export default function MyInfoPage() {
             <div className="grid gap-3">
               <button
                 onClick={() => {
-                  storeLogout()
-                  navigate(ROUTES.HOME, { replace: true })
+                  void performLogout().then(() => navigate(ROUTES.HOME, { replace: true }))
                 }}
                 className="w-full rounded-2xl border border-white/45 bg-white/72 py-3 text-[14px] font-bold text-slate-600"
               >

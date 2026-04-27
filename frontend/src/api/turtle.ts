@@ -1,10 +1,17 @@
 import { apiClient } from './client'
-import type { MyTurtle, Activity, PagedResponse } from '@/types'
+import type {
+  TurtleActivityCursorResponse,
+  TurtleBadgeResponse,
+  TurtleStatsResponse,
+} from '@/types/turtle'
 
 export const turtleApi = {
   getMyTurtle: () =>
-    apiClient.get<MyTurtle>('/my-turtle'),
+    apiClient.get<TurtleStatsResponse>('/turtles/me'),
 
-  getActivities: (params?: { page?: number; size?: number }) =>
-    apiClient.get<PagedResponse<Activity>>('/my-turtle/activities', { params }),
+  getActivities: (params?: { cursor?: string; limit?: number }) =>
+    apiClient.get<TurtleActivityCursorResponse>('/turtles/me/activities', { params }),
+
+  getBadges: () =>
+    apiClient.get<TurtleBadgeResponse[]>('/turtles/me/badges'),
 }
