@@ -1,12 +1,21 @@
 # =====================================================
 # Echo Turtle Monolithic App — PROD docker-compose
 #
-# 가정:
-#   - PostgreSQL / MongoDB / Redis / S3 는 외부 매니지드 서비스 사용 (RDS, MongoDB Atlas, ElastiCache, S3)
-#   - 본 compose 는 app 컨테이너만 실행하며, 외부 서비스 연결 정보는 .env-prod 에서 주입
+# 전제 (.env-prod 기준):
+#   - PostgreSQL / Redis / MongoDB 는 본 compose 가 컨테이너로 직접 운영
+#     (.env-prod 의 *_HOST 가 컨테이너 호스트명을 가리킴)
+#   - Object storage 는 AWS S3 매니지드 사용 (MinIO 미포함)
 #
 # 사용:
-#   docker compose -f docker-compose.prod.yml --env-file .env-prod up -d
+#   docker compose -f docker-compose.prod.yml --env-file .env-prod up -d --build
+#   docker compose -f docker-compose.prod.yml --env-file .env-prod logs -f app
+#   docker compose -f docker-compose.prod.yml --env-file .env-prod down
+#
+# 운영 정책:
+#   - DB / Redis / Mongo 는 host 포트 노출 금지 (expose 만 사용, network 내부 통신)
+#   - 컨테이너별 리소스 한도/예약 명시
+#   - 로그 외부 수집 전 단계로 json-file rotate 적용
+#   - 모든 service restart: always
 # =====================================================
 
 services:
@@ -22,28 +31,183 @@ services:
       - .env-prod
     ports:
       - "${SERVER_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
     networks:
       - echoturtle-prod-net
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 2G
+        reservations:
+          cpus: "0.5"
+          memory: 1G
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
       interval: 30s
       timeout: 5s
       retries: 5
       start_period: 90s
-    deploy:
-      resources:
-        limits:
-          memory: 2G
-          cpus: "1.5"
-        reservations:
-          memory: 1G
-          cpus: "0.5"
     logging:
       driver: "json-file"
       options:
         max-size: "100m"
         max-file: "5"
 
+  postgres:
+    image: postgres:16-alpine
+    container_name: echoturtle-postgres-prod
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: UTC
+      PGTZ: UTC
+    expose:
+      - "5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - echoturtle-prod-net
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - log_min_duration_statement=1000
+      - -c
+      - log_connections=on
+      - -c
+      - log_disconnections=on
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1536M
+        reservations:
+          cpus: "0.25"
+          memory: 512M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  redis:
+    image: redis:7-alpine
+    container_name: echoturtle-redis-prod
+    restart: always
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - "${REDIS_PASSWORD}"
+      - --maxmemory
+      - "512mb"
+      - --maxmemory-policy
+      - "allkeys-lru"
+      - --tcp-keepalive
+      - "60"
+    expose:
+      - "6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - echoturtle-prod-net
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 768M
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  mongo:
+    image: mongo:7
+    container_name: echoturtle-mongo-prod
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_DB}
+    expose:
+      - "27017"
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - echoturtle-prod-net
+    command: ["mongod", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.75"]
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1536M
+        reservations:
+          cpus: "0.25"
+          memory: 512M
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet
+          -u "$$MONGO_INITDB_ROOT_USERNAME"
+          -p "$$MONGO_INITDB_ROOT_PASSWORD"
+          --authenticationDatabase admin
+          --eval "db.adminCommand('ping').ok" | grep -q 1
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+volumes:
+  postgres-data:
+    name: echoturtle-postgres-data
+  redis-data:
+    name: echoturtle-redis-data
+  mongo-data:
+    name: echoturtle-mongo-data
+
 networks:
   echoturtle-prod-net:
+    name: echoturtle-prod-net
     driver: bridge
+
