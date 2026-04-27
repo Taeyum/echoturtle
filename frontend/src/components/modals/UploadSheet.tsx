@@ -3,7 +3,11 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { X, Camera, Globe, Lock, CheckCircle2 } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { uploadApi } from '@/api/upload'
+import { FEATURES } from '@/config/features'
 import type { RaidType, Visibility, TrashCategory } from '@/types'
+
+const IMAGE_ACCEPT_BASE = 'image/jpeg,image/png,image/webp'
+const IMAGE_ACCEPT_WITH_HEIC = `${IMAGE_ACCEPT_BASE},image/heic,image/heif`
 
 interface Props {
   open: boolean
@@ -29,7 +33,7 @@ export default function UploadSheet({ open, raidId, raidType, lat, lng, onClose,
 
   const [preview, setPreview] = useState<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
-  const [visibility, setVisibility] = useState<Visibility>('public')
+  const [visibility, setVisibility] = useState<Visibility>('PUBLIC')
   const [category, setCategory] = useState<TrashCategory>('general')
   const [done, setDone] = useState(false)
 
@@ -57,7 +61,7 @@ export default function UploadSheet({ open, raidId, raidType, lat, lng, onClose,
     },
     onSuccess: () => {
       setDone(true)
-      const key = raidType === 'official'
+      const key = raidType === 'OFFICIAL'
         ? ['raid', raidId, 'photos']
         : ['user-raid', raidId, 'photos']
       queryClient.invalidateQueries({ queryKey: key })
@@ -69,7 +73,7 @@ export default function UploadSheet({ open, raidId, raidType, lat, lng, onClose,
   function handleClose() {
     setPreview(null)
     setFile(null)
-    setVisibility('public')
+    setVisibility('PUBLIC')
     setCategory('general')
     setDone(false)
     mutation.reset()
@@ -115,7 +119,7 @@ export default function UploadSheet({ open, raidId, raidType, lat, lng, onClose,
                     <div className="text-[52px] mb-3">🐢</div>
                     <p className="text-[18px] font-extrabold text-gray-900 mb-1">사진이 올라갔어요!</p>
                     <p className="text-[13px] font-semibold text-gray-400 mb-4">
-                      {visibility === 'public' ? '전체 공개로 업로드됐어요 ✓' : '참여자만 볼 수 있게 업로드됐어요 🔒'}
+                      {visibility === 'PUBLIC' ? '전체 공개로 업로드됐어요 ✓' : '참여자만 볼 수 있게 업로드됐어요 🔒'}
                     </p>
                     <CheckCircle2 size={36} className="text-primary-500 mb-4" />
                     <button onClick={handleClose} className="w-full py-3.5 rounded-xl bg-gray-100 text-gray-600 text-[14px] font-bold">
@@ -129,7 +133,7 @@ export default function UploadSheet({ open, raidId, raidType, lat, lng, onClose,
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept="image/*"
+                        accept={FEATURES.heicUpload ? IMAGE_ACCEPT_WITH_HEIC : IMAGE_ACCEPT_BASE}
                         capture="environment"
                         onChange={handleFileChange}
                         className="hidden"
@@ -146,7 +150,9 @@ export default function UploadSheet({ open, raidId, raidType, lat, lng, onClose,
                           <div className="flex flex-col items-center gap-2 text-gray-400">
                             <Camera size={32} strokeWidth={1.5} />
                             <p className="text-[13px] font-semibold">사진 촬영 / 갤러리 선택</p>
-                            <p className="text-[11px] font-medium text-gray-300">jpg · png · heic · 최대 15MB</p>
+                            <p className="text-[11px] font-medium text-gray-300">
+                              {FEATURES.heicUpload ? 'jpg · png · webp · heic · 최대 15MB' : 'jpg · png · webp · 최대 15MB'}
+                            </p>
                           </div>
                         )}
                       </button>
@@ -165,8 +171,8 @@ export default function UploadSheet({ open, raidId, raidType, lat, lng, onClose,
                       <p className="text-[13px] font-extrabold text-gray-700 mb-2">공개 설정</p>
                       <div className="grid grid-cols-2 gap-2">
                         {([
-                          { value: 'public' as Visibility, label: '전체 공개', desc: '모든 사용자가 볼 수 있어요', Icon: Globe },
-                          { value: 'participants' as Visibility, label: '참여자만', desc: '이 클린업 참여자만 볼 수 있어요', Icon: Lock },
+                          { value: 'PUBLIC' as Visibility, label: '전체 공개', desc: '모든 사용자가 볼 수 있어요', Icon: Globe },
+                          { value: 'RAID_ONLY' as Visibility, label: '참여자만', desc: '이 클린업 참여자만 볼 수 있어요', Icon: Lock },
                         ] as const).map(({ value, label, desc, Icon }) => (
                           <button
                             key={value}

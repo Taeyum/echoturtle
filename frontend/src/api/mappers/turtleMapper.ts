@@ -1,0 +1,55 @@
+import { TURTLE_STAGES } from '@/constants/turtle'
+import type {
+  MyTurtle,
+  TurtleActivity,
+  TurtleActivityCursorResponse,
+  TurtleBadge,
+  TurtleBadgeResponse,
+  TurtleStage,
+  TurtleStatsResponse,
+} from '@/types/turtle'
+
+function resolveStage(level: number): TurtleStage {
+  if (level >= 7) return 'legend'
+  if (level >= 3) return 'adult'
+  if (level >= 2) return 'baby'
+  return 'egg'
+}
+
+export function toMyTurtle(res: TurtleStatsResponse): MyTurtle {
+  const stage = resolveStage(res.level)
+
+  return {
+    turtleId: res.userId,
+    level: res.level,
+    stage,
+    stageName: TURTLE_STAGES[stage].label,
+    currentExp: res.exp,
+    nextLevelExp: res.exp + res.expToNextLevel,
+    totalPoints: res.totalPoints,
+    totalPickups: res.totalPickups,
+  }
+}
+
+export function toTurtleActivities(res: TurtleActivityCursorResponse): TurtleActivity[] {
+  return res.activities.map((activity) => ({
+    activityId: activity.logId,
+    type: activity.activityType,
+    description: activity.description,
+    points: activity.earnedPoints,
+    createdAt: activity.occurredAt,
+  }))
+}
+
+export function toTurtleBadges(res: TurtleBadgeResponse[]): TurtleBadge[] {
+  return res.map((badge) => ({
+    badgeId: badge.id,
+    code: badge.code,
+    title: badge.title,
+    description: badge.description,
+    iconUrl: badge.iconUrl,
+    pointThreshold: badge.pointThreshold,
+    earned: badge.owned,
+    earnedAt: badge.awardedAt,
+  }))
+}

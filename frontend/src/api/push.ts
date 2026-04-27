@@ -1,4 +1,5 @@
 import { apiClient } from './client'
+import { FEATURES } from '@/config/features'
 
 export interface PushSubscriptionRequest {
   endpoint: string
@@ -14,10 +15,22 @@ export interface PushSubscriptionResponse {
   message: string
 }
 
+const noopUpsertResponse = {
+  data: { subscriptionId: '', message: '' } as PushSubscriptionResponse,
+}
+
+const noopDeleteResponse = {
+  data: { message: '' } as { message: string },
+}
+
 export const pushApi = {
   upsertSubscription: (body: PushSubscriptionRequest) =>
-    apiClient.post<PushSubscriptionResponse>('/push/subscriptions', body),
+    FEATURES.push
+      ? apiClient.post<PushSubscriptionResponse>('/push/subscriptions', body)
+      : Promise.resolve(noopUpsertResponse),
 
   deleteSubscription: (subscriptionId: string) =>
-    apiClient.delete<{ message: string }>(`/push/subscriptions/${subscriptionId}`),
+    FEATURES.push
+      ? apiClient.delete<{ message: string }>(`/push/subscriptions/${subscriptionId}`)
+      : Promise.resolve(noopDeleteResponse),
 }

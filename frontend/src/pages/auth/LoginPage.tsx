@@ -3,8 +3,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ROUTES } from '@/constants/routes'
 import { authApi } from '@/api/auth'
+import { toAuthSession } from '@/api/mappers/authMapper'
 import TurtleIcon from '@/components/common/TurtleIcon'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { consumeOAuthState } from '@/utils/oauthState'
+import { buildOAuthUrl, getOAuthRedirectUri } from '@/utils/oauthUrl'
 
 const fadeUp = {
   hidden: { opacity: 0, y: 30, filter: 'blur(6px)' },
@@ -16,57 +19,56 @@ const fadeUp = {
   }),
 }
 
-const KAKAO_CLIENT_ID = import.meta.env.VITE_KAKAO_CLIENT_ID || ''
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
-const REDIRECT_URI = `${window.location.origin}/login`
-
 export default function LoginPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { setTokens, setUser } = useAuthStore()
   const [isLoading, setIsLoading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   // OAuth 콜백 처리
   useEffect(() => {
     const code = searchParams.get('code')
     if (!code) return
 
-    const provider = searchParams.get('state') || 'kakao'
+    const provider = consumeOAuthState(searchParams.get('state'))
+    if (!provider) {
+      setErrorMessage('인증 정보가 만료되었거나 유효하지 않습니다. 다시 로그인해 주세요.')
+      setIsLoading(false)
+      return
+    }
 
+    setErrorMessage(null)
     setIsLoading(true)
     const callback = provider === 'google' ? authApi.googleCallback : authApi.kakaoCallback
 
-    callback(code)
+    callback(code, getOAuthRedirectUri())
       .then((res) => {
-        const data = res.data
-        setTokens(data.accessToken, data.refreshToken)
-        setUser({
-          userId: data.userId,
-          nickname: data.nickname,
-          socialProvider: provider as 'kakao' | 'google',
-          socialEmail: '',
-          createdAt: '',
-        })
+        const session = toAuthSession(res.data)
+        setTokens(session.accessToken, session.refreshToken)
+        // BE 가 socialProvider 를 응답에 노출하지 않으므로 OAuth state 로 보정
+        setUser({ ...session.user, socialProvider: provider })
 
-        if (data.isNewUser) {
+        if (session.isNewUser) {
           navigate(ROUTES.SIGNUP_NICKNAME, { replace: true })
         } else {
           navigate(ROUTES.HOME, { replace: true })
         }
       })
       .catch(() => {
+        setErrorMessage('로그인 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.')
         setIsLoading(false)
       })
   }, [searchParams, navigate, setTokens, setUser])
 
   function handleKakaoLogin() {
-    const url = `https://kauth.kakao.com/oauth/authorize?client_id=${KAKAO_CLIENT_ID}&redirect_uri=${REDIRECT_URI}&response_type=code&state=kakao`
-    window.location.href = url
+    setErrorMessage(null)
+    window.location.href = buildOAuthUrl('kakao')
   }
 
   function handleGoogleLogin() {
-    const url = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${GOOGLE_CLIENT_ID}&redirect_uri=${REDIRECT_URI}&response_type=code&scope=email%20profile&state=google`
-    window.location.href = url
+    setErrorMessage(null)
+    window.location.href = buildOAuthUrl('google')
   }
 
   // OAuth 콜백 처리 중
@@ -128,6 +130,14 @@ export default function LoginPage() {
           custom={1}
           className="w-full flex flex-col gap-3"
         >
+          {errorMessage && (
+            <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3">
+              <p className="text-[12px] font-semibold leading-relaxed text-red-600">
+                {errorMessage}
+              </p>
+            </div>
+          )}
+
           {/* Kakao */}
           <motion.button
             whileTap={{ scale: 0.97 }}

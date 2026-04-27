@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Zap } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useQrScanner } from '@/hooks/useQrScanner'
-import { raidApi } from '@/api/raid'
+import { participationApi } from '@/api/participation'
+import type { ParticipationResponse } from '@/types/participation'
 import type { VerifyResponse, RaidType } from '@/types'
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -11,6 +13,20 @@ const ERROR_MESSAGES: Record<string, string> = {
   RAID_APPLY_REQUIRED:   '먼저 참여 신청을 해주세요',
   RAID_ALREADY_VERIFIED: '이미 인증이 완료된 레이드예요',
   RAID_NOT_ACTIVE:       '현재 진행 중인 레이드가 아니에요',
+}
+
+// QR payload 가 JSON ({ token: '...' }) 인지 raw string 인지 구분해서 token 만 추출
+function extractQrToken(payload: string): string {
+  try {
+    const parsed = JSON.parse(payload)
+    if (typeof parsed === 'object' && parsed !== null && 'token' in parsed) {
+      const t = (parsed as { token?: unknown }).token
+      if (typeof t === 'string' && t.length > 0) return t
+    }
+  } catch {
+    // not JSON, fall through to raw string
+  }
+  return payload
 }
 
 interface Props {
@@ -25,20 +41,40 @@ export default function QrScannerSheet({ open, raidId, raidType, onClose, onSucc
   const [status, setStatus] = useState<'idle' | 'scanning' | 'verifying' | 'error'>('idle')
   const [errorMsg, setErrorMsg] = useState('')
   const [cameraError, setCameraError] = useState('')
+  const queryClient = useQueryClient()
 
-  const handleScan = async (code: string) => {
+  const handleScan = async (qrPayload: string) => {
     if (status === 'verifying') return
     setStatus('verifying')
     try {
-      const res = raidType === 'official'
-        ? await raidApi.verify(raidId, code)
-        : await raidApi.verifyUserRaid(raidId, code)
-      onSuccess(res.data)
+      const cached = queryClient.getQueryData<ParticipationResponse>(['participation', String(raidId)])
+      if (!cached) {
+        throw new Error('PARTICIPATION_REQUIRED')
+      }
+      const qrToken = extractQrToken(qrPayload)
+      const res = await participationApi.verify(cached.id, {
+        qrToken,
+        verifiedAt: new Date().toISOString(),
+      })
+      // 기존 onSuccess 시그니처 (VerifyResponse) 를 유지하기 위해 어댑팅
+      onSuccess({
+        raidId: String(res.data.raidId),
+        raidType,
+        myStatus: 'verified',
+        verifiedAt: res.data.verifiedAt ?? new Date().toISOString(),
+        pointsEarned: 0,
+        totalPoints: 0,
+        isGuest: false,
+        message: '인증 완료',
+      })
     } catch (err: any) {
-      const code = err?.response?.data?.code ?? ''
-      setErrorMsg(ERROR_MESSAGES[code] ?? '인증에 실패했어요. 다시 시도해주세요.')
+      if (err?.message === 'PARTICIPATION_REQUIRED') {
+        setErrorMsg(ERROR_MESSAGES.RAID_APPLY_REQUIRED)
+      } else {
+        const code = err?.code ?? err?.response?.data?.code ?? ''
+        setErrorMsg(ERROR_MESSAGES[code] ?? '인증에 실패했어요. 다시 시도해주세요.')
+      }
       setStatus('error')
-      // 2초 후 다시 스캔 가능
       setTimeout(() => {
         setErrorMsg('')
         setStatus('scanning')

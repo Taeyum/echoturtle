@@ -2,22 +2,17 @@
 import { motion } from 'framer-motion'
 import { ROUTES } from '@/constants/routes'
 import TurtleIcon from '@/components/common/TurtleIcon'
-
-const KAKAO_CLIENT_ID = import.meta.env.VITE_KAKAO_CLIENT_ID || ''
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
-const REDIRECT_URI = `${window.location.origin}/login`
+import { buildOAuthUrl } from '@/utils/oauthUrl'
 
 export default function SignupPage() {
   const navigate = useNavigate()
 
   function handleKakaoSignup() {
-    const url = `https://kauth.kakao.com/oauth/authorize?client_id=${KAKAO_CLIENT_ID}&redirect_uri=${REDIRECT_URI}&response_type=code&state=kakao`
-    window.location.href = url
+    window.location.href = buildOAuthUrl('kakao')
   }
 
   function handleGoogleSignup() {
-    const url = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${GOOGLE_CLIENT_ID}&redirect_uri=${REDIRECT_URI}&response_type=code&scope=email%20profile&state=google`
-    window.location.href = url
+    window.location.href = buildOAuthUrl('google')
   }
 
   return (

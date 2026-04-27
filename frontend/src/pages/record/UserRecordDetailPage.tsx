@@ -153,7 +153,7 @@ export default function UserRecordDetailPage() {
             {photos.map((photo) => (
               <div key={photo.photoId} className="relative aspect-square rounded-xl overflow-hidden bg-gray-100">
                 <img src={photo.thumbnailUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
-                {photo.visibility === 'participants' && (
+                {photo.visibility === 'RAID_ONLY' && (
                   <div className="absolute top-1.5 right-1.5 bg-black/50 backdrop-blur-sm rounded-md px-1.5 py-0.5 text-[9px] font-bold text-white">🔒</div>
                 )}
               </div>
@@ -213,7 +213,7 @@ export default function UserRecordDetailPage() {
       <UploadSheet
         open={showUpload}
         raidId={id!}
-        raidType="user"
+        raidType="CITIZEN"
         lat={raid.lat}
         lng={raid.lng}
         onClose={() => setShowUpload(false)}

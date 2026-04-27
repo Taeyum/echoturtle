@@ -41,12 +41,12 @@ export default function RecordListPage() {
 
   const { data: officialData, isLoading: loadingOfficial } = useQuery<PagedResponse<Raid>>({
     queryKey: ['raids', 'ended'],
-    queryFn: () => raidApi.getList({ status: 'ended', page: 1, size: 50 }).then((r) => r.data),
+    queryFn: () => raidApi.getOfficialRaids({ status: 'COMPLETED', page: 1, size: 50 }),
   })
 
   const { data: userData, isLoading: loadingUser } = useQuery<PagedResponse<Raid>>({
     queryKey: ['user-raids', 'ended'],
-    queryFn: () => raidApi.getUserRaidList({ status: 'ended', page: 1, size: 50 }).then((r) => r.data),
+    queryFn: () => raidApi.getCitizenRaids({ status: 'COMPLETED', page: 1, size: 50 }),
   })
 
   const officialRaids = officialData?.items ?? []

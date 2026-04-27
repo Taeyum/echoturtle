@@ -1,7 +1,11 @@
 import { apiClient } from './client'
+import { toHomeStatus } from './mappers/homeMapper'
 import type { HomeStatus } from '@/types'
+import type { HomeActiveResponse } from '@/types/home'
 
 export const homeApi = {
-  getStatus: (mode?: 'active' | 'idle') =>
-    apiClient.get<HomeStatus>('/home/status', { params: mode ? { mode } : undefined }),
+  getActive: async (): Promise<HomeStatus> => {
+    const { data } = await apiClient.get<HomeActiveResponse>('/home/active')
+    return toHomeStatus(data)
+  },
 }

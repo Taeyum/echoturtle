@@ -37,8 +37,8 @@ export interface TurtleRobot {
 }
 
 // ===== Raid =====
-export type RaidType   = 'official' | 'user'
-export type RaidStatus = 'scheduled' | 'active' | 'ended' | 'cancelled'
+export type RaidType   = 'OFFICIAL' | 'CITIZEN'
+export type RaidStatus = 'SCHEDULED' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED'
 export type MyRaidStatus = 'not_applied' | 'applied' | 'verified'
 
 export interface Raid {
@@ -70,6 +70,8 @@ export interface RaidParticipant {
   verifiedAt: string | null
 }
 
+export type ParticipationStatus = 'APPLIED' | 'VERIFIED' | 'CANCELLED' | 'COMPLETED'
+
 // ===== Upload =====
 export type TrashCategory = 'cigarette' | 'plastic' | 'can' | 'vinyl' | 'general'
 export type ReviewStatus  = 'accepted' | 'needs_review' | 'rejected'
@@ -92,57 +94,6 @@ export interface Upload {
 
 // ===== My Turtle (성장) =====
 export type TurtleStage = 'egg' | 'baby' | 'adult' | 'legend'
-
-export interface MyTurtle {
-  turtleId: string
-  name: string
-  level: number
-  stageName: string
-  stage: TurtleStage
-  currentExp: number
-  nextLevelExp: number
-  totalPoints: number
-  uploadCount: number
-  raidCount: number
-  ranking: TurtleRanking
-  badges: Badge[]
-}
-
-export interface TurtleRanking {
-  rank: number
-  topPercent: number
-  totalUsers: number
-  pointsToFirst: number
-  neighbors: RankingNeighbor[]
-}
-
-export interface RankingNeighbor {
-  rank: number
-  userId: string
-  nickname: string
-  profileImageUrl: string | null
-  level: number
-  stageName: string
-  totalPoints: number
-  isMe: boolean
-}
-
-export type BadgeType = 'first_upload' | 'raid_join' | 'upload_10' | 'legend'
-
-export interface Badge {
-  badgeId: string
-  badgeType: BadgeType
-  earned: boolean
-  earnedAt: string | null
-}
-
-export interface Activity {
-  activityId: string
-  type: 'upload' | 'raid_verify'
-  description: string
-  points: number
-  createdAt: string
-}
 
 // ===== Notification =====
 export type NotificationType = 'raid_start' | 'raid_end' | 'points_earned'
@@ -173,7 +124,7 @@ export interface HeatmapPoint {
 }
 
 // ===== RaidPhoto =====
-export type Visibility = 'public' | 'participants'
+export type Visibility = 'PUBLIC' | 'RAID_ONLY'
 
 export interface RaidPhoto {
   photoId: string

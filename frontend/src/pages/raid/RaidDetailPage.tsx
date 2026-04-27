@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronLeft, MapPin, Check } from 'lucide-react'
 import { raidApi } from '@/api/raid'
+import { useRaidParticipation } from '@/hooks/useRaidParticipation'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROUTES } from '@/constants/routes'
 import QrScannerSheet from '@/components/modals/QrScannerSheet'
@@ -58,14 +59,8 @@ export default function RaidDetailPage() {
     enabled: !!id,
   })
 
-  const applyMutation = useMutation({
-    mutationFn: () => raidApi.apply(id!),
-    onSuccess: () => {
-      setApplyDone(true)
-      queryClient.invalidateQueries({ queryKey: ['raid', id] })
-      queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
-    },
-  })
+  const participation = useRaidParticipation(id ?? '')
+  const applyMutation = participation.apply
 
   if (!raid) {
     return (
@@ -89,8 +84,8 @@ export default function RaidDetailPage() {
     )
   }
 
-  const isActive = raid.status === 'active'
-  const isScheduled = raid.status === 'scheduled'
+  const isActive = raid.status === 'ACTIVE'
+  const isScheduled = raid.status === 'SCHEDULED'
   const progress = raid.targetCount > 0 ? Math.min((raid.participantCount / raid.targetCount) * 100, 100) : 0
 
   let remainingLabel = ''
@@ -122,13 +117,19 @@ export default function RaidDetailPage() {
       navigate(ROUTES.LOGIN)
       return
     }
-    applyMutation.mutate()
+    applyMutation.mutate(undefined, {
+      onSuccess: () => {
+        setApplyDone(true)
+        queryClient.invalidateQueries({ queryKey: ['raid', id] })
+        queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
+      },
+    })
   }
 
   function handleVerifySuccess(result: VerifyResponse) {
     setShowScanner(false)
     setVerifyResult(result)
-    queryClient.invalidateQueries({ queryKey: ['my-turtle'] })
+    queryClient.invalidateQueries({ queryKey: ['turtles', 'me'] })
     queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
   }
 
@@ -181,7 +182,7 @@ export default function RaidDetailPage() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <span className="rounded-full bg-white/22 px-3 py-1 text-[11px] font-bold text-white">
-                    {raid.raidType === 'official' ? '거북이 클린업' : '여러분 클린업'}
+                    {raid.raidType === 'OFFICIAL' ? '거북이 클린업' : '여러분 클린업'}
                   </span>
                 </div>
                 {remainingLabel && (
@@ -238,7 +239,7 @@ export default function RaidDetailPage() {
           className="mx-4 mb-3 rounded-[28px] border border-white/45 bg-white/58 p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg"
         >
           <h3 className="mb-3 text-[15px] font-extrabold text-slate-900">클린업 소개</h3>
-          {raid.raidType === 'user' && raid.hostNickname && (
+          {raid.raidType === 'CITIZEN' && raid.hostNickname && (
             <div className="mb-2 flex items-center gap-1.5">
               <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700">
                 주최 · {raid.hostNickname}

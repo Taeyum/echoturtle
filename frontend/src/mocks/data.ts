@@ -1,14 +1,19 @@
-import type { Raid, HomeStatus, MyTurtle } from '@/types'
+import type { Raid, HomeStatus } from '@/types'
+import type {
+  TurtleActivityCursorResponse,
+  TurtleBadgeResponse,
+  TurtleStatsResponse,
+} from '@/types/turtle'
 
 export const mockCurrentRaid: Raid = {
   raidId: 'raid-001',
-  raidType: 'official',
+  raidType: 'OFFICIAL',
   title: '광안리 해변 대청소',
   description: '거북이와 함께 광안리 해변을 깨끗하게!',
   location: '부산 광안리 해수욕장',
   lat: 35.1531,
   lng: 129.1185,
-  status: 'active',
+  status: 'ACTIVE',
   scheduledAt: new Date(Date.now() - 1000 * 60 * 60).toISOString(),
   startedAt:   new Date(Date.now() - 1000 * 60 * 60).toISOString(),
   endsAt:      new Date(Date.now() + 1000 * 60 * 60 * 2).toISOString(),
@@ -21,13 +26,13 @@ export const mockCurrentRaid: Raid = {
 
 export const mockUpcomingRaid: Raid = {
   raidId: 'raid-002',
-  raidType: 'official',
+  raidType: 'OFFICIAL',
   title: '해운대 클린 클린업',
   description: '해운대 해변 플라스틱 집중 수거',
   location: '부산 해운대 해수욕장',
   lat: 35.1588,
   lng: 129.1603,
-  status: 'scheduled',
+  status: 'SCHEDULED',
   scheduledAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 3).toISOString(),
   startedAt: null,
   endsAt: null,
@@ -90,13 +95,13 @@ export const mockHomeStatusIdle: HomeStatus = {
   activeUserRaids: [
     {
       raidId: 'user-raid-001',
-      raidType: 'user',
+      raidType: 'CITIZEN',
       title: '서구 극락강 쓰담쓰담',
       description: '극락강변을 깨끗하게!',
       location: '광주 서구 극락강변',
       lat: 35.1500,
       lng: 126.8500,
-      status: 'active',
+      status: 'ACTIVE',
       scheduledAt: new Date(Date.now() - 3600000).toISOString(),
       startedAt: new Date(Date.now() - 3600000).toISOString(),
       endsAt: new Date(Date.now() + 3600000).toISOString(),
@@ -109,13 +114,13 @@ export const mockHomeStatusIdle: HomeStatus = {
     },
     {
       raidId: 'user-raid-002',
-      raidType: 'user',
+      raidType: 'CITIZEN',
       title: '북구 문화공원 정화',
       description: '문화공원 주변 정화활동',
       location: '광주 북구 문화공원',
       lat: 35.1700,
       lng: 126.9100,
-      status: 'active',
+      status: 'ACTIVE',
       scheduledAt: new Date(Date.now() - 1800000).toISOString(),
       startedAt: new Date(Date.now() - 1800000).toISOString(),
       endsAt: new Date(Date.now() + 5400000).toISOString(),
@@ -128,13 +133,13 @@ export const mockHomeStatusIdle: HomeStatus = {
     },
     {
       raidId: 'user-raid-003',
-      raidType: 'user',
+      raidType: 'CITIZEN',
       title: '송정해변 플로깅',
       description: '해변가 플로깅 모임',
       location: '부산 해운대 송정해변',
       lat: 35.1780,
       lng: 129.2000,
-      status: 'active',
+      status: 'ACTIVE',
       scheduledAt: new Date(Date.now() - 2400000).toISOString(),
       startedAt: new Date(Date.now() - 2400000).toISOString(),
       endsAt: new Date(Date.now() + 4200000).toISOString(),
@@ -151,32 +156,77 @@ export const mockHomeStatusIdle: HomeStatus = {
 /** 기본으로 active 상태 내보내기 (호환용) */
 export const mockHomeStatus = mockHomeStatusActive
 
-export const mockMyTurtle: MyTurtle = {
-  turtleId: 'user-001',
-  name: '내 거북이',
+export const mockTurtleStats: TurtleStatsResponse = {
+  userId: 'user-001',
   level: 3,
-  stageName: '바다 수호자',
-  stage: 'adult',
-  currentExp: 350,
-  nextLevelExp: 500,
+  exp: 350,
+  expToNextLevel: 250,
+  totalPickups: 12,
   totalPoints: 1230,
-  uploadCount: 12,
-  raidCount: 5,
-  ranking: {
-    rank: 47,
-    topPercent: 12,
-    totalUsers: 382,
-    pointsToFirst: 2870,
-    neighbors: [
-      { rank: 46, userId: 'u2', nickname: '바다지킴이', profileImageUrl: null, level: 4, stageName: '바다 수호자', totalPoints: 1280, isMe: false },
-      { rank: 47, userId: 'u1', nickname: '내 닉네임',  profileImageUrl: null, level: 3, stageName: '바다 수호자', totalPoints: 1230, isMe: true  },
-      { rank: 48, userId: 'u3', nickname: '거북덕후',   profileImageUrl: null, level: 3, stageName: '바다 수호자', totalPoints: 1190, isMe: false },
-    ],
-  },
-  badges: [
-    { badgeId: 'b1', badgeType: 'first_upload', earned: true,  earnedAt: new Date(Date.now() - 86400000 * 5).toISOString() },
-    { badgeId: 'b2', badgeType: 'raid_join',    earned: true,  earnedAt: new Date(Date.now() - 86400000 * 3).toISOString() },
-    { badgeId: 'b3', badgeType: 'upload_10',    earned: true,  earnedAt: new Date(Date.now() - 86400000).toISOString()     },
-    { badgeId: 'b4', badgeType: 'legend',       earned: false, earnedAt: null },
-  ],
 }
+
+export const mockTurtleActivities: TurtleActivityCursorResponse = {
+  activities: [
+    {
+      logId: 'a1',
+      activityType: 'RAID_COMPLETED',
+      refId: 'raid-001',
+      earnedPoints: 120,
+      description: '광안리 해변 대청소 참여 인증',
+      occurredAt: new Date(Date.now() - 3600000).toISOString(),
+    },
+    {
+      logId: 'a2',
+      activityType: 'BADGE_AWARDED',
+      refId: 'badge-bronze',
+      earnedPoints: 0,
+      description: '뱃지 수여: BRONZE',
+      occurredAt: new Date(Date.now() - 7200000).toISOString(),
+    },
+  ],
+  nextCursor: null,
+  hasNext: false,
+}
+
+export const mockTurtleBadges: TurtleBadgeResponse[] = [
+  {
+    id: 'badge-bronze',
+    code: 'BRONZE',
+    title: '브론즈',
+    description: '100포인트 이상 달성',
+    iconUrl: null,
+    pointThreshold: 100,
+    owned: true,
+    awardedAt: new Date(Date.now() - 86400000 * 5).toISOString(),
+  },
+  {
+    id: 'badge-silver',
+    code: 'SILVER',
+    title: '실버',
+    description: '500포인트 이상 달성',
+    iconUrl: null,
+    pointThreshold: 500,
+    owned: true,
+    awardedAt: new Date(Date.now() - 86400000 * 2).toISOString(),
+  },
+  {
+    id: 'badge-gold',
+    code: 'GOLD',
+    title: '골드',
+    description: '1,000포인트 이상 달성',
+    iconUrl: null,
+    pointThreshold: 1000,
+    owned: true,
+    awardedAt: new Date(Date.now() - 86400000).toISOString(),
+  },
+  {
+    id: 'badge-platinum',
+    code: 'PLATINUM',
+    title: '플래티넘',
+    description: '5,000포인트 이상 달성',
+    iconUrl: null,
+    pointThreshold: 5000,
+    owned: false,
+    awardedAt: null,
+  },
+]

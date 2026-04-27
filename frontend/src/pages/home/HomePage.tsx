@@ -15,13 +15,12 @@ import backgroundPng from '@/assets/background.png'
 import turtleDefaultImage from '@/assets/turtle_default.png'
 
 export default function HomePage() {
-  const [devMode] = useState<'active' | 'idle'>('active')
   const [collectToast, setCollectToast] = useState<string | null>(null)
   const hasShownCollectToast = useRef(false)
 
   const { data, isLoading } = useQuery<HomeStatus>({
-    queryKey: ['home', 'status', devMode],
-    queryFn: () => homeApi.getStatus(devMode).then((r) => r.data),
+    queryKey: ['home', 'active'],
+    queryFn: () => homeApi.getActive(),
   })
 
   const isActive = data?.raid.isActive ?? false
