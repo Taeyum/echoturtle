@@ -9,32 +9,61 @@ import {
   mockUpcomingRaid,
 } from './data'
 
-const BASE = 'https://api.echoturtle.kr/v1'
+const BASE = '/api/v1'
+
+const mockAuthUser = (provider: 'KAKAO' | 'GOOGLE', email: string) => ({
+  userId: 'mock-user-uuid-001',
+  user: {
+    id: 'mock-user-uuid-001',
+    accountState: 'REGISTERED',
+    role: 'USER',
+    email,
+    guestId: null,
+    promotedAt: '2026-04-27T10:00:00Z',
+    nickname: '테스트유저',
+  },
+  profile: { nickname: '테스트유저', provider },
+  accessToken: 'mock-access-token',
+  refreshToken: 'mock-refresh-token',
+  tokenType: 'Bearer',
+  expiresIn: 3600,
+  isNewUser: false,
+  signupStatus: 'ACTIVE',
+  requiredActions: [],
+  invalidateGuestSession: false,
+})
 
 export const handlers = [
   // ===== Auth =====
-  http.post(`${BASE}/auth/kakao/callback`, () =>
+  http.post(`${BASE}/auth/oauth/kakao/callback`, () =>
+    HttpResponse.json(mockAuthUser('KAKAO', 'test@kakao.com')),
+  ),
+
+  http.post(`${BASE}/auth/oauth/google/callback`, () =>
+    HttpResponse.json(mockAuthUser('GOOGLE', 'test@gmail.com')),
+  ),
+
+  http.post(`${BASE}/auth/token/refresh`, () =>
     HttpResponse.json({
-      accessToken:  'mock-access-token',
-      refreshToken: 'mock-refresh-token',
-      user: { userId: 'user-001', nickname: '테스트유저', socialProvider: 'kakao', socialEmail: 'test@kakao.com', createdAt: new Date().toISOString() },
+      accessToken: 'mock-new-access-token',
+      refreshToken: 'mock-new-refresh-token',
+      tokenType: 'Bearer',
+      expiresIn: 3600,
+      reuseDetected: false,
+      invalidateGuestSession: false,
     }),
   ),
 
-  http.post(`${BASE}/auth/google/callback`, () =>
+  http.delete(`${BASE}/auth/sessions/current`, () =>
+    new HttpResponse(null, { status: 204 }),
+  ),
+
+  http.post(`${BASE}/auth/guest/claim`, () =>
     HttpResponse.json({
-      accessToken:  'mock-access-token',
-      refreshToken: 'mock-refresh-token',
-      user: { userId: 'user-001', nickname: '테스트유저', socialProvider: 'google', socialEmail: 'test@gmail.com', createdAt: new Date().toISOString() },
+      userId: 'mock-user-uuid-001',
+      claimedGuestId: null,
+      invalidateGuestSession: true,
     }),
-  ),
-
-  http.post(`${BASE}/auth/refresh`, () =>
-    HttpResponse.json({ accessToken: 'mock-new-access-token', refreshToken: 'mock-refresh-token' }),
-  ),
-
-  http.post(`${BASE}/auth/logout`, () =>
-    HttpResponse.json({ success: true }),
   ),
 
   // ===== Home =====

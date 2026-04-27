@@ -1,7 +1,6 @@
 import { apiClient } from './client'
 import { getOrCreateDeviceId } from '@/utils/deviceId'
-import type { AuthTokens } from '@/types'
-import type { AuthSessionResponse } from '@/types/auth'
+import type { AuthSessionResponse, TokenRefreshResponse, GuestClaimResponse } from '@/types/auth'
 
 interface OAuthCallbackBody {
   authorizationCode: string
@@ -35,10 +34,13 @@ export const authApi = {
     ),
 
   refresh: (refreshToken: string) =>
-    apiClient.post<AuthTokens>('/auth/token/refresh', { refreshToken }),
+    apiClient.post<TokenRefreshResponse>('/auth/token/refresh', { refreshToken }),
 
   logout: (refreshToken: string) =>
     apiClient.delete<void>('/auth/sessions/current', {
       data: { refreshToken } as LogoutBody,
     }),
+
+  guestClaim: () =>
+    apiClient.post<GuestClaimResponse>('/auth/guest/claim'),
 }

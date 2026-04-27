@@ -2,13 +2,15 @@ import type { AuthSession, AuthSessionResponse } from '@/types/auth'
 
 export function toAuthSession(res: AuthSessionResponse): AuthSession {
   const nickname = res.user?.nickname ?? res.profile?.nickname ?? ''
+  // profile.provider는 대문자('KAKAO'|'GOOGLE')로 내려오므로 소문자로 정규화
+  const provider = (res.profile?.provider ?? '').toLowerCase() as 'kakao' | 'google'
+
   return {
     userId: res.userId,
     user: {
-      // BE 가 socialProvider 를 응답으로 노출하면 정정
-      userId: String(res.userId),
+      userId: res.userId,
       nickname,
-      socialProvider: 'google',
+      socialProvider: provider || 'google',
       socialEmail: res.user?.email ?? '',
       createdAt: new Date().toISOString(),
     },

@@ -22,7 +22,7 @@ const fadeUp = {
 export default function LoginPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { setTokens, setUser } = useAuthStore()
+  const { setTokens, setUser, setSignupStatus } = useAuthStore()
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
@@ -46,10 +46,16 @@ export default function LoginPage() {
       .then((res) => {
         const session = toAuthSession(res.data)
         setTokens(session.accessToken, session.refreshToken)
-        // BE 가 socialProvider 를 응답에 노출하지 않으므로 OAuth state 로 보정
+        // OAuth state의 provider가 가장 신뢰할 수 있는 소스이므로 override
         setUser({ ...session.user, socialProvider: provider })
+        setSignupStatus(session.signupStatus)
 
-        if (session.isNewUser) {
+        const needsNickname =
+          session.isNewUser ||
+          session.signupStatus === 'PROFILE_SETUP_REQUIRED' ||
+          session.requiredActions.includes('SET_NICKNAME')
+
+        if (needsNickname) {
           navigate(ROUTES.SIGNUP_NICKNAME, { replace: true })
         } else {
           navigate(ROUTES.HOME, { replace: true })
