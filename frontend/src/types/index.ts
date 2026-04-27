@@ -18,13 +18,13 @@ export interface User {
 export interface UserProfileResponse {
   id: string
   accountState: 'GUEST' | 'REGISTERED'
-  role: string | null
-  guestId: string | null
-  email: string | null
-  nickname: string | null
-  promotedAt: string | null
-  anonymizedAt: string | null
-  lastActiveAt: string | null
+  role?: string
+  guestId?: string
+  email?: string
+  nickname?: string
+  promotedAt?: string
+  anonymizedAt?: string
+  lastActiveAt?: string
   createdAt: string
 }
 
@@ -227,7 +227,7 @@ export interface CitizenRecordDetail {
 }
 
 // ===== RaidPhoto =====
-export type Visibility = 'PUBLIC' | 'PARTICIPANTS_ONLY'
+export type Visibility = 'PUBLIC' | 'RAID_ONLY'
 
 export interface RaidPhoto {
   photoId: string

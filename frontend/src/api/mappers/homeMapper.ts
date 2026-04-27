@@ -1,13 +1,18 @@
-import type { HomeStatus, RobotStatus } from '@/types'
+import type { HomeStatus, Raid, RobotStatus } from '@/types'
 import type { HomeActiveResponse } from '@/types/home'
+import { toCurrentRaid } from './raidMapper'
 
-/** 신규 BE 응답을 기존 화면이 사용하는 HomeStatus 형태로 어댑팅. */
-export function toHomeStatus(res: HomeActiveResponse): HomeStatus {
+export function toHomeStatus(
+  res: HomeActiveResponse,
+  extras?: { upcomingRaid?: Raid | null; activeUserRaids?: Raid[] },
+): HomeStatus {
+  const currentRaid = toCurrentRaid(res.activeRaid)
+
   return {
     raid: {
       isActive: res.hasActiveRaid,
-      currentRaid: null,
-      upcomingRaid: null,
+      currentRaid,
+      upcomingRaid: extras?.upcomingRaid ?? null,
     },
     summary: {
       mode: 'today',
@@ -24,6 +29,6 @@ export function toHomeStatus(res: HomeActiveResponse): HomeStatus {
       status: 'idle' as RobotStatus,
       updatedAt: new Date().toISOString(),
     })),
-    activeUserRaids: [],
+    activeUserRaids: extras?.activeUserRaids ?? [],
   }
 }

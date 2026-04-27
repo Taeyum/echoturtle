@@ -2,6 +2,14 @@ import type { TurtleStage } from '@/types'
 
 export type { TurtleStage }
 
+export type ActivityType =
+  | 'PARTICIPATION_APPLIED'
+  | 'PARTICIPATION_VERIFIED'
+  | 'RAID_COMPLETED'
+  | 'PHOTO_UPLOADED'
+  | 'BADGE_AWARDED'
+  | 'RETRY_EXCEEDED'
+
 export interface TurtleStatsResponse {
   userId: string
   level: number
@@ -13,7 +21,7 @@ export interface TurtleStatsResponse {
 
 export interface TurtleActivityResponse {
   logId: string
-  activityType: string
+  activityType: ActivityType
   refId: string | null
   earnedPoints: number
   description: string
@@ -62,7 +70,7 @@ export interface MyTurtle {
 
 export interface TurtleActivity {
   activityId: string
-  type: string
+  type: ActivityType
   description: string
   points: number
   createdAt: string

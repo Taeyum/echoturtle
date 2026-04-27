@@ -87,7 +87,7 @@ export function useRaidChatSocket({ raidId, enabled }: { raidId: string; enabled
       .then((res) => {
         if (cancelled) return
         const next = res.data.messages
-          .map((message) => normalizeMessage({ ...message, raidId: res.data.raidId }))
+          .map((message) => normalizeMessage({ ...message, raidId }))
           .filter((message): message is RaidChatMessage => message !== null)
           .reverse()
 

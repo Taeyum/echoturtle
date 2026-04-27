@@ -1,7 +1,7 @@
 import { apiClient } from './client'
 import { toPagedResponse, type PageResponse } from './mappers/pageMapper'
+import { toVerifyResponse } from './mappers/raidMapper'
 import type { ParticipationPage, ParticipationResponse, ParticipationStatus } from '@/types/participation'
-import type { VerifyResponse } from '@/types'
 
 export interface VerifyParticipationBody {
   qrToken: string
@@ -16,7 +16,9 @@ export const participationApi = {
     apiClient.delete<void>(`/participations/${participationId}`),
 
   verify: (participationId: string, body: VerifyParticipationBody) =>
-    apiClient.patch<VerifyResponse>(`/participations/${participationId}/verify`, body),
+    apiClient
+      .patch<ParticipationResponse>(`/participations/${participationId}/verify`, body)
+      .then((r) => ({ ...r, data: toVerifyResponse(r.data) })),
 
   getById: (participationId: string) =>
     apiClient.get<ParticipationResponse>(`/participations/${participationId}`),

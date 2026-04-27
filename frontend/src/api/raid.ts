@@ -1,19 +1,19 @@
 import { apiClient } from './client'
 import { uploadApi } from './upload'
 import { toPagedResponse, type PageResponse } from './mappers/pageMapper'
-import type { Raid, RaidParticipant, HeatmapPoint, PagedResponse } from '@/types'
+import { toRaid, type RawRaidResponse } from './mappers/raidMapper'
+import type { Raid, HeatmapPoint, PagedResponse } from '@/types'
 
 export interface ChatMessageListResponse {
-  raidId: string
   messages: Array<{
     messageId: string
-    senderId?: string
+    senderId: string
     senderNickname: string
     content: string
     sentAt: string
   }>
   nextCursor: string | null
-  hasMore: boolean
+  hasNext: boolean
 }
 
 export interface SendChatMessageBody {
@@ -31,7 +31,7 @@ export interface ChatMessageResponse {
 
 export interface ChatPhotoPresignedRequest {
   contentType: string
-  visibility: 'PUBLIC' | 'PARTICIPANTS_ONLY'
+  visibility: 'PUBLIC' | 'RAID_ONLY'
 }
 
 export interface ChatPhotoPresignedResponse {
@@ -48,30 +48,38 @@ export interface ConfirmChatPhotoBody {
 export interface ChatPhotoResponse {
   photoId: string
   imageUrl: string
-  visibility: 'PUBLIC' | 'PARTICIPANTS_ONLY'
+  visibility: 'PUBLIC' | 'RAID_ONLY'
   uploadedAt: string
 }
 
 export interface ChatPhotoListResponse {
   photos: ChatPhotoResponse[]
+  nextCursor: string | null
+  hasNext: boolean
 }
 
 export const raidApi = {
   getOfficialRaids: (params?: { status?: string; page?: number; size?: number }): Promise<PagedResponse<Raid>> =>
     apiClient
-      .get<PageResponse<Raid>>('/raids/official', { params })
-      .then((r) => toPagedResponse(r.data)),
+      .get<PageResponse<RawRaidResponse>>('/raids/official', { params })
+      .then((r) => {
+        const page = toPagedResponse(r.data)
+        return { ...page, items: page.items.map(toRaid) }
+      }),
 
   getCitizenRaids: (params?: { status?: string; page?: number; size?: number }): Promise<PagedResponse<Raid>> =>
     apiClient
-      .get<PageResponse<Raid>>('/raids/citizen', { params })
-      .then((r) => toPagedResponse(r.data)),
+      .get<PageResponse<RawRaidResponse>>('/raids/citizen', { params })
+      .then((r) => {
+        const page = toPagedResponse(r.data)
+        return { ...page, items: page.items.map(toRaid) }
+      }),
 
   getDetail: (raidId: string) =>
-    apiClient.get<Raid>(`/raids/${raidId}`),
+    apiClient.get<RawRaidResponse>(`/raids/${raidId}`).then((r) => ({ ...r, data: toRaid(r.data) })),
 
   getHeatmap: (raidId: string, category = 'all') =>
-    apiClient.get<HeatmapPoint[]>(`/raids/${raidId}/heatmap`, { params: { category } }),
+    apiClient.get<HeatmapPoint[]>(`/heatmaps/${raidId}`, { params: { category } }),
 
   getPhotos: (raidId: string) =>
     apiClient.get<ChatPhotoListResponse>(`/chat/raids/${raidId}/photos`),
@@ -83,18 +91,17 @@ export const raidApi = {
   },
 
   getUserRaidDetail: (raidId: string) =>
-    apiClient.get<Raid>(`/raids/${raidId}`),
+    apiClient.get<RawRaidResponse>(`/raids/${raidId}`).then((r) => ({ ...r, data: toRaid(r.data) })),
 
   createUserRaid: (body: {
     title: string
     description: string
-    location: string
-    lat: number
-    lng: number
+    locationName: string
+    locationLat: number
+    locationLng: number
     scheduledAt: string
-    endsAt: string
-    targetCount: number
-  }) => apiClient.post<Raid>('/raids', body),
+    capacity: number
+  }) => apiClient.post<RawRaidResponse>('/raids', body).then((r) => ({ ...r, data: toRaid(r.data) })),
 
   getUserRaidPhotos: (raidId: string) =>
     apiClient.get<ChatPhotoListResponse>(`/chat/raids/${raidId}/photos`),
@@ -105,10 +112,13 @@ export const raidApi = {
     return uploadApi.upload(formData)
   },
 
-  getMyRaids: (params?: { type?: 'all' | 'OFFICIAL' | 'CITIZEN'; status?: 'upcoming' | 'completed'; page?: number }): Promise<PagedResponse<Raid & { myStatus: RaidParticipant }>> =>
+  getMyRaids: (params?: { type?: 'all' | 'OFFICIAL' | 'CITIZEN'; status?: 'upcoming' | 'completed'; page?: number }): Promise<PagedResponse<Raid>> =>
     apiClient
-      .get<PageResponse<Raid & { myStatus: RaidParticipant }>>('/raids/me', { params })
-      .then((r) => toPagedResponse(r.data)),
+      .get<PageResponse<RawRaidResponse>>('/raids/me', { params })
+      .then((r) => {
+        const page = toPagedResponse(r.data)
+        return { ...page, items: page.items.map(toRaid) }
+      }),
 
   getChatMessages: (raidId: string, params?: { cursor?: string; limit?: number }) =>
     apiClient.get<ChatMessageListResponse>(`/chat/raids/${raidId}/messages`, { params }),

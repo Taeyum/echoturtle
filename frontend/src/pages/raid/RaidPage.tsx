@@ -10,6 +10,7 @@ import { ROUTES, buildRoute } from '@/constants/routes'
 import QrScannerSheet from '@/components/modals/QrScannerSheet'
 import QrCertModal from '@/components/modals/QrCertModal'
 import type { Raid, PagedResponse, VerifyResponse, RaidType } from '@/types'
+import type { ParticipationHistoryItem } from '@/types/participation'
 import backgroundPng from '@/assets/background.png'
 import turtleDefaultImage from '@/assets/turtle_default.png'
 
@@ -26,6 +27,26 @@ function formatTime(d: string) {
 function formatDate(d: string) {
   const date = new Date(d)
   return `${(date.getMonth() + 1).toString().padStart(2, '0')}.${date.getDate().toString().padStart(2, '0')}`
+}
+
+function buildFallbackRaid(item: ParticipationHistoryItem): Raid {
+  return {
+    raidId: item.raidId,
+    raidType: item.raid.type as RaidType,
+    title: item.raid.title,
+    description: item.description ?? '',
+    location: '',
+    lat: 0,
+    lng: 0,
+    status: item.raid.status as Raid['status'],
+    scheduledAt: item.appliedAt,
+    startedAt: null,
+    endsAt: null,
+    targetCount: 0,
+    participantCount: 0,
+    collectedCount: 0,
+    uncollectedCount: 0,
+  }
 }
 
 const fadeIn = {
@@ -325,24 +346,36 @@ export default function RaidPage() {
 
   const { data: officialData } = useQuery<PagedResponse<Raid>>({
     queryKey: ['raids', 'all'],
-    queryFn: () => raidApi.getOfficialRaids({ page: 1, size: 50 }),
+    queryFn: () => raidApi.getOfficialRaids({ page: 0, size: 50 }),
   })
   const { data: userData } = useQuery<PagedResponse<Raid>>({
     queryKey: ['user-raids', 'all'],
-    queryFn: () => raidApi.getCitizenRaids({ page: 1, size: 50 }),
+    queryFn: () => raidApi.getCitizenRaids({ page: 0, size: 50 }),
   })
   const { data: myData } = useQuery({
     queryKey: ['me', 'raids'],
-    queryFn: () => raidApi.getMyRaids({ page: 1 }),
+    queryFn: () => participationApi.getMyHistory({ page: 0, size: 100 }).then((r) => r.data),
     enabled: isLoggedIn,
   })
 
   const officialRaids = officialData?.items ?? []
   const userRaids = userData?.items ?? []
-  const myRaids = myData?.items ?? []
-  const visibleMineRaids = myRaids.filter((raid) => mineTypeFilter[raid.raidType])
-  const upcomingMyRaids = visibleMineRaids.filter((raid) => raid.status !== 'COMPLETED')
-  const completedMyRaids = visibleMineRaids.filter((raid) => raid.status === 'COMPLETED')
+  const raidLookup = new Map<string, Raid>([...officialRaids, ...userRaids].map((raid) => [raid.raidId, raid]))
+  const myParticipations = myData?.items ?? []
+  const upcomingMyRaids = myParticipations
+    .map((item) => ({
+      raid: raidLookup.get(item.raidId) ?? buildFallbackRaid(item),
+      participationStatus: item.status,
+    }))
+    .filter(({ raid }) => mineTypeFilter[raid.raidType])
+    .filter(({ raid, participationStatus }) => raid.status !== 'COMPLETED' && participationStatus !== 'CANCELLED')
+  const completedMyRaids = myParticipations
+    .map((item) => ({
+      raid: raidLookup.get(item.raidId) ?? buildFallbackRaid(item),
+      participationStatus: item.status,
+    }))
+    .filter(({ raid }) => mineTypeFilter[raid.raidType])
+    .filter(({ raid, participationStatus }) => raid.status === 'COMPLETED' || participationStatus === 'COMPLETED')
 
   const activeOfficial = officialRaids.filter((r) => r.status === 'ACTIVE')
   const scheduledOfficial = officialRaids.filter((r) => r.status === 'SCHEDULED')
@@ -576,7 +609,7 @@ export default function RaidPage() {
                     </span>
                   </div>
                   {upcomingMyRaids.length > 0 ? (
-                    upcomingMyRaids.map((raid, i) => (
+                    upcomingMyRaids.map(({ raid, participationStatus }, i) => (
                       <motion.div
                         key={raid.raidId}
                         variants={fadeIn}
@@ -610,7 +643,7 @@ export default function RaidPage() {
                             현장에서 QR을 찍어야 인증 완료돼요 📷
                           </div>
                         )}
-                        {raid.status === 'SCHEDULED' && (
+                        {raid.status === 'SCHEDULED' && participationStatus === 'APPLIED' && (
                           <div className="mt-2.5 flex justify-end" onClick={(e) => e.stopPropagation()}>
                             <button
                               onClick={() => handleCancelRequest(raid)}
@@ -637,7 +670,7 @@ export default function RaidPage() {
                     </span>
                   </div>
                   {completedMyRaids.length > 0 ? (
-                    completedMyRaids.map((raid, i) => (
+                    completedMyRaids.map(({ raid }, i) => (
                       <motion.div
                         key={raid.raidId}
                         variants={fadeIn}

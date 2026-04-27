@@ -1,8 +1,8 @@
 import { apiClient } from './client'
 import { toPagedResponse, type PageResponse } from './mappers/pageMapper'
+import { toCitizenRecordDetail, toRaid, type RawRaidResponse } from './mappers/raidMapper'
 import type {
   ChatPhotoResponse,
-  CitizenRecordDetail,
   HeatmapDetailResponse,
   PagedResponse,
   RecordListItem,
@@ -17,19 +17,71 @@ interface ChatPhotoPresignedResponse {
   expiresIn: number
 }
 
+interface RawShareResponse {
+  participationId: string
+  raidId: string
+  raidTitle: string
+  raidLocationName: string
+  userDisplayName: string
+  verifiedAt: string
+  shareImageUrl: string | null
+}
+
 export const recordApi = {
   getOfficialRecords: (params?: { page?: number; size?: number }): Promise<PagedResponse<RecordListItem>> =>
     apiClient
-      .get<PageResponse<RecordListItem>>('/raid-records/official', { params })
-      .then((r) => toPagedResponse(r.data)),
+      .get<PageResponse<RawRaidResponse>>('/raid-records/official', { params })
+      .then((r) => {
+        const page = toPagedResponse(r.data)
+        return {
+          ...page,
+          items: page.items.map((item) => {
+            const raid = toRaid(item)
+            return {
+              raidId: raid.raidId,
+              title: raid.title,
+              location: raid.location,
+              scheduledAt: raid.scheduledAt,
+              status: raid.status,
+              raidType: raid.raidType,
+              participantCount: raid.participantCount,
+              collectedCount: raid.collectedCount,
+              uncollectedCount: raid.uncollectedCount,
+              hostNickname: raid.hostNickname,
+            }
+          }),
+        }
+      }),
 
   getCitizenRecords: (params?: { page?: number; size?: number }): Promise<PagedResponse<RecordListItem>> =>
     apiClient
-      .get<PageResponse<RecordListItem>>('/raid-records/citizen', { params })
-      .then((r) => toPagedResponse(r.data)),
+      .get<PageResponse<RawRaidResponse>>('/raid-records/citizen', { params })
+      .then((r) => {
+        const page = toPagedResponse(r.data)
+        return {
+          ...page,
+          items: page.items.map((item) => {
+            const raid = toRaid(item)
+            return {
+              raidId: raid.raidId,
+              title: raid.title,
+              location: raid.location,
+              scheduledAt: raid.scheduledAt,
+              status: raid.status,
+              raidType: raid.raidType,
+              participantCount: raid.participantCount,
+              collectedCount: raid.collectedCount,
+              uncollectedCount: raid.uncollectedCount,
+              hostNickname: raid.hostNickname,
+            }
+          }),
+        }
+      }),
 
   getCitizenRecordDetail: (raidId: string) =>
-    apiClient.get<CitizenRecordDetail>(`/raid-records/citizen/${raidId}`),
+    apiClient
+      .get<RawRaidResponse>(`/raid-records/citizen/${raidId}`)
+      .then((r) => ({ ...r, data: toCitizenRecordDetail(r.data) })),
 
   getOfficialHeatmap: (raidId: string, params?: { trashType?: string }) =>
     apiClient.get<HeatmapDetailResponse>(`/heatmaps/${raidId}`, { params }),
@@ -38,7 +90,23 @@ export const recordApi = {
     apiClient.get<{ photos: ChatPhotoResponse[] }>(`/chat/raids/${raidId}/photos`),
 
   getShareCard: (participationId: string) =>
-    apiClient.get<ShareResponse>(`/participations/${participationId}/share-card`),
+    apiClient.get<RawShareResponse>(`/participations/${participationId}/share-card`).then((r) => ({
+      ...r,
+      data: {
+        participationId: r.data.participationId,
+        raidId: r.data.raidId,
+        shareTitle: r.data.raidTitle,
+        shareText: `${r.data.userDisplayName}님이 ${r.data.raidTitle} 참여를 인증했어요.`,
+        shareImageUrl: r.data.shareImageUrl,
+        raidStats: {
+          collectedCount: 0,
+          participantCount: 0,
+          turtlesSaved: 0,
+        },
+        motivationMessage: `${r.data.userDisplayName}님이 바다를 지키는 활동에 함께했어요.`,
+        copyText: `${r.data.raidTitle} ${window.location.origin}/share/${r.data.participationId}`,
+      } satisfies ShareResponse,
+    })),
 
   getPhotoBlob: (imageUrl: string) =>
     apiClient.get<Blob>(imageUrl, { responseType: 'blob' }),

@@ -19,7 +19,7 @@ export function loadKakaoMapSDK(): Promise<void> {
     if (!isKakaoKeySet()) { reject(new Error('VITE_KAKAO_MAP_KEY not set')); return }
     if (window.kakao?.maps) { resolve(); return }
     const script = document.createElement('script')
-    script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_APP_KEY}&autoload=false&libraries=visualization`
+    script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_APP_KEY}&autoload=false&libraries=visualization,services`
     script.onload = () => window.kakao.maps.load(resolve)
     script.onerror = () => { _promise = null; reject(new Error('SDK load failed')) }
     document.head.appendChild(script)
