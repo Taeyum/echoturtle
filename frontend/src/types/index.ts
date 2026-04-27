@@ -26,7 +26,7 @@ export interface AuthResponse {
 export type RobotStatus = 'collecting' | 'moving' | 'idle' | 'charging' | 'offline'
 
 export interface TurtleRobot {
-  id: 'mom' | 'baby'
+  robotCode: string
   name: string
   lat: number
   lng: number

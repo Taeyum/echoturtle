@@ -3,8 +3,8 @@ import { RefreshCw } from 'lucide-react'
 import { loadKakaoMapSDK, isKakaoKeySet } from '@/utils/kakaoMap'
 import type { TurtleRobot } from '@/types'
 
-function turtleOverlayHtml(t: TurtleRobot) {
-  const isMom = t.id === 'mom'
+function turtleOverlayHtml(t: TurtleRobot, index: number) {
+  const isMom = index === 0
   const color = isMom ? '#0F6E56' : '#0EA5E9'
   const emoji = isMom ? '🐢' : '🐣'
   return `
@@ -81,10 +81,10 @@ export default function MapSection({ turtles }: Props) {
     overlaysRef.current.forEach((o) => o.setMap(null))
     overlaysRef.current = []
 
-    turtles.forEach((t) => {
+    turtles.forEach((t, index) => {
       const overlay = new window.kakao.maps.CustomOverlay({
         position: new window.kakao.maps.LatLng(t.lat, t.lng),
-        content: turtleOverlayHtml(t),
+        content: turtleOverlayHtml(t, index),
         yAnchor: 1,
       })
       overlay.setMap(mapRef.current)

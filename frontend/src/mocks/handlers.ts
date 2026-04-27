@@ -1,8 +1,8 @@
 ﻿import { http, HttpResponse } from 'msw'
 import {
   mockCurrentRaid,
-  mockHomeStatusActive,
-  mockHomeStatusIdle,
+  mockHomeActiveResponse,
+  mockHomeIdleResponse,
   mockTurtleActivities,
   mockTurtleBadges,
   mockTurtleStats,
@@ -67,10 +67,10 @@ export const handlers = [
   ),
 
   // ===== Home =====
-  http.get(`${BASE}/home/status`, ({ request }) => {
+  http.get(`${BASE}/home/active`, ({ request }) => {
     const url = new URL(request.url)
     const mode = url.searchParams.get('mode')
-    return HttpResponse.json(mode === 'idle' ? mockHomeStatusIdle : mockHomeStatusActive)
+    return HttpResponse.json(mode === 'idle' ? mockHomeIdleResponse : mockHomeActiveResponse)
   }),
 
   // ===== 거북이 클린업 =====
