@@ -1,8 +1,8 @@
-﻿import { useEffect, useRef, useState } from 'react'
+﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ChevronLeft, MapPin } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import { raidApi } from '@/api/raid'
 import { ROUTES } from '@/constants/routes'
 import TurtleIcon from '@/components/common/TurtleIcon'
@@ -18,135 +18,120 @@ const fadeUp = {
   }),
 }
 
-interface SelectedCoords {
+interface KakaoPlaceResult {
+  place_name: string
+  road_address_name: string
+  address_name: string
+  x: string
+  y: string
+}
+
+interface SelectedPlace {
+  name: string
   lat: number
   lng: number
 }
 
-function MapPickerModal({
-  open,
-  initialCoords,
-  onClose,
-  onConfirm,
+function LocationSearch({
+  selected,
+  onSelect,
 }: {
-  open: boolean
-  initialCoords: SelectedCoords | null
-  onClose: () => void
-  onConfirm: (coords: SelectedCoords) => void
+  selected: SelectedPlace | null
+  onSelect: (place: SelectedPlace | null) => void
 }) {
-  const containerRef = useRef<HTMLDivElement>(null)
+  const [query, setQuery] = useState(selected?.name ?? '')
+  const [results, setResults] = useState<KakaoPlaceResult[]>([])
+  const [searching, setSearching] = useState(false)
+  const [open, setOpen] = useState(false)
+  const hasKey = isKakaoKeySet()
 
-  const [picked, setPicked] = useState<SelectedCoords | null>(initialCoords)
-  const hasMapKey = isKakaoKeySet()
-
-  useEffect(() => {
-    if (!open) return
-
-    if (!hasMapKey) return
-
-    loadKakaoMapSDK()
-      .then(() => {
-        if (!containerRef.current) return
-
-        const center = initialCoords
-          ? new window.kakao.maps.LatLng(initialCoords.lat, initialCoords.lng)
-          : new window.kakao.maps.LatLng(35.1595, 126.8526)
-
-        const map = new window.kakao.maps.Map(containerRef.current, {
-          center,
-          level: 4,
-        })
-        let marker: { setPosition: (latLng: unknown) => void } | null = null
-
-        if (initialCoords) {
-          marker = new window.kakao.maps.Marker({
-            position: center,
-            map,
-          })
+  async function search() {
+    if (!query.trim() || !hasKey) return
+    setSearching(true)
+    try {
+      await loadKakaoMapSDK()
+      const ps = new window.kakao.maps.services.Places()
+      ps.keywordSearch(query.trim(), (data: KakaoPlaceResult[], status: string) => {
+        setSearching(false)
+        if (status === window.kakao.maps.services.Status.OK) {
+          setResults(data.slice(0, 6))
+          setOpen(true)
+        } else {
+          setResults([])
+          setOpen(false)
         }
-
-        window.kakao.maps.event.addListener(map, 'click', (mouseEvent: { latLng: { getLat: () => number; getLng: () => number } }) => {
-          const latlng = mouseEvent.latLng
-          const next = { lat: latlng.getLat(), lng: latlng.getLng() }
-          setPicked(next)
-
-          if (!marker) {
-            marker = new window.kakao.maps.Marker({
-              position: latlng,
-              map,
-            })
-          } else {
-            marker.setPosition(latlng)
-          }
-        })
-
       })
-      .catch(() => {})
-  }, [open, initialCoords, hasMapKey])
+    } catch {
+      setSearching(false)
+    }
+  }
 
-  const selectedCoords = picked ?? initialCoords
+  function select(place: KakaoPlaceResult) {
+    const p: SelectedPlace = {
+      name: place.place_name,
+      lat: parseFloat(place.y),
+      lng: parseFloat(place.x),
+    }
+    onSelect(p)
+    setQuery(place.place_name)
+    setOpen(false)
+    setResults([])
+  }
 
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/45 z-50"
-            onClick={onClose}
-          />
-          <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 30 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 30 }}
-            className="z-50 w-full max-w-[390px] overflow-hidden rounded-2xl bg-white shadow-float"
-          >
-            <div className="px-4 py-3 border-b border-gray-100">
-              <p className="text-[14px] font-extrabold text-gray-900">지도에서 장소 선택</p>
-              <p className="text-[11px] font-semibold text-gray-400 mt-0.5">지도를 눌러 정확한 위치를 지정하세요.</p>
-            </div>
+    <div className="relative">
+      <div className="flex gap-2">
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            if (selected) onSelect(null)
+          }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void search() } }}
+          placeholder={hasKey ? '장소명으로 검색 (예: 광안리 해수욕장)' : '카카오 지도 API 키 미설정'}
+          disabled={!hasKey}
+          className="flex-1 rounded-2xl border border-white/45 bg-white/70 px-3.5 py-3 text-[13px] font-semibold text-gray-900 outline-none backdrop-blur-md transition-colors focus:border-primary-400 disabled:opacity-50"
+        />
+        <button
+          type="button"
+          onClick={() => void search()}
+          disabled={!hasKey || !query.trim() || searching}
+          className="rounded-2xl border border-white/45 bg-white/70 px-4 py-3 text-[12px] font-bold text-gray-600 backdrop-blur-md disabled:opacity-40"
+        >
+          {searching ? '...' : '검색'}
+        </button>
+      </div>
 
-            <div className="relative h-[280px] bg-gray-100">
-              <div ref={containerRef} className="w-full h-full" />
-              {!hasMapKey && (
-                <div className="absolute inset-0 flex items-center justify-center px-5 text-center bg-gray-100">
-                  <p className="text-[11px] font-semibold text-gray-500">지도를 불러올 수 없어요. 키 설정을 확인해주세요.</p>
-                </div>
-              )}
-            </div>
-
-            <div className="px-4 py-3 border-t border-gray-100">
-              <p className="text-[11px] font-semibold text-gray-500 mb-2">
-                {picked
-                  ? `선택 좌표: ${picked.lat.toFixed(6)}, ${picked.lng.toFixed(6)}`
-                  : '아직 좌표가 선택되지 않았어요.'}
-              </p>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={onClose}
-                  className="py-2.5 rounded-xl bg-gray-100 text-gray-600 text-[12px] font-bold"
-                >
-                  취소
-                </button>
-                <button
-                  onClick={() => selectedCoords && onConfirm(selectedCoords)}
-                  disabled={!selectedCoords}
-                  className="py-2.5 rounded-xl bg-primary-500 text-white text-[12px] font-bold disabled:opacity-50"
-                >
-                  위치 확정
-                </button>
-              </div>
-            </div>
-          </motion.div>
-          </div>
-        </>
+      {open && results.length > 0 && (
+        <ul className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-lg">
+          {results.map((place) => (
+            <li key={`${place.place_name}-${place.x}-${place.y}`}>
+              <button
+                type="button"
+                onClick={() => select(place)}
+                className="w-full border-b border-gray-100 px-4 py-3 text-left transition-colors last:border-0 hover:bg-gray-50"
+              >
+                <p className="text-[13px] font-bold text-gray-900">{place.place_name}</p>
+                <p className="mt-0.5 text-[11px] text-gray-400">
+                  {place.road_address_name || place.address_name}
+                </p>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
-    </AnimatePresence>
+
+      {selected ? (
+        <p className="mt-1 text-[10px] font-semibold text-emerald-600">
+          위도 {selected.lat.toFixed(5)}, 경도 {selected.lng.toFixed(5)}
+        </p>
+      ) : !hasKey ? (
+        <p className="mt-1 text-[10px] font-semibold text-gray-400">
+          카카오 지도 API 키가 설정되면 장소 검색이 활성화됩니다.
+        </p>
+      ) : null}
+    </div>
   )
 }
 
@@ -156,27 +141,24 @@ export default function RaidCreatePage() {
   const [title, setTitle] = useState('')
   const [startAt, setStartAt] = useState('')
   const [endAt, setEndAt] = useState('')
-  const [location, setLocation] = useState('')
-  const [coords, setCoords] = useState<SelectedCoords | null>(null)
+  const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null)
   const [target, setTarget] = useState(20)
   const [description, setDescription] = useState('')
   const [showSuccess, setShowSuccess] = useState(false)
-  const [showMapPicker, setShowMapPicker] = useState(false)
 
-  const isValid = title.trim() && startAt && endAt && location.trim() && description.trim() && coords
+  const isValid = title.trim() && startAt && endAt && selectedPlace && description.trim()
 
   const createMutation = useMutation({
     mutationFn: () => {
-      if (!coords) throw new Error('coords required')
+      if (!selectedPlace) throw new Error('place required')
       return raidApi.createUserRaid({
         title: title.trim(),
         description: description.trim(),
-        location: location.trim(),
-        lat: coords.lat,
-        lng: coords.lng,
+        locationName: selectedPlace.name,
+        locationLat: selectedPlace.lat,
+        locationLng: selectedPlace.lng,
         scheduledAt: new Date(startAt).toISOString(),
-        endsAt: new Date(endAt).toISOString(),
-        targetCount: target,
+        capacity: target,
       })
     },
     onSuccess: () => setShowSuccess(true),
@@ -264,24 +246,7 @@ export default function RaidCreatePage() {
           <label className="text-[12px] font-bold text-gray-900 mb-1.5 block">
             클린업 장소 <span className="text-red-400">*</span>
           </label>
-          <input
-            type="text"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder="예: 광주 동구 충장로 일대"
-            className="w-full rounded-2xl border border-white/45 bg-white/70 px-3.5 py-3 text-[13px] font-semibold text-gray-900 outline-none backdrop-blur-md transition-colors focus:border-primary-400"
-          />
-          <button
-            onClick={() => setShowMapPicker(true)}
-            className="mt-1.5 w-full rounded-2xl border border-dashed border-white/55 bg-white/64 py-2.5 text-[12px] font-bold text-gray-500 backdrop-blur-md"
-          >
-            <MapPin size={14} className="inline -mt-0.5" /> 지도에서 장소 선택하기
-          </button>
-          <p className="text-[10px] font-semibold text-gray-400 mt-1">
-            {coords
-              ? `선택된 좌표: ${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`
-              : '지도를 열어 위치를 선택해주세요'}
-          </p>
+          <LocationSearch selected={selectedPlace} onSelect={setSelectedPlace} />
         </motion.div>
 
         <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={4} className="mb-4">
@@ -387,15 +352,6 @@ export default function RaidCreatePage() {
         )}
       </AnimatePresence>
 
-      <MapPickerModal
-        open={showMapPicker}
-        initialCoords={coords}
-        onClose={() => setShowMapPicker(false)}
-        onConfirm={(picked) => {
-          setCoords(picked)
-          setShowMapPicker(false)
-        }}
-      />
     </div>
   )
 }

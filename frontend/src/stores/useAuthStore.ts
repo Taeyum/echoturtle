@@ -37,10 +37,12 @@ export const useAuthStore = create<AuthState>()(
       name: 'echoturtle-auth',
       // 개발 환경: accessToken도 persist (새로고침 후 MSW 테스트 가능)
       // 프로덕션: accessToken은 메모리에만 유지
-      partialize: (state) =>
-        import.meta.env.DEV
-          ? { accessToken: state.accessToken, refreshToken: state.refreshToken, user: state.user, signupStatus: state.signupStatus }
-          : { refreshToken: state.refreshToken, user: state.user, signupStatus: state.signupStatus },
+      partialize: (state) => ({ refreshToken: state.refreshToken, user: state.user, signupStatus: state.signupStatus }),
+      merge: (persisted, current) => ({
+        ...current,
+        ...(persisted as Partial<AuthState>),
+        accessToken: null,
+      }),
     },
   ),
 )

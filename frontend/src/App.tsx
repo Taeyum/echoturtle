@@ -1,5 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useState, useEffect } from 'react'
+import axios from 'axios'
 import { ROUTES } from '@/constants/routes'
 import { useAuthStore } from '@/stores/useAuthStore'
 
@@ -23,6 +25,38 @@ import NotificationPage     from '@/pages/notification/NotificationPage'
 // Layout
 import BottomNav from '@/components/common/BottomNav'
 import GlobalHeader from '@/components/common/GlobalHeader'
+
+/** 앱 시작 시 refreshToken → accessToken 재발급 후 렌더 */
+function AuthInitializer({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false)
+  const { refreshToken, setTokens, logout } = useAuthStore()
+
+  useEffect(() => {
+    if (!refreshToken) {
+      setReady(true)
+      return
+    }
+    axios
+      .post(
+        `${import.meta.env.VITE_API_BASE_URL ?? '/api/v1'}/auth/token/refresh`,
+        { refreshToken },
+        { withCredentials: true },
+      )
+      .then(({ data }) => {
+        setTokens(data.accessToken, data.refreshToken ?? refreshToken)
+      })
+      .catch(() => {
+        logout()
+      })
+      .finally(() => {
+        setReady(true)
+      })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  if (!ready) return null
+  return <>{children}</>
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -118,7 +152,9 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <Layout />
+        <AuthInitializer>
+          <Layout />
+        </AuthInitializer>
       </BrowserRouter>
     </QueryClientProvider>
   )

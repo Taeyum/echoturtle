@@ -4,6 +4,7 @@ import { ApiError, type ProblemDetail } from '@/types/error'
 
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api/v1',
+  withCredentials: true,
   timeout: 10000,
   headers: { 'Content-Type': 'application/json' },
 })
@@ -75,6 +76,7 @@ apiClient.interceptors.response.use(
       const { data } = await axios.post(
         `${import.meta.env.VITE_API_BASE_URL ?? '/api/v1'}/auth/token/refresh`,
         { refreshToken },
+        { withCredentials: true },
       )
 
       // 신규 응답 shape: { accessToken, refreshToken, tokenType, expiresIn, reuseDetected, invalidateGuestSession }
