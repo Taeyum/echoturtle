@@ -13,6 +13,7 @@ export const ROUTES = {
   SIGNUP:            '/signup',
   SIGNUP_NICKNAME:   '/signup/nickname',
   MY_INFO:           '/myinfo',
+  NOTIFICATIONS:     '/notifications',
 } as const
 
 export const buildRoute = {

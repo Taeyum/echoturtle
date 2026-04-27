@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Settings } from 'lucide-react'
 import { turtleApi } from '@/api/turtle'
-import { toMyTurtle, toTurtleActivities, toTurtleBadges } from '@/api/mappers/turtleMapper'
+import { toMyTurtle, toTurtleActivities, toTurtleBadges, toWeeklyRanking } from '@/api/mappers/turtleMapper'
 import { POINTS, TURTLE_STAGES } from '@/constants/turtle'
 import { ROUTES } from '@/constants/routes'
 import TurtleIcon from '@/components/common/TurtleIcon'
-import type { TurtleActivity, TurtleBadge, TurtleStage } from '@/types/turtle'
+import type { TurtleActivity, TurtleBadge, TurtleStage, WeeklyRankingEntry } from '@/types/turtle'
 import backgroundPng from '@/assets/background.png'
 
 const fadeUp = {
@@ -33,6 +33,15 @@ function badgeFallbackLabel(code: string) {
   return code.slice(0, 1).toUpperCase()
 }
 
+function getCurrentWeekStart() {
+  const now = new Date()
+  const day = now.getDay()
+  const diff = day === 0 ? -6 : 1 - day
+  const monday = new Date(now)
+  monday.setDate(now.getDate() + diff)
+  return monday.toISOString().slice(0, 10)
+}
+
 export default function MyTurtlePage() {
   const navigate = useNavigate()
 
@@ -49,6 +58,14 @@ export default function MyTurtlePage() {
   const badgesQuery = useQuery({
     queryKey: ['turtles', 'me', 'badges'],
     queryFn: () => turtleApi.getBadges().then((r) => toTurtleBadges(r.data)),
+  })
+
+  const rankingQuery = useQuery({
+    queryKey: ['rankings', 'weekly', getCurrentWeekStart()],
+    queryFn: () =>
+      turtleApi
+        .getWeeklyRanking({ weekStart: getCurrentWeekStart(), size: 20 })
+        .then((r) => toWeeklyRanking(r.data)),
   })
 
   if (turtleQuery.isLoading) return <TurtleSkeleton />
@@ -199,6 +216,13 @@ export default function MyTurtlePage() {
         </motion.section>
 
         <div className="mt-4 space-y-4">
+          <RankingSection
+            rankings={rankingQuery.data ?? []}
+            turtleUserId={turtle.turtleId}
+            isLoading={rankingQuery.isLoading}
+            isError={rankingQuery.isError}
+          />
+
           <BadgeSection badges={badges} isLoading={badgesQuery.isLoading} isError={badgesQuery.isError} />
 
           <motion.section
@@ -227,6 +251,69 @@ export default function MyTurtlePage() {
         </div>
       </div>
     </div>
+  )
+}
+
+function RankingSection({
+  rankings,
+  turtleUserId,
+  isLoading,
+  isError,
+}: {
+  rankings: WeeklyRankingEntry[]
+  turtleUserId: string
+  isLoading: boolean
+  isError: boolean
+}) {
+  const topRankings = rankings.slice(0, 3)
+  const myRanking = rankings.find((entry) => entry.userId === turtleUserId) ?? null
+
+  return (
+    <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={2}>
+      <div className="mb-2 flex items-center justify-between px-1">
+        <h3 className="inline-flex items-center rounded-full border border-amber-200/80 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-amber-700 shadow-[0_8px_18px_rgba(245,158,11,0.08)]">
+          주간 랭킹
+        </h3>
+        {myRanking && <span className="text-[11px] font-bold text-slate-500">내 순위 {myRanking.rank}위</span>}
+      </div>
+      <div className="rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+        {isLoading && <p className="py-6 text-center text-[12px] font-medium text-slate-300">랭킹을 불러오는 중이에요.</p>}
+        {isError && <p className="py-6 text-center text-[12px] font-medium text-red-400">랭킹을 불러오지 못했어요.</p>}
+        {!isLoading && !isError && topRankings.length === 0 && (
+          <p className="py-6 text-center text-[12px] font-medium text-slate-300">아직 집계된 랭킹이 없어요.</p>
+        )}
+        {!isLoading && !isError && topRankings.length > 0 && (
+          <div className="space-y-3">
+            {topRankings.map((entry) => {
+              const isMe = entry.userId === turtleUserId
+
+              return (
+                <div
+                  key={entry.userId}
+                  className={`flex items-center justify-between rounded-[20px] px-3.5 py-3 ${
+                    isMe ? 'bg-emerald-50/90 ring-1 ring-emerald-200/70' : 'bg-white/72'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-[11px] font-extrabold text-white">
+                      {entry.rank}
+                    </div>
+                    <div>
+                      <p className="text-[13px] font-bold text-slate-800">
+                        {entry.nickname}
+                        {isMe ? ' · 나' : ''}
+                      </p>
+                      <p className="text-[10px] font-semibold text-slate-400">이번 주 누적 포인트</p>
+                    </div>
+                  </div>
+                  <span className="text-[13px] font-extrabold text-emerald-600">{entry.points.toLocaleString()}P</span>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </motion.section>
   )
 }
 

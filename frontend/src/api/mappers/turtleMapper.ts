@@ -7,6 +7,8 @@ import type {
   TurtleBadgeResponse,
   TurtleStage,
   TurtleStatsResponse,
+  WeeklyRankingEntry,
+  WeeklyRankingResponse,
 } from '@/types/turtle'
 
 function resolveStage(level: number): TurtleStage {
@@ -51,5 +53,14 @@ export function toTurtleBadges(res: TurtleBadgeResponse[]): TurtleBadge[] {
     pointThreshold: badge.pointThreshold,
     earned: badge.owned,
     earnedAt: badge.awardedAt,
+  }))
+}
+
+export function toWeeklyRanking(res: WeeklyRankingResponse): WeeklyRankingEntry[] {
+  return res.entries.map((entry) => ({
+    userId: entry.userId,
+    nickname: entry.nickname,
+    rank: entry.rank,
+    points: entry.points,
   }))
 }

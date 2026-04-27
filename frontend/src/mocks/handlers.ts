@@ -1,11 +1,8 @@
-import { http, HttpResponse } from 'msw'
+﻿import { http, HttpResponse } from 'msw'
 import {
   mockCurrentRaid,
   mockHomeActiveResponse,
   mockHomeIdleResponse,
-  mockTurtleActivities,
-  mockTurtleBadges,
-  mockTurtleStats,
   mockUpcomingRaid,
 } from './data'
 import type { ParticipationResponse } from '@/types/participation'
@@ -320,54 +317,7 @@ export const handlers = [
     }),
   ),
 
-  http.get(`${BASE}/turtles/me`, () => HttpResponse.json(mockTurtleStats)),
-  http.get(`${BASE}/turtles/me/activities`, () => HttpResponse.json(mockTurtleActivities)),
-  http.get(`${BASE}/turtles/me/badges`, () => HttpResponse.json(mockTurtleBadges)),
 
-  http.get(`${BASE}/users/me`, () =>
-    HttpResponse.json({
-      userId: 'user-001',
-      nickname: '테스트유저',
-      socialProvider: 'kakao',
-      socialEmail: 'test@kakao.com',
-      createdAt: new Date().toISOString(),
-      notificationSettings: {
-        raidStart: true,
-        pointsEarned: true,
-        raidEnd: false,
-      },
-    }),
-  ),
-  http.patch(`${BASE}/users/me/nickname`, async ({ request }) => {
-    const body = await request.json() as { nickname: string }
-    return HttpResponse.json({ userId: 'user-001', nickname: body.nickname })
-  }),
-  http.patch(`${BASE}/users/me/notifications`, () => HttpResponse.json({ success: true })),
-  http.delete(`${BASE}/users/me`, () => HttpResponse.json({ success: true })),
-
-  http.get(`${BASE}/notifications/unread-count`, () => HttpResponse.json({ count: 0 })),
-  http.get(`${BASE}/notifications`, () =>
-    HttpResponse.json({
-      items: [
-        {
-          notificationId: 'n1',
-          type: 'raid_start',
-          title: '클린업 시작!',
-          body: '광안리 해변 대청소가 시작됐어요',
-          linkUrl: '/raid/raid-001',
-          isRead: false,
-          readAt: null,
-          createdAt: new Date(Date.now() - 1800000).toISOString(),
-        },
-      ],
-      totalCount: 1,
-      page: 1,
-      size: 20,
-      hasNext: false,
-    }),
-  ),
-  http.patch(`${BASE}/notifications/:notificationId/read`, () => HttpResponse.json({ success: true })),
-  http.post(`${BASE}/notifications/read-all`, () => HttpResponse.json({ success: true })),
 
   http.post(`${BASE}/push/subscriptions`, () =>
     HttpResponse.json({
