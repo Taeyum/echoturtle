@@ -1,13 +1,13 @@
-﻿import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronLeft, Plus, Check } from 'lucide-react'
-import { raidApi, type ChatPhotoResponse } from '@/api/raid'
+import { recordApi } from '@/api/record'
 import { useAuthStore } from '@/stores/useAuthStore'
 import TurtleIcon from '@/components/common/TurtleIcon'
 import UploadSheet from '@/components/modals/UploadSheet'
-import type { Raid } from '@/types'
+import type { ChatPhotoResponse, CitizenRecordDetail, CitizenRecordParticipant } from '@/types'
 
 const BANNER_GRADIENTS = [
   'linear-gradient(135deg, #0F6E56 0%, #1D9E75 50%, #5DCAA5 100%)',
@@ -34,18 +34,50 @@ export default function UserRecordDetailPage() {
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
   const [showUpload, setShowUpload] = useState(false)
   const [uploadDoneToast, setUploadDoneToast] = useState(false)
+  const [photoSrcMap, setPhotoSrcMap] = useState<Record<string, string>>({})
 
-  const { data: raid } = useQuery<Raid>({
-    queryKey: ['user-raid', id],
-    queryFn: () => raidApi.getUserRaidDetail(id!).then((r) => r.data),
+  const { data: raid } = useQuery<CitizenRecordDetail>({
+    queryKey: ['record', 'citizen', id],
+    queryFn: () => recordApi.getCitizenRecordDetail(id!).then((r) => r.data),
     enabled: !!id,
   })
 
   const { data: photosData } = useQuery<{ photos: ChatPhotoResponse[] }>({
-    queryKey: ['user-raid', id, 'photos'],
-    queryFn: () => raidApi.getUserRaidPhotos(id!).then((r) => ({ photos: r.data.photos })),
+    queryKey: ['record', 'citizen', id, 'photos'],
+    queryFn: () => recordApi.getRaidPhotos(id!).then((r) => ({ photos: r.data.photos })),
     enabled: !!id,
   })
+
+  useEffect(() => {
+    if (!photosData?.photos.length) {
+      setPhotoSrcMap({})
+      return
+    }
+
+    let disposed = false
+    const objectUrls: string[] = []
+
+    void Promise.all(
+      photosData.photos.map(async (photo) => {
+        try {
+          const res = await recordApi.getPhotoBlob(photo.imageUrl)
+          const objectUrl = URL.createObjectURL(res.data)
+          objectUrls.push(objectUrl)
+          return [photo.photoId, objectUrl] as const
+        } catch {
+          return [photo.photoId, photo.imageUrl] as const
+        }
+      }),
+    ).then((entries) => {
+      if (disposed) return
+      setPhotoSrcMap(Object.fromEntries(entries))
+    })
+
+    return () => {
+      disposed = true
+      objectUrls.forEach((url) => URL.revokeObjectURL(url))
+    }
+  }, [photosData?.photos])
 
   if (!raid) {
     return (
@@ -61,11 +93,11 @@ export default function UserRecordDetailPage() {
   }
 
   const photos = photosData?.photos ?? []
+  const participants: CitizenRecordParticipant[] = raid.participants ?? []
   const bannerGradient = BANNER_GRADIENTS[raid.raidId.charCodeAt(raid.raidId.length - 1) % BANNER_GRADIENTS.length]
 
   return (
     <div className="flex flex-col min-h-full bg-gray-50">
-      {/* Header */}
       <header className="flex items-center h-14 px-4 bg-white border-b border-gray-100">
         <button onClick={() => navigate(-1)} className="mr-3">
           <ChevronLeft size={22} className="text-gray-600" />
@@ -76,7 +108,6 @@ export default function UserRecordDetailPage() {
       </header>
 
       <div className="flex-1 overflow-y-auto pb-24">
-        {/* Banner */}
         <motion.div
           variants={fadeUp} initial="hidden" animate="visible" custom={0}
           className="relative h-[140px] flex items-center justify-center overflow-hidden"
@@ -87,7 +118,7 @@ export default function UserRecordDetailPage() {
             animate={{ y: [0, -5, 0], rotate: [0, 3, -3, 0] }}
             transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
           >
-            {raid.emoji ?? '🌊'}
+            🌊
           </motion.span>
           <div className="absolute bottom-4 left-5 right-5">
             <p className="text-[16px] font-extrabold text-white drop-shadow-sm">{raid.title}</p>
@@ -98,7 +129,6 @@ export default function UserRecordDetailPage() {
           </div>
         </motion.div>
 
-        {/* Stats cards */}
         <motion.div
           variants={fadeUp} initial="hidden" animate="visible" custom={1}
           className="grid grid-cols-3 gap-2.5 px-4 py-4"
@@ -117,7 +147,6 @@ export default function UserRecordDetailPage() {
           </div>
         </motion.div>
 
-        {/* Description */}
         {raid.description && (
           <motion.div
             variants={fadeUp} initial="hidden" animate="visible" custom={2}
@@ -130,7 +159,6 @@ export default function UserRecordDetailPage() {
           </motion.div>
         )}
 
-        {/* Photos */}
         <motion.div
           variants={fadeUp} initial="hidden" animate="visible" custom={3}
           className="mx-4 bg-white rounded-2xl border border-gray-100 shadow-card p-5 mb-3"
@@ -152,13 +180,12 @@ export default function UserRecordDetailPage() {
           <div className="grid grid-cols-3 gap-2">
             {photos.map((photo) => (
               <div key={photo.photoId} className="relative aspect-square rounded-xl overflow-hidden bg-gray-100">
-                <img src={photo.imageUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
+                <img src={photoSrcMap[photo.photoId] ?? photo.imageUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
                 {photo.visibility === 'PARTICIPANTS_ONLY' && (
                   <div className="absolute top-1.5 right-1.5 bg-black/50 backdrop-blur-sm rounded-md px-1.5 py-0.5 text-[9px] font-bold text-white">🔒</div>
                 )}
               </div>
             ))}
-            {/* 업로드 추가 칸 */}
             {isLoggedIn && (
               <button
                 onClick={() => setShowUpload(true)}
@@ -178,29 +205,24 @@ export default function UserRecordDetailPage() {
           </div>
         </motion.div>
 
-        {/* Participants */}
         <motion.div
           variants={fadeUp} initial="hidden" animate="visible" custom={4}
           className="mx-4 bg-white rounded-2xl border border-gray-100 shadow-card p-5"
         >
           <h3 className="text-[15px] font-extrabold text-gray-900 mb-3">참여자</h3>
           <div className="flex flex-wrap gap-2">
-            {[
-              { name: raid.hostNickname ?? '호스트', isHost: true },
-              { name: '바다지킴이', isHost: false },
-              { name: '초록이', isHost: false },
-            ].map((member, i) => (
+            {participants.map((member, i) => (
               <div
-                key={i}
+                key={member.participationId || `${member.userId}-${i}`}
                 className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-bold ${
-                  member.isHost
+                  member.userId === raid.hostUserId
                     ? 'bg-primary-50 text-primary-700 border border-primary-200'
                     : 'bg-gray-50 text-gray-600 border border-gray-100'
                 }`}
               >
                 <TurtleIcon size={16} />
-                {member.name}
-                {member.isHost && (
+                {member.user.nickname}
+                {member.userId === raid.hostUserId && (
                   <span className="text-[9px] bg-primary-500 text-white px-1.5 py-0.5 rounded-full">주최</span>
                 )}
               </div>
@@ -209,13 +231,9 @@ export default function UserRecordDetailPage() {
         </motion.div>
       </div>
 
-      {/* 사진 업로드 시트 */}
       <UploadSheet
         open={showUpload}
         raidId={id!}
-        raidType="CITIZEN"
-        lat={raid.lat}
-        lng={raid.lng}
         onClose={() => setShowUpload(false)}
         onSuccess={() => {
           setShowUpload(false)
@@ -224,7 +242,6 @@ export default function UserRecordDetailPage() {
         }}
       />
 
-      {/* 업로드 완료 토스트 */}
       <AnimatePresence>
         {uploadDoneToast && (
           <motion.div
@@ -242,4 +259,3 @@ export default function UserRecordDetailPage() {
     </div>
   )
 }
-

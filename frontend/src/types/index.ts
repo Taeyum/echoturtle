@@ -123,6 +123,78 @@ export interface HeatmapPoint {
   category: TrashCategory
 }
 
+export interface HeatmapTile {
+  tileId: string
+  latitude: number
+  longitude: number
+  density: 'LOW' | 'MEDIUM' | 'HIGH'
+  count: number
+}
+
+export interface HeatmapCollectionItem {
+  type: 'CIGARETTE' | 'PLASTIC' | 'CAN' | 'VINYL' | 'GENERAL'
+  count: number
+  percent: number
+}
+
+export interface HeatmapDetailResponse {
+  raidId: string
+  raidTitle: string
+  date: string
+  summary: {
+    totalCount: number
+    participants: number
+    tileCount: number
+    uncollected: number
+  }
+  tiles: HeatmapTile[]
+  collectionByType: HeatmapCollectionItem[]
+}
+
+export interface RecordListItem {
+  raidId: string
+  title: string
+  location: string
+  scheduledAt: string
+  status: RaidStatus
+  raidType: RaidType
+  participantCount: number
+  collectedCount: number
+  uncollectedCount: number
+  hostNickname?: string | null
+}
+
+export interface CitizenRecordParticipant {
+  participationId: string
+  raidId: string
+  userId: string
+  user: {
+    id: string
+    accountState: 'GUEST' | 'REGISTERED'
+    role: string | null
+    nickname: string
+  }
+  actorStateAtCreation: 'GUEST' | 'REGISTERED'
+  status: 'APPLIED' | 'VERIFIED' | 'COMPLETED' | 'CANCELLED'
+  verifiedAt: string | null
+}
+
+export interface CitizenRecordDetail {
+  raidId: string
+  raidType: 'CITIZEN'
+  title: string
+  description: string
+  location: string
+  lat: number
+  lng: number
+  status: RaidStatus
+  scheduledAt: string
+  participantCount: number
+  hostUserId?: string
+  hostNickname?: string
+  participants: CitizenRecordParticipant[]
+}
+
 // ===== RaidPhoto =====
 export type Visibility = 'PUBLIC' | 'PARTICIPANTS_ONLY'
 
@@ -135,6 +207,13 @@ export interface RaidPhoto {
   createdAt: string
   imageUrl: string
   thumbnailUrl: string
+}
+
+export interface ChatPhotoResponse {
+  photoId: string
+  imageUrl: string
+  visibility: Visibility
+  uploadedAt: string
 }
 
 // ===== Home =====
@@ -172,10 +251,11 @@ export interface ApiError {
 
 // ===== 공유 =====
 export interface ShareResponse {
+  participationId: string
   raidId: string
   shareTitle: string
   shareText: string
-  shareImageUrl: string
+  shareImageUrl: string | null
   raidStats: {
     collectedCount: number
     participantCount: number

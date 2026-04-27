@@ -8,7 +8,7 @@ export const ROUTES = {
   RAID_DETAIL:       '/raid/:id',
   RAID_CREATE:       '/raid/create',
   TURTLE:            '/turtle',
-  SHARE:             '/share/:raidId',
+  SHARE:             '/share/:participationId',
   LOGIN:             '/login',
   SIGNUP:            '/signup',
   SIGNUP_NICKNAME:   '/signup/nickname',
@@ -19,5 +19,5 @@ export const buildRoute = {
   recordDetail:    (id: string) => `/record/${id}`,
   userRecord:      (id: string) => `/record/user/${id}`,
   raidDetail:      (id: string) => `/raid/${id}`,
-  share:           (raidId: string) => `/share/${raidId}`,
+  share:           (participationId: string) => `/share/${participationId}`,
 }

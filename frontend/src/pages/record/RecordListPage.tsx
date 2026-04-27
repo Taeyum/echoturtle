@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
-import { raidApi } from '@/api/raid'
+import { recordApi } from '@/api/record'
 import { buildRoute } from '@/constants/routes'
 import { MapPin } from 'lucide-react'
-import type { Raid, PagedResponse } from '@/types'
+import type { PagedResponse, RecordListItem } from '@/types'
 import backgroundPng from '@/assets/background.png'
 import turtleDefaultImage from '@/assets/turtle_default.png'
 
@@ -39,14 +39,14 @@ export default function RecordListPage() {
   const navigate = useNavigate()
   const [tab, setTab] = useState<'official' | 'user'>('official')
 
-  const { data: officialData, isLoading: loadingOfficial } = useQuery<PagedResponse<Raid>>({
-    queryKey: ['raids', 'ended'],
-    queryFn: () => raidApi.getOfficialRaids({ status: 'COMPLETED', page: 1, size: 50 }),
+  const { data: officialData, isLoading: loadingOfficial } = useQuery<PagedResponse<RecordListItem>>({
+    queryKey: ['record', 'official'],
+    queryFn: () => recordApi.getOfficialRecords({ page: 0, size: 50 }),
   })
 
-  const { data: userData, isLoading: loadingUser } = useQuery<PagedResponse<Raid>>({
-    queryKey: ['user-raids', 'ended'],
-    queryFn: () => raidApi.getCitizenRaids({ status: 'COMPLETED', page: 1, size: 50 }),
+  const { data: userData, isLoading: loadingUser } = useQuery<PagedResponse<RecordListItem>>({
+    queryKey: ['record', 'citizen'],
+    queryFn: () => recordApi.getCitizenRecords({ page: 0, size: 50 }),
   })
 
   const officialRaids = officialData?.items ?? []

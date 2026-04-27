@@ -177,14 +177,6 @@ export const handlers = [
     )
   }),
 
-  http.get(`${BASE}/raids/:raidId/heatmap`, () =>
-    HttpResponse.json([
-      { lat: 35.1531, lng: 129.1185, weight: 9, category: 'cigarette' },
-      { lat: 35.1540, lng: 129.1192, weight: 8, category: 'plastic' },
-      { lat: 35.1527, lng: 129.1178, weight: 7, category: 'can' },
-    ]),
-  ),
-
   http.post(`${BASE}/raids/:raidId/participations`, ({ params }) => {
     const participation = {
       id: `part-${Date.now()}`,

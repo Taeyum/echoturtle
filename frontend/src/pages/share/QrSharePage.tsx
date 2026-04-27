@@ -3,15 +3,29 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Link2, Check, ChevronLeft } from 'lucide-react'
+import { participationApi } from '@/api/participation'
+import { recordApi } from '@/api/record'
 import { raidApi } from '@/api/raid'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROUTES } from '@/constants/routes'
 import TurtleIcon from '@/components/common/TurtleIcon'
-import type { Raid } from '@/types'
+import type { Raid, ShareResponse } from '@/types'
 
 interface LocationState {
   pointsEarned?: number
   isGuest?: boolean
+}
+
+declare global {
+  interface Window {
+    Kakao?: {
+      isInitialized: () => boolean
+      init: (key: string) => void
+      Share: {
+        sendDefault: (payload: Record<string, unknown>) => void
+      }
+    }
+  }
 }
 
 const fadeUp = {
@@ -33,34 +47,79 @@ function StatCard({ value, label, color = 'text-gray-900' }: { value: number | s
 }
 
 export default function QrSharePage() {
-  const { raidId } = useParams<{ raidId: string }>()
+  const { participationId } = useParams<{ participationId: string }>()
   const navigate = useNavigate()
   const location = useLocation()
   const state = location.state as LocationState | null
 
   const user = useAuthStore((s) => s.user)
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
-
-  const isGuest = state?.isGuest ?? !isLoggedIn
-  const pointsEarned = state?.pointsEarned ?? 0
   const [copied, setCopied] = useState(false)
 
-  const { data: raid } = useQuery<Raid>({
-    queryKey: ['raid', raidId],
-    queryFn: () => raidApi.getDetail(raidId!).then((r) => r.data),
-    enabled: !!raidId,
+  const { data: shareCard } = useQuery<ShareResponse>({
+    queryKey: ['participation', participationId, 'share-card'],
+    queryFn: () => recordApi.getShareCard(participationId!).then((r) => r.data),
+    enabled: !!participationId,
   })
 
+  const { data: participation } = useQuery({
+    queryKey: ['participation', participationId, 'detail'],
+    queryFn: () => participationApi.getById(participationId!).then((r) => r.data),
+    enabled: !!participationId,
+  })
+
+  const { data: raid } = useQuery<Raid>({
+    queryKey: ['raid', participation?.raidId],
+    queryFn: () => raidApi.getDetail(participation!.raidId).then((r) => r.data),
+    enabled: !!participation?.raidId,
+  })
+
+  const resolvedGuest = state?.isGuest ?? (participation ? participation.actorStateAtCreation === 'GUEST' : !isLoggedIn)
+  const pointsEarned = state?.pointsEarned ?? 0
+
   const stats = {
-    collectedCount: raid?.collectedCount ?? 0,
-    participantCount: raid?.participantCount ?? 0,
-    turtlesSaved: raid?.collectedCount ?? 0,
+    collectedCount: shareCard?.raidStats.collectedCount ?? raid?.collectedCount ?? 0,
+    participantCount: shareCard?.raidStats.participantCount ?? raid?.participantCount ?? 0,
+    turtlesSaved: shareCard?.raidStats.turtlesSaved ?? raid?.collectedCount ?? 0,
   }
+
   const motivationMsg =
-    stats.turtlesSaved > 0
-      ? `오늘 거북이가 바다거북 ${stats.turtlesSaved.toLocaleString()}마리를 지켰어요 🐢`
-      : '환경을 지켜주셔서 감사해요 🐢'
-  const copyText = `오늘 EchoTurtle 클린업에 참여했어요! 🐢 ${window.location.href}`
+    shareCard?.motivationMessage
+    ?? (stats.turtlesSaved > 0
+      ? `오늘 거북이가 바다거북이 ${stats.turtlesSaved.toLocaleString()}마리를 지켰어요 🐢`
+      : '환경을 지켜주셔서 감사해요 🐢')
+
+  const copyText = shareCard?.copyText ?? `${shareCard?.shareTitle ?? 'EchoTurtle 클린업'} ${window.location.href}`
+  const nickname = resolvedGuest ? '익명 참여자' : (user?.nickname ?? '참여자')
+
+  async function loadKakaoSdk() {
+    const kakaoKey = import.meta.env.VITE_KAKAO_JAVASCRIPT_KEY as string | undefined
+    if (!kakaoKey) return null
+    if (window.Kakao?.isInitialized()) return window.Kakao
+
+    await new Promise<void>((resolve, reject) => {
+      const existing = document.querySelector<HTMLScriptElement>('script[data-kakao-sdk="true"]')
+      if (existing) {
+        existing.addEventListener('load', () => resolve(), { once: true })
+        existing.addEventListener('error', () => reject(new Error('KAKAO_SDK_LOAD_FAILED')), { once: true })
+        return
+      }
+
+      const script = document.createElement('script')
+      script.src = 'https://developers.kakao.com/sdk/js/kakao.min.js'
+      script.async = true
+      script.dataset.kakaoSdk = 'true'
+      script.onload = () => resolve()
+      script.onerror = () => reject(new Error('KAKAO_SDK_LOAD_FAILED'))
+      document.head.appendChild(script)
+    })
+
+    if (!window.Kakao) return null
+    if (!window.Kakao.isInitialized()) {
+      window.Kakao.init(kakaoKey)
+    }
+    return window.Kakao
+  }
 
   async function handleCopy() {
     try {
@@ -77,15 +136,15 @@ export default function QrSharePage() {
       if (navigator.share) {
         try {
           await navigator.share({
-            title: '오늘 EchoTurtle 클린업에 참여했어요! 🐢',
-            text: '환경 지킴 캠페인에 동참했어요.',
+            title: shareCard?.shareTitle ?? '오늘 EchoTurtle 클린업에 참여했어요! 🐢',
+            text: shareCard?.shareText ?? '환경 지킴 캠페인에 동참했어요.',
             url: window.location.href,
           })
         } catch {
           // user cancelled
         }
       } else {
-        handleCopy()
+        await handleCopy()
       }
       return
     }
@@ -96,11 +155,41 @@ export default function QrSharePage() {
     }
 
     if (platform === 'kakao') {
-      window.location.href = 'kakaotalk://share'
+      try {
+        const kakao = await loadKakaoSdk()
+        if (!kakao) {
+          await handleCopy()
+          return
+        }
+
+        kakao.Share.sendDefault({
+          objectType: 'feed',
+          content: {
+            title: raid?.title ?? shareCard?.shareTitle ?? 'EchoTurtle 클린업',
+            description: shareCard?.shareText ?? motivationMsg,
+            imageUrl: shareCard?.shareImageUrl
+              ? new URL(shareCard.shareImageUrl, window.location.origin).toString()
+              : `${window.location.origin}/favicon.ico`,
+            link: {
+              mobileWebUrl: window.location.href,
+              webUrl: window.location.href,
+            },
+          },
+          buttons: [
+            {
+              title: '공유 페이지 보기',
+              link: {
+                mobileWebUrl: window.location.href,
+                webUrl: window.location.href,
+              },
+            },
+          ],
+        })
+      } catch {
+        await handleCopy()
+      }
     }
   }
-
-  const nickname = isGuest ? '익명 참여자' : (user?.nickname ?? '참여자')
 
   return (
     <div className="flex min-h-full flex-col bg-gray-50">
@@ -131,7 +220,7 @@ export default function QrSharePage() {
           </motion.div>
           <p className="relative z-10 mb-1 text-[13px] font-bold text-white/70">캠페인 참여 완료</p>
           <p className="relative z-10 text-[22px] font-extrabold leading-snug text-white">
-            {raid?.title ?? '클린업 참여 인증'}
+            {raid?.title ?? shareCard?.shareTitle ?? '클린업 참여 인증'}
           </p>
           {raid?.location && (
             <p className="relative z-10 mt-1 text-[12px] font-semibold text-white/70">📍 {raid.location}</p>
@@ -140,7 +229,7 @@ export default function QrSharePage() {
 
         <div className="mt-4 space-y-4 px-4">
           <AnimatePresence>
-            {!isGuest && pointsEarned > 0 && (
+            {!resolvedGuest && pointsEarned > 0 && (
               <motion.div
                 initial={{ opacity: 0, scale: 0.85, y: -8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -233,7 +322,7 @@ export default function QrSharePage() {
             </div>
           </motion.div>
 
-          {isGuest && (
+          {resolvedGuest && (
             <motion.div
               variants={fadeUp}
               initial="hidden"
@@ -275,7 +364,7 @@ export default function QrSharePage() {
             variants={fadeUp}
             initial="hidden"
             animate="visible"
-            custom={isGuest ? 4 : 3}
+            custom={resolvedGuest ? 4 : 3}
             whileTap={{ scale: 0.97 }}
             onClick={() => navigate(ROUTES.HOME, { replace: true })}
             className="w-full rounded-xl border border-gray-200 bg-white py-4 text-[14px] font-bold text-gray-500 shadow-card transition-transform active:scale-[0.97]"
