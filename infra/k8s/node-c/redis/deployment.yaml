@@ -15,12 +15,12 @@ spec:
       labels:
         app: redis
     spec:
-      # nodeSelector:
-      #   role: cache
+      nodeSelector:
+        role: cache
       containers:
         - name: redis
-          image: redis:7-alpine
-          command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+          image: redis:7.4.1-alpine
+          command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
           ports:
             - containerPort: 6379
           resources:
