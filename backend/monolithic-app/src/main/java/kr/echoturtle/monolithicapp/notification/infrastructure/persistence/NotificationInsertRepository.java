@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.notification.infrastructure.persistence;
 
 import kr.echoturtle.monolithicapp.notification.domain.Notification;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -18,12 +19,12 @@ public interface NotificationInsertRepository {
     /**
      * 알림을 삽입하고 생성된 ID를 반환한다.
      *
-     * <p>dedup_key 충돌로 삽입이 무시된 경우 {@code null}을 반환한다.
-     * 호출자는 null 반환 시 idempotent skip으로 처리해야 한다.</p>
+     * <p>dedup_key 충돌로 삽입이 무시된 경우 {@code Optional.empty()}를 반환한다.
+     * 호출자는 empty 반환 시 idempotent skip으로 처리해야 한다.</p>
      *
      * @param notification 삽입할 알림 엔티티
-     * @return 삽입된 알림 ID; 충돌로 무시된 경우 null
+     * @return 삽입된 알림 ID; 충돌로 무시된 경우 empty
      * @since 2026-04-28
      */
-    UUID insertDedupOrReturnId(Notification notification);
+    Optional<UUID> insertOnConflictDoNothing(Notification notification);
 }

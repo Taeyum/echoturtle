@@ -1,98 +1,124 @@
 package kr.echoturtle.monolithicapp.notification.api;
 
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
-import kr.echoturtle.monolithicapp.notification.api.dto.NotificationActionResponse;
+import kr.echoturtle.monolithicapp.notification.api.dto.MarkReadResponse;
 import kr.echoturtle.monolithicapp.notification.api.dto.NotificationListResponse;
+import kr.echoturtle.monolithicapp.notification.api.dto.ReadAllResponse;
 import kr.echoturtle.monolithicapp.notification.api.dto.UnreadCountResponse;
+import kr.echoturtle.monolithicapp.notification.application.exception.InvalidNotificationQueryParameterException;
+import kr.echoturtle.monolithicapp.notification.application.service.NotificationFilter;
+import kr.echoturtle.monolithicapp.notification.application.service.NotificationQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Clock;
+import java.util.UUID;
+
 /**
- * 알림(notification) 도메인 stub 컨트롤러 — 정식 도메인 구현 전 프런트 200 응답을 보장하기 위한 임시 엔드포인트.
+ * 알림 inbox 컨트롤러.
  *
- * <p>정식 도메인(Entity/Repository/Service/이벤트 트리거)은 후속 이슈에서 구현 예정이다.</p>
+ * <p>인증된 사용자의 알림 목록 조회, 읽지 않은 알림 수 조회, 단건·일괄 읽음 처리를 제공한다.</p>
  *
- * <p>모든 엔드포인트는 인증을 요구한다 (SecurityConfig {@code anyRequest().authenticated()}).</p>
- *
- * <p>응답 스키마는 프런트 기대 스펙
- * ({@code frontend/src/types/index.ts} {@code Notification} / {@code PagedResponse<T>})에 정확히 맞춘다.</p>
- *
- * <p>planning alias 매핑을 통해 두 경로를 동시에 지원한다:</p>
- * <ul>
- *   <li>{@code GET  /api/v1/notifications/unread-count} + {@code GET  /notifications/unread-count}</li>
- *   <li>{@code GET  /api/v1/notifications} + {@code GET  /notifications}</li>
- *   <li>{@code PATCH /api/v1/notifications/{notificationId}/read} + {@code PATCH /notifications/{notificationId}/read}</li>
- *   <li>{@code POST /api/v1/notifications/read-all} + {@code POST /notifications/read-all}</li>
- * </ul>
- *
- * @since 2026-04-27
+ * @since 2026-04-28
  */
 @RestController
+@RequestMapping("/api/v1/notifications")
 @RequiredArgsConstructor
 public class NotificationController {
 
-    /**
-     * 읽지 않은 알림 수를 조회한다 (stub 응답이며 실제 데이터 처리는 후속 이슈).
-     *
-     * @param principal JWT로부터 주입된 사용자 principal
-     * @return 200 OK + 읽지 않은 알림 수 (항상 0)
-     * @since 2026-04-27
-     */
-    @GetMapping({"/api/v1/notifications/unread-count", "/notifications/unread-count"})
-    public ResponseEntity<UnreadCountResponse> getUnreadCount(
-            @AuthenticationPrincipal final UserPrincipal principal) {
-        return ResponseEntity.ok(new UnreadCountResponse(0));
-    }
+    private final NotificationQueryService notificationQueryService;
+    private final Clock systemClock;
 
     /**
-     * 알림 목록을 페이징 조회한다 (stub 응답이며 실제 데이터 처리는 후속 이슈).
+     * 사용자별 알림 inbox를 cursor 기반으로 조회한다.
      *
-     * @param principal JWT로부터 주입된 사용자 principal
-     * @param page      페이지 번호 (1-based, 기본값 1)
-     * @param size      페이지 크기 (기본값 20)
-     * @return 200 OK + 빈 알림 목록 응답
-     * @since 2026-04-27
+     * @param principal  인증된 사용자 principal
+     * @param cursor     이전 응답의 nextCursor (첫 페이지이면 생략)
+     * @param size       페이지 크기 (1~100, 기본값 20)
+     * @param filterParam 조회 필터 문자열 (ALL/UNREAD, 기본값 ALL)
+     * @return 알림 cursor 목록
+     * @throws InvalidNotificationQueryParameterException size 범위 초과 또는 허용되지 않는 filter 값인 경우
+     * @since 2026-04-28
      */
-    @GetMapping({"/api/v1/notifications", "/notifications"})
+    @GetMapping
     public ResponseEntity<NotificationListResponse> listNotifications(
             @AuthenticationPrincipal final UserPrincipal principal,
-            @RequestParam(defaultValue = "1") final int page,
-            @RequestParam(defaultValue = "20") final int size) {
-        return ResponseEntity.ok(NotificationListResponse.empty(page, size));
+            @RequestParam(required = false) final String cursor,
+            @RequestParam(defaultValue = "20") final int size,
+            @RequestParam(name = "filter", required = false) final String filterParam) {
+
+        final NotificationFilter filter = resolveFilter(filterParam);
+        final NotificationListResponse response = NotificationListResponse.from(
+                this.notificationQueryService.list(principal.userId(), filter, cursor, size));
+        return ResponseEntity.ok(response);
     }
 
     /**
-     * 특정 알림을 읽음 처리한다 (stub 응답이며 실제 데이터 처리는 후속 이슈).
+     * 사용자의 읽지 않은 알림 수를 반환한다.
      *
-     * @param principal      JWT로부터 주입된 사용자 principal
-     * @param notificationId 읽음 처리할 알림 식별자
-     * @return 200 OK + 성공 응답 (항상 success: true)
-     * @since 2026-04-27
+     * @param principal 인증된 사용자 principal
+     * @return 읽지 않은 알림 수
+     * @since 2026-04-28
      */
-    @PatchMapping({"/api/v1/notifications/{notificationId}/read", "/notifications/{notificationId}/read"})
-    public ResponseEntity<NotificationActionResponse> markAsRead(
-            @AuthenticationPrincipal final UserPrincipal principal,
-            @PathVariable final String notificationId) {
-        return ResponseEntity.ok(NotificationActionResponse.ok());
-    }
-
-    /**
-     * 모든 알림을 읽음 처리한다 (stub 응답이며 실제 데이터 처리는 후속 이슈).
-     *
-     * @param principal JWT로부터 주입된 사용자 principal
-     * @return 200 OK + 성공 응답 (항상 success: true)
-     * @since 2026-04-27
-     */
-    @PostMapping({"/api/v1/notifications/read-all", "/notifications/read-all"})
-    public ResponseEntity<NotificationActionResponse> markAllAsRead(
+    @GetMapping("/unread-count")
+    public ResponseEntity<UnreadCountResponse> getUnreadCount(
             @AuthenticationPrincipal final UserPrincipal principal) {
-        return ResponseEntity.ok(NotificationActionResponse.ok());
+        return ResponseEntity.ok(
+                UnreadCountResponse.from(this.notificationQueryService.unreadCount(principal.userId())));
+    }
+
+    /**
+     * 단건 알림을 읽음 처리한다.
+     *
+     * <p>이미 읽음 처리된 알림은 {@code alreadyRead=true}로 멱등 응답한다.</p>
+     *
+     * @param principal      인증된 사용자 principal
+     * @param notificationId 읽음 처리할 알림 식별자
+     * @return 읽음 처리 결과
+     * @since 2026-04-28
+     */
+    @PostMapping("/{notificationId}/read")
+    public ResponseEntity<MarkReadResponse> markAsRead(
+            @AuthenticationPrincipal final UserPrincipal principal,
+            @PathVariable final UUID notificationId) {
+        return ResponseEntity.ok(
+                MarkReadResponse.from(
+                        this.notificationQueryService.markRead(principal.userId(), notificationId, this.systemClock)));
+    }
+
+    /**
+     * 사용자의 모든 읽지 않은 알림을 일괄 읽음 처리한다.
+     *
+     * <p>이미 모두 읽은 상태에서 재호출하면 {@code updated=0}을 반환한다.</p>
+     *
+     * @param principal 인증된 사용자 principal
+     * @return 일괄 읽음 처리 결과
+     * @since 2026-04-28
+     */
+    @PostMapping("/read-all")
+    public ResponseEntity<ReadAllResponse> markAllAsRead(
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        return ResponseEntity.ok(
+                ReadAllResponse.from(
+                        this.notificationQueryService.markAllRead(principal.userId(), this.systemClock)));
+    }
+
+    private NotificationFilter resolveFilter(final String filterParam) {
+        if (filterParam == null || filterParam.isBlank()) {
+            return NotificationFilter.ALL;
+        }
+        try {
+            return NotificationFilter.valueOf(filterParam.toUpperCase());
+        } catch (final IllegalArgumentException e) {
+            throw new InvalidNotificationQueryParameterException(
+                    "허용되지 않는 filter 값입니다: " + filterParam + " (허용값: ALL, UNREAD)");
+        }
     }
 }
