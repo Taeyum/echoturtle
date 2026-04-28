@@ -25,6 +25,7 @@ jetson/
 - `libs`는 너무 큰 잡동사니 폴더가 되지 않도록 주기적으로 정리한다.
 - 패키지 전용 설정은 가능하면 각 패키지 안에 두고, 전역 설정만 `configs`에 둔다.
 - 로봇 프로파일 선택/로딩은 `libs/config/robot_config.py`를 사용한다.
+- 앱과 하드웨어 제어 라이브러리 사이의 use-case 계층은 `libs/services/`에 둔다.
 - 배선과 같은 Jetson 운영 문서는 `docs/`에서 관리한다.
 - Jetson에서 사용하는 고정 핀/채널 값의 원본은 [configs/hardware/pins.py](/home/jetson/S14P31C205/edge/jetson/configs/hardware/pins.py)에 둔다.
 - 문서 값을 먼저 수정하지 말고, 핀 변경이 있으면 `pins.py`를 먼저 수정한 뒤 관련 문서를 맞춘다.

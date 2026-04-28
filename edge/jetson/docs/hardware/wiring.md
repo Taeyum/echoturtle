@@ -162,3 +162,12 @@ GPS 콘솔은 [gps_console.py](/home/jetson/S14P31C205/edge/jetson/tests/manual/
 - Jetson-IO 설정 후 재부팅했는지 확인
 - Jetson-IO에서 함께 바뀐 그룹 핀은 "참고 상태"로 보고, 실제 배선은 사용 핀 기준으로 확인
 - PWM 핀과 GPIO 핀이 뒤바뀌지 않았는지 확인
+
+## Runtime Permission Notes
+
+- 기본 실행은 일반 사용자 권한(`.venv/bin/python ...`)을 권장한다.
+- UART/serial 장치 접근이 필요한 경우 사용자 계정을 `dialout` 그룹에 추가한다.
+  - 예: `sudo usermod -aG dialout jetson`
+  - 그룹 변경 후에는 재로그인(또는 재부팅)해야 반영된다.
+- GPIO 접근이 계속 실패하면 해당 장치 노드 권한(예: `/dev/gpiochip*`)과 udev 규칙을 점검한다.
+- `sudo` 실행은 임시 우회로만 사용하고, 장기 운영은 사용자 권한 설정으로 맞춘다.

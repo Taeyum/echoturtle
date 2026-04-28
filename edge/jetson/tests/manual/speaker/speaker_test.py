@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from pathlib import Path
 import subprocess
 import sys
 
@@ -14,10 +15,8 @@ from jetson.libs.config import DEFAULT_ROBOT_SELECTOR_PATH, load_robot_config
 from jetson.libs.control import BluetoothSpeakerConfig, BluetoothSpeakerDriver
 
 
-DEFAULT_SPEAKER_MAC = "41:42:B9:9E:7E:45"
-DEFAULT_SPEAKER_NAME = "M1"
-DEFAULT_WARMUP_SILENCE_MS = 700
-DEFAULT_VOLUME_PERCENT = 80
+JETSON_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_SOUND_PATH = "correct/correct.wav"
 
 
 def main() -> int:
@@ -60,31 +59,38 @@ def main() -> int:
     )
     parser.add_argument(
         "--sound-path",
-        default="/usr/share/sounds/alsa/Front_Center.wav",
+        default=None,
         help="WAV file used by --test-sound",
     )
     args = parser.parse_args()
     robot_config = load_robot_config(args.config)
     speaker_config = robot_config.speaker
-    mac = args.mac or speaker_config.get("device_mac") or DEFAULT_SPEAKER_MAC
-    name = args.name or speaker_config.get("device_name") or DEFAULT_SPEAKER_NAME
+    audio_config = robot_config.audio
+    sounds_root = _resolve_jetson_path(audio_config.get("sounds_root"), JETSON_ROOT / "configs" / "sounds")
+    default_sound_path = sounds_root / DEFAULT_SOUND_PATH
+    mac = args.mac or speaker_config.get("device_mac") or ""
+    name = args.name or speaker_config.get("device_name") or ""
     warmup_silence_ms = (
         args.warmup_silence_ms
         if args.warmup_silence_ms is not None
-        else int(speaker_config.get("warmup_silence_ms", DEFAULT_WARMUP_SILENCE_MS))
+        else int(speaker_config.get("warmup_silence_ms", 700))
     )
     volume_percent = (
         args.volume_percent
         if args.volume_percent is not None
-        else int(speaker_config.get("volume_percent", DEFAULT_VOLUME_PERCENT))
+        else int(speaker_config.get("volume_percent", 80))
     )
 
     driver = BluetoothSpeakerDriver(
         BluetoothSpeakerConfig(
             device_mac=mac,
             device_name=name,
+            command_timeout_s=float(speaker_config.get("command_timeout_s", 15.0)),
             warmup_silence_ms=warmup_silence_ms,
             volume_percent=volume_percent,
+            playback_poll_interval_s=float(audio_config.get("playback_poll_interval_s", 0.03)),
+            stop_wait_timeout_s=float(audio_config.get("stop_wait_timeout_s", 0.5)),
+            communicate_timeout_s=float(audio_config.get("communicate_timeout_s", 0.2)),
         )
     )
 
@@ -103,7 +109,8 @@ def main() -> int:
         driver.unmute()
         driver.set_volume()
         if args.test_sound:
-            driver.play_test_sound(args.sound_path)
+            sound_path = args.sound_path or str(default_sound_path)
+            driver.play_test_sound(sound_path)
 
     status = driver.status()
     print(
@@ -137,6 +144,15 @@ def ensure_pulseaudio() -> None:
 
 def _run(command: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, check=False, capture_output=True, text=True)
+
+
+def _resolve_jetson_path(raw_path: object, fallback: Path) -> Path:
+    if not raw_path:
+        return fallback.resolve()
+    candidate = Path(str(raw_path)).expanduser()
+    if candidate.is_absolute():
+        return candidate.resolve()
+    return (JETSON_ROOT / candidate).resolve()
 
 
 if __name__ == "__main__":

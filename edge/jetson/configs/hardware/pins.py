@@ -103,14 +103,14 @@ class ServoSlotConfig:
 
 @dataclass(frozen=True)
 class ServoWiringConfig:
-    neck_pan: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="neck_pan", channel=0))
-    neck_tilt: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="neck_tilt", channel=1))
+    head_x: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="head_x", channel=0))
+    head_y: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="head_y", channel=1))
     front_left_x: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="front_left_x", channel=2))
     front_left_y: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="front_left_y", channel=3))
     front_right_x: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="front_right_x", channel=4))
     front_right_y: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="front_right_y", channel=5))
-    rear_left_y: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="rear_left_y", channel=6))
-    rear_right_y: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="rear_right_y", channel=7))
+    rear_left_x: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="rear_left_x", channel=6))
+    rear_right_x: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="rear_right_x", channel=7))
 
 
 @dataclass(frozen=True)

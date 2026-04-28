@@ -5,8 +5,11 @@ from __future__ import annotations
 import subprocess
 import os
 import tempfile
+import threading
+import time
 import wave
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -18,6 +21,9 @@ class BluetoothSpeakerConfig:
     command_timeout_s: float = 15.0
     warmup_silence_ms: int = 700
     volume_percent: int | None = None
+    playback_poll_interval_s: float = 0.03
+    stop_wait_timeout_s: float = 0.5
+    communicate_timeout_s: float = 0.2
 
 
 @dataclass(frozen=True)
@@ -34,6 +40,8 @@ class BluetoothSpeakerDriver:
 
     def __init__(self, config: BluetoothSpeakerConfig):
         self.config = config
+        self._play_lock = threading.Lock()
+        self._active_play_process: subprocess.Popen[str] | None = None
 
     def pair(self) -> None:
         result = self._run("pair", self.config.device_mac)
@@ -106,14 +114,14 @@ class BluetoothSpeakerDriver:
         if result.returncode != 0:
             raise BluetoothSpeakerError.from_result("unmute", result)
 
-    def play_silence(self, duration_ms: int | None = None) -> None:
+    def play_silence(self, duration_ms: int | None = None, *, should_continue=None) -> None:
         duration = self.config.warmup_silence_ms if duration_ms is None else duration_ms
         if duration <= 0:
             return
 
         silence_path = _write_silence_wav(duration)
         try:
-            self._play_file(silence_path)
+            self._play_file(silence_path, should_continue=should_continue)
         finally:
             try:
                 os.remove(silence_path)
@@ -122,22 +130,86 @@ class BluetoothSpeakerDriver:
 
     def play_test_sound(
         self,
-        sound_path: str = "/usr/share/sounds/alsa/Front_Center.wav",
+        sound_path: str,
         *,
         warmup: bool = True,
+        should_continue=None,
     ) -> None:
-        if warmup:
-            self.play_silence()
-        self._play_file(sound_path)
+        self.play_wav(sound_path, warmup=warmup, should_continue=should_continue)
 
-    def _play_file(self, sound_path: str) -> None:
+    def play_wav(self, sound_path: str, *, warmup: bool = True, should_continue=None) -> None:
+        _validate_wav_file(sound_path)
+        if warmup:
+            self.play_silence(should_continue=should_continue)
+        self._play_file(sound_path, should_continue=should_continue)
+
+    def stop_playback(self) -> None:
+        with self._play_lock:
+            process = self._active_play_process
+            if process is None or process.poll() is not None:
+                self._active_play_process = None
+                return
+            process.terminate()
+            try:
+                process.wait(timeout=self.config.stop_wait_timeout_s)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=self.config.stop_wait_timeout_s)
+            finally:
+                self._active_play_process = None
+
+    def _play_file(self, sound_path: str, *, should_continue=None) -> None:
         sink = self.find_sink()
         command = ["paplay"]
         if sink:
             command.extend(["--device", sink])
         command.append(sound_path)
 
-        result = self._run_command(command)
+        if should_continue is not None and not should_continue():
+            raise BluetoothSpeakerInterrupted("Playback interrupted by a newer request.")
+
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        interrupted = False
+        stdout = ""
+        stderr = ""
+
+        with self._play_lock:
+            self._active_play_process = process
+
+        try:
+            while True:
+                if should_continue is not None and not should_continue():
+                    interrupted = True
+                    self.stop_playback()
+                    break
+
+                if process.poll() is not None:
+                    break
+                time.sleep(self.config.playback_poll_interval_s)
+
+            stdout, stderr = process.communicate(timeout=self.config.communicate_timeout_s)
+        except subprocess.TimeoutExpired:
+            interrupted = True
+            self.stop_playback()
+            stdout, stderr = process.communicate(timeout=self.config.communicate_timeout_s)
+        finally:
+            with self._play_lock:
+                if self._active_play_process is process:
+                    self._active_play_process = None
+
+        result = subprocess.CompletedProcess(
+            args=command,
+            returncode=process.returncode if process.returncode is not None else 1,
+            stdout=stdout,
+            stderr=stderr,
+        )
+        if interrupted:
+            raise BluetoothSpeakerInterrupted("Playback interrupted by a newer request.")
         if result.returncode != 0:
             raise BluetoothSpeakerError.from_result("play test sound", result)
 
@@ -183,6 +255,10 @@ class BluetoothSpeakerError(RuntimeError):
         return cls(f"Bluetooth speaker {action} failed: {details}")
 
 
+class BluetoothSpeakerInterrupted(BluetoothSpeakerError):
+    """Raised when a newer playback request interrupts the current one."""
+
+
 def _parse_info(output: str) -> dict[str, bool]:
     values: dict[str, bool] = {}
     for line in output.splitlines():
@@ -217,3 +293,16 @@ def _write_silence_wav(duration_ms: int) -> str:
         wav_file.writeframes(b"\x00" * frame_count * channels * sample_width)
 
     return path
+
+
+def _validate_wav_file(sound_path: str) -> None:
+    path = Path(sound_path).expanduser()
+    if path.suffix.lower() != ".wav":
+        raise BluetoothSpeakerError(f"WAV only playback is supported: {path}")
+    if not path.is_file():
+        raise BluetoothSpeakerError(f"WAV file not found: {path}")
+    try:
+        with wave.open(str(path), "rb"):
+            pass
+    except wave.Error as exc:
+        raise BluetoothSpeakerError(f"Invalid WAV file: {path} ({exc})") from exc
