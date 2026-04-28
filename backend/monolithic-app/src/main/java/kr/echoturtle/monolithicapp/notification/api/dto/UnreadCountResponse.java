@@ -1,13 +1,23 @@
 package kr.echoturtle.monolithicapp.notification.api.dto;
 
+import kr.echoturtle.monolithicapp.notification.application.dto.UnreadCountView;
+
 /**
- * 읽지 않은 알림 수 응답 DTO.
+ * 읽지 않은 알림 수 API 응답 DTO.
  *
- * <p>stub 단계에서는 항상 {@code count: 0}을 반환하며,
- * 정식 도메인 구현 시 실제 읽지 않은 알림 수로 교체한다.</p>
- *
- * @param count 읽지 않은 알림 수
- * @since 2026-04-27
+ * @param count 읽지 않은 알림 수 ({@code read_at IS NULL} 집계)
+ * @since 2026-04-28
  */
-public record UnreadCountResponse(int count) {
+public record UnreadCountResponse(long count) {
+
+    /**
+     * {@link UnreadCountView}로부터 API 응답 DTO를 생성한다.
+     *
+     * @param view 읽지 않은 알림 수 뷰
+     * @return API 응답 DTO
+     * @since 2026-04-28
+     */
+    public static UnreadCountResponse from(final UnreadCountView view) {
+        return new UnreadCountResponse(view.count());
+    }
 }
