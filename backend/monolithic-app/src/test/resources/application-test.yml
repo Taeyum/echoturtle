@@ -4,6 +4,10 @@
 # Testcontainers 기반 Integration test 에서는 @DynamicPropertySource 로 datasource.* 를 주입한다.
 # Slice test (@DataJpaTest) 에서는 application-test-slice.yml (H2 in-memory) 을 사용한다.
 spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 20
+      connection-timeout: 10000
   jpa:
     hibernate:
       ddl-auto: validate

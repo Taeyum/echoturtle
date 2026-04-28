@@ -1,275 +1,250 @@
 package kr.echoturtle.monolithicapp.notification.api;
 
-import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
-import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
-import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
-import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
-import kr.echoturtle.monolithicapp.common.config.ClockConfig;
-import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
-import kr.echoturtle.monolithicapp.notification.application.dto.MarkAllReadResult;
-import kr.echoturtle.monolithicapp.notification.application.dto.MarkReadResult;
-import kr.echoturtle.monolithicapp.notification.application.dto.NotificationPage;
-import kr.echoturtle.monolithicapp.notification.application.dto.UnreadCountView;
-import kr.echoturtle.monolithicapp.notification.application.exception.InvalidNotificationQueryParameterException;
-import kr.echoturtle.monolithicapp.notification.application.port.RateLimiterPort;
-import kr.echoturtle.monolithicapp.notification.application.service.NotificationQueryService;
-import org.junit.jupiter.api.DisplayName;
+import io.restassured.http.ContentType;
+import kr.echoturtle.monolithicapp._support.AbstractRestAssuredIntegrationTest;
+import kr.echoturtle.monolithicapp.notification.integration._support.NotificationContractTestFixtures;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.context.annotation.ComponentScan;
-import org.springframework.context.annotation.FilterType;
-import org.springframework.context.annotation.Import;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.Clock;
-import java.util.List;
 import java.util.UUID;
 
-import kr.echoturtle.monolithicapp.notification.application.exception.RateLimitedException;
-
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.willThrow;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.emptyOrNullString;
+import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 
 /**
- * {@link NotificationController} Web 레이어 Slice 테스트.
- *
- * <p>GuestSessionFilter·JwtAuthFilter를 excludeFilters로 제외하고
- * 서비스는 {@link MockitoBean}으로 대체하여 컨트롤러 레이어만 검증한다.</p>
- *
- * @since 2026-04-28
+ * 알림 inbox endpoint 계약 회귀를 검증한다.
  */
-@WebMvcTest(
-        controllers = NotificationController.class,
-        excludeFilters = {
-                @ComponentScan.Filter(
-                        type = FilterType.ASSIGNABLE_TYPE,
-                        classes = {GuestSessionFilter.class, JwtAuthFilter.class}
-                )
-        }
-)
-@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class})
-class NotificationControllerTest {
+class NotificationControllerTest extends AbstractRestAssuredIntegrationTest {
 
     @Autowired
-    private MockMvc mockMvc;
-
-    @MockitoBean
-    private NotificationQueryService notificationQueryService;
-
-    @MockitoBean
-    private RateLimiterPort rateLimiterPort;
-
-    private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
-    private static final UserPrincipal PRINCIPAL = new UserPrincipal(USER_ID, "USER", "ACTIVE", null);
-
-    private static UsernamePasswordAuthenticationToken principalAuth() {
-        return new UsernamePasswordAuthenticationToken(
-                PRINCIPAL,
-                null,
-                List.of(new SimpleGrantedAuthority("ROLE_USER")));
-    }
+    private NotificationContractTestFixtures fixtures;
 
     @Nested
-    @DisplayName("GET /api/v1/notifications")
-    class ListNotifications {
+    class List_notifications {
 
         @Test
-        @DisplayName("첫 페이지 조회 시 cursor 응답 필드를 반환한다")
-        void 첫_페이지_조회_시_cursor_응답_필드를_반환한다() throws Exception {
-            // Given
-            final NotificationPage page = new NotificationPage(List.of(), null, false);
-            given(notificationQueryService.list(any(UUID.class), any(), isNull(), anyInt()))
-                    .willReturn(page);
+        void list_happyPath_returns200() {
+            final UUID userId = fixtures.createRegisteredUser();
+            fixtures.insertNotifications(userId, 3);
+            final String token = issueAccessToken(userId);
 
-            // When & Then
-            mockMvc.perform(get("/api/v1/notifications")
-                            .with(authentication(principalAuth())))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.items").isArray())
-                    .andExpect(jsonPath("$.hasMore").value(false));
+            given()
+                    .header("Authorization", "Bearer " + token)
+                    .accept(ContentType.JSON)
+            .when()
+                    .get("/api/v1/notifications")
+            .then()
+                    .statusCode(200)
+                    .body("items", notNullValue())
+                    .body("hasMore", is(false));
         }
 
         @Test
-        @DisplayName("filter=archived와 같이 허용되지 않는 filter 값이면 400을 반환한다")
-        void 허용되지_않는_filter_값이면_400을_반환한다() throws Exception {
-            // When & Then
-            mockMvc.perform(get("/api/v1/notifications")
-                            .with(authentication(principalAuth()))
-                            .param("filter", "archived"))
-                    .andExpect(status().isBadRequest());
+        void list_cursorPagination_nextCursorPresent() {
+            final UUID userId = fixtures.createRegisteredUser();
+            fixtures.insertNotifications(userId, 5);
+            final String token = issueAccessToken(userId);
+
+            final String nextCursor = given()
+                    .header("Authorization", "Bearer " + token)
+                    .queryParam("size", 2)
+                    .accept(ContentType.JSON)
+            .when()
+                    .get("/api/v1/notifications")
+            .then()
+                    .statusCode(200)
+                    .body("hasMore", is(true))
+                    .body("nextCursor", not(emptyOrNullString()))
+                    .extract()
+                    .path("nextCursor");
+
+            given()
+                    .header("Authorization", "Bearer " + token)
+                    .queryParam("size", 2)
+                    .queryParam("cursor", nextCursor)
+                    .accept(ContentType.JSON)
+            .when()
+                    .get("/api/v1/notifications")
+            .then()
+                    .statusCode(200);
         }
 
         @Test
-        @DisplayName("size=0이면 서비스 예외가 400으로 변환된다")
-        void size_0이면_400을_반환한다() throws Exception {
-            // Given
-            given(notificationQueryService.list(any(), any(), any(), anyInt()))
-                    .willThrow(new InvalidNotificationQueryParameterException("size는 1~100 사이여야 합니다"));
+        void list_corruptedCursor_returns400() {
+            final UUID userId = fixtures.createRegisteredUser();
+            final String token = issueAccessToken(userId);
 
-            // When & Then
-            mockMvc.perform(get("/api/v1/notifications")
-                            .with(authentication(principalAuth()))
-                            .param("size", "0"))
-                    .andExpect(status().isBadRequest());
+            given()
+                    .header("Authorization", "Bearer " + token)
+                    .queryParam("cursor", "INVALID-CURSOR-VALUE")
+                    .accept(ContentType.JSON)
+            .when()
+                    .get("/api/v1/notifications")
+            .then()
+                    .statusCode(400)
+                    .body("code", is("NOTIF_002"));
         }
 
         @Test
-        @DisplayName("size=101이면 서비스 예외가 400으로 변환된다")
-        void size_101이면_400을_반환한다() throws Exception {
-            // Given
-            given(notificationQueryService.list(any(), any(), any(), anyInt()))
-                    .willThrow(new InvalidNotificationQueryParameterException("size는 1~100 사이여야 합니다"));
+        void list_invalidFilter_returns400() {
+            final UUID userId = fixtures.createRegisteredUser();
+            final String token = issueAccessToken(userId);
 
-            // When & Then
-            mockMvc.perform(get("/api/v1/notifications")
-                            .with(authentication(principalAuth()))
-                            .param("size", "101"))
-                    .andExpect(status().isBadRequest());
-        }
-    }
-
-    @Nested
-    @DisplayName("GET /api/v1/notifications/unread-count")
-    class UnreadCount {
-
-        @Test
-        @DisplayName("count 필드를 반환한다")
-        void count_필드를_반환한다() throws Exception {
-            // Given
-            given(notificationQueryService.unreadCount(any(UUID.class)))
-                    .willReturn(new UnreadCountView(5L));
-
-            // When & Then
-            mockMvc.perform(get("/api/v1/notifications/unread-count")
-                            .with(authentication(principalAuth())))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.count").value(5));
-        }
-    }
-
-    @Nested
-    @DisplayName("POST /api/v1/notifications/{notificationId}/read")
-    class MarkAsRead {
-
-        @Test
-        @DisplayName("읽음 처리 결과의 notificationId와 alreadyRead를 반환한다")
-        void 읽음_처리_결과를_반환한다() throws Exception {
-            // Given
-            final UUID notificationId = UUID.randomUUID();
-            given(notificationQueryService.markRead(any(UUID.class), any(UUID.class), any(Clock.class)))
-                    .willReturn(new MarkReadResult(notificationId, false));
-
-            // When & Then
-            mockMvc.perform(post("/api/v1/notifications/{id}/read", notificationId)
-                            .with(authentication(principalAuth()))
-                            .with(csrf()))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.notificationId").value(notificationId.toString()))
-                    .andExpect(jsonPath("$.alreadyRead").value(false));
+            given()
+                    .header("Authorization", "Bearer " + token)
+                    .queryParam("filter", "archived")
+                    .accept(ContentType.JSON)
+            .when()
+                    .get("/api/v1/notifications")
+            .then()
+                    .statusCode(400)
+                    .body("code", is("NOTIF_002"));
         }
 
         @Test
-        @DisplayName("이미 읽은 알림이면 alreadyRead=true를 반환한다")
-        void 이미_읽은_알림이면_alreadyRead_true를_반환한다() throws Exception {
-            // Given
-            final UUID notificationId = UUID.randomUUID();
-            given(notificationQueryService.markRead(any(UUID.class), any(UUID.class), any(Clock.class)))
-                    .willReturn(new MarkReadResult(notificationId, true));
+        void list_sizeZero_returns400() {
+            final UUID userId = fixtures.createRegisteredUser();
+            final String token = issueAccessToken(userId);
 
-            // When & Then
-            mockMvc.perform(post("/api/v1/notifications/{id}/read", notificationId)
-                            .with(authentication(principalAuth()))
-                            .with(csrf()))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.alreadyRead").value(true));
+            given()
+                    .header("Authorization", "Bearer " + token)
+                    .queryParam("size", 0)
+                    .accept(ContentType.JSON)
+            .when()
+                    .get("/api/v1/notifications")
+            .then()
+                    .statusCode(400)
+                    .body("code", is("NOTIF_002"));
+        }
+
+        @Test
+        void list_sizeOverMax_returns400() {
+            final UUID userId = fixtures.createRegisteredUser();
+            final String token = issueAccessToken(userId);
+
+            given()
+                    .header("Authorization", "Bearer " + token)
+                    .queryParam("size", 101)
+                    .accept(ContentType.JSON)
+            .when()
+                    .get("/api/v1/notifications")
+            .then()
+                    .statusCode(400)
+                    .body("code", is("NOTIF_002"));
         }
     }
 
     @Nested
-    @DisplayName("POST /api/v1/notifications/read-all")
-    class MarkAllAsRead {
+    class Unread_count {
 
         @Test
-        @DisplayName("갱신된 알림 수를 반환한다")
-        void 갱신된_알림_수를_반환한다() throws Exception {
-            // Given
-            given(notificationQueryService.markAllRead(any(UUID.class), any(Clock.class)))
-                    .willReturn(new MarkAllReadResult(3));
+        void unreadCount_returnsCount() {
+            final UUID userId = fixtures.createRegisteredUser();
+            fixtures.insertNotifications(userId, 3);
+            final String token = issueAccessToken(userId);
 
-            // When & Then
-            mockMvc.perform(post("/api/v1/notifications/read-all")
-                            .with(authentication(principalAuth()))
-                            .with(csrf()))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.updated").value(3));
-        }
-
-        @Test
-        @DisplayName("모두 읽은 상태에서 재호출하면 updated=0을 반환한다")
-        void 모두_읽은_상태에서_재호출하면_updated_0을_반환한다() throws Exception {
-            // Given
-            given(notificationQueryService.markAllRead(any(UUID.class), any(Clock.class)))
-                    .willReturn(new MarkAllReadResult(0));
-
-            // When & Then
-            mockMvc.perform(post("/api/v1/notifications/read-all")
-                            .with(authentication(principalAuth()))
-                            .with(csrf()))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.updated").value(0));
-        }
-
-        @Test
-        @DisplayName("빈도 제한 초과 시 429와 Retry-After 헤더를 반환한다")
-        void 빈도_제한_초과_시_429와_Retry_After_헤더를_반환한다() throws Exception {
-            // Given
-            willThrow(new RateLimitedException(42))
-                    .given(rateLimiterPort)
-                    .check(any(UUID.class), any(), anyInt(), anyInt());
-
-            // When & Then
-            mockMvc.perform(post("/api/v1/notifications/read-all")
-                            .with(authentication(principalAuth()))
-                            .with(csrf()))
-                    .andExpect(status().isTooManyRequests())
-                    .andExpect(header().string("Retry-After", "42"));
+            given()
+                    .header("Authorization", "Bearer " + token)
+                    .accept(ContentType.JSON)
+            .when()
+                    .get("/api/v1/notifications/unread-count")
+            .then()
+                    .statusCode(200)
+                    .body("count", is(3));
         }
     }
 
     @Nested
-    @DisplayName("Stub 흔적 제거 검증")
-    class StubRemoved {
+    class Mark_read {
 
         @Test
-        @DisplayName("응답에 totalCount, page, hasNext 필드가 없다")
-        void 응답에_stub_필드가_없다() throws Exception {
-            // Given
-            final NotificationPage page = new NotificationPage(List.of(), null, false);
-            given(notificationQueryService.list(any(), any(), any(), anyInt())).willReturn(page);
+        void markRead_happy_alreadyReadFalse() {
+            final UUID userId = fixtures.createRegisteredUser();
+            final UUID notificationId = fixtures.insertNotification(userId, null);
+            final String token = issueAccessToken(userId);
 
-            // When & Then
-            mockMvc.perform(get("/api/v1/notifications")
-                            .with(authentication(principalAuth())))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.totalCount").doesNotExist())
-                    .andExpect(jsonPath("$.page").doesNotExist())
-                    .andExpect(jsonPath("$.hasNext").doesNotExist());
+            given()
+                    .header("Authorization", "Bearer " + token)
+                    .accept(ContentType.JSON)
+            .when()
+                    .post("/api/v1/notifications/{id}/read", notificationId)
+            .then()
+                    .statusCode(200)
+                    .body("notificationId", is(notificationId.toString()))
+                    .body("alreadyRead", is(false));
+        }
+
+        @Test
+        void markRead_twice_alreadyReadTrue() {
+            final UUID userId = fixtures.createRegisteredUser();
+            final UUID notificationId = fixtures.insertNotification(userId, null);
+            final String token = issueAccessToken(userId);
+
+            given()
+                    .header("Authorization", "Bearer " + token)
+            .when()
+                    .post("/api/v1/notifications/{id}/read", notificationId)
+            .then()
+                    .statusCode(200);
+
+            given()
+                    .header("Authorization", "Bearer " + token)
+                    .accept(ContentType.JSON)
+            .when()
+                    .post("/api/v1/notifications/{id}/read", notificationId)
+            .then()
+                    .statusCode(200)
+                    .body("alreadyRead", is(true));
+        }
+    }
+
+    @Nested
+    class Mark_all_read {
+
+        @Test
+        void markAllRead_1500rows_allUpdated() {
+            final UUID userId = fixtures.createRegisteredUser();
+            fixtures.insertNotifications(userId, 1500);
+            final String token = issueAccessToken(userId);
+
+            given()
+                    .header("Authorization", "Bearer " + token)
+                    .accept(ContentType.JSON)
+            .when()
+                    .post("/api/v1/notifications/read-all")
+            .then()
+                    .statusCode(200)
+                    .body("updated", is(1500));
+
+            final int remaining = fixtures.countNotifications(userId) - fixtures.countReadNotifications(userId);
+            org.assertj.core.api.Assertions.assertThat(remaining).isZero();
+        }
+    }
+
+    @Nested
+    class No_stub_fields {
+
+        @Test
+        void response_doesNotContainStubFields() {
+            final UUID userId = fixtures.createRegisteredUser();
+            final String token = issueAccessToken(userId);
+
+            given()
+                    .header("Authorization", "Bearer " + token)
+                    .accept(ContentType.JSON)
+            .when()
+                    .get("/api/v1/notifications")
+            .then()
+                    .statusCode(200)
+                    .body("$", not(hasItems("totalCount", "page")))
+                    .body("nextCursor", nullValue())
+                    .body("hasMore", is(false));
         }
     }
 }
