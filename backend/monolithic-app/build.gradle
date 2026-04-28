@@ -87,6 +87,11 @@ dependencies {
     testImplementation 'org.testcontainers:mongodb'
     testImplementation 'com.redis:testcontainers-redis:2.2.2'
 
+    // ===== Test — RestAssured (End-to-End contract) =====
+    testImplementation "io.rest-assured:rest-assured:5.5.0"
+    testImplementation "io.rest-assured:json-path:5.5.0"
+    testImplementation "io.rest-assured:json-schema-validator:5.5.0"
+
     // ===== Test — ArchUnit (도메인 의존 규칙 강제) =====
     testImplementation "com.tngtech.archunit:archunit-junit5:${archunitVersion}"
 }

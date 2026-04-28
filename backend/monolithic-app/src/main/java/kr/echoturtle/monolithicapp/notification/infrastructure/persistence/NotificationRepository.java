@@ -22,22 +22,39 @@ import java.util.UUID;
 public interface NotificationRepository extends JpaRepository<Notification, UUID> {
 
     /**
-     * cursor 이후 알림 목록을 조회한다 (ALL 필터).
+     * 첫 페이지 알림 목록을 조회한다 (ALL 필터, cursor 없음).
      *
-     * <p>cursor가 null이면 첫 페이지로 간주하여 조건 없이 조회한다.</p>
-     *
-     * @param userId      수신자 사용자 ID
-     * @param cursorDate  cursor 기준 생성 시각 (nullable)
-     * @param cursorId    cursor 기준 알림 ID (nullable)
-     * @param size        조회할 최대 건수
+     * @param userId 수신자 사용자 ID
+     * @param size   조회할 최대 건수
      * @return 조회된 알림 목록
      * @since 2026-04-28
      */
     @Query(value = """
             SELECT * FROM notifications
             WHERE user_id = :userId
-              AND (:cursorDate IS NULL OR
-                   (created_at, id) < (:cursorDate\\:\\:timestamptz, :cursorId\\:\\:uuid))
+            ORDER BY created_at DESC, id DESC
+            LIMIT :size
+            """,
+            nativeQuery = true)
+    List<Notification> findFirstPageAll(
+            @Param("userId") UUID userId,
+            @Param("size") int size
+    );
+
+    /**
+     * cursor 이후 알림 목록을 조회한다 (ALL 필터).
+     *
+     * @param userId     수신자 사용자 ID
+     * @param cursorDate cursor 기준 생성 시각
+     * @param cursorId   cursor 기준 알림 ID
+     * @param size       조회할 최대 건수
+     * @return 조회된 알림 목록
+     * @since 2026-04-28
+     */
+    @Query(value = """
+            SELECT * FROM notifications
+            WHERE user_id = :userId
+              AND (created_at, id) < (:cursorDate\\:\\:timestamptz, :cursorId\\:\\:uuid)
             ORDER BY created_at DESC, id DESC
             LIMIT :size
             """,
@@ -50,12 +67,10 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     );
 
     /**
-     * cursor 이후 읽지 않은 알림 목록을 조회한다 (UNREAD 필터).
+     * 첫 페이지 읽지 않은 알림 목록을 조회한다 (UNREAD 필터, cursor 없음).
      *
-     * @param userId      수신자 사용자 ID
-     * @param cursorDate  cursor 기준 생성 시각 (nullable)
-     * @param cursorId    cursor 기준 알림 ID (nullable)
-     * @param size        조회할 최대 건수
+     * @param userId 수신자 사용자 ID
+     * @param size   조회할 최대 건수
      * @return 조회된 읽지 않은 알림 목록
      * @since 2026-04-28
      */
@@ -63,8 +78,30 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
             SELECT * FROM notifications
             WHERE user_id = :userId
               AND read_at IS NULL
-              AND (:cursorDate IS NULL OR
-                   (created_at, id) < (:cursorDate\\:\\:timestamptz, :cursorId\\:\\:uuid))
+            ORDER BY created_at DESC, id DESC
+            LIMIT :size
+            """,
+            nativeQuery = true)
+    List<Notification> findFirstPageUnread(
+            @Param("userId") UUID userId,
+            @Param("size") int size
+    );
+
+    /**
+     * cursor 이후 읽지 않은 알림 목록을 조회한다 (UNREAD 필터).
+     *
+     * @param userId     수신자 사용자 ID
+     * @param cursorDate cursor 기준 생성 시각
+     * @param cursorId   cursor 기준 알림 ID
+     * @param size       조회할 최대 건수
+     * @return 조회된 읽지 않은 알림 목록
+     * @since 2026-04-28
+     */
+    @Query(value = """
+            SELECT * FROM notifications
+            WHERE user_id = :userId
+              AND read_at IS NULL
+              AND (created_at, id) < (:cursorDate\\:\\:timestamptz, :cursorId\\:\\:uuid)
             ORDER BY created_at DESC, id DESC
             LIMIT :size
             """,

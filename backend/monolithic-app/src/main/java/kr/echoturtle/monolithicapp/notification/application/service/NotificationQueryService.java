@@ -14,6 +14,7 @@ import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -66,13 +67,18 @@ public class NotificationQueryService {
         final NotificationFilter resolvedFilter = filter == null ? NotificationFilter.ALL : filter;
         final NotificationCursor cursor = cursorRaw == null ? null : NotificationCursor.decode(cursorRaw);
 
-        final OffsetDateTime cursorDate = cursor == null ? null : cursor.createdAt();
-        final UUID cursorId = cursor == null ? null : cursor.id();
         final int fetchSize = size + 1;
 
-        final List<Notification> fetched = resolvedFilter == NotificationFilter.UNREAD
-                ? this.notificationRepository.findByCursorUnread(userId, cursorDate, cursorId, fetchSize)
-                : this.notificationRepository.findByCursorAll(userId, cursorDate, cursorId, fetchSize);
+        final List<Notification> fetched;
+        if (cursor == null) {
+            fetched = resolvedFilter == NotificationFilter.UNREAD
+                    ? this.notificationRepository.findFirstPageUnread(userId, fetchSize)
+                    : this.notificationRepository.findFirstPageAll(userId, fetchSize);
+        } else {
+            fetched = resolvedFilter == NotificationFilter.UNREAD
+                    ? this.notificationRepository.findByCursorUnread(userId, cursor.createdAt(), cursor.id(), fetchSize)
+                    : this.notificationRepository.findByCursorAll(userId, cursor.createdAt(), cursor.id(), fetchSize);
+        }
 
         final boolean hasMore = fetched.size() > size;
         final List<Notification> page = hasMore ? fetched.subList(0, size) : fetched;
@@ -138,13 +144,16 @@ public class NotificationQueryService {
     /**
      * 사용자의 모든 읽지 않은 알림을 일괄 읽음 처리한다.
      *
-     * <p>500건 chunk로 트랜잭션을 분리하여 처리하며, 모든 chunk는 동일한 {@code now}를 사용한다.</p>
+     * <p>500건 chunk로 트랜잭션을 분리하여 처리하며, 모든 chunk는 동일한 {@code now}를 사용한다.
+     * 각 chunk는 {@link TransactionTemplate}이 독립 트랜잭션으로 커밋한다.
+     * 클래스 레벨 readOnly 트랜잭션이 chunk 쓰기를 방해하지 않도록 {@code NOT_SUPPORTED}로 전파한다.</p>
      *
      * @param userId 사용자 ID
      * @param clock  현재 시각 계산에 사용할 Clock
      * @return 일괄 읽음 처리 결과 (갱신된 총 건수)
      * @since 2026-04-28
      */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public MarkAllReadResult markAllRead(final UUID userId, final Clock clock) {
         Objects.requireNonNull(userId, "userId must not be null");
         Objects.requireNonNull(clock, "clock must not be null");
