@@ -31,7 +31,7 @@ export interface ChatMessageResponse {
 
 export interface ChatPhotoPresignedRequest {
   contentType: string
-  visibility: 'PUBLIC' | 'RAID_ONLY'
+  visibility: 'PUBLIC' | 'PARTICIPANTS_ONLY'
 }
 
 export interface ChatPhotoPresignedResponse {
@@ -48,7 +48,7 @@ export interface ConfirmChatPhotoBody {
 export interface ChatPhotoResponse {
   photoId: string
   imageUrl: string
-  visibility: 'PUBLIC' | 'RAID_ONLY'
+  visibility: 'PUBLIC' | 'PARTICIPANTS_ONLY'
   uploadedAt: string
 }
 

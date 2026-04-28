@@ -227,7 +227,7 @@ export interface CitizenRecordDetail {
 }
 
 // ===== RaidPhoto =====
-export type Visibility = 'PUBLIC' | 'RAID_ONLY'
+export type Visibility = 'PUBLIC' | 'PARTICIPANTS_ONLY'
 
 export interface RaidPhoto {
   photoId: string
