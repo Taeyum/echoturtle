@@ -1,0 +1,4 @@
+stamp,preset,imu_mode,imu_topic,imu_hz,color_profile,depth_profile,detection_rate,queue_size,color_hz,depth_hz,odom_hz,mapdata_hz,odom_quality_avg,odom_quality_min,odom_quality_max,odom_delay_avg_s,rtabmap_delay_avg_s,vdd_in_avg_mw,odom_info_matches,odom_info_inliers,odom_info_features,odom_info_local_map_size,bench_dir
+2026-04-20_14-12-51,compare,n/a,n/a,n/a,424x240x15,424x240x15,3,20,14.986,14.980,7.783,2.490,186.9,0,312,0.1960,0.2021,7399,425,186,545,1389,2026-04-20_14-12-51_docker_compare_baseline
+2026-04-20_14-12-15,medium,n/a,n/a,n/a,640x360x15,640x360x15,2,20,14.300,14.983,5.310,1.522,325.2,0,494,0.2020,0.2749,7103,448,335,801,892,2026-04-20_14-12-15_docker_medium_baseline
+2026-04-20_14-10-57,light,n/a,n/a,n/a,424x240x15,424x240x15,2,15,14.989,14.989,14.991,1.874,198.7,0,254,0.1270,0.1581,6777,245,214,398,394,2026-04-20_14-10-57_docker_light_baseline
