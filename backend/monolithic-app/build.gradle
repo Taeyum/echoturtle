@@ -85,6 +85,7 @@ dependencies {
     testImplementation 'org.testcontainers:junit-jupiter'
     testImplementation 'org.testcontainers:postgresql'
     testImplementation 'org.testcontainers:mongodb'
+    testImplementation 'com.redis:testcontainers-redis:2.2.2'
 
     // ===== Test — ArchUnit (도메인 의존 규칙 강제) =====
     testImplementation "com.tngtech.archunit:archunit-junit5:${archunitVersion}"

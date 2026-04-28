@@ -6,6 +6,7 @@ import kr.echoturtle.monolithicapp.notification.api.dto.NotificationListResponse
 import kr.echoturtle.monolithicapp.notification.api.dto.ReadAllResponse;
 import kr.echoturtle.monolithicapp.notification.api.dto.UnreadCountResponse;
 import kr.echoturtle.monolithicapp.notification.application.exception.InvalidNotificationQueryParameterException;
+import kr.echoturtle.monolithicapp.notification.application.port.RateLimiterPort;
 import kr.echoturtle.monolithicapp.notification.application.service.NotificationFilter;
 import kr.echoturtle.monolithicapp.notification.application.service.NotificationQueryService;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,7 @@ import java.util.UUID;
 public class NotificationController {
 
     private final NotificationQueryService notificationQueryService;
+    private final RateLimiterPort rateLimiterPort;
     private final Clock systemClock;
 
     /**
@@ -96,15 +98,18 @@ public class NotificationController {
     /**
      * 사용자의 모든 읽지 않은 알림을 일괄 읽음 처리한다.
      *
-     * <p>이미 모두 읽은 상태에서 재호출하면 {@code updated=0}을 반환한다.</p>
+     * <p>이미 모두 읽은 상태에서 재호출하면 {@code updated=0}을 반환한다.
+     * 사용자별 60초 윈도우 안에 5회를 초과하면 429를 반환한다.</p>
      *
      * @param principal 인증된 사용자 principal
      * @return 일괄 읽음 처리 결과
+     * @throws kr.echoturtle.monolithicapp.notification.application.exception.RateLimitedException 빈도 제한 초과 시
      * @since 2026-04-28
      */
     @PostMapping("/read-all")
     public ResponseEntity<ReadAllResponse> markAllAsRead(
             @AuthenticationPrincipal final UserPrincipal principal) {
+        this.rateLimiterPort.check(principal.userId(), "read-all", 5, 60);
         return ResponseEntity.ok(
                 ReadAllResponse.from(
                         this.notificationQueryService.markAllRead(principal.userId(), this.systemClock)));
