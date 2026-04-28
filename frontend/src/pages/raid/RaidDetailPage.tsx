@@ -35,6 +35,7 @@ export default function RaidDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
+  const currentUserId = useAuthStore((s) => s.user?.userId)
 
   const [showScanner, setShowScanner] = useState(false)
   const [showChat, setShowChat] = useState(false)
@@ -112,8 +113,6 @@ export default function RaidDetailPage() {
   function handleQR() {
     setShowScanner(true)
   }
-
-  const currentUserId = useAuthStore((s) => s.user?.userId)
 
   function handleApply() {
     if (!isLoggedIn) {

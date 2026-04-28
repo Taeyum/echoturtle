@@ -266,6 +266,8 @@ export default function RaidPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
+  const userRole = useAuthStore((s) => s.user?.role)
+  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' || userRole === 'RAID_MANAGER'
   const [tab, setTab] = useState<'official' | 'user' | 'mine'>('official')
   const [mineTypeFilter, setMineTypeFilter] = useState<{ OFFICIAL: boolean; CITIZEN: boolean }>({
     OFFICIAL: true,
@@ -473,6 +475,16 @@ export default function RaidPage() {
               exit={{ opacity: 0 }}
               className="px-4 py-4 space-y-3"
             >
+              {isAdmin && (
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => navigate(`${ROUTES.RAID_CREATE}?type=OFFICIAL`)}
+                  className="w-full rounded-[22px] bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3.5 text-[13px] font-bold text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)]"
+                >
+                  <Plus size={18} className="mr-1 inline -mt-0.5" />
+                  거북이 클린업 만들기
+                </motion.button>
+              )}
               {[...activeOfficial, ...scheduledOfficial].map((raid, i) => (
                 <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
                   <RaidCard

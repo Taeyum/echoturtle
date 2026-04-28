@@ -13,6 +13,7 @@ import kr.echoturtle.monolithicapp.engagement.dto.UpdateRaidRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -110,6 +111,25 @@ public class RaidController {
     @GetMapping("/{raidId}")
     public RaidResponse getOne(@PathVariable final UUID raidId) {
         return this.raidLifecycleService.findById(raidId);
+    }
+
+    /**
+     * 공식 레이드를 생성한다 — ADMIN/SUPER_ADMIN/RAID_MANAGER 역할만 가능하다.
+     *
+     * @param principal JWT에서 추출된 사용자 principal
+     * @param req       레이드 생성 요청 DTO
+     * @return 생성된 레이드 응답 DTO (Location 헤더 포함)
+     * @since 2026-04-28
+     */
+    @PostMapping("/official")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'RAID_MANAGER')")
+    public ResponseEntity<RaidResponse> createOfficial(
+            @AuthenticationPrincipal final UserPrincipal principal,
+            @Valid @RequestBody final CreateRaidRequest req) {
+        final RaidResponse res = this.raidLifecycleService.createOfficialRaid(principal.userId(), req);
+        return ResponseEntity
+                .created(URI.create("/api/v1/raids/" + res.raidId()))
+                .body(res);
     }
 
     /**
