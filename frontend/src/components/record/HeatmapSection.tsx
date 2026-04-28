@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { loadKakaoMapSDK, isKakaoKeySet } from '@/utils/kakaoMap'
+import { loadKakaoVisualization, isKakaoKeySet } from '@/utils/kakaoMap'
 import type { HeatmapPoint } from '@/types'
 
 interface Props {
@@ -19,7 +19,7 @@ export default function HeatmapSection({ center, points, className = 'h-[220px]'
   // 지도 초기화 (마운트 1회)
   useEffect(() => {
     if (!isKakaoKeySet()) { setError(true); return }
-    loadKakaoMapSDK()
+    loadKakaoVisualization()
       .then(() => {
         if (!containerRef.current || mapRef.current) return
         mapRef.current = new window.kakao.maps.Map(containerRef.current, {

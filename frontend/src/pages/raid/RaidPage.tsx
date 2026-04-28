@@ -357,23 +357,33 @@ export default function RaidPage() {
     queryFn: () => participationApi.getMyHistory({ page: 0, size: 100 }).then((r) => r.data),
     enabled: isLoggedIn,
   })
+  const { data: createdData } = useQuery({
+    queryKey: ['me', 'created-raids'],
+    queryFn: () => raidApi.getMyRaids({ page: 0 }),
+    enabled: isLoggedIn,
+  })
 
   const officialRaids = officialData?.items ?? []
   const userRaids = userData?.items ?? []
   const raidLookup = new Map<string, Raid>([...officialRaids, ...userRaids].map((raid) => [raid.raidId, raid]))
   const myParticipations = myData?.items ?? []
-  const upcomingMyRaids = myParticipations
-    .map((item) => ({
-      raid: raidLookup.get(item.raidId) ?? buildFallbackRaid(item),
-      participationStatus: item.status,
-    }))
+  const createdRaids = createdData?.items ?? []
+
+  type MyRaidItem = { raid: Raid; participationStatus: 'APPLIED' | 'VERIFIED' | 'CANCELLED' | 'COMPLETED' | 'HOST' }
+
+  const participatedItems: MyRaidItem[] = myParticipations.map((item) => ({
+    raid: raidLookup.get(item.raidId) ?? buildFallbackRaid(item),
+    participationStatus: item.status,
+  }))
+  const createdItems: MyRaidItem[] = createdRaids
+    .filter((r) => !myParticipations.some((p) => p.raidId === r.raidId))
+    .map((raid) => ({ raid, participationStatus: 'HOST' as const }))
+  const allMyItems: MyRaidItem[] = [...participatedItems, ...createdItems]
+
+  const upcomingMyRaids = allMyItems
     .filter(({ raid }) => mineTypeFilter[raid.raidType])
     .filter(({ raid, participationStatus }) => raid.status !== 'COMPLETED' && participationStatus !== 'CANCELLED')
-  const completedMyRaids = myParticipations
-    .map((item) => ({
-      raid: raidLookup.get(item.raidId) ?? buildFallbackRaid(item),
-      participationStatus: item.status,
-    }))
+  const completedMyRaids = allMyItems
     .filter(({ raid }) => mineTypeFilter[raid.raidType])
     .filter(({ raid, participationStatus }) => raid.status === 'COMPLETED' || participationStatus === 'COMPLETED')
 
@@ -631,7 +641,10 @@ export default function RaidPage() {
                           >
                             {raid.status === 'ACTIVE' ? '오늘 진행 중' : `예정 · ${dDay(raid.scheduledAt)}`}
                           </span>
-                          <span className="ml-auto text-[9px] font-bold text-emerald-600">✓ 신청완료</span>
+                          {participationStatus === 'HOST'
+                            ? <span className="ml-auto text-[9px] font-bold text-primary-600">👑 주최자</span>
+                            : <span className="ml-auto text-[9px] font-bold text-emerald-600">✓ 신청완료</span>
+                          }
                         </div>
                         <p className="mb-1 text-[14px] font-extrabold text-slate-900">{raid.title}</p>
                         <p className="text-[11px] font-semibold text-slate-500">
@@ -651,6 +664,11 @@ export default function RaidPage() {
                             >
                               신청 취소
                             </button>
+                          </div>
+                        )}
+                        {participationStatus === 'HOST' && raid.status === 'SCHEDULED' && (
+                          <div className="mt-2 rounded-2xl bg-primary-50/80 px-3 py-2 text-[11px] font-bold text-primary-600">
+                            내가 만든 클린업이에요 🐢
                           </div>
                         )}
                       </motion.div>
