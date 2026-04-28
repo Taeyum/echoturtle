@@ -86,6 +86,44 @@ public class NotificationPreferenceService {
         return NotificationPreferenceView.from(preference);
     }
 
+    /**
+     * 사용자의 레이드 종료 알림 수신 여부를 반환한다.
+     *
+     * <p>preference row가 없으면 기본값(true)을 삽입한 후 반환한다.</p>
+     *
+     * @param userId 사용자 ID
+     * @return 레이드 종료 알림 수신 여부
+     * @since 2026-04-28
+     */
+    @Transactional
+    public boolean isRaidEndEnabled(final UUID userId) {
+        Objects.requireNonNull(userId, "userId must not be null");
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        this.preferenceInsertRepository.insertDefaultIfAbsent(userId, now);
+        return this.preferenceRepository.findById(userId)
+                .map(NotificationPreference::isRaidEndEnabled)
+                .orElse(true);
+    }
+
+    /**
+     * 사용자의 포인트 적립 알림 수신 여부를 반환한다.
+     *
+     * <p>preference row가 없으면 기본값(true)을 삽입한 후 반환한다.</p>
+     *
+     * @param userId 사용자 ID
+     * @return 포인트 적립 알림 수신 여부
+     * @since 2026-04-28
+     */
+    @Transactional
+    public boolean isPointsEarnedEnabled(final UUID userId) {
+        Objects.requireNonNull(userId, "userId must not be null");
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        this.preferenceInsertRepository.insertDefaultIfAbsent(userId, now);
+        return this.preferenceRepository.findById(userId)
+                .map(NotificationPreference::isPointsEarnedEnabled)
+                .orElse(true);
+    }
+
     private void applyPatch(
             final NotificationPreference entity,
             final NotificationPreferencePatchCommand cmd,
