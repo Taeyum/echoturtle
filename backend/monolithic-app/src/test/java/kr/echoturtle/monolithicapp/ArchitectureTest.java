@@ -22,9 +22,11 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
  * <p>Step 4 (Task 005): {@code commonHasNoDomainDependency} + {@code domainIsolation}
  * + {@code namingConvention} strict 규칙 추가 및 baseline 0 수렴.</p>
  * <p>Step 5 (Task 006): CI 게이트 등록.</p>
+ * <p>Step 6: {@code notificationPortOnly} — 알림 모듈 경계 강제 규칙 추가.</p>
  *
  * <p>현재 도메인 패키지: {@code auth}, {@code user}, {@code engagement},
- * {@code robotcollection}, {@code robotdevice}, {@code chatmedia}, {@code crosscut}, {@code common}.</p>
+ * {@code robotcollection}, {@code robotdevice}, {@code chatmedia}, {@code crosscut}, {@code common},
+ * {@code notification}.</p>
  *
  * <p>baseline 파일: {@code monolithic-app/archunit_store/} (팀 공유, .gitignore 제외).</p>
  * <p>설정: {@code src/test/resources/archunit.properties} — {@code freeze.refreeze=false}.</p>
@@ -134,4 +136,27 @@ class ArchitectureTest {
             .should().beAnnotatedWith("org.springframework.web.bind.annotation.RestController")
             .orShould().beAnnotatedWith("org.springframework.stereotype.Controller")
             .as("api 패키지의 Controller 클래스는 @RestController 또는 @Controller 어노테이션을 가져야 한다");
+
+    // =========================================================================
+    // Step 6: 알림 모듈 경계 규칙 (strict — FreezingArchRule 없음)
+    // =========================================================================
+
+    /**
+     * 외부 모듈은 알림 모듈의 port 만 의존한다.
+     *
+     * <p>{@code notification.domain}, {@code notification.infrastructure},
+     * {@code notification.application.service}는 알림 모듈 내부이므로
+     * 모듈 외부에서 직접 참조할 수 없다.
+     * 외부 도메인은 {@code notification.application.port}와 {@code notification.event}만
+     * 진입점으로 사용한다.</p>
+     */
+    @ArchTest
+    static final ArchRule notificationPortOnly = noClasses()
+            .that().resideOutsideOfPackage("..notification..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "..notification.domain..",
+                    "..notification.infrastructure..",
+                    "..notification.application.service.."
+            )
+            .as("외부 모듈은 알림 모듈의 port 만 의존한다");
 }
