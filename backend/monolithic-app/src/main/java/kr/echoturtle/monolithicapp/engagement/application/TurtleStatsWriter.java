@@ -14,6 +14,7 @@ import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.Activit
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.BadgeRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.TurtleRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.UserBadgeRepository;
+import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -51,6 +52,7 @@ public class TurtleStatsWriter {
     private final UuidV7Generator uuidV7Generator;
     private final PointPolicy pointPolicy;
     private final BadgePolicy badgePolicy;
+    private final NotificationProducerPort notificationProducerPort;
 
     /**
      * 단일 참여자의 레이드 완료 보상을 REQUIRES_NEW 트랜잭션에서 정산한다.
@@ -97,6 +99,13 @@ public class TurtleStatsWriter {
         this.activityLogRepository.save(raidLog);
 
         this.awardBadgesIfEligible(participation.getUserId(), turtle.getTotalPoints());
+
+        this.notificationProducerPort.createPointsEarned(
+                participation.getRaidId(),
+                participation.getUserId(),
+                reward,
+                "RAID_COMPLETED"
+        );
     }
 
     /**

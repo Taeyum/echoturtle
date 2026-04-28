@@ -48,7 +48,7 @@ public class Turtle {
     private Integer totalPoints;
 
     @Version
-    @Column(nullable = false)
+    @Column(name = "version")
     private Long version;
 
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -70,7 +70,7 @@ public class Turtle {
         this.exp = 0;
         this.totalPickups = 0;
         this.totalPoints = 0;
-        this.version = 0L;
+        this.version = null;
         this.createdAt = OffsetDateTime.now();
         this.updatedAt = this.createdAt;
     }

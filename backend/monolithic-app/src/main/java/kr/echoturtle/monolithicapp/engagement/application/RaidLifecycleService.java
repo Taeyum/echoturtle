@@ -2,6 +2,8 @@ package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
+import kr.echoturtle.monolithicapp.engagement.domain.ActorState;
+import kr.echoturtle.monolithicapp.engagement.domain.Participation;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
@@ -14,6 +16,7 @@ import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import kr.echoturtle.monolithicapp.engagement.event.RaidCompletedEvent;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
+import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -53,6 +56,7 @@ public class RaidLifecycleService {
     private final ParticipationRepository participationRepository;
     private final UuidV7Generator uuidV7Generator;
     private final ApplicationEventPublisher events;
+    private final NotificationProducerPort notificationProducerPort;
 
     /**
      * 레이드 ID로 단건을 조회한다.
@@ -268,6 +272,9 @@ public class RaidLifecycleService {
     /**
      * 레이드를 완료 처리하고 {@link RaidCompletedEvent}를 발행한다.
      *
+     * <p>레이드 종료 시점에 검증 참여자에게 알림을 보낸다.
+     * 알림 생성은 현재 트랜잭션 안에서 수행되므로 트랜잭션 rollback 시 알림 row도 함께 rollback된다.</p>
+     *
      * @param raidId  레이드 ID
      * @param actorId 완료 요청자 ID
      * @throws BusinessException 레이드 미존재 (ENG_001) 또는 상태 전이 불가 (ENG_002)
@@ -286,8 +293,16 @@ public class RaidLifecycleService {
         } catch (IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
+
+        final List<Participation> verifiedParticipants = this.participationRepository
+                .findByRaidIdAndStatusAndActorStateAtCreation(raidId, ParticipationStatus.VERIFIED, ActorState.REGISTERED);
+        for (final Participation p : verifiedParticipants) {
+            this.notificationProducerPort.createRaidEnd(raidId, p.getUserId());
+        }
+
         this.events.publishEvent(new RaidCompletedEvent(raidId, now));
-        log.info("레이드 완료 처리 — raidId={}, actorId={}", raidId, actorId);
+        log.info("레이드 완료 처리 — raidId={}, actorId={}, 알림 대상자={}",
+                raidId, actorId, verifiedParticipants.size());
     }
 
     /**
