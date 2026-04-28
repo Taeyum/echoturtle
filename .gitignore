@@ -15,3 +15,19 @@ desktop.ini
 
 # k8s secrets (평문 비밀번호 git 노출 방지 — infra/k8s/SECRETS.md 참조)
 infra/k8s/**/secret.yaml
+
+# 환경변수 파일 (API 키, 시크릿 포함 — .env.example만 공유)
+.env
+.env.local
+.env.development
+.env.production
+.env.staging
+.env*.local
+frontend/.env*
+backend/**/.env
+!**/.env.example
+
+# 로컬 문서 및 기획 파일 (git 공유 불필요)
+CleanTurtle_*.md
+EchoTurtle_*.html
+api-spec/

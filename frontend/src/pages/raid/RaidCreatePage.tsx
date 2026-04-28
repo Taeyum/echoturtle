@@ -1,8 +1,8 @@
-﻿import { useState } from 'react'
+﻿import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, MapPin } from 'lucide-react'
 import { raidApi } from '@/api/raid'
 import { ROUTES } from '@/constants/routes'
 import TurtleIcon from '@/components/common/TurtleIcon'
@@ -44,6 +44,41 @@ function LocationSearch({
   const [searching, setSearching] = useState(false)
   const [open, setOpen] = useState(false)
   const hasKey = isKakaoKeySet()
+  const mapContainerRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<any>(null)
+  const onSelectRef = useRef(onSelect)
+  onSelectRef.current = onSelect
+
+  useEffect(() => {
+    if (!selected || !mapContainerRef.current) return
+
+    loadKakaoMapSDK().then(() => {
+      if (!mapContainerRef.current) return
+      const position = new window.kakao.maps.LatLng(selected.lat, selected.lng)
+
+      mapRef.current = new window.kakao.maps.Map(mapContainerRef.current, {
+        center: position,
+        level: 4,
+        draggable: true,
+        scrollwheel: false,
+      })
+
+      window.kakao.maps.event.addListener(mapRef.current, 'dragend', () => {
+        const center = mapRef.current.getCenter()
+        onSelectRef.current({
+          name: selected.name,
+          lat: center.getLat(),
+          lng: center.getLng(),
+        })
+      })
+    }).catch(() => {})
+  // selected.name이 바뀔 때만 지도 재초기화
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.name])
+
+  useEffect(() => {
+    if (!selected) mapRef.current = null
+  }, [selected])
 
   async function search() {
     if (!query.trim() || !hasKey) return
@@ -61,7 +96,8 @@ function LocationSearch({
           setOpen(false)
         }
       })
-    } catch {
+    } catch (err) {
+      console.error('[LocationSearch] 검색 실패:', err)
       setSearching(false)
     }
   }
@@ -82,6 +118,8 @@ function LocationSearch({
     <div className="relative">
       <div className="flex gap-2">
         <input
+          id="location-search"
+          name="locationSearch"
           type="text"
           value={query}
           onChange={(e) => {
@@ -104,7 +142,7 @@ function LocationSearch({
       </div>
 
       {open && results.length > 0 && (
-        <ul className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-lg">
+        <ul className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-lg">
           {results.map((place) => (
             <li key={`${place.place_name}-${place.x}-${place.y}`}>
               <button
@@ -122,15 +160,42 @@ function LocationSearch({
         </ul>
       )}
 
-      {selected ? (
-        <p className="mt-1 text-[10px] font-semibold text-emerald-600">
-          위도 {selected.lat.toFixed(5)}, 경도 {selected.lng.toFixed(5)}
-        </p>
-      ) : !hasKey ? (
+      {selected && (
+        <div className="mt-2 overflow-hidden rounded-2xl border border-emerald-100">
+          <div className="relative">
+            <div ref={mapContainerRef} className="h-[180px] w-full" />
+            {/* 카카오택시 스타일 고정 핀 */}
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+              <MapPin
+                size={36}
+                className="text-primary-500 drop-shadow-lg"
+                style={{ marginTop: '-36px' }}
+                fill="#10b981"
+                strokeWidth={1.5}
+              />
+            </div>
+            <p className="pointer-events-none absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/50 px-2.5 py-0.5 text-[10px] font-semibold text-white whitespace-nowrap">
+              드래그해서 위치 조정
+            </p>
+          </div>
+          <div className="flex items-center justify-between bg-emerald-50/80 px-3 py-2">
+            <p className="text-[11px] font-bold text-emerald-700 truncate">{selected.name}</p>
+            <button
+              type="button"
+              onClick={() => { onSelect(null); setQuery('') }}
+              className="ml-2 shrink-0 text-[10px] font-semibold text-gray-400 hover:text-gray-600"
+            >
+              변경
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!hasKey && (
         <p className="mt-1 text-[10px] font-semibold text-gray-400">
           카카오 지도 API 키가 설정되면 장소 검색이 활성화됩니다.
         </p>
-      ) : null}
+      )}
     </div>
   )
 }
@@ -145,6 +210,7 @@ export default function RaidCreatePage() {
   const [target, setTarget] = useState(20)
   const [description, setDescription] = useState('')
   const [showSuccess, setShowSuccess] = useState(false)
+  const [showDateError, setShowDateError] = useState(false)
 
   const isValid = title.trim() && startAt && endAt && selectedPlace && description.trim()
 
@@ -166,6 +232,10 @@ export default function RaidCreatePage() {
 
   function handleSubmit() {
     if (!isValid || createMutation.isPending) return
+    if (new Date(startAt) <= new Date()) {
+      setShowDateError(true)
+      return
+    }
     createMutation.mutate()
   }
 
@@ -191,111 +261,140 @@ export default function RaidCreatePage() {
         <h1 className="text-[15px] font-extrabold text-gray-900">클린업 만들기</h1>
       </header>
 
-      <div className="relative z-10 flex-1 overflow-y-auto px-4 py-4 pb-28">
-        <motion.div
-          variants={fadeUp}
-          initial="hidden"
-          animate="visible"
-          custom={0}
-          className="mb-5 flex items-center gap-2 rounded-[20px] border border-white/45 bg-white/58 px-4 py-3 backdrop-blur-lg shadow-[0_18px_40px_rgba(15,23,42,0.06)]"
+      <div className="relative z-10 flex-1 overflow-y-auto px-4 py-5 pb-28 space-y-3">
+
+        {/* 안내 배너 */}
+        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={0}
+          className="flex items-center gap-2 rounded-2xl border border-white/45 bg-white/60 px-4 py-3 backdrop-blur-lg shadow-sm"
         >
-          <TurtleIcon size={18} />
-          <span className="text-[12px] font-bold text-turtle-eye">로그인된 사용자만 클린업을 만들 수 있어요</span>
+          <TurtleIcon size={16} />
+          <span className="text-[11px] font-bold text-turtle-eye">로그인된 사용자만 클린업을 만들 수 있어요</span>
         </motion.div>
 
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={1} className="mb-4">
-          <label className="text-[12px] font-bold text-gray-900 mb-1.5 block">
+        {/* 섹션 1 — 기본 정보 */}
+        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={1}
+          className="rounded-2xl border border-white/45 bg-white/60 p-4 backdrop-blur-md shadow-sm"
+        >
+          <p className="mb-3 text-[11px] font-extrabold uppercase tracking-wider text-primary-500">기본 정보</p>
+          <label htmlFor="raid-title" className="text-[12px] font-bold text-gray-700 mb-1.5 block">
             클린업 이름 <span className="text-red-400">*</span>
           </label>
           <input
+            id="raid-title"
+            name="title"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="예: 충장로 봄맞이 클린데이"
-            className="w-full rounded-2xl border border-white/45 bg-white/70 px-3.5 py-3 text-[13px] font-semibold text-gray-900 outline-none backdrop-blur-md transition-colors focus:border-primary-400"
+            className="w-full rounded-xl border border-gray-100 bg-white px-3.5 py-3 text-[13px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
           />
         </motion.div>
 
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={2} className="mb-4">
-          <label className="text-[12px] font-bold text-gray-900 mb-1.5 block">
-            클린업 시간 <span className="text-red-400">*</span>
-          </label>
+        {/* 섹션 2 — 일정 */}
+        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={2}
+          className="rounded-2xl border border-white/45 bg-white/60 p-4 backdrop-blur-md shadow-sm"
+        >
+          <p className="mb-3 text-[11px] font-extrabold uppercase tracking-wider text-primary-500">일정</p>
           <div className="flex gap-2">
-            <div className="flex-1">
-              <p className="text-[10px] font-semibold text-gray-400 mb-1">시작</p>
+            <div className="min-w-0 flex-1">
+              <label htmlFor="raid-start-at" className="text-[11px] font-bold text-gray-700 mb-1 block">시작</label>
               <input
+                id="raid-start-at"
+                name="startAt"
                 type="datetime-local"
                 value={startAt}
                 onChange={(e) => setStartAt(e.target.value)}
-                className="w-full rounded-2xl border border-white/45 bg-white/70 px-3 py-2.5 text-[12px] font-semibold outline-none backdrop-blur-md transition-colors focus:border-primary-400"
+                className="w-full min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2.5 text-[11px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
               />
             </div>
-            <div className="flex-1">
-              <p className="text-[10px] font-semibold text-gray-400 mb-1">종료</p>
+            <div className="min-w-0 flex-1">
+              <label htmlFor="raid-end-at" className="text-[11px] font-bold text-gray-700 mb-1 block">종료</label>
               <input
+                id="raid-end-at"
+                name="endAt"
                 type="datetime-local"
                 value={endAt}
                 onChange={(e) => setEndAt(e.target.value)}
-                className="w-full rounded-2xl border border-white/45 bg-white/70 px-3 py-2.5 text-[12px] font-semibold outline-none backdrop-blur-md transition-colors focus:border-primary-400"
+                className="w-full min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2.5 text-[11px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
               />
             </div>
           </div>
         </motion.div>
 
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={3} className="mb-4">
-          <label className="text-[12px] font-bold text-gray-900 mb-1.5 block">
+        {/* 섹션 3 — 장소 */}
+        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={3}
+          className="relative z-10 rounded-2xl border border-white/45 bg-white/60 p-4 backdrop-blur-md shadow-sm"
+        >
+          <p className="mb-3 text-[11px] font-extrabold uppercase tracking-wider text-primary-500">장소</p>
+          <label htmlFor="location-search" className="text-[12px] font-bold text-gray-700 mb-1.5 block">
             클린업 장소 <span className="text-red-400">*</span>
           </label>
           <LocationSearch selected={selectedPlace} onSelect={setSelectedPlace} />
         </motion.div>
 
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={4} className="mb-4">
-          <label className="text-[12px] font-bold text-gray-900 mb-1.5 block">
-            목표 인원 <span className="text-red-400">*</span>
-          </label>
-          <div className="flex items-center gap-3">
+        {/* 섹션 4 — 참여 인원 */}
+        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={4}
+          className="rounded-2xl border border-white/45 bg-white/60 p-4 backdrop-blur-md shadow-sm"
+        >
+          <p className="mb-3 text-[11px] font-extrabold uppercase tracking-wider text-primary-500">참여 인원</p>
+          <div className="flex items-center gap-3 mb-3">
             <button
+              type="button"
               onClick={() => setTarget((t) => Math.max(5, t - 5))}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/45 bg-white/72 text-[18px] font-bold text-gray-500 backdrop-blur-md"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 bg-white text-[18px] font-bold text-gray-500"
             >
               -
             </button>
             <div className="flex-1 text-center">
-              <span className="text-[22px] font-extrabold text-gray-900">{target}</span>
-              <span className="text-[13px] font-semibold text-gray-500 ml-1">명</span>
+              <span className="text-[26px] font-extrabold text-gray-900">{target}</span>
+              <span className="text-[13px] font-semibold text-gray-400 ml-1">명</span>
             </div>
             <button
+              type="button"
               onClick={() => setTarget((t) => Math.min(200, t + 5))}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50/85 text-[18px] font-bold text-primary-600"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-[18px] font-bold text-primary-600"
             >
               +
             </button>
           </div>
           <input
+            id="raid-target"
+            name="capacity"
             type="range"
             min={5}
             max={200}
             step={5}
             value={target}
             onChange={(e) => setTarget(Number(e.target.value))}
-            className="w-full mt-2 accent-primary-500"
+            className="w-full accent-primary-500"
           />
+          <div className="flex justify-between mt-1">
+            <span className="text-[10px] text-gray-300 font-semibold">5명</span>
+            <span className="text-[10px] text-gray-300 font-semibold">200명</span>
+          </div>
         </motion.div>
 
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={5} className="mb-6">
-          <label className="text-[12px] font-bold text-gray-900 mb-1.5 block">
+        {/* 섹션 5 — 소개 */}
+        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={5}
+          className="rounded-2xl border border-white/45 bg-white/60 p-4 backdrop-blur-md shadow-sm"
+        >
+          <p className="mb-3 text-[11px] font-extrabold uppercase tracking-wider text-primary-500">소개</p>
+          <label htmlFor="raid-description" className="text-[12px] font-bold text-gray-700 mb-1.5 block">
             클린업 소개 <span className="text-red-400">*</span>
           </label>
           <textarea
+            id="raid-description"
+            name="description"
             value={description}
             onChange={(e) => setDescription(e.target.value.slice(0, 200))}
             placeholder="클린업에 대해 소개해 주세요.&#10;어떤 장소에서, 어떤 활동을 하는지 알려주세요!"
             rows={4}
-            className="w-full resize-none rounded-2xl border border-white/45 bg-white/70 px-3.5 py-3 text-[13px] font-semibold leading-relaxed text-gray-900 outline-none backdrop-blur-md transition-colors focus:border-primary-400"
+            className="w-full resize-none rounded-xl border border-gray-100 bg-white px-3.5 py-3 text-[13px] font-semibold leading-relaxed text-gray-900 outline-none transition-colors focus:border-primary-400"
           />
-          <p className="text-[10px] font-semibold text-gray-400 text-right mt-1">{description.length} / 200자</p>
+          <p className="text-[10px] font-semibold text-gray-300 text-right mt-1">{description.length} / 200자</p>
         </motion.div>
 
+        {/* 제출 버튼 */}
         <motion.button
           variants={fadeUp}
           initial="hidden"
@@ -304,7 +403,7 @@ export default function RaidCreatePage() {
           whileTap={isValid ? { scale: 0.97 } : {}}
           onClick={handleSubmit}
           disabled={!isValid || createMutation.isPending}
-          className={`w-full py-4 rounded-xl text-[15px] font-extrabold transition-all ${
+          className={`w-full py-4 rounded-2xl text-[15px] font-extrabold transition-all ${
             isValid
               ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)]'
               : 'bg-gray-100 text-gray-300 cursor-not-allowed'
@@ -313,6 +412,41 @@ export default function RaidCreatePage() {
           {createMutation.isPending ? '생성 중...' : '클린업 만들기 🐢'}
         </motion.button>
       </div>
+
+      <AnimatePresence>
+        {showDateError && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/40 z-50"
+              onClick={() => setShowDateError(false)}
+            />
+            <div className="fixed inset-0 z-50 flex items-center justify-center px-5">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.9, y: 20 }}
+                className="w-full max-w-[320px] rounded-2xl bg-white p-6 text-center shadow-float"
+              >
+                <div className="text-4xl mb-3">⏰</div>
+                <h3 className="text-[17px] font-extrabold text-gray-900 mb-2">일정을 확인해 주세요</h3>
+                <p className="text-[13px] font-medium text-gray-400 mb-5 leading-relaxed">
+                  현재 시점보다 과거 일정으로는<br />클린업 생성이 불가합니다
+                </p>
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => setShowDateError(false)}
+                  className="w-full py-3.5 rounded-xl bg-primary-500 text-white text-[14px] font-bold"
+                >
+                  확인
+                </motion.button>
+              </motion.div>
+            </div>
+          </>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {showSuccess && (

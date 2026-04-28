@@ -14,7 +14,7 @@ export default function UpcomingRaidCard({ raid }: UpcomingRaidCardProps) {
 
   return (
     <div className="mx-4 mt-4">
-      <h2 className="mb-2.5 text-sm font-bold text-slate-800">다가오는 거북이 클린업</h2>
+      <h2 className="mb-2.5 text-sm font-bold text-slate-800">다가오는 클린업</h2>
 
       <div className="rounded-[28px] border border-white/45 bg-white/55 p-4 backdrop-blur-xl shadow-[0_20px_48px_rgba(14,165,233,0.1)]">
         <div className="mb-3 flex items-center gap-2">

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ROUTES } from '@/constants/routes'
@@ -23,13 +23,15 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { setTokens, setUser, setSignupStatus } = useAuthStore()
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, setIsLoading] = useState(() => !!searchParams.get('code'))
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const processedRef = useRef(false)
 
   // OAuth 콜백 처리
   useEffect(() => {
     const code = searchParams.get('code')
-    if (!code) return
+    if (!code || processedRef.current) return
+    processedRef.current = true
 
     const provider = consumeOAuthState(searchParams.get('state'))
     if (!provider) {

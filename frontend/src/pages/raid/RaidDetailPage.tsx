@@ -40,6 +40,7 @@ export default function RaidDetailPage() {
   const [showChat, setShowChat] = useState(false)
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null)
   const [applyDone, setApplyDone] = useState(false)
+  const [showHostError, setShowHostError] = useState(false)
 
   const { data: raid } = useQuery<Raid>({
     queryKey: ['raid', id],
@@ -112,9 +113,15 @@ export default function RaidDetailPage() {
     setShowScanner(true)
   }
 
+  const currentUserId = useAuthStore((s) => s.user?.userId)
+
   function handleApply() {
     if (!isLoggedIn) {
       navigate(ROUTES.LOGIN)
+      return
+    }
+    if (raid?.hostUserId && currentUserId && raid.hostUserId === currentUserId) {
+      setShowHostError(true)
       return
     }
     applyMutation.mutate(undefined, {
@@ -333,6 +340,41 @@ export default function RaidDetailPage() {
           ) : null}
         </motion.div>
       </div>
+
+      <AnimatePresence>
+        {showHostError && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-black/40"
+              onClick={() => setShowHostError(false)}
+            />
+            <div className="fixed inset-0 z-50 flex items-center justify-center px-5">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.9, y: 20 }}
+                className="w-full max-w-[320px] rounded-2xl bg-white p-6 text-center shadow-float"
+              >
+                <div className="text-4xl mb-3">🐢</div>
+                <h3 className="text-[17px] font-extrabold text-gray-900 mb-2">참여 신청 불가</h3>
+                <p className="text-[13px] font-medium text-gray-400 mb-5 leading-relaxed">
+                  본인이 만든 클린업은<br />참여 신청할 수 없습니다
+                </p>
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => setShowHostError(false)}
+                  className="w-full py-3.5 rounded-xl bg-primary-500 text-white text-[14px] font-bold"
+                >
+                  확인
+                </motion.button>
+              </motion.div>
+            </div>
+          </>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {applyDone && (
