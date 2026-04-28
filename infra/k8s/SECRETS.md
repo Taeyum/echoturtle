@@ -27,16 +27,17 @@ kubectl create secret generic postgresql-secret \
   --from-literal=POSTGRES_PASSWORD='<강력한_비번>' \
   -n data
 
-# mongodb
-kubectl create secret generic mongodb-secret \
-  --from-literal=MONGO_INITDB_ROOT_USERNAME='admin' \
-  --from-literal=MONGO_INITDB_ROOT_PASSWORD='<강력한_비번>' \
-  -n data
 ```
 
 ### 캐시 계층 (cache namespace)
 
 ```bash
+# mongodb
+kubectl create secret generic mongodb-secret \
+  --from-literal=MONGO_INITDB_ROOT_USERNAME='admin' \
+  --from-literal=MONGO_INITDB_ROOT_PASSWORD='<강력한_비번>' \
+  -n cache
+
 # redis (필요 시)
 kubectl create secret generic redis-secret \
   --from-literal=REDIS_PASSWORD='<강력한_비번>' \

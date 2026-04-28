@@ -16,21 +16,24 @@ spec:
       labels:
         app: mongodb
     spec:
-      # nodeSelector:
-      #   role: cache
+      nodeSelector:
+        role: cache
       containers:
         - name: mongodb
-          image: mongo:7
+          image: mongo:7.0.14
           ports:
             - containerPort: 27017
           env:
             - name: MONGO_INITDB_ROOT_USERNAME
-              value: "mongo"
+              valueFrom:
+                secretKeyRef:
+                  name: mongodb-secret
+                  key: MONGO_INITDB_ROOT_USERNAME
             - name: MONGO_INITDB_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: mongodb-secret
-                  key: MONGO_PASSWORD
+                  key: MONGO_INITDB_ROOT_PASSWORD
             - name: MONGO_INITDB_DATABASE
               value: "echoturtle_chat"
           volumeMounts:
@@ -52,6 +55,7 @@ spec:
         name: mongodb-data
       spec:
         accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
         resources:
           requests:
-            storage: 2Gi
+            storage: 20Gi
