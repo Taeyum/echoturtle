@@ -18,6 +18,8 @@ dist/
 *.egg-info/
 .ipynb_checkpoints/
 *.log
+jetson/ros2_ws/install/
+jetson/ros2_ws/log/
 .DS_Store
 .vscode/
 .idea/
