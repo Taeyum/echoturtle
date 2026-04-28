@@ -103,6 +103,16 @@ export const raidApi = {
     capacity: number
   }) => apiClient.post<RawRaidResponse>('/raids', body).then((r) => ({ ...r, data: toRaid(r.data) })),
 
+  createOfficialRaid: (body: {
+    title: string
+    description: string
+    locationName: string
+    locationLat: number
+    locationLng: number
+    scheduledAt: string
+    capacity: number
+  }) => apiClient.post<RawRaidResponse>('/raids/official', body).then((r) => ({ ...r, data: toRaid(r.data) })),
+
   getUserRaidPhotos: (raidId: string) =>
     apiClient.get<ChatPhotoListResponse>(`/chat/raids/${raidId}/photos`),
 

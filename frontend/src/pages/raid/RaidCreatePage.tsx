@@ -1,5 +1,5 @@
 ﻿import { useState, useRef, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronLeft, MapPin } from 'lucide-react'
@@ -202,6 +202,8 @@ function LocationSearch({
 
 export default function RaidCreatePage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const isOfficial = searchParams.get('type') === 'OFFICIAL'
 
   const [title, setTitle] = useState('')
   const [startAt, setStartAt] = useState('')
@@ -217,7 +219,7 @@ export default function RaidCreatePage() {
   const createMutation = useMutation({
     mutationFn: () => {
       if (!selectedPlace) throw new Error('place required')
-      return raidApi.createUserRaid({
+      const body = {
         title: title.trim(),
         description: description.trim(),
         locationName: selectedPlace.name,
@@ -225,7 +227,8 @@ export default function RaidCreatePage() {
         locationLng: selectedPlace.lng,
         scheduledAt: new Date(startAt).toISOString(),
         capacity: target,
-      })
+      }
+      return isOfficial ? raidApi.createOfficialRaid(body) : raidApi.createUserRaid(body)
     },
     onSuccess: () => setShowSuccess(true),
   })
@@ -258,7 +261,9 @@ export default function RaidCreatePage() {
         <button onClick={() => navigate(-1)} className="mr-3">
           <ChevronLeft size={22} className="text-gray-600" />
         </button>
-        <h1 className="text-[15px] font-extrabold text-gray-900">클린업 만들기</h1>
+        <h1 className="text-[15px] font-extrabold text-gray-900">
+          {isOfficial ? '거북이 클린업 만들기' : '클린업 만들기'}
+        </h1>
       </header>
 
       <div className="relative z-10 flex-1 overflow-y-auto px-4 py-5 pb-28 space-y-3">
@@ -409,7 +414,7 @@ export default function RaidCreatePage() {
               : 'bg-gray-100 text-gray-300 cursor-not-allowed'
           }`}
         >
-          {createMutation.isPending ? '생성 중...' : '클린업 만들기 🐢'}
+          {createMutation.isPending ? '생성 중...' : isOfficial ? '거북이 클린업 만들기 🐢' : '클린업 만들기 🐢'}
         </motion.button>
       </div>
 

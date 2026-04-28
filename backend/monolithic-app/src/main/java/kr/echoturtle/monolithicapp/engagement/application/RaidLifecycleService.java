@@ -177,6 +177,37 @@ public class RaidLifecycleService {
     }
 
     /**
+     * 공식 레이드를 생성한다 — ADMIN/SUPER_ADMIN/RAID_MANAGER 역할만 가능하다.
+     *
+     * @param creatorId 생성자 ID (SecurityContext에서 추출)
+     * @param req       생성 요청 DTO
+     * @return 생성된 레이드 응답 DTO
+     * @since 2026-04-28
+     */
+    @Transactional
+    public RaidResponse createOfficialRaid(final UUID creatorId, final CreateRaidRequest req) {
+        Objects.requireNonNull(creatorId, "creatorId must not be null");
+        Objects.requireNonNull(req, "req must not be null");
+
+        final Raid raid = Raid.builder()
+                .id(this.uuidV7Generator.next())
+                .raidType(RaidType.OFFICIAL)
+                .creatorId(creatorId)
+                .status(RaidStatus.SCHEDULED)
+                .title(req.title())
+                .description(req.description())
+                .locationName(req.locationName())
+                .locationLat(req.locationLat())
+                .locationLng(req.locationLng())
+                .capacity(req.capacity())
+                .scheduledAt(req.scheduledAt())
+                .build();
+        this.raidRepository.save(raid);
+        log.info("공식 레이드 생성 — raidId={}, creatorId={}", raid.getId(), creatorId);
+        return RaidResponse.from(raid, 0);
+    }
+
+    /**
      * 시민 레이드 정보를 수정한다 — creator 본인만 가능하다.
      *
      * @param raidId  레이드 ID
