@@ -11,6 +11,7 @@ import kr.echoturtle.monolithicapp.notification.application.dto.MarkReadResult;
 import kr.echoturtle.monolithicapp.notification.application.dto.NotificationPage;
 import kr.echoturtle.monolithicapp.notification.application.dto.UnreadCountView;
 import kr.echoturtle.monolithicapp.notification.application.exception.InvalidNotificationQueryParameterException;
+import kr.echoturtle.monolithicapp.notification.application.port.RateLimiterPort;
 import kr.echoturtle.monolithicapp.notification.application.service.NotificationQueryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -30,14 +31,18 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
+import kr.echoturtle.monolithicapp.notification.application.exception.RateLimitedException;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -66,6 +71,9 @@ class NotificationControllerTest {
 
     @MockitoBean
     private NotificationQueryService notificationQueryService;
+
+    @MockitoBean
+    private RateLimiterPort rateLimiterPort;
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UserPrincipal PRINCIPAL = new UserPrincipal(USER_ID, "USER", "ACTIVE", null);
@@ -225,6 +233,22 @@ class NotificationControllerTest {
                             .with(csrf()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.updated").value(0));
+        }
+
+        @Test
+        @DisplayName("빈도 제한 초과 시 429와 Retry-After 헤더를 반환한다")
+        void 빈도_제한_초과_시_429와_Retry_After_헤더를_반환한다() throws Exception {
+            // Given
+            willThrow(new RateLimitedException(42))
+                    .given(rateLimiterPort)
+                    .check(any(UUID.class), any(), anyInt(), anyInt());
+
+            // When & Then
+            mockMvc.perform(post("/api/v1/notifications/read-all")
+                            .with(authentication(principalAuth()))
+                            .with(csrf()))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(header().string("Retry-After", "42"));
         }
     }
 

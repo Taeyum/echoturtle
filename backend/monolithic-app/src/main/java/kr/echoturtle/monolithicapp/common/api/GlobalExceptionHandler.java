@@ -7,9 +7,11 @@ import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.error.CommonErrorCode;
 import kr.echoturtle.monolithicapp.common.error.ErrorCode;
+import kr.echoturtle.monolithicapp.common.error.RetryAfterException;
 import kr.echoturtle.monolithicapp.common.security.GuestPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -62,6 +64,8 @@ public class GlobalExceptionHandler {
     /**
      * BusinessException을 ErrorCode 기반 ProblemDetail로 변환한다.
      *
+     * <p>{@link RetryAfterException}을 구현한 예외는 응답에 {@code Retry-After} 헤더를 추가한다.</p>
+     *
      * @param ex  변환 대상 예외
      * @param req 요청 (instance URI 추출용)
      * @return ProblemDetail 응답
@@ -71,6 +75,11 @@ public class GlobalExceptionHandler {
         final ErrorCode ec = ex.getErrorCode();
         final ProblemDetail body = this.problemDetailFactory.of(ec, ex.getMessage(), req);
         log.warn("BusinessException [{}] {}", ec.code(), ex.getMessage());
+        if (ex instanceof RetryAfterException retryAfterEx) {
+            final HttpHeaders headers = new HttpHeaders();
+            headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterEx.getRetryAfterSeconds()));
+            return ResponseEntity.status(ec.status()).headers(headers).body(body);
+        }
         return ResponseEntity.status(ec.status()).body(body);
     }
 
