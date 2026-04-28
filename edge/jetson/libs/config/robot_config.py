@@ -44,6 +44,22 @@ class RobotConfig:
     def speaker(self) -> dict[str, Any]:
         return _section(self.data, "speaker")
 
+    @property
+    def audio(self) -> dict[str, Any]:
+        return _section(self.data, "audio")
+
+    @property
+    def runtime(self) -> dict[str, Any]:
+        return _section(self.data, "runtime")
+
+    @property
+    def telemetry(self) -> dict[str, Any]:
+        return _section(self.data, "telemetry")
+
+    @property
+    def control(self) -> dict[str, Any]:
+        return _section(self.data, "control")
+
     def has_capability(self, name: str) -> bool:
         return bool(self.capabilities.get(name, False))
 

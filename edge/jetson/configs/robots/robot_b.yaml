@@ -7,10 +7,45 @@ physical:
 drive:
   max_linear_speed_mps: 0.5
   max_angular_speed_rps: 1.0
+  pwm_frequency_hz: 1000
 
 capabilities:
   relay: false
   speaker: true
+
+runtime:
+  server:
+    host: "0.0.0.0"
+    ws_port: 8765
+    web_port: 8080
+  watchdog:
+    heartbeat_timeout_s: 2.0
+    interval_s: 0.2
+  telemetry:
+    publish_interval_s: 0.5
+
+telemetry:
+  imu:
+    enabled: true
+    poll_interval_s: 0.05
+  gps:
+    enabled: true
+    host: "127.0.0.1"
+    port: 2947
+    timeout_s: 0.2
+  encoder:
+    enabled: true
+    poll_interval_s: 0.02
+  worker:
+    queue_size: 8
+    join_timeout_s: 1.0
+
+control:
+  servo:
+    invert_fields:
+      - front_left_y
+    normalized_min_angle: 0.0
+    normalized_max_angle: 180.0
 
 relay:
   enabled: false
@@ -20,5 +55,18 @@ speaker:
   backend: bluetooth
   device_name: "M1"
   device_mac: "41:42:B9:9E:7E:45"
+  command_timeout_s: 15.0
   warmup_silence_ms: 1000
   volume_percent: 60
+
+audio:
+  sounds_root: "configs/sounds"
+  sounds_yaml: "configs/sounds.yaml"
+  status_cache_ttl_s: 1.5
+  ensure_pulseaudio: true
+  ensure_default_sink_on_connect: true
+  auto_unmute_on_connect: true
+  auto_set_volume_on_connect: true
+  playback_poll_interval_s: 0.03
+  stop_wait_timeout_s: 0.5
+  communicate_timeout_s: 0.2

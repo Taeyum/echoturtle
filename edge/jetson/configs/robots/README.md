@@ -44,6 +44,25 @@ jetson/configs/
 현재 하드웨어 배선의 기본값은 `jetson/configs/hardware/pins.py`를 기준으로 한다.
 핀 배치나 방향 polarity가 로봇마다 달라지면 해당 프로파일에 override 설정을 추가한다.
 
+## Runtime Config Keys
+
+`robots/*.yaml`은 아래 섹션을 공통으로 가진다.
+
+- `runtime.server.host/ws_port/web_port`: 앱 바인딩 주소와 포트
+- `runtime.watchdog.heartbeat_timeout_s/interval_s`: 제어 heartbeat 안전 정지 정책
+- `runtime.telemetry.publish_interval_s`: WebSocket telemetry push 주기
+- `telemetry.imu/gps/encoder`: 센서별 enabled/poll/host/port/timeout
+- `telemetry.worker.queue_size/join_timeout_s`: 센서 worker 프로세스 IPC 정책
+- `control.servo.invert_fields`: normalized 값 반전이 필요한 서보 필드
+- `control.servo.normalized_min_angle/normalized_max_angle`: normalized->angle 변환 범위
+- `speaker.*`: 블루투스 장치 식별자/볼륨/warmup/timeout
+- `audio.*`: sounds 경로, 상태 캐시 TTL, PulseAudio/기본 sink 자동 처리 정책, 재생 프로세스 타이밍
+
+환경 변수는 일부 값만 override한다.
+
+- `HOST`, `PORT`, `WEB_PORT`
+- `TELEMETRY_IMU`, `TELEMETRY_GPS`, `TELEMETRY_ENCODER`
+
 ## Sounds
 
 음원은 기본적으로 `jetson/configs/sounds/` 한 곳에서 관리한다.

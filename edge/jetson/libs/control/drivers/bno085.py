@@ -100,11 +100,19 @@ class BNO085Driver:
         from adafruit_bno08x.i2c import BNO08X_I2C
 
         i2c = ExtendedI2C(bus)
-        return BNO08X_I2C(i2c, address=address)
+        sensor = BNO08X_I2C(i2c, address=address, debug=False)
+        # Defensive: ensure packet-level debug dump is always off.
+        if hasattr(sensor, "_debug"):
+            sensor._debug = False
+        return sensor
 
     def _make_bno_uart(self, port: str, baud: int):
         import serial
         from adafruit_bno08x.uart import BNO08X_UART
 
         self._uart = serial.Serial(port, baudrate=baud, timeout=1)
-        return BNO08X_UART(self._uart)
+        sensor = BNO08X_UART(self._uart, debug=False)
+        # Defensive: ensure packet-level debug dump is always off.
+        if hasattr(sensor, "_debug"):
+            sensor._debug = False
+        return sensor
