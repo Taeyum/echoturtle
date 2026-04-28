@@ -15,8 +15,8 @@ spec:
       labels:
         app: debezium-connect
     spec:
-      # nodeSelector:
-      #   role: db
+      nodeSelector:
+        role: db
       containers:
         - name: debezium-connect
           image: debezium/connect:2.7.3.Final
@@ -39,6 +39,19 @@ spec:
               value: "1"
             - name: STATUS_STORAGE_REPLICATION_FACTOR
               value: "1"
+            # ConfigProvider — connector JSON에서 ${env:VAR} 형태로 secret 참조
+            - name: CONNECT_CONFIG_PROVIDERS
+              value: "env"
+            - name: CONNECT_CONFIG_PROVIDERS_ENV_CLASS
+              value: "org.apache.kafka.common.config.provider.EnvVarConfigProvider"
+            # PostgreSQL credentials (connector JSON에서 ${env:PG_USER} / ${env:PG_PASSWORD} 로 참조)
+            - name: PG_USER
+              value: "postgres"
+            - name: PG_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgresql-secret
+                  key: POSTGRES_PASSWORD
           resources:
             requests:
               memory: "512Mi"
