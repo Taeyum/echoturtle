@@ -31,3 +31,12 @@ jetson/
 - `apps/`는 운영용 실행 프로그램만 둔다.
 - `tests/manual/`은 사람이 붙어서 수행하는 하드웨어 검증 절차만 둔다.
 - Bluetooth speaker playback also requires system packages such as `pulseaudio-module-bluetooth`, `pulseaudio-utils`, and BlueZ tools; these are apt dependencies, not pip requirements.
+
+## D435i topic check 증빙
+
+- D435i 빠른 시작 절차는 [D435i_Quickstart.md](D435i_Quickstart.md)를 참고한다.
+- Jetson + Docker + ROS2 + D435i + RTAB-Map 권장 조합은 [Jetson_ROS2_D435i_RTABMap_Guide.md](Jetson_ROS2_D435i_RTABMap_Guide.md)를 참고한다.
+- Docker 기반 D435i topic check 증빙은 [assets/2026-04-15_jetson_docker_ros2_d435i_check/README.md](assets/2026-04-15_jetson_docker_ros2_d435i_check/README.md)를 참고한다.
+- Jetson 실기기 bring-up 기록은 [daily/2026-04-17/README.md](daily/2026-04-17/README.md)를 참고한다.
+- D435i native bring-up 절차는 [guides/02_Jetson_D435i_Native_Bringup_Guide.md](guides/02_Jetson_D435i_Native_Bringup_Guide.md)를 참고한다.
+- D435i IMU HID 문제 기록은 [notes/troubleshooting/2026-04-17_D435i_IMU_HID_Failure.md](notes/troubleshooting/2026-04-17_D435i_IMU_HID_Failure.md)를 참고한다.

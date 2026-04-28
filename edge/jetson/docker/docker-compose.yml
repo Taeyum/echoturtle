@@ -1,0 +1,29 @@
+services:
+  jetson-dev:
+    build:
+      context: ../../..
+      dockerfile: edge/jetson/docker/Dockerfile
+      args:
+        INSTALL_REALSENSE_ROS: "1"
+    image: s14p31c205/jetson-dev:humble
+    container_name: s14p31c205-jetson-dev
+    network_mode: host
+    ipc: host
+    pid: host
+    privileged: true
+    tty: true
+    stdin_open: true
+    environment:
+      DISPLAY: ${DISPLAY}
+      QT_X11_NO_MITSHM: "1"
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+      ROS_LOCALHOST_ONLY: ${ROS_LOCALHOST_ONLY:-0}
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: all
+    working_dir: /workspace
+    volumes:
+      - ../../..:/workspace
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - /dev:/dev
+      - /etc/localtime:/etc/localtime:ro
+    command: bash
