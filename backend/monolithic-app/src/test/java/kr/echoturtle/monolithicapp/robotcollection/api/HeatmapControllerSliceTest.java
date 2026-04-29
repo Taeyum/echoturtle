@@ -1,10 +1,11 @@
 package kr.echoturtle.monolithicapp.robotcollection.api;
 
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
 import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
 import kr.echoturtle.monolithicapp.common.config.ClockConfig;
-import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
-import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.robotcollection.application.HeatmapService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,9 @@ class HeatmapControllerSliceTest {
 
     @MockitoBean
     private HeatmapService heatmapService;
+
+    @MockitoBean
+    private ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     @Test
     @DisplayName("Slice context 로딩 검증 — 후속 Story에서 엔드포인트 assertion 추가")

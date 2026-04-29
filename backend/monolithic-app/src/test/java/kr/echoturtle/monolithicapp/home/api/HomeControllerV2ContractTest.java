@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.home.api;
 
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
@@ -55,6 +56,9 @@ class HomeControllerV2ContractTest {
 
     @MockitoBean
     private HomeActiveService homeActiveService;
+
+    @MockitoBean
+    private ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     private HomeActiveResponse sampleResponse;
 

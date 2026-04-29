@@ -37,7 +37,7 @@ public enum AuthErrorCode implements ErrorCode {
     REFRESH_TOKEN_SIGNATURE(HttpStatus.UNAUTHORIZED, "AUTH_008", "Refresh Token 서명 검증에 실패했습니다"),
 
     /** Refresh Token 재사용 감지 (family 탈취 의심). */
-    REFRESH_TOKEN_REUSE(HttpStatus.UNAUTHORIZED, "AUTH_009", "Refresh Token 재사용이 감지되었습니다"),
+    REFRESH_TOKEN_REUSE(HttpStatus.UNAUTHORIZED, "AUTH_REFRESH_REUSE_DETECTED", "Refresh Token 재사용이 감지되었습니다"),
 
     /** Issuer 불일치 또는 Access Token 만료. */
     TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "AUTH_010", "토큰이 유효하지 않습니다"),

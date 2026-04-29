@@ -1,10 +1,11 @@
 package kr.echoturtle.monolithicapp.home.api;
 
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
 import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
 import kr.echoturtle.monolithicapp.common.config.ClockConfig;
-import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
-import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.home.application.HomeActiveService;
 import kr.echoturtle.monolithicapp.home.dto.HomeActiveResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +47,9 @@ class HomeControllerV2SliceTest {
 
     @MockitoBean
     private HomeActiveService homeActiveService;
+
+    @MockitoBean
+    private ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     private HomeActiveResponse sampleResponse;
 
