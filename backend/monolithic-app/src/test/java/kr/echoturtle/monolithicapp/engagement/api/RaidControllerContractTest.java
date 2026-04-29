@@ -92,7 +92,7 @@ class RaidControllerContractTest {
                 OffsetDateTime.parse("2026-05-01T09:00:00Z"),
                 OffsetDateTime.parse("2026-05-01T10:00:00Z"),
                 OffsetDateTime.parse("2026-05-01T12:00:00Z"),
-                null, null
+                null, null, null
         );
     }
 
@@ -102,7 +102,7 @@ class RaidControllerContractTest {
                 "시민 레이드 제목", "시민 설명", "광장", 37.6, 127.1,
                 20, 0,
                 OffsetDateTime.parse("2027-05-01T09:00:00Z"),
-                null, null, null, USER_ID
+                null, null, null, USER_ID, null
         );
     }
 
