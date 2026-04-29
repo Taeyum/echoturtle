@@ -34,8 +34,9 @@ Current Mari status:
 - RViz2 displays the Mari visual mesh and sensor frames after the visual mesh yaw/z-offset correction.
 - The TF tree is verified as `base_footprint -> base_link -> chassis_link/camera_link/imu_link/gps_link`.
 - `scripts/test_mari_moving_tf.py` can publish a visual motion check with `map -> odom -> base_footprint` and `/odom`.
-- Gazebo Classic can create the `mari` entity, but the full visual mesh is not visible yet.
-- Treat the current Gazebo issue as a visual mesh loading/display blocker before adding diff-drive plugins.
+- Gazebo Classic launch files are included for Mari debug-box/full-STL spawn checks.
+- Gazebo sensor plugins publish simulated `/odom`, `/imu/data`, RGB image, depth image, and camera info topics.
+- `mari_rtabmap.launch.py` wraps `rtabmap_launch` for the Mari Gazebo RGB-D baseline.
 
 The latest Mari visual assets are tracked separately:
 
@@ -170,9 +171,48 @@ This test subscribes to `/cmd_vel`, integrates a simple 2D pose, and publishes
 
 ## Next Edits
 
-- Add virtual wheel links after the RViz2 TF baseline is stable.
-- Verify the test path as `/cmd_vel -> /odom -> odom -> base_footprint`.
-- Debug why Gazebo Classic does not display `mari_visual_mesh.stl` even though the `mari` entity is created.
-- Check `gzclient --verbose` for mesh URI or resource path errors.
-- Compare the Mari STL with a simple visible test mesh to separate path issues from scale/origin issues.
-- Add Gazebo diff-drive plugin only after the visual baseline is visible or a simplified simulation visual is chosen.
+- Confirm Gazebo GUI visibility with `use_mesh_visual:=false` first, then `use_mesh_visual:=true`.
+- Verify `/cmd_vel -> /odom -> odom -> base_footprint` in Gazebo.
+- Check simulated sensor topics before connecting RTAB-Map.
+- Keep full tracked-vehicle dynamics simplified; use the Gazebo baseline mainly for TF, topic, and VSLAM integration checks.
+
+## Gazebo Baseline
+
+Launch Mari in Gazebo Classic with the debug-box visual first:
+
+```bash
+cd /home/ssafy/my_ws/git_lab/S14P31C205/edge/jetson/ros2_ws
+source /opt/ros/humble/setup.bash
+colcon build --symlink-install --packages-select trashbot_description
+source install/setup.bash
+
+ros2 launch trashbot_description gazebo_mari.launch.py
+```
+
+Launch the full STL visual:
+
+```bash
+ros2 launch trashbot_description gazebo_mari.launch.py use_mesh_visual:=true
+```
+
+Run keyboard teleop in another terminal:
+
+```bash
+cd /home/ssafy/my_ws/git_lab/S14P31C205/edge/jetson/ros2_ws
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+
+python3 src/trashbot_description/scripts/teleop_mari_keyboard.py
+```
+
+Check Gazebo sensor topics:
+
+```bash
+python3 src/trashbot_description/scripts/check_mari_gazebo_sensor_topics.py
+```
+
+Start the Mari RTAB-Map wrapper after Gazebo is publishing camera topics:
+
+```bash
+ros2 launch trashbot_description mari_rtabmap.launch.py
+```
