@@ -1,5 +1,7 @@
 package kr.echoturtle.monolithicapp.auth.api;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,9 +17,9 @@ import kr.echoturtle.monolithicapp.auth.application.LogoutService;
 import kr.echoturtle.monolithicapp.auth.application.OAuthLoginUseCase;
 import kr.echoturtle.monolithicapp.auth.application.TokenRefreshUseCase;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
+import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.security.GuestPrincipal;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -30,12 +32,13 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 /**
- * 인증 외부 엔드포인트 4종.
+ * 인증 외부 엔드포인트.
  *
  * <ul>
  *   <li>POST /api/v1/auth/oauth/{provider}/callback — OAuth 콜백 처리 (게스트 promote 또는 신규 등록)</li>
  *   <li>POST /api/v1/auth/token/refresh — Access Token 갱신 (Refresh Token Rotation)</li>
- *   <li>DELETE /api/v1/auth/sessions/current — 로그아웃 (Refresh Token family 무효화)</li>
+ *   <li>DELETE /api/v1/auth/token/refresh — 로그아웃 canonical (Refresh Cookie path 정확 매칭)</li>
+ *   <li>DELETE /api/v1/auth/sessions/current — 로그아웃 legacy alias (Cookie + body fallback)</li>
  *   <li>POST /api/v1/auth/guest/claim — USER 토큰 + 게스트 쿠키 동시 보유 시 자격 흡수</li>
  * </ul>
  *
@@ -45,7 +48,6 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/auth")
-@RequiredArgsConstructor
 public class AuthController {
 
     private final OAuthLoginUseCase oauthLogin;
@@ -53,6 +55,38 @@ public class AuthController {
     private final LogoutService logout;
     private final AuthClaimService claim;
     private final AuthCookieFactory cookieFactory;
+    private final RefreshTokenCookieResolver refreshCookieResolver;
+    private final Counter legacyLogoutCounter;
+
+    /**
+     * AuthController 를 생성하고 legacy logout 카운터를 등록한다.
+     *
+     * @param oauthLogin            OAuth 로그인 유스케이스
+     * @param tokenRefresh          Access Token 갱신 유스케이스
+     * @param logout                로그아웃 서비스
+     * @param claim                 게스트 자격 흡수 서비스
+     * @param cookieFactory         쿠키 조립 팩토리
+     * @param refreshCookieResolver Refresh Token Cookie/body 추출기
+     * @param meterRegistry         Micrometer 레지스트리
+     */
+    public AuthController(
+            final OAuthLoginUseCase oauthLogin,
+            final TokenRefreshUseCase tokenRefresh,
+            final LogoutService logout,
+            final AuthClaimService claim,
+            final AuthCookieFactory cookieFactory,
+            final RefreshTokenCookieResolver refreshCookieResolver,
+            final MeterRegistry meterRegistry) {
+        this.oauthLogin = oauthLogin;
+        this.tokenRefresh = tokenRefresh;
+        this.logout = logout;
+        this.claim = claim;
+        this.cookieFactory = cookieFactory;
+        this.refreshCookieResolver = refreshCookieResolver;
+        this.legacyLogoutCounter = Counter.builder("auth.legacy_logout_endpoint_count")
+                .description("legacy DELETE /sessions/current 호출 횟수 — canonical 전환 진입 조건 검증용")
+                .register(meterRegistry);
+    }
 
     /**
      * OAuth Authorization Code 콜백을 처리하여 JWT를 발급한다.
@@ -60,9 +94,6 @@ public class AuthController {
      * <p>게스트 세션이 있으면 promote, 없으면 신규 등록 회원을 생성한다.
      * 모든 정상 콜백에서 Refresh Token을 HttpOnly Cookie(REFRESH_TOKEN)로 부착한다.
      * {@code invalidateGuestSession=true}이면 GUEST_SESSION 만료 쿠키를 추가로 부착한다.</p>
-     *
-     * <p>body의 {@code refreshToken} 필드는 기존 클라이언트 호환성을 위해 유지한다.
-     * Cookie 단독 채널화는 후속 마이그레이션 단계에서 수행한다.</p>
      *
      * @param provider  OAuth provider 식별자 (kakao/google 등, 대소문자 무관)
      * @param req       OAuthLoginRequest (authorizationCode, redirectUri, deviceId)
@@ -99,15 +130,68 @@ public class AuthController {
     }
 
     /**
-     * 현재 세션을 로그아웃 처리한다 (Refresh Token family 무효화).
+     * canonical 로그아웃 엔드포인트 — Refresh Cookie path와 정확히 매칭하여 브라우저 자동 전송을 보장한다.
      *
-     * @param req LogoutRequest (refreshToken)
+     * <p>Cookie 부재 시 idempotent 처리(204 반환)하며, 변조 JWT 등 {@link BusinessException} 발생 시
+     * family revoke 없이 만료 쿠키만 부착한 후 예외를 재전파한다.</p>
+     *
+     * @param httpReq  Cookie 추출용 서블릿 요청
+     * @param response Set-Cookie 만료 헤더 부착용 서블릿 응답
      * @return 204 No Content
-     * @since 2026-04-23
+     * @throws BusinessException Refresh Token 형식·서명·만료 오류 시 (만료 쿠키 부착 후 전파)
+     * @since 2026-04-29
+     */
+    @DeleteMapping("/token/refresh")
+    public ResponseEntity<Void> logoutCanonical(
+            final HttpServletRequest httpReq,
+            final HttpServletResponse response) {
+        final String token = this.refreshCookieResolver.resolve(httpReq, null);
+        if (token == null) {
+            return ResponseEntity.noContent().build();
+        }
+        try {
+            this.logout.logout(token);
+        } catch (BusinessException ex) {
+            response.addHeader("Set-Cookie", this.cookieFactory.buildExpireRefreshCookie().toString());
+            throw ex;
+        }
+        response.addHeader("Set-Cookie", this.cookieFactory.buildExpireRefreshCookie().toString());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * legacy 로그아웃 엔드포인트 — 기존 /sessions/current 호환성 유지.
+     *
+     * <p>호출마다 {@code auth.legacy_logout_endpoint_count} 카운터를 증가시켜
+     * canonical 전환 진입 조건을 모니터링한다.
+     * Cookie + body fallback 방식으로 Refresh Token을 추출하며,
+     * 양쪽 모두 부재 시 idempotent 처리(204 반환)한다.</p>
+     *
+     * @param req      LogoutRequest (refreshToken, null 허용)
+     * @param httpReq  Cookie 추출용 서블릿 요청
+     * @param response Set-Cookie 만료 헤더 부착용 서블릿 응답
+     * @return 204 No Content
+     * @throws BusinessException Refresh Token 형식·서명·만료 오류 시 (만료 쿠키 부착 후 전파)
+     * @since 2026-04-29
      */
     @DeleteMapping("/sessions/current")
-    public ResponseEntity<Void> logoutCurrent(@Valid @RequestBody final LogoutRequest req) {
-        this.logout.logout(req.refreshToken());
+    public ResponseEntity<Void> logoutCurrent(
+            @RequestBody(required = false) final LogoutRequest req,
+            final HttpServletRequest httpReq,
+            final HttpServletResponse response) {
+        this.legacyLogoutCounter.increment();
+        final String bodyToken = (req == null) ? null : req.refreshToken();
+        final String token = this.refreshCookieResolver.resolve(httpReq, bodyToken);
+        if (token == null) {
+            return ResponseEntity.noContent().build();
+        }
+        try {
+            this.logout.logout(token);
+        } catch (BusinessException ex) {
+            response.addHeader("Set-Cookie", this.cookieFactory.buildExpireRefreshCookie().toString());
+            throw ex;
+        }
+        response.addHeader("Set-Cookie", this.cookieFactory.buildExpireRefreshCookie().toString());
         return ResponseEntity.noContent().build();
     }
 
