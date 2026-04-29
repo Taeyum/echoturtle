@@ -37,6 +37,9 @@ jetson/
 
 - D435i 빠른 시작 절차는 [D435i_Quickstart.md](D435i_Quickstart.md)를 참고한다.
 - Jetson + Docker + ROS2 + D435i + RTAB-Map 권장 조합은 [Jetson_ROS2_D435i_RTABMap_Guide.md](Jetson_ROS2_D435i_RTABMap_Guide.md)를 참고한다.
+- 팀원에게 전달할 D435i + RTAB-Map + YOLO depth handoff는 [handoffs/D435i_RTABMap_YOLO_Depth_Handoff.md](handoffs/D435i_RTABMap_YOLO_Depth_Handoff.md)를 참고한다.
+- D435i ROS2 topic 변환 구조는 [guides/29_D435i_ROS2_Topic_Pipeline_Guide.md](guides/29_D435i_ROS2_Topic_Pipeline_Guide.md)를 참고한다.
+- D435i 기반 RTAB-Map VSLAM 전체 흐름은 [guides/33_D435i_RTABMap_VSLAM_Manual.md](guides/33_D435i_RTABMap_VSLAM_Manual.md)를 참고한다.
 - Docker 기반 D435i topic check 증빙은 [assets/2026-04-15_jetson_docker_ros2_d435i_check/README.md](assets/2026-04-15_jetson_docker_ros2_d435i_check/README.md)를 참고한다.
 - Jetson 실기기 bring-up 기록은 [daily/2026-04-17/README.md](daily/2026-04-17/README.md)를 참고한다.
 - D435i native bring-up 절차는 [guides/02_Jetson_D435i_Native_Bringup_Guide.md](guides/02_Jetson_D435i_Native_Bringup_Guide.md)를 참고한다.
