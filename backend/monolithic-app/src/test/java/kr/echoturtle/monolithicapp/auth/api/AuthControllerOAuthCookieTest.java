@@ -1,5 +1,7 @@
 package kr.echoturtle.monolithicapp.auth.api;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import kr.echoturtle.monolithicapp.auth.api.dto.AuthSessionResponse;
 import kr.echoturtle.monolithicapp.auth.api.dto.OAuthLoginRequest;
 import kr.echoturtle.monolithicapp.auth.application.AuthClaimService;
@@ -13,7 +15,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -30,6 +31,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -68,7 +70,9 @@ class AuthControllerOAuthCookieTest {
     @Mock
     private AuthCookieFactory cookieFactory;
 
-    @InjectMocks
+    @Mock
+    private RefreshTokenCookieResolver refreshCookieResolver;
+
     private AuthController authController;
 
     private MockHttpServletResponse mockResponse;
@@ -76,6 +80,17 @@ class AuthControllerOAuthCookieTest {
     @BeforeEach
     void setUp() {
         this.mockResponse = new MockHttpServletResponse();
+        // MeterRegistry — SimpleMeterRegistry 로 Counter 등록 허용
+        final MeterRegistry meterRegistry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        this.authController = new AuthController(
+                this.oauthLogin,
+                this.tokenRefresh,
+                this.logout,
+                this.claim,
+                this.cookieFactory,
+                this.refreshCookieResolver,
+                meterRegistry
+        );
         given(this.cookieFactory.buildRefreshCookie(anyString()))
                 .willReturn(ResponseCookie.from(AuthCookieFactory.REFRESH_COOKIE_NAME, DUMMY_REFRESH_JWT)
                         .path(AuthCookieFactory.REFRESH_COOKIE_PATH)

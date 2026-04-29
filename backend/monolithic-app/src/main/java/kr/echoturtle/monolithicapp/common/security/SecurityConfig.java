@@ -82,7 +82,8 @@ public class SecurityConfig {
                         // 인증/인가 공개 엔드포인트
                         .requestMatchers(
                                 "/api/v1/auth/oauth/**",
-                                "/api/v1/auth/token/refresh"
+                                "/api/v1/auth/token/refresh",
+                                "/api/v1/auth/sessions/current"
                         ).permitAll()
                         // WebSocket 핸드셰이크 — SockJS HTTP 요청 허용 (STOMP 인증은 CONNECT 프레임에서 수행)
                         .requestMatchers("/ws/chat/**").permitAll()
