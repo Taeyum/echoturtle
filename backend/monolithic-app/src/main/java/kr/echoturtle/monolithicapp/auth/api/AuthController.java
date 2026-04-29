@@ -58,7 +58,11 @@ public class AuthController {
      * OAuth Authorization Code 콜백을 처리하여 JWT를 발급한다.
      *
      * <p>게스트 세션이 있으면 promote, 없으면 신규 등록 회원을 생성한다.
-     * {@code invalidateGuestSession=true}이면 Set-Cookie로 GUEST_SESSION 쿠키를 만료시킨다.</p>
+     * 모든 정상 콜백에서 Refresh Token을 HttpOnly Cookie(REFRESH_TOKEN)로 부착한다.
+     * {@code invalidateGuestSession=true}이면 GUEST_SESSION 만료 쿠키를 추가로 부착한다.</p>
+     *
+     * <p>body의 {@code refreshToken} 필드는 기존 클라이언트 호환성을 위해 유지한다.
+     * Cookie 단독 채널화는 후속 마이그레이션 단계에서 수행한다.</p>
      *
      * @param provider  OAuth provider 식별자 (kakao/google 등, 대소문자 무관)
      * @param req       OAuthLoginRequest (authorizationCode, redirectUri, deviceId)
@@ -75,6 +79,7 @@ public class AuthController {
             final HttpServletResponse response) {
         final UUID guestUserId = (principal instanceof GuestPrincipal gp) ? gp.userId() : null;
         final AuthSessionResponse body = this.oauthLogin.login(provider, req, guestUserId);
+        response.addHeader("Set-Cookie", this.cookieFactory.buildRefreshCookie(body.refreshToken()).toString());
         if (body.invalidateGuestSession()) {
             response.addHeader("Set-Cookie", this.cookieFactory.buildExpireGuestCookie().toString());
         }
