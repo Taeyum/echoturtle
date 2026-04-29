@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.robotdevice.api;
 
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
@@ -57,6 +58,9 @@ class RobotDeviceControllerSliceTest {
 
     @MockitoBean
     private RobotDeviceQueryService robotDeviceQueryService;
+
+    @MockitoBean
+    private ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     @Nested
     @DisplayName("GET /api/v1/robot-devices/active-positions")

@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.chatmedia.photo.api;
 
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.chatmedia.error.ChatErrorCode;
@@ -67,6 +68,9 @@ class ChatPhotoBinaryControllerContractTest {
 
     @MockitoBean
     private PhotoBinaryService photoBinaryService;
+
+    @MockitoBean
+    private ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     // -----------------------------------------------------------------------
     // 공통 헬퍼

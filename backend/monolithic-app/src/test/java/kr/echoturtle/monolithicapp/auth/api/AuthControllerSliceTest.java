@@ -88,6 +88,12 @@ class AuthControllerSliceTest {
     @MockitoBean
     private AuthClaimService authClaimService;
 
+    @MockitoBean
+    private RefreshTokenCookieResolver refreshTokenCookieResolver;
+
+    @MockitoBean
+    private AuthCookieFactory authCookieFactory;
+
     @Test
     @DisplayName("Slice context 로딩 검증 — 후속 Story에서 엔드포인트 assertion 추가")
     void sliceLoads() {

@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.engagement.api;
 
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
@@ -74,6 +75,9 @@ class RaidControllerContractTest {
 
     @MockitoBean
     private HomeService homeService;
+
+    @MockitoBean
+    private ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     // -----------------------------------------------------------------------
     // 공통 픽스처 헬퍼

@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.auth.infrastructure.security;
 
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtKeyProperties;
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
@@ -17,10 +18,13 @@ import java.time.Duration;
  * MSA 전환 후 API gateway 도입 시점에 본 헬퍼를 gateway filter로 이전한다
  * (ADR auth-set-cookie-gateway-vs-edge-adapter Option A → Option B 단계 이관).</p>
  *
+ * <p>{@link ExpireRefreshCookieProvider}를 구현하여 {@code common} 계층에서 역방향 의존 없이
+ * Refresh Token 만료 쿠키를 요청할 수 있도록 의존성을 역전한다.</p>
+ *
  * @since 2026-04-26
  */
 @Component
-public class AuthCookieFactory {
+public class AuthCookieFactory implements ExpireRefreshCookieProvider {
 
     /** 게스트 세션 쿠키 이름. */
     public static final String GUEST_COOKIE_NAME = "GUEST_SESSION";

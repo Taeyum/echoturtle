@@ -5,22 +5,33 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Clock;
+import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
+import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -32,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * @since 2026-04-26
  */
+@ExtendWith(MockitoExtension.class)
 @DisplayName("GlobalExceptionHandler validation 응답 구조")
 class GlobalExceptionHandlerTest {
 
@@ -60,6 +72,9 @@ class GlobalExceptionHandlerTest {
         }
     }
 
+    @Mock
+    private ExpireRefreshCookieProvider expireRefreshCookieProvider;
+
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -68,7 +83,7 @@ class GlobalExceptionHandlerTest {
         final ProblemDetailFactory factory = new ProblemDetailFactory(Clock.systemUTC());
         this.mockMvc = MockMvcBuilders
                 .standaloneSetup(new StubController())
-                .setControllerAdvice(new GlobalExceptionHandler(factory))
+                .setControllerAdvice(new GlobalExceptionHandler(factory, this.expireRefreshCookieProvider))
                 .build();
     }
 
@@ -256,6 +271,108 @@ class GlobalExceptionHandlerTest {
             mockMvc.perform(get("/test/no-resource"))
                     .andExpect(status().isNotFound())
                     .andExpect(status().is4xxClientError());
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Refresh Reuse 가드 회귀 테스트
+    // -------------------------------------------------------------------------
+
+    /**
+     * Refresh 경로 + POST + REUSE 3중 가드 동작을 고정한다.
+     *
+     * <p>별도 standaloneSetup 인스턴스를 사용하여 ExpireRefreshCookieProvider mock 동작을 제어한다.</p>
+     */
+    @Nested
+    @DisplayName("handleBusiness reuse 가드 — 만료 쿠키 부착 조건 고정")
+    class RefreshReuseGuard {
+
+        /** Refresh 경로에서 REUSE 예외를 트리거하는 테스트 전용 컨트롤러. */
+        @RestController
+        @RequestMapping("/api/v1/auth/token")
+        static class RefreshStubController {
+
+            @PostMapping("/refresh")
+            public void triggerReuse() {
+                throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_REUSE);
+            }
+        }
+
+        /** 다른 경로에서 REUSE 예외를 트리거하는 테스트 전용 컨트롤러. */
+        @RestController
+        @RequestMapping("/api/v1/users")
+        static class OtherPathStubController {
+
+            @PostMapping("/me")
+            public void triggerReuse() {
+                throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_REUSE);
+            }
+
+            @PostMapping("/other-business")
+            public void triggerOtherBusiness() {
+                throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_FORMAT);
+            }
+        }
+
+        private MockMvc reuseMockMvc;
+        private MockMvc otherPathMockMvc;
+
+        @BeforeEach
+        void setUpReuseMockMvc() {
+            final ProblemDetailFactory factory = new ProblemDetailFactory(Clock.systemUTC());
+            final GlobalExceptionHandler handler = new GlobalExceptionHandler(factory, expireRefreshCookieProvider);
+            this.reuseMockMvc = MockMvcBuilders
+                    .standaloneSetup(new RefreshStubController())
+                    .setControllerAdvice(handler)
+                    .build();
+            this.otherPathMockMvc = MockMvcBuilders
+                    .standaloneSetup(new OtherPathStubController())
+                    .setControllerAdvice(handler)
+                    .build();
+        }
+
+        @Test
+        @DisplayName("POST /api/v1/auth/token/refresh + REUSE → 응답에 Set-Cookie: REFRESH_TOKEN=; Max-Age=0 이 부착된다")
+        void handleBusiness_attachesExpireCookie_onRefreshReuseAtRefreshPath() throws Exception {
+            // Given — RefreshStubController가 REFRESH_TOKEN_REUSE 를 throw
+            given(expireRefreshCookieProvider.buildExpireRefreshCookie())
+                    .willReturn(ResponseCookie.from(AuthCookieFactory.REFRESH_COOKIE_NAME, "")
+                            .path(AuthCookieFactory.REFRESH_COOKIE_PATH)
+                            .httpOnly(true)
+                            .maxAge(0)
+                            .sameSite("Strict")
+                            .build());
+
+            // When & Then
+            reuseMockMvc.perform(post("/api/v1/auth/token/refresh"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().exists("Set-Cookie"))
+                    .andExpect(header().string("Set-Cookie",
+                            org.hamcrest.Matchers.containsString(AuthCookieFactory.REFRESH_COOKIE_NAME)));
+        }
+
+        @Test
+        @DisplayName("다른 경로 POST + REUSE → Set-Cookie 미부착 (false-positive 방지)")
+        void handleBusiness_doesNotAttachExpireCookie_onRefreshReuseAtOtherPath() throws Exception {
+            // Given — OtherPathStubController가 REFRESH_TOKEN_REUSE 를 throw
+            // buildExpireRefreshCookie()는 호출되지 않아야 하므로 stub 없음
+
+            // When & Then — Set-Cookie 헤더가 없어야 한다
+            otherPathMockMvc.perform(post("/api/v1/users/me"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().doesNotExist("Set-Cookie"));
+        }
+
+        @Test
+        @DisplayName("refresh 경로 POST + 다른 BusinessException → Set-Cookie 미부착")
+        void handleBusiness_doesNotAttachExpireCookie_onOtherErrorAtRefreshPath() throws Exception {
+            // Given — REFRESH_TOKEN_FORMAT 에러: 3중 가드의 errorCode 조건 불충족
+            // buildExpireRefreshCookie()는 호출되지 않아야 하므로 stub 없음
+
+            // When & Then
+            otherPathMockMvc.perform(post("/api/v1/users/other-business"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().doesNotExist("Set-Cookie"));
         }
     }
 }

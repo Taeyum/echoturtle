@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.chatmedia.api;
 
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.chatmedia.api.dto.ChatMessageCursorResponse;
@@ -65,6 +66,9 @@ class ChatMessageControllerContractTest {
 
     @MockitoBean
     private ChatMessageService chatMessageService;
+
+    @MockitoBean
+    private ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     @Captor
     private ArgumentCaptor<Integer> limitCaptor;

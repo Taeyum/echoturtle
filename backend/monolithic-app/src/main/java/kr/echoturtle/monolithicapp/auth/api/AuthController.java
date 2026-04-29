@@ -16,6 +16,7 @@ import kr.echoturtle.monolithicapp.auth.application.AuthClaimService;
 import kr.echoturtle.monolithicapp.auth.application.LogoutService;
 import kr.echoturtle.monolithicapp.auth.application.OAuthLoginUseCase;
 import kr.echoturtle.monolithicapp.auth.application.TokenRefreshUseCase;
+import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.security.GuestPrincipal;
@@ -120,13 +121,31 @@ public class AuthController {
     /**
      * Refresh Token으로 Access Token을 갱신한다 (Refresh Token Rotation).
      *
-     * @param req TokenRefreshRequest (refreshToken)
+     * <p>Cookie 우선 → body fallback 순으로 Refresh Token을 추출한다.
+     * 둘 다 부재하면 {@link BusinessException}({@link AuthErrorCode#REFRESH_TOKEN_FORMAT})을 던진다.
+     * 정상 회전 시 새 Refresh Token을 sliding TTL Set-Cookie로 응답에 부착한다.</p>
+     *
+     * @param req     TokenRefreshRequest — null 허용 (Cookie 단독 채널 지원)
+     * @param httpReq Cookie 추출용 서블릿 요청
+     * @param response Set-Cookie 응답 헤더 처리용
      * @return 갱신된 토큰 응답 (TokenRefreshResponse)
+     * @throws BusinessException Cookie / body 모두 부재 시 REFRESH_TOKEN_FORMAT, 재사용 감지 시 REFRESH_TOKEN_REUSE
      * @since 2026-04-23
      */
     @PostMapping("/token/refresh")
-    public ResponseEntity<TokenRefreshResponse> refresh(@Valid @RequestBody final TokenRefreshRequest req) {
-        return ResponseEntity.ok(this.tokenRefresh.refresh(req.refreshToken()));
+    public ResponseEntity<TokenRefreshResponse> refresh(
+            @RequestBody(required = false) final TokenRefreshRequest req,
+            final HttpServletRequest httpReq,
+            final HttpServletResponse response) {
+        final String bodyToken = (req == null) ? null : req.refreshToken();
+        final String token = this.refreshCookieResolver.resolve(httpReq, bodyToken);
+        if (token == null) {
+            throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_FORMAT);
+        }
+        final TokenRefreshResponse body = this.tokenRefresh.refresh(token);
+        response.addHeader("Set-Cookie",
+                this.cookieFactory.buildRefreshCookie(body.refreshToken()).toString());
+        return ResponseEntity.ok(body);
     }
 
     /**

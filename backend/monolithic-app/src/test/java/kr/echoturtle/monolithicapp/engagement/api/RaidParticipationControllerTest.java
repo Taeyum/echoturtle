@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.engagement.api;
 
 import kr.echoturtle.monolithicapp.auth.application.GuestSessionService;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtTokenValidator;
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
 import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
 import kr.echoturtle.monolithicapp.common.config.ClockConfig;
@@ -70,6 +71,9 @@ class RaidParticipationControllerTest {
 
     @MockitoBean
     private ParticipationService participationService;
+
+    @MockitoBean
+    private ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     // -----------------------------------------------------------------------
     // 공통 픽스처 헬퍼

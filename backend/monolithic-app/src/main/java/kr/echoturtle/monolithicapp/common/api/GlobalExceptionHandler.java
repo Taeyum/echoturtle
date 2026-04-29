@@ -5,6 +5,7 @@ import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import kr.echoturtle.monolithicapp.common.error.CommonErrorCode;
 import kr.echoturtle.monolithicapp.common.error.ErrorCode;
 import kr.echoturtle.monolithicapp.common.error.RetryAfterException;
@@ -50,7 +51,10 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @RequiredArgsConstructor
 public class GlobalExceptionHandler {
 
+    private static final String REFRESH_PATH = "/api/v1/auth/token/refresh";
+
     private final ProblemDetailFactory problemDetailFactory;
+    private final ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     /**
      * 필드 검증 오류를 담는 응답 객체.
@@ -66,6 +70,11 @@ public class GlobalExceptionHandler {
      *
      * <p>{@link RetryAfterException}을 구현한 예외는 응답에 {@code Retry-After} 헤더를 추가한다.</p>
      *
+     * <p>Refresh 엔드포인트({@value #REFRESH_PATH}) 에서 POST 방식으로 {@link AuthErrorCode#REFRESH_TOKEN_REUSE}
+     * 가 발생한 경우, path / method / errorCode 3중 가드를 통과하면
+     * {@link ExpireRefreshCookieProvider}를 통해 만료 쿠키를 응답에 부착한다.
+     * 다른 경로의 {@link BusinessException} false-positive 방지를 위해 3중 가드가 모두 필요하다.</p>
+     *
      * @param ex  변환 대상 예외
      * @param req 요청 (instance URI 추출용)
      * @return ProblemDetail 응답
@@ -79,6 +88,15 @@ public class GlobalExceptionHandler {
             final HttpHeaders headers = new HttpHeaders();
             headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterEx.getRetryAfterSeconds()));
             return ResponseEntity.status(ec.status()).headers(headers).body(body);
+        }
+        final boolean isRefreshPath = REFRESH_PATH.equals(req.getRequestURI());
+        final boolean isPost = "POST".equalsIgnoreCase(req.getMethod());
+        final boolean isReuse = ec == AuthErrorCode.REFRESH_TOKEN_REUSE;
+        if (isRefreshPath && isPost && isReuse) {
+            final HttpHeaders cookieHeaders = new HttpHeaders();
+            cookieHeaders.add(HttpHeaders.SET_COOKIE,
+                    this.expireRefreshCookieProvider.buildExpireRefreshCookie().toString());
+            return ResponseEntity.status(ec.status()).headers(cookieHeaders).body(body);
         }
         return ResponseEntity.status(ec.status()).body(body);
     }

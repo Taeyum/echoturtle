@@ -14,6 +14,7 @@ import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
 import kr.echoturtle.monolithicapp.common.config.ClockConfig;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
@@ -58,7 +61,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         }
 )
 @AutoConfigureMockMvc(addFilters = false)
-@Import({GlobalExceptionHandler.class, AuthCookieFactory.class, ProblemDetailFactory.class, ClockConfig.class})
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class})
 class OAuthCallbackControllerContractTest {
 
     private static final String CALLBACK_PATH = "/api/v1/auth/oauth/{provider}/callback";
@@ -80,9 +83,23 @@ class OAuthCallbackControllerContractTest {
     @MockitoBean
     private AuthClaimService authClaimService;
 
+    @MockitoBean
+    private RefreshTokenCookieResolver refreshTokenCookieResolver;
+
+    @MockitoBean
+    private AuthCookieFactory authCookieFactory;
+
     // -----------------------------------------------------------------------
     // 공통 픽스처 헬퍼
     // -----------------------------------------------------------------------
+
+    @BeforeEach
+    void setUpCookieMock() {
+        final ResponseCookie stubCookie = ResponseCookie.from("REFRESH_TOKEN", "stub-rt").path("/api/v1/auth/token/refresh").build();
+        given(authCookieFactory.buildRefreshCookie(anyString())).willReturn(stubCookie);
+        final ResponseCookie stubExpireGuestCookie = ResponseCookie.from("GUEST_SESSION", "").maxAge(0).build();
+        given(authCookieFactory.buildExpireGuestCookie()).willReturn(stubExpireGuestCookie);
+    }
 
     private static AuthSessionResponse stubSessionResponse(final UUID userId) {
         final UserResponse user = new UserResponse(
