@@ -97,6 +97,13 @@ export interface RaidParticipant {
   verifiedAt: string | null
 }
 
+export interface HostQrSession {
+  raidId: string
+  status: RaidStatus
+  qrToken: string
+  issuedAt: string
+}
+
 export type ParticipationStatus = 'APPLIED' | 'VERIFIED' | 'CANCELLED' | 'COMPLETED'
 
 // ===== Upload =====
@@ -121,30 +128,6 @@ export interface Upload {
 
 // ===== My Turtle (성장) =====
 export type TurtleStage = 'egg' | 'baby' | 'adult' | 'legend'
-
-// ===== Notification =====
-export type NotificationType = 'raid_start' | 'raid_end' | 'points_earned'
-
-export interface Notification {
-  notificationId: string
-  type: NotificationType
-  title: string
-  body: string
-  linkUrl: string
-  isRead: boolean
-  readAt: string | null
-  createdAt: string
-}
-
-export interface NotificationSettings {
-  raidStart: boolean
-  pointsEarned: boolean
-  raidEnd: boolean
-}
-
-export interface NotificationActionResponse {
-  success: boolean
-}
 
 // ===== Heatmap =====
 export interface HeatmapPoint {

@@ -31,3 +31,4 @@ backend/**/.env
 CleanTurtle_*.md
 EchoTurtle_*.html
 api-spec/
+04_phase2_fe_p0_alignment/

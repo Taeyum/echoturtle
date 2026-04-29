@@ -160,6 +160,24 @@ public class Participation {
     }
 
     /**
+     * 취소된 참여를 다시 신청 상태로 되돌린다.
+     *
+     * @throws IllegalStateException 현재 상태가 CANCELLED 가 아닌 경우
+     * @since 2026-04-29
+     */
+    public void reapply() {
+        if (this.status != ParticipationStatus.CANCELLED) {
+            throw new IllegalStateException("ENG_PART_001");
+        }
+        this.status = ParticipationStatus.APPLIED;
+        this.appliedAt = OffsetDateTime.now();
+        this.cancelledAt = null;
+        this.verifiedAt = null;
+        this.completedAt = null;
+        this.qrTokenUsed = null;
+    }
+
+    /**
      * JPA update 시 updated_at 을 갱신한다.
      *
      * @since 2026-04-23

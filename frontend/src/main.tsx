@@ -4,7 +4,11 @@ import '@/styles/globals.css'
 import App from './App'
 
 async function enableMocking() {
-  if (import.meta.env.DEV && import.meta.env.VITE_ENABLE_PUSH === 'true') {
+  const shouldMock =
+    import.meta.env.DEV &&
+    (import.meta.env.VITE_ENABLE_PUSH === 'true' || import.meta.env.VITE_ENABLE_NOTIFICATIONS === 'true')
+
+  if (shouldMock) {
     const { worker } = await import('@/mocks/browser')
     return worker.start({ onUnhandledRequest: 'bypass' })
   }

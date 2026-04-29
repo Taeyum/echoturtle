@@ -11,9 +11,13 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.time.OffsetDateTime;
+import java.util.stream.Collectors;
 
 /**
  * 레이드 JPA Repository.
@@ -118,4 +122,41 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
      * @since 2026-04-26
      */
     long countByStatus(RaidStatus status);
+
+    @Query("""
+            select r.id
+            from Raid r
+            where r.status = :status
+              and r.endAt is not null
+              and r.endAt <= :now
+            order by r.endAt asc
+            """)
+    List<UUID> findExpiredRaidIdsByStatus(@Param("status") RaidStatus status, @Param("now") OffsetDateTime now, Pageable pageable);
+
+    /**
+     * creator_id 목록에 해당하는 사용자 닉네임을 일괄 조회한다 — RaidResponse 닉네임 포함용.
+     *
+     * <p>User 엔티티 클래스를 직접 참조하지 않도록 native query로 구현하여
+     * 도메인 간 Java 의존 없이 DB 조인만 수행한다.</p>
+     *
+     * @param creatorIds 생성자 UUID 목록
+     * @return [creator_id, nickname] 쌍의 Object[] 리스트
+     * @since 2026-04-29
+     */
+    @Query(
+        value = "SELECT u.id::text, u.nickname FROM users u WHERE u.id = ANY(CAST(:creatorIds AS uuid[]))",
+        nativeQuery = true
+    )
+    List<Object[]> findNicknamesByCreatorIds(@Param("creatorIds") String[] creatorIds);
+
+    default Map<UUID, String> fetchCreatorNicknames(Collection<UUID> creatorIds) {
+        if (creatorIds == null || creatorIds.isEmpty()) return Map.of();
+        String[] ids = creatorIds.stream().map(UUID::toString).toArray(String[]::new);
+        return findNicknamesByCreatorIds(ids).stream()
+                .filter(row -> row[0] != null && row[1] != null)
+                .collect(Collectors.toMap(
+                        row -> UUID.fromString((String) row[0]),
+                        row -> (String) row[1]
+                ));
+    }
 }

@@ -2,9 +2,12 @@ import { useState, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { homeApi } from '@/api/home'
+import { participationApi } from '@/api/participation'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { formatCount } from '@/utils/format'
 import { useTurtleSocket } from '@/hooks/useTurtleSocket'
 import type { HomeStatus } from '@/types'
+import type { ParticipationHistoryItem } from '@/types/participation'
 import MapSection from '@/components/home/MapSection'
 import StatRow from '@/components/home/StatRow'
 import LiveRaidCard from '@/components/home/LiveRaidCard'
@@ -17,10 +20,20 @@ import turtleDefaultImage from '@/assets/turtle_default.png'
 export default function HomePage() {
   const [collectToast, setCollectToast] = useState<string | null>(null)
   const hasShownCollectToast = useRef(false)
+  const user = useAuthStore((state) => state.user)
 
   const { data, isLoading } = useQuery<HomeStatus>({
     queryKey: ['home', 'active'],
     queryFn: () => homeApi.getActive(),
+  })
+
+  const { data: myParticipations } = useQuery<ParticipationHistoryItem[]>({
+    queryKey: ['participations', 'home-upcoming'],
+    queryFn: async () => {
+      const response = await participationApi.getMyHistory({ page: 0, size: 100 })
+      return response.data.items
+    },
+    enabled: !!user,
   })
 
   const isActive = data?.raid.isActive ?? false
@@ -45,6 +58,11 @@ export default function HomePage() {
   }
 
   const { raid, summary, activeUserRaids } = data
+  const appliedRaidIds = new Set(
+    (myParticipations ?? [])
+      .filter((item) => item.status !== 'CANCELLED')
+      .map((item) => item.raidId),
+  )
 
   return (
     <div
@@ -131,7 +149,12 @@ export default function HomePage() {
             ]}
           />
 
-          {raid.upcomingRaid && <UpcomingRaidCard raid={raid.upcomingRaid} />}
+          {raid.upcomingRaid && (
+            <UpcomingRaidCard
+              raid={raid.upcomingRaid}
+              isApplied={appliedRaidIds.has(raid.upcomingRaid.raidId)}
+            />
+          )}
 
           <CitizenRaidScroll raids={activeUserRaids} />
 

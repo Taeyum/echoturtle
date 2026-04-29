@@ -2,7 +2,7 @@ import { apiClient } from './client'
 import { uploadApi } from './upload'
 import { toPagedResponse, type PageResponse } from './mappers/pageMapper'
 import { toRaid, type RawRaidResponse } from './mappers/raidMapper'
-import type { Raid, HeatmapPoint, PagedResponse } from '@/types'
+import type { HostQrSession, Raid, HeatmapPoint, PagedResponse } from '@/types'
 
 export interface ChatMessageListResponse {
   messages: Array<{
@@ -58,6 +58,22 @@ export interface ChatPhotoListResponse {
   hasNext: boolean
 }
 
+export interface RawHostQrSessionResponse {
+  raidId: string
+  status: Raid['status']
+  qrToken: string
+  issuedAt: string
+}
+
+function toHostQrSession(raw: RawHostQrSessionResponse): HostQrSession {
+  return {
+    raidId: raw.raidId,
+    status: raw.status,
+    qrToken: raw.qrToken,
+    issuedAt: raw.issuedAt,
+  }
+}
+
 export const raidApi = {
   getOfficialRaids: (params?: { status?: string; page?: number; size?: number }): Promise<PagedResponse<Raid>> =>
     apiClient
@@ -77,6 +93,19 @@ export const raidApi = {
 
   getDetail: (raidId: string) =>
     apiClient.get<RawRaidResponse>(`/raids/${raidId}`).then((r) => ({ ...r, data: toRaid(r.data) })),
+
+  getHostQrSession: (raidId: string) =>
+    apiClient.get<RawHostQrSessionResponse>(`/raids/${raidId}/host-qr`).then((r) => ({ ...r, data: toHostQrSession(r.data) })),
+
+  activateRaid: (raidId: string) =>
+    apiClient.post<RawHostQrSessionResponse>(`/raids/${raidId}/activation`).then((r) => ({ ...r, data: toHostQrSession(r.data) })),
+
+  reissueHostQr: (raidId: string) =>
+    apiClient.post<RawHostQrSessionResponse>(`/raids/${raidId}/host-qr/reissue`).then((r) => ({ ...r, data: toHostQrSession(r.data) })),
+
+  completeRaid: (raidId: string) => apiClient.post<void>(`/raids/${raidId}/completion`),
+
+  cancelRaid: (raidId: string) => apiClient.post<void>(`/raids/${raidId}/cancellation-requests`),
 
   getHeatmap: (raidId: string, category = 'all') =>
     apiClient.get<HeatmapPoint[]>(`/heatmaps/${raidId}`, { params: { category } }),
@@ -100,6 +129,7 @@ export const raidApi = {
     locationLat: number
     locationLng: number
     scheduledAt: string
+    endAt: string
     capacity: number
   }) => apiClient.post<RawRaidResponse>('/raids', body).then((r) => ({ ...r, data: toRaid(r.data) })),
 
@@ -110,8 +140,20 @@ export const raidApi = {
     locationLat: number
     locationLng: number
     scheduledAt: string
+    endAt: string
     capacity: number
   }) => apiClient.post<RawRaidResponse>('/raids/official', body).then((r) => ({ ...r, data: toRaid(r.data) })),
+
+  updateCitizenRaid: (raidId: string, body: {
+    title: string
+    description: string
+    locationName: string
+    locationLat: number
+    locationLng: number
+    scheduledAt: string
+    endAt: string
+    capacity: number
+  }) => apiClient.patch<RawRaidResponse>(`/raids/${raidId}`, body).then((r) => ({ ...r, data: toRaid(r.data) })),
 
   getUserRaidPhotos: (raidId: string) =>
     apiClient.get<ChatPhotoListResponse>(`/chat/raids/${raidId}/photos`),

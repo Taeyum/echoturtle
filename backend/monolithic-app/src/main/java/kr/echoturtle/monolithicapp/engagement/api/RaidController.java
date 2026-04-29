@@ -7,6 +7,7 @@ import kr.echoturtle.monolithicapp.engagement.application.HomeService;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.dto.CreateRaidRequest;
+import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.RaidResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.UpdateRaidRequest;
@@ -113,6 +114,13 @@ public class RaidController {
         return this.raidLifecycleService.findById(raidId);
     }
 
+    @GetMapping("/{raidId}/host-qr")
+    public HostQrSessionResponse getHostQr(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        return this.raidLifecycleService.getHostQrSession(raidId, principal.userId());
+    }
+
     /**
      * 공식 레이드를 생성한다 — ADMIN/SUPER_ADMIN/RAID_MANAGER 역할만 가능하다.
      *
@@ -184,6 +192,20 @@ public class RaidController {
             @AuthenticationPrincipal final UserPrincipal principal) {
         this.raidLifecycleService.cancelRaid(raidId, principal.userId());
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{raidId}/activation")
+    public HostQrSessionResponse activate(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        return this.raidLifecycleService.activateRaid(raidId, principal.userId());
+    }
+
+    @PostMapping("/{raidId}/host-qr/reissue")
+    public HostQrSessionResponse reissueHostQr(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        return this.raidLifecycleService.reissueActiveQrToken(raidId, principal.userId());
     }
 
     /**

@@ -1,11 +1,12 @@
 ﻿import { useState, useRef, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronLeft, MapPin } from 'lucide-react'
 import { raidApi } from '@/api/raid'
-import { ROUTES } from '@/constants/routes'
+import { ROUTES, buildRoute } from '@/constants/routes'
 import TurtleIcon from '@/components/common/TurtleIcon'
+import { fromLocalDateTimeInputValue, toLocalDateTimeInputValue } from '@/utils/format'
 import { isKakaoKeySet, loadKakaoMapSDK } from '@/utils/kakaoMap'
 import backgroundPng from '@/assets/background.png'
 
@@ -32,6 +33,13 @@ interface SelectedPlace {
   lng: number
 }
 
+interface DraggableMap {
+  getCenter: () => {
+    getLat: () => number
+    getLng: () => number
+  }
+}
+
 function LocationSearch({
   selected,
   onSelect,
@@ -45,7 +53,7 @@ function LocationSearch({
   const [open, setOpen] = useState(false)
   const hasKey = isKakaoKeySet()
   const mapContainerRef = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<any>(null)
+  const mapRef = useRef<DraggableMap | null>(null)
   const onSelectRef = useRef(onSelect)
   onSelectRef.current = onSelect
 
@@ -63,8 +71,10 @@ function LocationSearch({
         scrollwheel: false,
       })
 
-      window.kakao.maps.event.addListener(mapRef.current, 'dragend', () => {
-        const center = mapRef.current.getCenter()
+      const map = mapRef.current
+      if (!map) return
+      window.kakao.maps.event.addListener(map, 'dragend', () => {
+        const center = map.getCenter()
         onSelectRef.current({
           name: selected.name,
           lat: center.getLat(),
@@ -202,40 +212,128 @@ function LocationSearch({
 
 export default function RaidCreatePage() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const { id } = useParams<{ id: string }>()
   const [searchParams] = useSearchParams()
   const isOfficial = searchParams.get('type') === 'OFFICIAL'
+  const isEditMode = !!id
 
-  const [title, setTitle] = useState('')
-  const [startAt, setStartAt] = useState('')
-  const [endAt, setEndAt] = useState('')
-  const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null)
-  const [target, setTarget] = useState(20)
-  const [description, setDescription] = useState('')
+  const [title, setTitle] = useState<string | null>(null)
+  const [startAt, setStartAt] = useState<string | null>(null)
+  const [endAt, setEndAt] = useState<string | null>(null)
+  const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null | undefined>(undefined)
+  const [target, setTarget] = useState<number | null>(null)
+  const [description, setDescription] = useState<string | null>(null)
   const [showSuccess, setShowSuccess] = useState(false)
   const [showDateError, setShowDateError] = useState(false)
 
-  const isValid = title.trim() && startAt && endAt && selectedPlace && description.trim()
+  const { data: editingRaid } = useQuery({
+    queryKey: ['raid', id, 'edit'],
+    queryFn: () => raidApi.getDetail(id!).then((r) => r.data),
+    enabled: isEditMode,
+  })
+
+  useEffect(() => {
+    if (!isEditMode || !editingRaid) return
+    if (editingRaid.raidType !== 'CITIZEN') {
+      navigate(buildRoute.raidDetail(editingRaid.raidId), { replace: true })
+    }
+  }, [editingRaid, isEditMode, navigate])
+
+  const resolvedTitle = title ?? editingRaid?.title ?? ''
+  const resolvedStartAt = startAt ?? (editingRaid?.scheduledAt ? toLocalDateTimeInputValue(editingRaid.scheduledAt) : '')
+  const resolvedEndAt = endAt ?? (editingRaid?.endsAt ? toLocalDateTimeInputValue(editingRaid.endsAt) : '')
+  const resolvedSelectedPlace = selectedPlace !== undefined
+    ? selectedPlace
+    : editingRaid
+      ? {
+          name: editingRaid.location,
+          lat: editingRaid.lat,
+          lng: editingRaid.lng,
+        }
+      : null
+  const resolvedTarget = target ?? editingRaid?.targetCount ?? 20
+  const resolvedDescription = description ?? editingRaid?.description ?? ''
+
+  const isValid = resolvedTitle.trim() && resolvedStartAt && resolvedEndAt && resolvedSelectedPlace && resolvedDescription.trim()
 
   const createMutation = useMutation({
     mutationFn: () => {
-      if (!selectedPlace) throw new Error('place required')
-      const body = {
-        title: title.trim(),
-        description: description.trim(),
-        locationName: selectedPlace.name,
-        locationLat: selectedPlace.lat,
-        locationLng: selectedPlace.lng,
-        scheduledAt: new Date(startAt).toISOString(),
-        capacity: target,
+      if (!resolvedSelectedPlace) throw new Error('place required')
+      if (isEditMode && editingRaid?.raidType !== 'CITIZEN') {
+        throw new Error('official raid editing is not supported')
+      }
+      const body: {
+        title: string
+        description: string
+        locationName: string
+        locationLat: number
+        locationLng: number
+        scheduledAt?: string
+        endAt?: string
+        capacity: number
+      } = {
+        title: resolvedTitle.trim(),
+        description: resolvedDescription.trim(),
+        locationName: resolvedSelectedPlace.name,
+        locationLat: resolvedSelectedPlace.lat,
+        locationLng: resolvedSelectedPlace.lng,
+        capacity: resolvedTarget,
+      }
+      // edit 모드에서 사용자가 변경하지 않은 날짜는 omit → 백엔드 null = 기존값 유지
+      // 과거 scheduledAt을 가진 지연된 레이드를 수정할 때 @Future 400을 피함
+      if (!isEditMode || startAt !== null) {
+        body.scheduledAt = fromLocalDateTimeInputValue(resolvedStartAt)
+      }
+      if (!isEditMode || endAt !== null) {
+        body.endAt = fromLocalDateTimeInputValue(resolvedEndAt)
+      }
+      if (isEditMode) {
+        return raidApi.updateCitizenRaid(id!, body)
       }
       return isOfficial ? raidApi.createOfficialRaid(body) : raidApi.createUserRaid(body)
     },
-    onSuccess: () => setShowSuccess(true),
+    onSuccess: (response) => {
+      if (isEditMode) {
+        queryClient.invalidateQueries({ queryKey: ['raid', id] })
+        queryClient.invalidateQueries({ queryKey: ['raids'] })
+        queryClient.invalidateQueries({ queryKey: ['user-raids'] })
+        queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
+        navigate(buildRoute.raidDetail(response.data.raidId))
+        return
+      }
+      setShowSuccess(true)
+    },
   })
+
+  if (isEditMode && !editingRaid) {
+    return (
+      <div
+        className="flex min-h-full flex-col animate-pulse bg-[#eef9f5]"
+        style={{
+          backgroundImage: `linear-gradient(180deg, rgba(244,255,251,0.96) 0%, rgba(237,249,255,0.96) 30%, rgba(248,250,252,0.98) 100%), url(${backgroundPng})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center top',
+        }}
+      >
+        <div className="h-14 border-b border-white/35 bg-white/70" />
+        <div className="space-y-3 px-4 py-5">
+          <div className="h-20 rounded-[20px] bg-white/55" />
+          <div className="h-24 rounded-[20px] bg-white/55" />
+          <div className="h-16 rounded-[20px] bg-white/55" />
+          <div className="h-32 rounded-[20px] bg-white/55" />
+        </div>
+      </div>
+    )
+  }
 
   function handleSubmit() {
     if (!isValid || createMutation.isPending) return
-    if (new Date(startAt) <= new Date()) {
+    if (!isEditMode && new Date(resolvedStartAt) <= new Date()) {
+      setShowDateError(true)
+      return
+    }
+    if (new Date(resolvedEndAt) <= new Date(resolvedStartAt)) {
       setShowDateError(true)
       return
     }
@@ -262,7 +360,7 @@ export default function RaidCreatePage() {
           <ChevronLeft size={22} className="text-gray-600" />
         </button>
         <h1 className="text-[15px] font-extrabold text-gray-900">
-          {isOfficial ? '거북이 클린업 만들기' : '클린업 만들기'}
+          {isEditMode ? '클린업 수정하기' : isOfficial ? '거북이 클린업 만들기' : '클린업 만들기'}
         </h1>
       </header>
 
@@ -288,7 +386,7 @@ export default function RaidCreatePage() {
             id="raid-title"
             name="title"
             type="text"
-            value={title}
+            value={resolvedTitle}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="예: 충장로 봄맞이 클린데이"
             className="w-full rounded-xl border border-gray-100 bg-white px-3.5 py-3 text-[13px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
@@ -307,7 +405,7 @@ export default function RaidCreatePage() {
                 id="raid-start-at"
                 name="startAt"
                 type="datetime-local"
-                value={startAt}
+                value={resolvedStartAt}
                 onChange={(e) => setStartAt(e.target.value)}
                 className="w-full min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2.5 text-[11px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
               />
@@ -318,7 +416,7 @@ export default function RaidCreatePage() {
                 id="raid-end-at"
                 name="endAt"
                 type="datetime-local"
-                value={endAt}
+                value={resolvedEndAt}
                 onChange={(e) => setEndAt(e.target.value)}
                 className="w-full min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2.5 text-[11px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
               />
@@ -334,7 +432,7 @@ export default function RaidCreatePage() {
           <label htmlFor="location-search" className="text-[12px] font-bold text-gray-700 mb-1.5 block">
             클린업 장소 <span className="text-red-400">*</span>
           </label>
-          <LocationSearch selected={selectedPlace} onSelect={setSelectedPlace} />
+          <LocationSearch selected={resolvedSelectedPlace ?? null} onSelect={setSelectedPlace} />
         </motion.div>
 
         {/* 섹션 4 — 참여 인원 */}
@@ -345,18 +443,18 @@ export default function RaidCreatePage() {
           <div className="flex items-center gap-3 mb-3">
             <button
               type="button"
-              onClick={() => setTarget((t) => Math.max(5, t - 5))}
+              onClick={() => setTarget(Math.max(5, resolvedTarget - 5))}
               className="flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 bg-white text-[18px] font-bold text-gray-500"
             >
               -
             </button>
             <div className="flex-1 text-center">
-              <span className="text-[26px] font-extrabold text-gray-900">{target}</span>
+              <span className="text-[26px] font-extrabold text-gray-900">{resolvedTarget}</span>
               <span className="text-[13px] font-semibold text-gray-400 ml-1">명</span>
             </div>
             <button
               type="button"
-              onClick={() => setTarget((t) => Math.min(200, t + 5))}
+              onClick={() => setTarget(Math.min(200, resolvedTarget + 5))}
               className="flex h-9 w-9 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-[18px] font-bold text-primary-600"
             >
               +
@@ -369,7 +467,7 @@ export default function RaidCreatePage() {
             min={5}
             max={200}
             step={5}
-            value={target}
+            value={resolvedTarget}
             onChange={(e) => setTarget(Number(e.target.value))}
             className="w-full accent-primary-500"
           />
@@ -390,13 +488,13 @@ export default function RaidCreatePage() {
           <textarea
             id="raid-description"
             name="description"
-            value={description}
+            value={resolvedDescription}
             onChange={(e) => setDescription(e.target.value.slice(0, 200))}
             placeholder="클린업에 대해 소개해 주세요.&#10;어떤 장소에서, 어떤 활동을 하는지 알려주세요!"
             rows={4}
             className="w-full resize-none rounded-xl border border-gray-100 bg-white px-3.5 py-3 text-[13px] font-semibold leading-relaxed text-gray-900 outline-none transition-colors focus:border-primary-400"
           />
-          <p className="text-[10px] font-semibold text-gray-300 text-right mt-1">{description.length} / 200자</p>
+          <p className="text-[10px] font-semibold text-gray-300 text-right mt-1">{resolvedDescription.length} / 200자</p>
         </motion.div>
 
         {/* 제출 버튼 */}
@@ -414,7 +512,7 @@ export default function RaidCreatePage() {
               : 'bg-gray-100 text-gray-300 cursor-not-allowed'
           }`}
         >
-          {createMutation.isPending ? '생성 중...' : isOfficial ? '거북이 클린업 만들기 🐢' : '클린업 만들기 🐢'}
+          {createMutation.isPending ? (isEditMode ? '수정 중...' : '생성 중...') : isEditMode ? '클린업 수정하기 🐢' : isOfficial ? '거북이 클린업 만들기 🐢' : '클린업 만들기 🐢'}
         </motion.button>
       </div>
 

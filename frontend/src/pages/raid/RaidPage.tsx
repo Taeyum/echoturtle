@@ -1,23 +1,28 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, MapPin, Check } from 'lucide-react'
-import { raidApi } from '@/api/raid'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Check, Info, MapPin, Plus } from 'lucide-react'
 import { participationApi } from '@/api/participation'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROUTES, buildRoute } from '@/constants/routes'
+import BottomSheet from '@/components/common/BottomSheet'
 import QrScannerSheet from '@/components/modals/QrScannerSheet'
 import QrCertModal from '@/components/modals/QrCertModal'
-import type { Raid, PagedResponse, VerifyResponse, RaidType } from '@/types'
+import type { PagedResponse, Raid, RaidType, VerifyResponse } from '@/types'
 import type { ParticipationHistoryItem } from '@/types/participation'
+import { getCalendarDayDiff, isTodayDate } from '@/utils/format'
+import { CANCEL_CUTOFF_HOURS, HOST_START_WINDOW_MINUTES, canCancelBeforeStart, getStartCountdownLabel, isRaidDelayed, isRaidExpired } from '@/utils/raidTiming'
+import { useLiveNow } from '@/hooks/useLiveNow'
 import backgroundPng from '@/assets/background.png'
 import turtleDefaultImage from '@/assets/turtle_default.png'
+import { raidApi } from '@/api/raid'
 
 function dDay(d: string) {
-  const diff = Math.ceil((new Date(d).getTime() - Date.now()) / 86400000)
-  if (diff <= 0) return '오늘'
-  return `D-${diff}`
+  const diff = getCalendarDayDiff(d)
+  if (diff < 0) return '일정 지남'
+  if (diff === 0) return '오늘'
+  return getStartCountdownLabel(d)
 }
 
 function formatTime(d: string) {
@@ -27,6 +32,10 @@ function formatTime(d: string) {
 function formatDate(d: string) {
   const date = new Date(d)
   return `${(date.getMonth() + 1).toString().padStart(2, '0')}.${date.getDate().toString().padStart(2, '0')}`
+}
+
+function formatDayTime(d: string) {
+  return `${isTodayDate(d) ? '오늘' : formatDate(d)} ${formatTime(d)}`
 }
 
 function buildFallbackRaid(item: ParticipationHistoryItem): Raid {
@@ -61,17 +70,22 @@ const fadeIn = {
 function RaidCard({
   raid,
   type,
+  isHost,
+  isApplied,
   onDetail,
   onApply,
   onQR,
 }: {
   raid: Raid
   type: RaidType
+  isHost: boolean
+  isApplied: boolean
   onDetail: () => void
   onApply: () => void
   onQR: () => void
 }) {
   const isActive = raid.status === 'ACTIVE'
+  const isDelayed = isRaidDelayed(raid)
   const progress = raid.targetCount > 0 ? Math.min((raid.participantCount / raid.targetCount) * 100, 100) : 0
 
   return (
@@ -89,7 +103,7 @@ function RaidCard({
             isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
           }`}
         >
-          {isActive ? '진행 중' : `예정 · ${dDay(raid.scheduledAt)}`}
+          {isActive ? '진행 중' : isDelayed ? '지연됨' : `예정 · ${dDay(raid.scheduledAt)}`}
         </span>
         {type === 'CITIZEN' && raid.hostNickname && (
           <span className="ml-auto text-[10px] font-semibold text-slate-400">by {raid.hostNickname}</span>
@@ -99,7 +113,7 @@ function RaidCard({
       <p className="mb-1 text-[14px] font-extrabold text-slate-900">{raid.title}</p>
       <p className="mb-3 text-[11px] font-semibold text-slate-500">
         <MapPin size={12} className="inline -mt-0.5" /> {raid.location} ·{' '}
-        {isActive && raid.startedAt ? `오늘 ${formatTime(raid.startedAt)}` : formatDate(raid.scheduledAt)}
+        {isActive && raid.startedAt ? formatDayTime(raid.startedAt) : `${formatDate(raid.scheduledAt)} ${formatTime(raid.scheduledAt)}`}
       </p>
 
       <div className="mb-1.5 h-[6px] overflow-hidden rounded-full bg-slate-200/70">
@@ -125,14 +139,19 @@ function RaidCard({
             onClick={onQR}
             className="flex-1 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-2.5 text-[12px] font-bold text-white shadow-[0_12px_24px_rgba(16,185,129,0.24)]"
           >
-            QR 인증
+            {isHost ? 'QR 보기' : 'QR 인증'}
           </button>
         ) : (
           <button
             onClick={onApply}
-            className="flex-1 rounded-2xl border border-white/45 bg-white/75 py-2.5 text-[12px] font-bold text-slate-600"
+            disabled={isApplied}
+            className={`flex-1 rounded-2xl py-2.5 text-[12px] font-bold ${
+              isApplied
+                ? 'bg-slate-100 text-slate-400'
+                : 'border border-white/45 bg-white/75 text-slate-600'
+            }`}
           >
-            참여 신청하기
+            {isApplied ? '참여 신청 완료' : '참여 신청하기'}
           </button>
         )}
         <button
@@ -244,6 +263,35 @@ function CancelConfirmModal({
   )
 }
 
+function CleanupPolicySheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <BottomSheet isOpen={open} onClose={onClose} title="클린업 정책 안내">
+      <div className="space-y-4 px-5 py-5 text-[13px] leading-relaxed text-slate-600">
+        <section className="rounded-2xl bg-slate-50 px-4 py-4">
+          <p className="text-[14px] font-extrabold text-slate-900">상태 기준</p>
+          <p className="mt-2">클린업은 시작 전까지 예정으로 표시되고, 주최자가 직접 시작해야 진행 중으로 바뀌어요.</p>
+          <p className="mt-1">시작 시각이 지났는데 아직 시작하지 않은 클린업은 지연됨으로 표시돼요.</p>
+          <p className="mt-1">종료 시각이 지난 클린업도 리스트에서 자동으로 제외돼요.</p>
+        </section>
+
+        <section className="rounded-2xl bg-emerald-50/70 px-4 py-4">
+          <p className="text-[14px] font-extrabold text-slate-900">주최자 기준</p>
+          <p className="mt-2">클린업 시작 버튼은 시작 {HOST_START_WINDOW_MINUTES}분 전부터 보여요.</p>
+          <p className="mt-1">클린업 취소는 시작 {CANCEL_CUTOFF_HOURS}시간 전까지만 가능해요.</p>
+          <p className="mt-1">클린업을 시작하면 참여 인증용 QR이 생성되고, 종료하면 QR은 자동으로 사라져요.</p>
+        </section>
+
+        <section className="rounded-2xl bg-sky-50/70 px-4 py-4">
+          <p className="text-[14px] font-extrabold text-slate-900">참여자 기준</p>
+          <p className="mt-2">참여 신청 취소는 시작 {CANCEL_CUTOFF_HOURS}시간 전까지만 가능해요.</p>
+          <p className="mt-1">진행 중에는 주최자가 보여주는 현재 QR로만 참여 인증할 수 있어요.</p>
+          <p className="mt-1">QR이 재발급되면 이전 QR은 바로 무효가 돼요.</p>
+        </section>
+      </div>
+    </BottomSheet>
+  )
+}
+
 function EmptyState({
   emoji,
   title,
@@ -266,8 +314,10 @@ export default function RaidPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
+  const currentUserId = useAuthStore((s) => s.user?.userId)
   const userRole = useAuthStore((s) => s.user?.role)
   const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' || userRole === 'RAID_MANAGER'
+
   const [tab, setTab] = useState<'official' | 'user' | 'mine'>('official')
   const [mineTypeFilter, setMineTypeFilter] = useState<{ OFFICIAL: boolean; CITIZEN: boolean }>({
     OFFICIAL: true,
@@ -275,12 +325,12 @@ export default function RaidPage() {
   })
   const [showApplyToast, setShowApplyToast] = useState(false)
   const [showCancelToast, setShowCancelToast] = useState(false)
+  const [showPolicySheet, setShowPolicySheet] = useState(false)
   const [scanTarget, setScanTarget] = useState<{ raidId: string; raidType: RaidType } | null>(null)
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null)
   const [cancelTarget, setCancelTarget] = useState<{ raidId: string; raidType: RaidType; title: string } | null>(null)
+  const now = useLiveNow(30_000)
 
-  // 리스트 컨텍스트라 여러 raidId 를 다루므로 useRaidParticipation 훅을 적용하지 않고
-  // participationApi 를 직접 호출. 캐시 동기화는 onSuccess 에서 setQueryData 로 수행.
   const applyMutation = useMutation({
     mutationFn: ({ raidId }: { raidId: string; raidType: RaidType }) =>
       participationApi.apply(raidId).then((r) => r.data),
@@ -288,6 +338,7 @@ export default function RaidPage() {
       queryClient.setQueryData(['participation', String(variables.raidId)], data)
       setShowApplyToast(true)
       setTimeout(() => setShowApplyToast(false), 2500)
+      queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
       queryClient.invalidateQueries({ queryKey: ['raids'] })
       queryClient.invalidateQueries({ queryKey: ['user-raids'] })
       queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
@@ -295,14 +346,10 @@ export default function RaidPage() {
     },
   })
 
-  // BE 가 raidId 기반 cancel 을 제공하지 않으므로 history 조회 후 participationId 로 cancel.
-  // 향후 GET /raids/{id}/participations/me 도입 시 단일 호출로 정리 가능.
   const cancelApplyMutation = useMutation({
     mutationFn: async ({ raidId }: { raidId: string; raidType: RaidType }) => {
       const { data } = await participationApi.getMyHistory({ size: 100 })
-      const target = data.items.find(
-        (p) => String(p.raidId) === String(raidId) && p.status === 'APPLIED',
-      )
+      const target = data.items.find((p) => String(p.raidId) === String(raidId) && p.status === 'APPLIED')
       if (!target) throw new Error('no active participation')
       await participationApi.cancel(target.id)
       return { raidId, participationId: target.id }
@@ -312,6 +359,7 @@ export default function RaidPage() {
       setCancelTarget(null)
       setShowCancelToast(true)
       setTimeout(() => setShowCancelToast(false), 2500)
+      queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
       queryClient.invalidateQueries({ queryKey: ['raids'] })
       queryClient.invalidateQueries({ queryKey: ['user-raids'] })
       queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
@@ -324,10 +372,6 @@ export default function RaidPage() {
       return
     }
     applyMutation.mutate({ raidId, raidType })
-  }
-
-  function handleQR(raidId: string, raidType: RaidType) {
-    setScanTarget({ raidId, raidType })
   }
 
   function handleCancelRequest(raid: Raid) {
@@ -369,31 +413,58 @@ export default function RaidPage() {
   const userRaids = userData?.items ?? []
   const raidLookup = new Map<string, Raid>([...officialRaids, ...userRaids].map((raid) => [raid.raidId, raid]))
   const myParticipations = myData?.items ?? []
+  const appliedRaidIds = new Set(
+    myParticipations
+      .filter((item) => item.status !== 'CANCELLED')
+      .map((item) => item.raidId),
+  )
   const createdRaids = createdData?.items ?? []
 
-  type MyRaidItem = { raid: Raid; participationStatus: 'APPLIED' | 'VERIFIED' | 'CANCELLED' | 'COMPLETED' | 'HOST' }
+  type MyRaidItem = {
+    raid: Raid
+    participationStatus: 'APPLIED' | 'VERIFIED' | 'CANCELLED' | 'COMPLETED' | 'HOST'
+    hasResolvedRaid: boolean
+  }
 
-  const participatedItems: MyRaidItem[] = myParticipations.map((item) => ({
-    raid: raidLookup.get(item.raidId) ?? buildFallbackRaid(item),
-    participationStatus: item.status,
-  }))
+  const participatedItems: MyRaidItem[] = myParticipations.map((item) => {
+    const resolvedRaid = raidLookup.get(item.raidId)
+    return {
+      raid: resolvedRaid ?? buildFallbackRaid(item),
+      participationStatus: item.status,
+      hasResolvedRaid: !!resolvedRaid,
+    }
+  })
   const createdItems: MyRaidItem[] = createdRaids
     .filter((r) => !myParticipations.some((p) => p.raidId === r.raidId))
-    .map((raid) => ({ raid, participationStatus: 'HOST' as const }))
+    .map((raid) => ({ raid, participationStatus: 'HOST' as const, hasResolvedRaid: true }))
   const allMyItems: MyRaidItem[] = [...participatedItems, ...createdItems]
 
   const upcomingMyRaids = allMyItems
+    .filter((item) => item.hasResolvedRaid)
     .filter(({ raid }) => mineTypeFilter[raid.raidType])
-    .filter(({ raid, participationStatus }) => raid.status !== 'COMPLETED' && participationStatus !== 'CANCELLED')
+    .filter(({ raid }) => !isRaidExpired(raid, now))
+    .filter(({ raid, participationStatus }) =>
+      (raid.status === 'ACTIVE' || raid.status === 'SCHEDULED')
+      && participationStatus !== 'CANCELLED'
+      && participationStatus !== 'COMPLETED',
+    )
+  const delayedMyRaids = upcomingMyRaids.filter(({ raid }) => raid.status === 'SCHEDULED' && isRaidDelayed(raid, now))
+  const scheduledMyRaids = upcomingMyRaids.filter(({ raid }) => raid.status === 'SCHEDULED' && !isRaidDelayed(raid, now))
+  const activeMyRaids = upcomingMyRaids.filter(({ raid }) => raid.status === 'ACTIVE')
+  const visibleUpcomingMyRaidCount = activeMyRaids.length + delayedMyRaids.length + scheduledMyRaids.length
   const completedMyRaids = allMyItems
     .filter(({ raid }) => mineTypeFilter[raid.raidType])
     .filter(({ raid, participationStatus }) => raid.status === 'COMPLETED' || participationStatus === 'COMPLETED')
 
-  const activeOfficial = officialRaids.filter((r) => r.status === 'ACTIVE')
-  const scheduledOfficial = officialRaids.filter((r) => r.status === 'SCHEDULED')
+  const visibleOfficialRaids = officialRaids.filter((r) => !isRaidExpired(r, now))
+  const visibleUserRaids = userRaids.filter((r) => !isRaidExpired(r, now))
+  const activeOfficial = visibleOfficialRaids.filter((r) => r.status === 'ACTIVE')
+  const delayedOfficial = visibleOfficialRaids.filter((r) => r.status === 'SCHEDULED' && isRaidDelayed(r, now))
+  const scheduledOfficial = visibleOfficialRaids.filter((r) => r.status === 'SCHEDULED' && !isRaidDelayed(r, now))
   const endedOfficial = officialRaids.filter((r) => r.status === 'COMPLETED')
-  const activeUser = userRaids.filter((r) => r.status === 'ACTIVE')
-  const scheduledUser = userRaids.filter((r) => r.status === 'SCHEDULED')
+  const activeUser = visibleUserRaids.filter((r) => r.status === 'ACTIVE')
+  const delayedUser = visibleUserRaids.filter((r) => r.status === 'SCHEDULED' && isRaidDelayed(r, now))
+  const scheduledUser = visibleUserRaids.filter((r) => r.status === 'SCHEDULED' && !isRaidDelayed(r, now))
 
   return (
     <div
@@ -421,11 +492,21 @@ export default function RaidPage() {
             <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,0.24),rgba(110,231,183,0.08),rgba(125,211,252,0.16))]" />
             <div className="relative flex items-center gap-4">
               <div className="min-w-0 flex-1">
-                <p className="text-[26px] font-black leading-[1.2] tracking-[-0.03em] text-slate-900">
-                  함께 참여하는
-                  <br />
-                  오늘의 클린업
-                </p>
+                <div className="flex items-start gap-2">
+                  <p className="text-[26px] font-black leading-[1.2] tracking-[-0.03em] text-slate-900">
+                    함께 참여하는
+                    <br />
+                    오늘의 클린업
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowPolicySheet(true)}
+                    className="mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/60 bg-white/70 text-slate-500 shadow-[0_8px_18px_rgba(15,23,42,0.08)] transition hover:text-slate-700"
+                    aria-label="클린업 정책 안내 열기"
+                  >
+                    <Info size={14} />
+                  </button>
+                </div>
                 <p className="mt-2 text-[13px] font-medium leading-relaxed text-slate-500">
                   거북이 클린업과 시민 클린업 일정을 확인하고 바로 참여할 수 있어요.
                 </p>
@@ -468,13 +549,7 @@ export default function RaidPage() {
 
         <AnimatePresence mode="wait">
           {tab === 'official' && (
-            <motion.div
-              key="official"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="px-4 py-4 space-y-3"
-            >
+            <motion.div key="official" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-3 px-4 py-4">
               {isAdmin && (
                 <motion.button
                   whileTap={{ scale: 0.97 }}
@@ -485,17 +560,81 @@ export default function RaidPage() {
                   거북이 클린업 만들기
                 </motion.button>
               )}
-              {[...activeOfficial, ...scheduledOfficial].map((raid, i) => (
-                <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
-                  <RaidCard
-                    raid={raid}
-                    type="OFFICIAL"
-                    onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
-                    onApply={() => handleApply(raid.raidId, 'OFFICIAL')}
-                    onQR={() => handleQR(raid.raidId, 'OFFICIAL')}
-                  />
-                </motion.div>
-              ))}
+
+              {activeOfficial.length > 0 && (
+                <section className="space-y-3">
+                  <h3 className="px-1 text-[13px] font-extrabold text-slate-900">진행 중</h3>
+                  {activeOfficial.map((raid, i) => (
+                    <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
+                      <RaidCard
+                        raid={raid}
+                        type="OFFICIAL"
+                        isHost={raid.hostUserId === currentUserId}
+                        isApplied={appliedRaidIds.has(raid.raidId)}
+                        onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onApply={() => handleApply(raid.raidId, 'OFFICIAL')}
+                        onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                      />
+                    </motion.div>
+                  ))}
+                </section>
+              )}
+
+              {delayedOfficial.length > 0 && (
+                <section className="rounded-[24px] border border-amber-100/45 bg-amber-50/22 px-3 py-3">
+                  <div className="mb-3 flex items-center justify-between px-1">
+                    <h3 className="inline-flex items-center rounded-full border border-amber-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-amber-700 shadow-[0_8px_18px_rgba(245,158,11,0.08)]">
+                      지연됨
+                    </h3>
+                    <span className="rounded-full bg-amber-100/80 px-2.5 py-1 text-[10px] font-bold text-amber-700">
+                      {delayedOfficial.length}개
+                    </span>
+                  </div>
+                  <div className="space-y-3">
+                    {delayedOfficial.map((raid, i) => (
+                      <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={activeOfficial.length + i}>
+                        <RaidCard
+                          raid={raid}
+                          type="OFFICIAL"
+                          isHost={raid.hostUserId === currentUserId}
+                          isApplied={appliedRaidIds.has(raid.raidId)}
+                          onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                          onApply={() => handleApply(raid.raidId, 'OFFICIAL')}
+                          onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        />
+                      </motion.div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {scheduledOfficial.length > 0 && (
+                <section className="rounded-[24px] border border-white/40 bg-white/45 px-3 py-3">
+                  <div className="mb-3 flex items-center justify-between px-1">
+                    <h3 className="inline-flex items-center rounded-full border border-slate-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-slate-700 shadow-[0_8px_18px_rgba(15,23,42,0.06)]">
+                      예정된 클린업
+                    </h3>
+                    <span className="rounded-full bg-slate-100/90 px-2.5 py-1 text-[10px] font-bold text-slate-600">
+                      {scheduledOfficial.length}개
+                    </span>
+                  </div>
+                  <div className="space-y-3">
+                    {scheduledOfficial.map((raid, i) => (
+                      <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
+                        <RaidCard
+                          raid={raid}
+                          type="OFFICIAL"
+                          isHost={raid.hostUserId === currentUserId}
+                          isApplied={appliedRaidIds.has(raid.raidId)}
+                          onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                          onApply={() => handleApply(raid.raidId, 'OFFICIAL')}
+                          onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        />
+                      </motion.div>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               {endedOfficial.length > 0 && (
                 <section className="mt-4 rounded-[28px] border border-white/40 bg-white/52 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
@@ -515,7 +654,7 @@ export default function RaidPage() {
                 </section>
               )}
 
-              {activeOfficial.length === 0 && scheduledOfficial.length === 0 && (
+              {activeOfficial.length === 0 && delayedOfficial.length === 0 && scheduledOfficial.length === 0 && (
                 <EmptyState emoji="🐢" title="예정된 클린업이 없어요" />
               )}
             </motion.div>
@@ -540,18 +679,39 @@ export default function RaidPage() {
                 </motion.button>
               </div>
 
-              <div className="px-4 py-4 space-y-3">
+              <div className="space-y-3 px-4 py-4">
                 {activeUser.length > 0 && (
                   <>
                     <h3 className="px-1 text-[13px] font-extrabold text-slate-900">진행 중</h3>
-                    {activeUser.map((r, i) => (
-                      <motion.div key={r.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
+                    {activeUser.map((raid, i) => (
+                      <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
                         <RaidCard
-                          raid={r}
+                          raid={raid}
                           type="CITIZEN"
-                          onDetail={() => navigate(buildRoute.raidDetail(r.raidId))}
-                          onApply={() => handleApply(r.raidId, 'CITIZEN')}
-                          onQR={() => handleQR(r.raidId, 'CITIZEN')}
+                          isHost={raid.hostUserId === currentUserId}
+                          isApplied={appliedRaidIds.has(raid.raidId)}
+                          onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                          onApply={() => handleApply(raid.raidId, 'CITIZEN')}
+                          onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        />
+                      </motion.div>
+                    ))}
+                  </>
+                )}
+
+                {delayedUser.length > 0 && (
+                  <>
+                    <h3 className="mt-2 px-1 text-[13px] font-extrabold text-amber-700">지연됨</h3>
+                    {delayedUser.map((raid, i) => (
+                      <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={activeUser.length + i}>
+                        <RaidCard
+                          raid={raid}
+                          type="CITIZEN"
+                          isHost={raid.hostUserId === currentUserId}
+                          isApplied={appliedRaidIds.has(raid.raidId)}
+                          onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                          onApply={() => handleApply(raid.raidId, 'CITIZEN')}
+                          onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
                         />
                       </motion.div>
                     ))}
@@ -561,21 +721,23 @@ export default function RaidPage() {
                 {scheduledUser.length > 0 && (
                   <>
                     <h3 className="mt-2 px-1 text-[13px] font-extrabold text-slate-900">예정된 여러분 클린업</h3>
-                    {scheduledUser.map((r, i) => (
-                      <motion.div key={r.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
+                    {scheduledUser.map((raid, i) => (
+                      <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
                         <RaidCard
-                          raid={r}
+                          raid={raid}
                           type="CITIZEN"
-                          onDetail={() => navigate(buildRoute.raidDetail(r.raidId))}
-                          onApply={() => handleApply(r.raidId, 'CITIZEN')}
-                          onQR={() => handleQR(r.raidId, 'CITIZEN')}
+                          isHost={raid.hostUserId === currentUserId}
+                          isApplied={appliedRaidIds.has(raid.raidId)}
+                          onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                          onApply={() => handleApply(raid.raidId, 'CITIZEN')}
+                          onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
                         />
                       </motion.div>
                     ))}
                   </>
                 )}
 
-                {activeUser.length === 0 && scheduledUser.length === 0 && (
+                {activeUser.length === 0 && delayedUser.length === 0 && scheduledUser.length === 0 && (
                   <EmptyState emoji="🤝" title="여러분 클린업이 없어요" description="직접 만들어서 함께 참여를 열어보세요." />
                 )}
               </div>
@@ -624,14 +786,15 @@ export default function RaidPage() {
                 <section className="rounded-[24px] border border-amber-100/45 bg-amber-50/18 px-3 py-3">
                   <div className="mb-3 flex items-center justify-between px-1">
                     <h3 className="inline-flex items-center rounded-full border border-amber-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-amber-700 shadow-[0_8px_18px_rgba(245,158,11,0.08)]">
-                      참여 예정
+                      참여 중 / 예정
                     </h3>
                     <span className="rounded-full bg-amber-100/80 px-2.5 py-1 text-[10px] font-bold text-amber-700">
-                      {upcomingMyRaids.length}개
+                      {visibleUpcomingMyRaidCount}개
                     </span>
                   </div>
-                  {upcomingMyRaids.length > 0 ? (
-                    upcomingMyRaids.map(({ raid, participationStatus }, i) => (
+                  {visibleUpcomingMyRaidCount > 0 ? (
+                    <>
+                      {activeMyRaids.map(({ raid, participationStatus }, i) => (
                       <motion.div
                         key={raid.raidId}
                         variants={fadeIn}
@@ -651,24 +814,34 @@ export default function RaidPage() {
                               raid.status === 'ACTIVE' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'
                             }`}
                           >
-                            {raid.status === 'ACTIVE' ? '오늘 진행 중' : `예정 · ${dDay(raid.scheduledAt)}`}
+                            {raid.status === 'ACTIVE'
+                              ? '오늘 진행 중'
+                              : isRaidDelayed(raid, now)
+                                ? '지연됨'
+                                : `예정 · 시작까지 ${getStartCountdownLabel(raid.scheduledAt, now)}`}
                           </span>
-                          {participationStatus === 'HOST'
-                            ? <span className="ml-auto text-[9px] font-bold text-primary-600">👑 주최자</span>
-                            : <span className="ml-auto text-[9px] font-bold text-emerald-600">✓ 신청완료</span>
-                          }
+                          {participationStatus === 'HOST' ? (
+                            <span className="ml-auto text-[9px] font-bold text-primary-600">👑 주최자</span>
+                          ) : (
+                            <span className="ml-auto text-[9px] font-bold text-emerald-600">✓ 신청완료</span>
+                          )}
                         </div>
                         <p className="mb-1 text-[14px] font-extrabold text-slate-900">{raid.title}</p>
                         <p className="text-[11px] font-semibold text-slate-500">
                           <MapPin size={12} className="inline -mt-0.5" /> {raid.location} ·{' '}
                           {raid.raidType === 'OFFICIAL' ? '거북이' : '여러분'}
                         </p>
-                        {raid.status === 'ACTIVE' && (
+                        {raid.status === 'ACTIVE' && participationStatus !== 'HOST' && (
                           <div className="mt-2.5 rounded-2xl bg-amber-50/90 px-3 py-2 text-[11px] font-bold text-amber-700">
                             현장에서 QR을 찍어야 인증 완료돼요 📷
                           </div>
                         )}
-                        {raid.status === 'SCHEDULED' && participationStatus === 'APPLIED' && (
+                        {raid.status === 'ACTIVE' && participationStatus === 'HOST' && (
+                          <div className="mt-2.5 rounded-2xl bg-primary-50/80 px-3 py-2 text-[11px] font-bold text-primary-600">
+                            상세 페이지에서 참여자용 QR을 보여줄 수 있어요.
+                          </div>
+                        )}
+                        {raid.status === 'SCHEDULED' && participationStatus === 'APPLIED' && canCancelBeforeStart(raid, now) && (
                           <div className="mt-2.5 flex justify-end" onClick={(e) => e.stopPropagation()}>
                             <button
                               onClick={() => handleCancelRequest(raid)}
@@ -678,13 +851,100 @@ export default function RaidPage() {
                             </button>
                           </div>
                         )}
+                        {raid.status === 'SCHEDULED' && participationStatus === 'APPLIED' && !canCancelBeforeStart(raid, now) && (
+                          <div className="mt-2.5 rounded-2xl bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-500">
+                            참여 취소는 시작 {CANCEL_CUTOFF_HOURS}시간 전까지만 가능해요.
+                          </div>
+                        )}
                         {participationStatus === 'HOST' && raid.status === 'SCHEDULED' && (
                           <div className="mt-2 rounded-2xl bg-primary-50/80 px-3 py-2 text-[11px] font-bold text-primary-600">
-                            내가 만든 클린업이에요 🐢
+                            {canCancelBeforeStart(raid, now)
+                              ? `내가 만든 클린업이에요. 시작 ${CANCEL_CUTOFF_HOURS}시간 전까지 취소할 수 있어요.`
+                              : `내가 만든 클린업이에요. 이제 취소할 수 없고, 시작 ${HOST_START_WINDOW_MINUTES}분 전부터 시작할 수 있어요.`}
                           </div>
                         )}
                       </motion.div>
-                    ))
+                      ))}
+
+                      {delayedMyRaids.length > 0 && (
+                        <div className="mb-2 px-1 pt-1 text-[12px] font-extrabold text-amber-700">지연됨</div>
+                      )}
+                      {delayedMyRaids.map(({ raid, participationStatus }, i) => (
+                        <motion.div
+                          key={raid.raidId}
+                          variants={fadeIn}
+                          initial="hidden"
+                          animate="visible"
+                          custom={activeMyRaids.length + i}
+                          onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                          className="mb-2.5 cursor-pointer rounded-[24px] border border-white/45 bg-white/56 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.08)] backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98]"
+                        >
+                          <div className="mb-1.5 flex items-center gap-2">
+                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">지연됨</span>
+                            {participationStatus === 'HOST' ? (
+                              <span className="ml-auto text-[9px] font-bold text-primary-600">👑 주최자</span>
+                            ) : (
+                              <span className="ml-auto text-[9px] font-bold text-emerald-600">✓ 신청완료</span>
+                            )}
+                          </div>
+                          <p className="mb-1 text-[14px] font-extrabold text-slate-900">{raid.title}</p>
+                          <p className="text-[11px] font-semibold text-slate-500">
+                            <MapPin size={12} className="inline -mt-0.5" /> {raid.location} ·{' '}
+                            {raid.raidType === 'OFFICIAL' ? '거북이' : '여러분'}
+                          </p>
+                        </motion.div>
+                      ))}
+
+                      {scheduledMyRaids.map(({ raid, participationStatus }, i) => (
+                        <motion.div
+                          key={raid.raidId}
+                          variants={fadeIn}
+                          initial="hidden"
+                          animate="visible"
+                          custom={activeMyRaids.length + delayedMyRaids.length + i}
+                          onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                          className="mb-2.5 cursor-pointer rounded-[24px] border border-white/45 bg-white/56 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.08)] backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98]"
+                        >
+                          <div className="mb-1.5 flex items-center gap-2">
+                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
+                              예정 · 시작까지 {getStartCountdownLabel(raid.scheduledAt, now)}
+                            </span>
+                            {participationStatus === 'HOST' ? (
+                              <span className="ml-auto text-[9px] font-bold text-primary-600">👑 주최자</span>
+                            ) : (
+                              <span className="ml-auto text-[9px] font-bold text-emerald-600">✓ 신청완료</span>
+                            )}
+                          </div>
+                          <p className="mb-1 text-[14px] font-extrabold text-slate-900">{raid.title}</p>
+                          <p className="text-[11px] font-semibold text-slate-500">
+                            <MapPin size={12} className="inline -mt-0.5" /> {raid.location} ·{' '}
+                            {raid.raidType === 'OFFICIAL' ? '거북이' : '여러분'}
+                          </p>
+                          {participationStatus === 'APPLIED' && canCancelBeforeStart(raid, now) && (
+                            <div className="mt-2.5 flex justify-end" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                onClick={() => handleCancelRequest(raid)}
+                                className="rounded-xl bg-red-50 px-3.5 py-2 text-[11px] font-bold text-red-600"
+                              >
+                                신청 취소
+                              </button>
+                            </div>
+                          )}
+                          {participationStatus === 'APPLIED' && !canCancelBeforeStart(raid, now) && (
+                            <div className="mt-2.5 rounded-2xl bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-500">
+                              참여 취소는 시작 {CANCEL_CUTOFF_HOURS}시간 전까지만 가능해요.
+                            </div>
+                          )}
+                          {participationStatus === 'HOST' && (
+                            <div className="mt-2 rounded-2xl bg-primary-50/80 px-3 py-2 text-[11px] font-bold text-primary-600">
+                              {canCancelBeforeStart(raid, now)
+                                ? `내가 만든 클린업이에요. 시작 ${CANCEL_CUTOFF_HOURS}시간 전까지 취소할 수 있어요.`
+                                : `내가 만든 클린업이에요. 이제 취소할 수 없고, 시작 ${HOST_START_WINDOW_MINUTES}분 전부터 시작할 수 있어요.`}
+                            </div>
+                          )}
+                        </motion.div>
+                      ))}
+                    </>
                   ) : (
                     <EmptyState emoji="🗓️" title="예정된 클린업이 없어요" />
                   )}
@@ -751,6 +1011,8 @@ export default function RaidPage() {
         }}
         onConfirm={handleCancelConfirm}
       />
+
+      <CleanupPolicySheet open={showPolicySheet} onClose={() => setShowPolicySheet(false)} />
 
       <QrScannerSheet
         open={!!scanTarget}

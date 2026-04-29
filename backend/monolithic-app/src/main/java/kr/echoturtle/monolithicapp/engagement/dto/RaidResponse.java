@@ -10,7 +10,7 @@ import java.util.UUID;
 /**
  * 레이드 상세/목록 응답 DTO.
  *
- * <p>{@link #from(Raid, int)} 정적 팩토리로 {@link Raid} 엔티티와 현재 참여자 수를 조합한다.</p>
+ * <p>{@link #from(Raid, int, String)} 정적 팩토리로 {@link Raid} 엔티티와 참여자 수, 주최자 닉네임을 조합한다.</p>
  *
  * @param raidId              레이드 ID
  * @param type                레이드 유형
@@ -27,6 +27,7 @@ import java.util.UUID;
  * @param endAt               종료 일시
  * @param cancelledAt         취소 일시
  * @param creatorId           생성자 ID
+ * @param creatorNickname     생성자 닉네임 (익명화된 경우 null)
  * @since 2026-04-23
  */
 public record RaidResponse(
@@ -44,18 +45,20 @@ public record RaidResponse(
         OffsetDateTime startAt,
         OffsetDateTime endAt,
         OffsetDateTime cancelledAt,
-        UUID creatorId
+        UUID creatorId,
+        String creatorNickname
 ) {
 
     /**
-     * {@link Raid} 엔티티와 현재 참여자 수로 응답 DTO를 생성한다.
+     * {@link Raid} 엔티티, 현재 참여자 수, 주최자 닉네임으로 응답 DTO를 생성한다.
      *
      * @param raid                레이드 엔티티
      * @param currentParticipants 현재 활성 참여자 수
+     * @param creatorNickname     생성자 닉네임 (익명화된 경우 null)
      * @return 레이드 응답 DTO
      * @since 2026-04-23
      */
-    public static RaidResponse from(final Raid raid, final int currentParticipants) {
+    public static RaidResponse from(final Raid raid, final int currentParticipants, final String creatorNickname) {
         return new RaidResponse(
                 raid.getId(),
                 raid.getRaidType(),
@@ -71,7 +74,8 @@ public record RaidResponse(
                 raid.getStartAt(),
                 raid.getEndAt(),
                 raid.getCancelledAt(),
-                raid.getCreatorId()
+                raid.getCreatorId(),
+                creatorNickname
         );
     }
 }

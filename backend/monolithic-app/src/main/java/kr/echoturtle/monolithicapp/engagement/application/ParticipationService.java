@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -67,6 +68,7 @@ public class ParticipationService {
      * @throws BusinessException 레이드 미존재(ENG_001), 참여 불가 상태(ENG_PART_003), 정원 초과(ENG_PART_002), 중복 참여(ENG_PART_001)
      * @since 2026-04-23
      */
+    @Transactional(timeout = 30)
     public ParticipationResponse apply(final UUID raidId, final UUID userId) {
         Objects.requireNonNull(raidId, "raidId must not be null");
         Objects.requireNonNull(userId, "userId must not be null");
@@ -75,15 +77,29 @@ public class ParticipationService {
         final UserResponse user = this.userService.findById(userId);
         final ActorState snapshot = "GUEST".equalsIgnoreCase(user.accountState())
                 ? ActorState.GUEST : ActorState.REGISTERED;
+        final AtomicBoolean applied = new AtomicBoolean(false);
 
         // TransactionTemplate으로 DB 작업(Lock 획득 ~ INSERT)만 감싸 트랜잭션 범위 최소화
         final Participation participation = this.transactionTemplate.execute(status -> {
             // Pessimistic Write Lock — 정원 체크 시 동시성 보장 (ID 오름차순 lock 획득)
             final Raid raid = this.raidRepository.findByIdForUpdate(raidId)
                     .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+            if (raid.isExpiredAt(OffsetDateTime.now())) {
+                throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
+            }
 
             if (raid.getStatus() != RaidStatus.SCHEDULED && raid.getStatus() != RaidStatus.ACTIVE) {
                 throw new BusinessException(EngagementErrorCode.RAID_NOT_OPEN);
+            }
+
+            final Participation existingParticipation = this.participationRepository.findByRaidIdAndUserId(raidId, userId)
+                    .orElse(null);
+            if (existingParticipation != null) {
+                if (existingParticipation.getStatus() == ParticipationStatus.CANCELLED) {
+                    existingParticipation.reapply();
+                    applied.set(true);
+                }
+                return existingParticipation;
             }
 
             final long current = this.participationRepository.countByRaidIdAndStatusIn(
@@ -99,17 +115,23 @@ public class ParticipationService {
                     .actorStateAtCreation(snapshot)
                     .build();
             try {
-                return this.participationRepository.save(newParticipation);
+                applied.set(true);
+                return this.participationRepository.saveAndFlush(newParticipation);
             } catch (DataIntegrityViolationException e) {
-                throw new BusinessException(EngagementErrorCode.DUPLICATE_PARTICIPATION, e);
+                final Participation duplicatedParticipation = this.participationRepository.findByRaidIdAndUserId(raidId, userId)
+                        .orElseThrow(() -> new BusinessException(EngagementErrorCode.DUPLICATE_PARTICIPATION, e));
+                applied.set(false);
+                return duplicatedParticipation;
             }
         });
 
         // 트랜잭션 커밋 이후 이벤트 발행 (transaction-management: 이벤트는 트랜잭션 밖에서 발행)
-        this.events.publishEvent(
-                new ParticipationAppliedEvent(participation.getId(), raidId, userId, snapshot));
-        log.info("레이드 참여 신청 — participationId={}, raidId={}, userId={}, actorState={}",
-                participation.getId(), raidId, userId, snapshot);
+        if (applied.get()) {
+            this.events.publishEvent(
+                    new ParticipationAppliedEvent(participation.getId(), raidId, userId, snapshot));
+            log.info("레이드 참여 신청 — participationId={}, raidId={}, userId={}, actorState={}",
+                    participation.getId(), raidId, userId, snapshot);
+        }
         return ParticipationResponse.from(participation, toUserSummary(user));
     }
 
@@ -137,6 +159,15 @@ public class ParticipationService {
 
         final Participation participation = this.participationRepository.findById(participationId)
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
+        final Raid raid = this.raidRepository.findById(participation.getRaidId())
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+
+        if (raid.getStatus() != RaidStatus.ACTIVE || raid.getActiveQrToken() == null) {
+            throw new BusinessException(EngagementErrorCode.RAID_NOT_ACTIVE_FOR_QR);
+        }
+        if (!raid.matchesActiveQrToken(req.qrToken())) {
+            throw new BusinessException(EngagementErrorCode.INVALID_QR_TOKEN);
+        }
 
         if (this.participationRepository.existsByQrTokenUsed(req.qrToken())) {
             throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED);
@@ -150,7 +181,11 @@ public class ParticipationService {
             // TOCTOU race: 동시 요청이 동일 QR 토큰으로 먼저 커밋한 경우 ENG_007 매핑
             throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED, e);
         } catch (IllegalStateException e) {
-            throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED, e);
+            if (participation.getStatus() == ParticipationStatus.VERIFIED
+                    || participation.getStatus() == ParticipationStatus.COMPLETED) {
+                throw new BusinessException(EngagementErrorCode.PARTICIPATION_ALREADY_VERIFIED, e);
+            }
+            throw new BusinessException(EngagementErrorCode.INVALID_QR_TOKEN, e);
         }
 
         this.events.publishEvent(new ParticipationVerifiedEvent(
@@ -179,6 +214,11 @@ public class ParticipationService {
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
         if (!actorId.equals(participation.getUserId())) {
             throw new BusinessException(EngagementErrorCode.FORBIDDEN);
+        }
+        final Raid raid = this.raidRepository.findById(participation.getRaidId())
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+        if (!raid.canCancelAt(OffsetDateTime.now())) {
+            throw new BusinessException(EngagementErrorCode.CANCELLATION_DEADLINE_PASSED);
         }
         try {
             participation.cancel(OffsetDateTime.now());

@@ -4,6 +4,7 @@ import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
+import kr.echoturtle.monolithicapp.engagement.application.RaidAutoCompletionService;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
 import kr.echoturtle.monolithicapp.home.domain.motto.MottoPolicy;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +44,7 @@ public class HomeActiveService {
 
     private final RaidRepository raidRepository;
     private final ParticipationRepository participationRepository;
+    private final RaidAutoCompletionService raidAutoCompletionService;
     private final CollectionStatsService collectionStatsService;
     private final RobotDeviceQueryService robotDeviceQueryService;
     private final MottoPolicy mottoPolicy;
@@ -52,9 +55,15 @@ public class HomeActiveService {
      *
      * @return 홈 활성 화면 composite 응답
      */
+    @Transactional
     public HomeActiveResponse getActiveComposite() {
+        final OffsetDateTime now = OffsetDateTime.now(this.clock);
+        this.raidRepository.findTopByRaidTypeAndStatusOrderByStartAtDesc(RaidType.OFFICIAL, RaidStatus.ACTIVE)
+                .map(Raid::getId)
+                .ifPresent(this.raidAutoCompletionService::completeExpiredActiveRaid);
         final Optional<Raid> activeRaid = this.raidRepository
-                .findTopByRaidTypeAndStatusOrderByStartAtDesc(RaidType.OFFICIAL, RaidStatus.ACTIVE);
+                .findTopByRaidTypeAndStatusOrderByStartAtDesc(RaidType.OFFICIAL, RaidStatus.ACTIVE)
+                .filter(raid -> !raid.isExpiredAt(now));
         final TodayStatsResponse stats = this.collectionStatsService.today();
         final long totalCollected = stats.todayStats().totalCollected();
         final long participants = activeRaid
