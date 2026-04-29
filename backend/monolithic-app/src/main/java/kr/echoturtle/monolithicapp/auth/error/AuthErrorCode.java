@@ -68,7 +68,12 @@ public enum AuthErrorCode implements ErrorCode {
     PROMOTE_INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "AUTH_PROMOTE_001", "계정 승격 처리 중 오류가 발생했습니다"),
 
     /** 이미 소셜 계정이 연결된 사용자의 중복 승격 시도. */
-    PROMOTE_ALREADY_LINKED(HttpStatus.CONFLICT, "AUTH_PROMOTE_002", "이미 소셜 계정이 연결된 사용자입니다");
+    PROMOTE_ALREADY_LINKED(HttpStatus.CONFLICT, "AUTH_PROMOTE_002", "이미 소셜 계정이 연결된 사용자입니다"),
+
+    // --- CSRF ---
+
+    /** Fetch Metadata 기반 CSRF 검증 실패. */
+    CSRF_REJECTED(HttpStatus.FORBIDDEN, "AUTH_CSRF_REJECTED", "요청 출처가 허용되지 않았습니다");
 
     private final HttpStatus httpStatus;
     private final String code;

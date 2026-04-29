@@ -57,6 +57,9 @@ cors:
 auth:
   cookie:
     enabled: ${AUTH_COOKIE_ENABLED:true}
+  csrf:
+    allowed-origins:
+      - ${CSRF_ALLOWED_ORIGIN_PRIMARY:https://echoturtle.kr}
 
 cookie:
   domain: ${COOKIE_DOMAIN:localhost}

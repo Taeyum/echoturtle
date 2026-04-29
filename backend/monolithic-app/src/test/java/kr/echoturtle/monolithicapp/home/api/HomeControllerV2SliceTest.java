@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.home.api;
 
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.FetchMetadataCsrfFilter;
 import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
@@ -34,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         excludeFilters = {
                 @ComponentScan.Filter(
                         type = FilterType.ASSIGNABLE_TYPE,
-                        classes = {GuestSessionFilter.class, JwtAuthFilter.class}
+                        classes = {GuestSessionFilter.class, JwtAuthFilter.class, FetchMetadataCsrfFilter.class}
                 )
         }
 )

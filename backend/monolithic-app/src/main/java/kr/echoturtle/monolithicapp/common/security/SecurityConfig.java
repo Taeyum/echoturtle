@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.common.security;
 
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.FetchMetadataCsrfFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.common.web.CorrelationIdFilter;
@@ -33,6 +34,7 @@ import java.util.List;
  * <ul>
  *   <li>STATELESS — JSESSION 미사용. JWT 기반 인증.</li>
  *   <li>{@link TrustedHeaderStrippingFilter} → 외부 위조 신뢰 헤더 4종 제거 (최우선).</li>
+ *   <li>{@link FetchMetadataCsrfFilter} → Fetch Metadata 기반 CSRF 방어 (인증 필터 앞에 위치).</li>
  *   <li>{@link GuestSessionFilter} → 쿠키 GUEST_SESSION 해석 후 SecurityContext 주입.</li>
  *   <li>{@link JwtAuthFilter} → Authorization Bearer 헤더 해석 후 SecurityContext 주입.</li>
  *   <li>공개 엔드포인트는 명시적으로 permitAll, 그 외는 authenticated.</li>
@@ -41,7 +43,7 @@ import java.util.List;
  * @since 2026-04-22
  */
 @Configuration
-@EnableConfigurationProperties(CorsProperties.class)
+@EnableConfigurationProperties({CorsProperties.class, CsrfOriginAllowlistProperties.class})
 @EnableWebSecurity
 @EnableMethodSecurity
 @RequiredArgsConstructor
@@ -50,6 +52,7 @@ public class SecurityConfig {
     private final JwtAuthFilter jwtAuthFilter;
     private final GuestSessionFilter guestSessionFilter;
     private final TrustedHeaderStrippingFilter trustedHeaderStrippingFilter;
+    private final FetchMetadataCsrfFilter fetchMetadataCsrfFilter;
     private final AuthenticationEntryPoint commonAuthenticationEntryPoint;
     private final AccessDeniedHandler commonAccessDeniedHandler;
     private final CorsProperties corsProperties;
@@ -111,6 +114,7 @@ public class SecurityConfig {
                         // 그 외는 인증 필요 (USER 또는 GUEST principal)
                         .anyRequest().authenticated())
                 .addFilterBefore(this.trustedHeaderStrippingFilter, GuestSessionFilter.class)
+                .addFilterBefore(this.fetchMetadataCsrfFilter, GuestSessionFilter.class)
                 .addFilterBefore(this.guestSessionFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(this.jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
