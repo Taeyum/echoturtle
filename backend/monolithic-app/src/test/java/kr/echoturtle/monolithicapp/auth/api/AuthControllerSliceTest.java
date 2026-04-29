@@ -7,6 +7,7 @@ import kr.echoturtle.monolithicapp.auth.application.LogoutService;
 import kr.echoturtle.monolithicapp.auth.application.OAuthLoginUseCase;
 import kr.echoturtle.monolithicapp.auth.application.TokenRefreshUseCase;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.FetchMetadataCsrfFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
@@ -45,7 +46,7 @@ import org.springframework.test.web.servlet.MockMvc;
         excludeFilters = {
                 @ComponentScan.Filter(
                         type = FilterType.ASSIGNABLE_TYPE,
-                        classes = {GuestSessionFilter.class, JwtAuthFilter.class}
+                        classes = {GuestSessionFilter.class, JwtAuthFilter.class, FetchMetadataCsrfFilter.class}
                 )
         }
 )
