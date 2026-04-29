@@ -1,7 +1,9 @@
 replicaCount: 1
 
 persistence:
-  enabled: false
+  enabled: true
+  size: 1Gi
+  storageClassName: local-path
 
 resources:
   requests:
@@ -12,5 +14,5 @@ resources:
 service:
   type: ClusterIP
 
-# nodeSelector:
-#   role: app
+nodeSelector:
+  role: app
