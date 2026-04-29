@@ -8,11 +8,10 @@ import type { ParticipationResponse } from '@/types/participation'
 import type { VerifyResponse } from '@/types'
 
 const ERROR_MESSAGES: Record<string, string> = {
-  RAID_QR_INVALID: '유효하지 않은 QR코드예요',
-  RAID_QR_EXPIRED: '만료된 QR코드예요',
-  RAID_APPLY_REQUIRED: '먼저 참여 신청을 해주세요',
-  RAID_ALREADY_VERIFIED: '이미 인증이 완료된 레이드예요',
-  RAID_NOT_ACTIVE: '현재 진행 중인 레이드가 아니에요',
+  ENG_007: '이미 사용된 QR 코드예요',
+  ENG_008: '유효하지 않은 QR 코드예요',
+  ENG_009: '아직 시작되지 않았거나 종료된 클린업이에요',
+  ENG_012: '이미 참여 인증이 완료되었어요',
 }
 
 function extractQrToken(payload: string): string {
@@ -33,6 +32,27 @@ interface Props {
   raidId: string
   onClose: () => void
   onSuccess: (result: VerifyResponse) => void
+}
+
+function getErrorCode(err: unknown): string {
+  if (typeof err !== 'object' || err === null) return ''
+
+  const maybeError = err as {
+    code?: unknown
+    response?: {
+      data?: {
+        code?: unknown
+      }
+    }
+  }
+
+  if (typeof maybeError.code === 'string') return maybeError.code
+  if (typeof maybeError.response?.data?.code === 'string') return maybeError.response.data.code
+  return ''
+}
+
+function isParticipationRequiredError(err: unknown) {
+  return err instanceof Error && err.message === 'PARTICIPATION_REQUIRED'
 }
 
 export default function QrScannerSheet({ open, raidId, onClose, onSuccess }: Props) {
@@ -56,11 +76,11 @@ export default function QrScannerSheet({ open, raidId, onClose, onSuccess }: Pro
       })
 
       onSuccess(res.data)
-    } catch (err: any) {
-      if (err?.message === 'PARTICIPATION_REQUIRED') {
-        setErrorMsg(ERROR_MESSAGES.RAID_APPLY_REQUIRED)
+    } catch (err: unknown) {
+      if (isParticipationRequiredError(err)) {
+        setErrorMsg('먼저 참여 신청을 해주세요')
       } else {
-        const code = err?.code ?? err?.response?.data?.code ?? ''
+        const code = getErrorCode(err)
         setErrorMsg(ERROR_MESSAGES[code] ?? '인증에 실패했어요. 다시 시도해주세요.')
       }
 
@@ -202,7 +222,7 @@ export default function QrScannerSheet({ open, raidId, onClose, onSuccess }: Pro
                     exit={{ opacity: 0 }}
                     className="absolute bottom-4 left-4 right-4 text-center"
                   >
-                    <p className="text-[12px] font-semibold text-white/60">거북이 로봇의 QR코드를 네모 안에 맞춰주세요</p>
+                    <p className="text-[12px] font-semibold text-white/60">호스트가 보여주는 QR 코드를 네모 안에 맞춰주세요</p>
                   </motion.div>
                 )}
               </AnimatePresence>

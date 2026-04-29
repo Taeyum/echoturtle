@@ -129,6 +129,9 @@ function Layout() {
           <Route path={ROUTES.RAID_CREATE} element={
             <PrivateRoute><RaidCreatePage /></PrivateRoute>
           } />
+          <Route path={ROUTES.RAID_EDIT} element={
+            <PrivateRoute><RaidCreatePage /></PrivateRoute>
+          } />
           <Route path={ROUTES.TURTLE} element={
             <PrivateRoute><MyTurtlePage /></PrivateRoute>
           } />

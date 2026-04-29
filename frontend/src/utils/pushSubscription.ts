@@ -1,4 +1,5 @@
 import { pushApi } from '@/api/push'
+import { toPushSubscriptionRequest } from '@/api/mappers/notificationMapper'
 
 const PUSH_SUBSCRIPTION_ID_KEY = 'push_subscription_id'
 const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
@@ -25,19 +26,6 @@ async function getServiceWorkerRegistration() {
   return navigator.serviceWorker.ready
 }
 
-function toRequestBody(subscription: PushSubscription) {
-  const json = subscription.toJSON()
-  const p256dh = json.keys?.p256dh
-  const auth = json.keys?.auth
-  if (!json.endpoint || !p256dh || !auth) throw new Error('INVALID_PUSH_SUBSCRIPTION')
-
-  return {
-    endpoint: json.endpoint,
-    expirationTime: json.expirationTime ?? null,
-    keys: { p256dh, auth },
-  }
-}
-
 export async function registerPushSubscription() {
   if (!('Notification' in window)) throw new Error('NOTIFICATION_NOT_SUPPORTED')
   if (!('PushManager' in window)) throw new Error('PUSH_NOT_SUPPORTED')
@@ -60,7 +48,7 @@ export async function registerPushSubscription() {
     })
   }
 
-  const body = toRequestBody(subscription)
+  const body = toPushSubscriptionRequest(subscription)
   const { data } = await pushApi.upsertSubscription(body)
   localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, data.subscriptionId)
   return data.subscriptionId

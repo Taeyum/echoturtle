@@ -24,6 +24,7 @@ export interface RawRaidResponse {
   endAt?: string
   cancelledAt?: string
   creatorId?: string
+  creatorNickname?: string | null
 }
 
 function toSafeNumber(value: number | null | undefined) {
@@ -48,6 +49,7 @@ export function toRaid(raw: RawRaidResponse): Raid {
     collectedCount: 0,
     uncollectedCount: 0,
     hostUserId: raw.creatorId ?? undefined,
+    hostNickname: raw.creatorNickname ?? undefined,
   }
 }
 

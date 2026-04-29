@@ -1,67 +1,24 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Camera, ChevronLeft } from 'lucide-react'
 import { authApi } from '@/api/auth'
+import { notificationApi } from '@/api/notification'
 import { userApi } from '@/api/user'
 import TurtleIcon from '@/components/common/TurtleIcon'
+import { EventToggleGroup } from '@/components/notification/EventToggleGroup'
+import { WebPushToggle } from '@/components/notification/WebPushToggle'
+import { featureFlags } from '@/config/featureFlags'
 import { ROUTES } from '@/constants/routes'
 import { useAuthStore } from '@/stores/useAuthStore'
-import type { NotificationSettings, UserProfileResponse } from '@/types'
+import type { UserProfileResponse } from '@/types'
+import type {
+  NotificationPreferencePatchRequest,
+  NotificationPreferenceResponse,
+} from '@/types/notification'
 import { registerPushSubscription, unregisterPushSubscription } from '@/utils/pushSubscription'
 import backgroundPng from '@/assets/background.png'
-
-type MyInfoUser = UserProfileResponse & { notificationSettings: NotificationSettings }
-
-const NOTIFICATION_SETTINGS_KEY = 'myinfo_notification_settings'
-const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
-  raidStart: true,
-  pointsEarned: true,
-  raidEnd: false,
-}
-
-function loadNotificationSettings(): NotificationSettings {
-  if (typeof window === 'undefined') return DEFAULT_NOTIFICATION_SETTINGS
-
-  try {
-    const raw = window.localStorage.getItem(NOTIFICATION_SETTINGS_KEY)
-    if (!raw) return DEFAULT_NOTIFICATION_SETTINGS
-    return { ...DEFAULT_NOTIFICATION_SETTINGS, ...(JSON.parse(raw) as Partial<NotificationSettings>) }
-  } catch {
-    return DEFAULT_NOTIFICATION_SETTINGS
-  }
-}
-
-function saveNotificationSettings(settings: NotificationSettings) {
-  if (typeof window === 'undefined') return
-  window.localStorage.setItem(NOTIFICATION_SETTINGS_KEY, JSON.stringify(settings))
-}
-
-function Toggle({
-  value,
-  onChange,
-  disabled = false,
-}: {
-  value: boolean
-  onChange: (v: boolean) => void
-  disabled?: boolean
-}) {
-  return (
-    <button
-      onClick={() => onChange(!value)}
-      disabled={disabled}
-      className="relative h-6 w-11 flex-shrink-0 rounded-full transition-colors duration-200"
-      style={{ background: value ? '#14b8a6' : 'rgba(148,163,184,0.28)' }}
-    >
-      <motion.div
-        className="absolute top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow-sm"
-        animate={{ left: value ? 21 : 3 }}
-        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-      />
-    </button>
-  )
-}
 
 function DeleteModal({
   open,
@@ -92,18 +49,18 @@ function DeleteModal({
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
               className="w-full max-w-[340px] rounded-[28px] border border-white/45 bg-white/88 p-6 shadow-[0_30px_80px_rgba(15,23,42,0.18)] backdrop-blur-xl"
             >
-              <h3 className="mb-2 text-[17px] font-extrabold text-slate-900">정말 탈퇴하시겠어요?</h3>
+              <h3 className="mb-2 text-[17px] font-extrabold text-slate-900">계정을 삭제하시겠어요?</h3>
               <p className="mb-6 text-[13px] font-medium leading-relaxed text-slate-500">
-                탈퇴하면 거북이, 포인트, 뱃지 등
+                계정을 삭제하면 활동 기록과 정보가 함께 사라집니다.
                 <br />
-                모든 데이터가 삭제되며 복구할 수 없어요.
+                삭제된 계정은 다시 복구할 수 없어요.
               </p>
               <div className="flex gap-3">
                 <button onClick={onClose} className="flex-1 rounded-2xl bg-slate-100 py-3 text-[14px] font-bold text-slate-600">
                   취소
                 </button>
                 <button onClick={onConfirm} disabled={loading} className="flex-1 rounded-2xl bg-red-500 py-3 text-[14px] font-bold text-white">
-                  {loading ? '처리 중...' : '탈퇴하기'}
+                  {loading ? '삭제 중...' : '삭제하기'}
                 </button>
               </div>
             </motion.div>
@@ -128,46 +85,57 @@ export default function MyInfoPage() {
   const [pushSyncing, setPushSyncing] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
 
-  const { data: userInfo } = useQuery<MyInfoUser>({
+  const { data: userInfo } = useQuery<UserProfileResponse>({
     queryKey: ['user', 'me'],
-    queryFn: async () => {
-      const data = (await userApi.getMe()).data
-      return {
-        ...data,
-        notificationSettings: loadNotificationSettings(),
-      }
-    },
-    select: (data) => {
-      if (!nicknameEditing && nickname === '') setNickname(data.nickname ?? '')
-      return data
-    },
+    queryFn: () => userApi.getMe().then((r) => r.data),
   })
+
+  const preferenceQuery = useQuery({
+    queryKey: ['notification-preferences'],
+    queryFn: notificationApi.getPreference,
+  })
+
+  useEffect(() => {
+    if (!userInfo) return
+    if (!nicknameEditing) setNickname(userInfo.nickname ?? '')
+
+    setUser({
+      userId: userInfo.id,
+      nickname: userInfo.nickname ?? '',
+      socialProvider: user?.socialProvider,
+      socialEmail: userInfo.email ?? user?.socialEmail ?? '',
+      createdAt: userInfo.createdAt,
+      id: userInfo.id,
+      accountState: userInfo.accountState,
+      role: userInfo.role ?? null,
+      guestId: userInfo.guestId ?? null,
+      promotedAt: userInfo.promotedAt ?? null,
+      anonymizedAt: userInfo.anonymizedAt ?? null,
+      lastActiveAt: userInfo.lastActiveAt ?? null,
+      email: userInfo.email ?? null,
+    })
+  }, [nicknameEditing, setUser, user?.socialEmail, user?.socialProvider, userInfo])
 
   const nicknameMutation = useMutation({
     mutationFn: (name: string) => userApi.updateProfile({ nickname: name }),
     onSuccess: (res) => {
       if (user) setUser({ ...user, nickname: res.data.nickname })
+      setNickname(res.data.nickname)
       setNicknameEditing(false)
       setNicknameError('')
-      queryClient.invalidateQueries({ queryKey: ['user', 'me'] })
+      void queryClient.invalidateQueries({ queryKey: ['user', 'me'] })
     },
     onError: (err: unknown) => {
       const code = (err as { response?: { data?: { code?: string } } })?.response?.data?.code
-      if (code === 'NICKNAME_DUPLICATED') setNicknameError('이미 사용 중인 닉네임이에요')
-      else setNicknameError('닉네임 형식이 올바르지 않아요')
+      if (code === 'NICKNAME_DUPLICATED') setNicknameError('이미 사용 중인 닉네임입니다.')
+      else setNicknameError('닉네임을 저장하지 못했습니다.')
     },
   })
 
-  const notifSettings = userInfo?.notificationSettings ?? DEFAULT_NOTIFICATION_SETTINGS
-
-  const notifMutation = useMutation({
-    mutationFn: (settings: Partial<NotificationSettings>) => userApi.updateNotifications(settings),
-    onSuccess: (_, settings) => {
-      const nextSettings = { ...notifSettings, ...settings }
-      saveNotificationSettings(nextSettings)
-      queryClient.setQueryData<MyInfoUser>(['user', 'me'], (prev) =>
-        prev ? { ...prev, notificationSettings: nextSettings } : prev,
-      )
+  const preferencePatchMutation = useMutation({
+    mutationFn: (patch: NotificationPreferencePatchRequest) => notificationApi.patchPreference(patch),
+    onSuccess: (data) => {
+      queryClient.setQueryData<NotificationPreferenceResponse>(['notification-preferences'], data)
     },
   })
 
@@ -193,11 +161,11 @@ export default function MyInfoPage() {
 
   function handleNicknameSave() {
     if (nickname.length < 2 || nickname.length > 10) {
-      setNicknameError('2~10자로 입력해주세요')
+      setNicknameError('닉네임은 2자 이상 10자 이하로 입력해주세요.')
       return
     }
     if (/[^가-힣a-zA-Z0-9]/.test(nickname)) {
-      setNicknameError('특수문자는 사용할 수 없어요')
+      setNicknameError('닉네임은 한글, 영문, 숫자만 사용할 수 있어요.')
       return
     }
     nicknameMutation.mutate(nickname)
@@ -211,30 +179,40 @@ export default function MyInfoPage() {
     reader.readAsDataURL(file)
   }
 
-  async function handleNotificationToggle(key: keyof NotificationSettings, value: boolean) {
-    const nextSettings: NotificationSettings = { ...notifSettings, [key]: value }
-    const shouldEnablePush = Object.values(nextSettings).some(Boolean)
+  function handleEventPreferencePatch(patch: NotificationPreferencePatchRequest) {
+    setPushError('')
+    preferencePatchMutation.mutate(patch)
+  }
+
+  async function handleWebPushToggle(nextValue: boolean) {
+    if (!featureFlags.webPush) return
 
     setPushError('')
     setPushSyncing(true)
     try {
-      if (shouldEnablePush) await registerPushSubscription()
-      else await unregisterPushSubscription()
-      notifMutation.mutate({ [key]: value })
+      if (nextValue) {
+        await registerPushSubscription()
+      } else {
+        await unregisterPushSubscription()
+      }
+      const updated = await preferencePatchMutation.mutateAsync({ webPushEnabled: nextValue })
+      queryClient.setQueryData<NotificationPreferenceResponse>(['notification-preferences'], updated)
     } catch (err: unknown) {
       const code = (err as { message?: string })?.message
-      if (code === 'NOTIFICATION_PERMISSION_DENIED') setPushError('브라우저 알림 권한이 거부되어 있어요.')
-      else if (code === 'VAPID_KEY_NOT_SET') setPushError('푸시 설정 키가 누락되어 있어요. 관리자에게 문의해주세요.')
-      else if (code === 'PUSH_NOT_SUPPORTED' || code === 'SERVICE_WORKER_NOT_SUPPORTED') setPushError('현재 브라우저에서 푸시 알림을 지원하지 않아요.')
-      else setPushError('푸시 구독 동기화에 실패했어요. 잠시 후 다시 시도해주세요.')
+      if (code === 'NOTIFICATION_PERMISSION_DENIED') setPushError('브라우저 알림 권한이 거부되어 푸시를 켤 수 없어요.')
+      else if (code === 'VAPID_KEY_NOT_SET') setPushError('푸시 알림 설정이 아직 준비되지 않았어요.')
+      else if (code === 'PUSH_NOT_SUPPORTED' || code === 'SERVICE_WORKER_NOT_SUPPORTED') setPushError('현재 브라우저에서는 웹 푸시를 지원하지 않아요.')
+      else setPushError('웹 푸시 설정을 변경하지 못했습니다.')
     } finally {
       setPushSyncing(false)
     }
   }
 
+  const preference = preferenceQuery.data
   const provider = user?.socialProvider
   const socialLabel = provider === 'kakao' ? '카카오 계정' : provider === 'google' ? 'Google 계정' : '연결된 계정'
   const socialEmail = userInfo?.email ?? user?.socialEmail ?? ''
+  const notificationDisabled = preferencePatchMutation.isPending || pushSyncing || preferenceQuery.isLoading
 
   return (
     <div
@@ -257,7 +235,7 @@ export default function MyInfoPage() {
           className="inline-flex items-center gap-1 rounded-full border border-white/45 bg-white/70 px-3 py-1.5 text-[12px] font-bold text-slate-600 shadow-[0_8px_20px_rgba(15,23,42,0.06)] backdrop-blur-lg"
         >
           <ChevronLeft size={14} />
-          내 거북이
+          뒤로
         </button>
       </header>
 
@@ -288,7 +266,7 @@ export default function MyInfoPage() {
           <section className="rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
             <div className="mb-3 flex items-center justify-between px-1">
               <h3 className="inline-flex items-center rounded-full border border-sky-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-sky-700 shadow-[0_8px_18px_rgba(56,189,248,0.08)]">
-                연결된 계정
+                연결 계정
               </h3>
             </div>
             <div className="flex items-center gap-3 rounded-[22px] bg-white/72 px-3.5 py-3">
@@ -301,7 +279,7 @@ export default function MyInfoPage() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-bold text-slate-800">{socialLabel}</p>
-                <p className="truncate text-[11px] font-semibold text-slate-400">{socialEmail || '이메일 정보 없음'}</p>
+                <p className="truncate text-[11px] font-semibold text-slate-400">{socialEmail || '이메일 정보가 없습니다.'}</p>
               </div>
               <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">연결됨</span>
             </div>
@@ -310,7 +288,7 @@ export default function MyInfoPage() {
           <section className="rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
             <div className="mb-3 flex items-center justify-between px-1">
               <h3 className="inline-flex items-center rounded-full border border-emerald-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-emerald-700 shadow-[0_8px_18px_rgba(16,185,129,0.08)]">
-                닉네임 변경
+                닉네임 설정
               </h3>
             </div>
             <div className="flex gap-2">
@@ -324,7 +302,7 @@ export default function MyInfoPage() {
                 }}
                 maxLength={10}
                 className="flex-1 rounded-2xl border border-white/45 bg-white/75 px-3.5 py-3 text-[14px] font-bold text-slate-900 outline-none transition-colors focus:border-emerald-300"
-                placeholder="닉네임"
+                placeholder="닉네임을 입력해주세요"
               />
               <button
                 onClick={handleNicknameSave}
@@ -337,7 +315,7 @@ export default function MyInfoPage() {
             {nicknameError ? (
               <p className="mt-1.5 text-[10px] font-semibold text-red-400">{nicknameError}</p>
             ) : (
-              <p className="mt-1.5 text-[10px] font-semibold text-slate-400">2~10자, 특수문자 제외</p>
+              <p className="mt-1.5 text-[10px] font-semibold text-slate-400">2~10자, 한글/영문/숫자만 사용할 수 있어요.</p>
             )}
           </section>
 
@@ -347,26 +325,28 @@ export default function MyInfoPage() {
                 알림 설정
               </h3>
             </div>
-            <div className="space-y-3">
-              {[
-                { key: 'raidStart' as const, label: '클린업 시작 알림', desc: '신청한 클린업이 시작될 때' },
-                { key: 'pointsEarned' as const, label: '포인트 적립 알림', desc: '업로드·인증 완료 시' },
-                { key: 'raidEnd' as const, label: '클린업 종료 알림', desc: '참여한 클린업이 종료될 때' },
-              ].map(({ key, label, desc }) => (
-                <div key={key} className="flex items-center justify-between rounded-[20px] bg-white/72 px-3.5 py-3">
-                  <div>
-                    <p className="text-[13px] font-bold text-slate-800">{label}</p>
-                    <p className="text-[10px] font-semibold text-slate-400">{desc}</p>
-                  </div>
-                  <Toggle
-                    value={notifSettings[key]}
-                    onChange={(v) => handleNotificationToggle(key, v)}
-                    disabled={notifMutation.isPending || pushSyncing}
-                  />
-                </div>
-              ))}
-            </div>
-            {pushError && <p className="mt-2 text-[10px] font-semibold text-red-400">{pushError}</p>}
+            {preference ? (
+              <div className="space-y-3">
+                <EventToggleGroup
+                  preference={preference}
+                  disabled={notificationDisabled}
+                  onPatch={handleEventPreferencePatch}
+                />
+                <WebPushToggle
+                  checked={preference.webPushEnabled}
+                  disabled={notificationDisabled}
+                  available={featureFlags.webPush}
+                  error={pushError}
+                  onChange={(value) => {
+                    void handleWebPushToggle(value)
+                  }}
+                />
+              </div>
+            ) : (
+              <p className="py-4 text-center text-[12px] font-medium text-slate-400">
+                {preferenceQuery.isError ? '알림 설정을 불러오지 못했습니다.' : '알림 설정을 불러오는 중입니다.'}
+              </p>
+            )}
           </section>
 
           <section className="rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
@@ -383,7 +363,7 @@ export default function MyInfoPage() {
                 onClick={() => setShowDeleteModal(true)}
                 className="w-full rounded-2xl border border-red-200 bg-red-50/80 py-3 text-[13px] font-bold text-red-500"
               >
-                회원 탈퇴
+                계정 삭제
               </button>
             </div>
           </section>

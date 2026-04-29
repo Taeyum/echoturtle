@@ -1,13 +1,13 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Bell, ChevronLeft } from 'lucide-react'
-import { userApi } from '@/api/user'
-import type { Notification } from '@/types'
+import { useNotificationList } from '@/hooks/useNotificationList'
+import type { NotificationType, NotificationViewModel } from '@/types/notification'
 import backgroundPng from '@/assets/background.png'
 
-function formatNotificationTime(value: string) {
-  return new Date(value).toLocaleString('ko-KR', {
+function formatNotificationTime(value: Date) {
+  return value.toLocaleString('ko-KR', {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -15,44 +15,31 @@ function formatNotificationTime(value: string) {
   })
 }
 
-function notificationEmoji(type: Notification['type']) {
-  if (type === 'raid_start') return '🎯'
-  if (type === 'points_earned') return '✨'
-  return '🔔'
+function notificationEmoji(type: NotificationType) {
+  if (type === 'raid_start') return '🚀'
+  if (type === 'points_earned') return '🏆'
+  return '📣'
 }
 
 export default function NotificationPage() {
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
+  const [filter, setFilter] = useState<'all' | 'unread'>('all')
+  const {
+    notifications,
+    isLoading,
+    isError,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+    markRead,
+    markReadState,
+    markAllRead,
+    markAllReadState,
+  } = useNotificationList(filter)
 
-  const notificationsQuery = useQuery({
-    queryKey: ['notifications', 'page'],
-    queryFn: () => userApi.getNotifications({ page: 1, size: 50 }).then((r) => r.data),
-  })
-
-  const readMutation = useMutation({
-    mutationFn: (notificationId: string) => userApi.readNotification(notificationId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications', 'page'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] })
-    },
-  })
-
-  const readAllMutation = useMutation({
-    mutationFn: () => userApi.readAllNotifications(),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications', 'page'] })
-      queryClient.invalidateQueries({ queryKey: ['notifications', 'unread-count'] })
-    },
-  })
-
-  const notifications = notificationsQuery.data?.items ?? []
-
-  async function handleNotificationClick(notification: Notification) {
+  async function handleNotificationClick(notification: NotificationViewModel) {
     if (!notification.isRead) {
-      await readMutation.mutateAsync(notification.notificationId)
+      await markRead(notification.id)
     }
 
     if (notification.linkUrl) {
@@ -84,8 +71,8 @@ export default function NotificationPage() {
           뒤로
         </button>
         <button
-          onClick={() => readAllMutation.mutate()}
-          disabled={readAllMutation.isPending || notifications.length === 0}
+          onClick={() => void markAllRead()}
+          disabled={markAllReadState.isPending || notifications.length === 0}
           className="rounded-full border border-emerald-200/70 bg-white/72 px-3 py-1.5 text-[11px] font-bold text-emerald-700 shadow-[0_8px_18px_rgba(16,185,129,0.08)] disabled:opacity-50"
         >
           모두 읽음
@@ -105,10 +92,10 @@ export default function NotificationPage() {
               <p className="text-[26px] font-black leading-[1.2] text-slate-900">
                 알림
                 <br />
-                최근 소식을 확인해보세요
+                최신 소식을 모아봤어요
               </p>
               <p className="mt-2 text-[12px] font-medium leading-relaxed text-slate-500">
-                클린업 시작, 포인트 적립, 참여 완료 소식을 여기서 확인할 수 있어요.
+                레이드와 포인트, 활동 관련 안내를 한 곳에서 확인할 수 있어요.
               </p>
             </div>
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/72 text-slate-600 shadow-[0_10px_24px_rgba(15,23,42,0.08)]">
@@ -118,21 +105,39 @@ export default function NotificationPage() {
         </motion.section>
 
         <section className="mt-4 rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
-          {notificationsQuery.isLoading && (
-            <p className="py-8 text-center text-[12px] font-medium text-slate-300">알림을 불러오는 중이에요.</p>
+          <div className="mb-4 inline-flex rounded-[18px] bg-white/70 p-1 shadow-[0_8px_18px_rgba(15,23,42,0.06)]">
+            {[
+              { key: 'all' as const, label: '전체' },
+              { key: 'unread' as const, label: '안 읽음' },
+            ].map((item) => (
+              <button
+                key={item.key}
+                onClick={() => setFilter(item.key)}
+                className={`rounded-[14px] px-3 py-2 text-[12px] font-bold transition-all ${
+                  filter === item.key ? 'bg-emerald-500 text-white' : 'text-slate-500'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {isLoading && (
+            <p className="py-8 text-center text-[12px] font-medium text-slate-300">알림을 불러오는 중입니다.</p>
           )}
-          {notificationsQuery.isError && (
-            <p className="py-8 text-center text-[12px] font-medium text-red-400">알림을 불러오지 못했어요.</p>
+          {isError && (
+            <p className="py-8 text-center text-[12px] font-medium text-red-400">알림을 불러오지 못했습니다.</p>
           )}
-          {!notificationsQuery.isLoading && !notificationsQuery.isError && notifications.length === 0 && (
-            <p className="py-8 text-center text-[12px] font-medium text-slate-300">아직 도착한 알림이 없어요.</p>
+          {!isLoading && !isError && notifications.length === 0 && (
+            <p className="py-8 text-center text-[12px] font-medium text-slate-300">표시할 알림이 없어요.</p>
           )}
-          {!notificationsQuery.isLoading && !notificationsQuery.isError && notifications.length > 0 && (
+          {!isLoading && !isError && notifications.length > 0 && (
             <div className="space-y-3">
               {notifications.map((notification) => (
                 <button
-                  key={notification.notificationId}
+                  key={notification.id}
                   onClick={() => void handleNotificationClick(notification)}
+                  disabled={markReadState.isPending}
                   className={`flex w-full items-start gap-3 rounded-[22px] px-3.5 py-3 text-left transition-colors ${
                     notification.isRead ? 'bg-white/72' : 'bg-emerald-50/75'
                   }`}
@@ -152,6 +157,16 @@ export default function NotificationPage() {
                   </div>
                 </button>
               ))}
+
+              {hasNextPage && (
+                <button
+                  onClick={() => void fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                  className="w-full rounded-[20px] border border-white/45 bg-white/72 py-3 text-[12px] font-bold text-slate-600 disabled:opacity-50"
+                >
+                  {isFetchingNextPage ? '더 불러오는 중...' : '알림 더 보기'}
+                </button>
+              )}
             </div>
           )}
         </section>

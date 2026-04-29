@@ -10,12 +10,38 @@ export function formatDateTime(iso: string): string {
   return `${month}월 ${date}일 (${day}) ${hour}:${min}`
 }
 
-/** D-day 계산: "D-3" | "D-day" | "종료" */
+function startOfLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
+export function getCalendarDayDiff(iso: string): number {
+  const now = startOfLocalDay(new Date())
+  const target = startOfLocalDay(new Date(iso))
+  return Math.round((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+}
+
+export function isTodayDate(iso: string): boolean {
+  return getCalendarDayDiff(iso) === 0
+}
+
+export function toLocalDateTimeInputValue(iso: string): string {
+  const date = new Date(iso)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hour = String(date.getHours()).padStart(2, '0')
+  const minute = String(date.getMinutes()).padStart(2, '0')
+  return `${year}-${month}-${day}T${hour}:${minute}`
+}
+
+export function fromLocalDateTimeInputValue(value: string): string {
+  return new Date(value).toISOString()
+}
+
+/** D-day 계산: "D-3" | "D-day" | "일정 지남" */
 export function getDday(iso: string): string {
-  const now    = new Date()
-  const target = new Date(iso)
-  const diff   = Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
-  if (diff < 0)  return '종료'
+  const diff = getCalendarDayDiff(iso)
+  if (diff < 0) return '일정 지남'
   if (diff === 0) return 'D-day'
   return `D-${diff}`
 }

@@ -21,6 +21,7 @@ import java.time.OffsetDateTime;
  * @param locationLng  새 경도 (-180 ~ 180)
  * @param capacity    새 정원 (1 ~ 500)
  * @param scheduledAt 새 예정 일시 (미래 일시)
+ * @param endAt       새 종료 예정 일시 (미래 일시)
  * @since 2026-04-23
  */
 public record UpdateRaidRequest(
@@ -30,6 +31,7 @@ public record UpdateRaidRequest(
         @DecimalMin("-90") @DecimalMax("90") Double locationLat,
         @DecimalMin("-180") @DecimalMax("180") Double locationLng,
         @Min(1) @Max(500) Integer capacity,
-        @Future OffsetDateTime scheduledAt
+        @Future OffsetDateTime scheduledAt,
+        @Future OffsetDateTime endAt
 ) {
 }

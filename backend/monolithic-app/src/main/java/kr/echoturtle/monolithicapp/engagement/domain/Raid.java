@@ -91,6 +91,12 @@ public class Raid {
     @Column(name = "cancelled_at")
     private OffsetDateTime cancelledAt;
 
+    @Column(name = "active_qr_token", length = 255)
+    private String activeQrToken;
+
+    @Column(name = "active_qr_issued_at")
+    private OffsetDateTime activeQrIssuedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -125,7 +131,8 @@ public class Raid {
             final Double locationLat,
             final Double locationLng,
             final Integer capacity,
-            final OffsetDateTime scheduledAt) {
+            final OffsetDateTime scheduledAt,
+            final OffsetDateTime endAt) {
         this.id = id;
         this.raidType = raidType;
         this.creatorId = creatorId;
@@ -137,6 +144,7 @@ public class Raid {
         this.locationLng = locationLng;
         this.capacity = capacity != null ? capacity : 30;
         this.scheduledAt = scheduledAt;
+        this.endAt = endAt;
         this.createdAt = OffsetDateTime.now();
         this.updatedAt = this.createdAt;
     }
@@ -184,6 +192,63 @@ public class Raid {
         }
         this.status = RaidStatus.CANCELLED;
         this.cancelledAt = cancelledAt;
+        this.clearActiveQrToken();
+    }
+
+    /**
+     * ACTIVE 상태의 현재 QR 토큰을 발급하거나 교체한다.
+     *
+     * @param token    새 QR 토큰
+     * @param issuedAt 발급 시각
+     * @throws IllegalStateException 현재 상태가 ACTIVE가 아닌 경우 (ENG_009)
+     * @since 2026-04-29
+     */
+    public void issueActiveQrToken(final String token, final OffsetDateTime issuedAt) {
+        if (this.status != RaidStatus.ACTIVE) {
+            throw new IllegalStateException("ENG_009");
+        }
+        this.activeQrToken = token;
+        this.activeQrIssuedAt = issuedAt;
+    }
+
+    /**
+     * 현재 활성 QR 토큰을 무효화한다.
+     *
+     * @since 2026-04-29
+     */
+    public void clearActiveQrToken() {
+        this.activeQrToken = null;
+        this.activeQrIssuedAt = null;
+    }
+
+    /**
+     * 현재 활성 QR 토큰과 일치하는지 확인한다.
+     *
+     * @param token 비교할 토큰
+     * @return 일치 여부
+     * @since 2026-04-29
+     */
+    public boolean matchesActiveQrToken(final String token) {
+        return this.activeQrToken != null && this.activeQrToken.equals(token);
+    }
+
+    public boolean canActivateAt(final OffsetDateTime now) {
+        return !now.isBefore(this.scheduledAt.minusMinutes(30));
+    }
+
+    public boolean canCancelAt(final OffsetDateTime now) {
+        return now.isBefore(this.scheduledAt.minusHours(3));
+    }
+
+    public boolean isDelayedAt(final OffsetDateTime now) {
+        return this.status == RaidStatus.SCHEDULED && now.isAfter(this.scheduledAt);
+    }
+
+    public boolean isExpiredAt(final OffsetDateTime now) {
+        return this.endAt != null
+                && !now.isBefore(this.endAt)
+                && this.status != RaidStatus.COMPLETED
+                && this.status != RaidStatus.CANCELLED;
     }
 
     /**
@@ -208,7 +273,8 @@ public class Raid {
             final Double locationLat,
             final Double locationLng,
             final Integer capacity,
-            final OffsetDateTime scheduledAt) {
+            final OffsetDateTime scheduledAt,
+            final OffsetDateTime endAt) {
         if (this.raidType != RaidType.CITIZEN) {
             throw new IllegalStateException("ENG_003");
         }
@@ -232,6 +298,9 @@ public class Raid {
         }
         if (scheduledAt != null) {
             this.scheduledAt = scheduledAt;
+        }
+        if (endAt != null) {
+            this.endAt = endAt;
         }
     }
 

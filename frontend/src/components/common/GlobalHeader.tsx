@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bell } from 'lucide-react'
-import { userApi } from '@/api/user'
+import { notificationApi } from '@/api/notification'
 import { ROUTES } from '@/constants/routes'
 import { useAuthStore } from '@/stores/useAuthStore'
 import TurtleIcon from './TurtleIcon'
@@ -12,7 +12,7 @@ export default function GlobalHeader() {
 
   const { data: unreadData } = useQuery({
     queryKey: ['notifications', 'unread-count'],
-    queryFn: () => userApi.getUnreadCount().then((r) => r.data),
+    queryFn: notificationApi.getUnreadCount,
     enabled: isLoggedIn,
   })
 
