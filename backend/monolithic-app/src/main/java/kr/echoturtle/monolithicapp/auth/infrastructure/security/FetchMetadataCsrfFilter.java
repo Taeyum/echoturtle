@@ -57,8 +57,7 @@ public class FetchMetadataCsrfFilter extends OncePerRequestFilter {
      * <p>same-site 요청이라 하더라도 이 경로들은 추가 Origin 검증이 필요하다.</p>
      */
     private static final Set<String> AUTH_WRITE_PATHS = Set.of(
-            "/api/v1/auth/token/refresh",
-            "/api/v1/auth/sessions/current"
+            "/api/v1/auth/token/refresh"
     );
 
     private final List<String> allowedOrigins;

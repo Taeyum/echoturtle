@@ -2,11 +2,6 @@ package kr.echoturtle.monolithicapp.auth.api;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import jakarta.validation.ConstraintViolation;
-import jakarta.validation.Validation;
-import jakarta.validation.Validator;
-import kr.echoturtle.monolithicapp.auth.api.dto.LogoutRequest;
-import kr.echoturtle.monolithicapp.auth.api.dto.TokenRefreshRequest;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,15 +9,13 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import java.util.Set;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * {@link RefreshTokenCookieResolver} 단위 테스트.
  *
- * <p>Cookie 우선 정책, body fallback, 토글 OFF 롤백 경로, 메트릭 카운터 증가를 검증한다.
- * DTO {@code @NotBlank} 제거 후 null 허용 여부도 함께 검증한다.</p>
+ * <p>Cookie 단독 추출 정책, 카운터 증가, Cookie 부재 시 null 반환을 검증한다.
+ * body fallback 및 토글 분기는 제거되었으므로 해당 시나리오는 포함하지 않는다.</p>
  *
  * @since 2026-04-29
  */
@@ -30,17 +23,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RefreshTokenCookieResolverTest {
 
     private static final String COOKIE_TOKEN = "cookie-refresh-token";
-    private static final String BODY_TOKEN = "body-refresh-token";
 
     private SimpleMeterRegistry registry;
+    private RefreshTokenCookieResolver resolver;
 
     @BeforeEach
     void setUp() {
         this.registry = new SimpleMeterRegistry();
-    }
-
-    private RefreshTokenCookieResolver resolverWithToggle(final boolean cookieEnabled) {
-        return new RefreshTokenCookieResolver(cookieEnabled, this.registry);
+        this.resolver = new RefreshTokenCookieResolver(this.registry);
     }
 
     private double counterValue(final String name) {
@@ -59,166 +49,87 @@ class RefreshTokenCookieResolverTest {
     }
 
     // ----------------------------------------------------------------
-    // 토글 ON (cookieEnabled = true)
+    // Happy Path — Cookie 있음 → 추출
     // ----------------------------------------------------------------
 
     @Nested
-    @DisplayName("토글 ON — Cookie 우선 정책")
-    class WhenToggleOn {
+    @DisplayName("happy path — Cookie 존재 시 추출")
+    class HappyPath {
 
         @Test
-        @DisplayName("Cookie 만 존재하면 Cookie 값을 반환하고 cookieAttemptCounter 를 1 증가시킨다")
-        void resolve_returnsCookieToken_whenOnlyCookiePresent() {
+        @DisplayName("REFRESH_TOKEN Cookie 가 있으면 토큰 값을 반환하고 cookieAttemptCounter 를 1 증가시킨다")
+        void resolve_returnsCookieToken_whenCookiePresent() {
             // Given
-            final RefreshTokenCookieResolver resolver = resolverWithToggle(true);
             final MockHttpServletRequest req = requestWithCookie(
                     AuthCookieFactory.REFRESH_COOKIE_NAME, COOKIE_TOKEN);
 
             // When
-            final String result = resolver.resolve(req, null);
+            final String result = resolver.resolve(req);
 
             // Then
             assertThat(result).isEqualTo(COOKIE_TOKEN);
             assertThat(counterValue("auth.cookie_attempt_count")).isEqualTo(1.0);
-            assertThat(counterValue("auth.refresh_body_attempt_count")).isEqualTo(0.0);
-            assertThat(counterValue("auth.both_absent_count")).isEqualTo(0.0);
         }
 
         @Test
-        @DisplayName("Cookie 없고 body 만 있으면 body 값을 반환하고 bodyAttemptCounter 를 1 증가시킨다")
-        void resolve_returnsBodyToken_whenOnlyBodyPresent() {
+        @DisplayName("연속 2회 Cookie 추출 시 cookieAttemptCounter 가 2 증가한다")
+        void resolve_incrementsCounter_onEachCookieExtraction() {
             // Given
-            final RefreshTokenCookieResolver resolver = resolverWithToggle(true);
-            final MockHttpServletRequest req = requestWithoutCookies();
-
-            // When
-            final String result = resolver.resolve(req, BODY_TOKEN);
-
-            // Then
-            assertThat(result).isEqualTo(BODY_TOKEN);
-            assertThat(counterValue("auth.cookie_attempt_count")).isEqualTo(0.0);
-            assertThat(counterValue("auth.refresh_body_attempt_count")).isEqualTo(1.0);
-            assertThat(counterValue("auth.both_absent_count")).isEqualTo(0.0);
-        }
-
-        @Test
-        @DisplayName("Cookie 와 body 둘 다 있으면 Cookie 를 우선 반환하고 cookieAttemptCounter 만 1 증가한다")
-        void resolve_prefersCookieOverBody_whenBothPresent() {
-            // Given
-            final RefreshTokenCookieResolver resolver = resolverWithToggle(true);
             final MockHttpServletRequest req = requestWithCookie(
                     AuthCookieFactory.REFRESH_COOKIE_NAME, COOKIE_TOKEN);
 
             // When
-            final String result = resolver.resolve(req, BODY_TOKEN);
+            resolver.resolve(req);
+            resolver.resolve(req);
 
             // Then
-            assertThat(result).isEqualTo(COOKIE_TOKEN);
-            assertThat(counterValue("auth.cookie_attempt_count")).isEqualTo(1.0);
-            assertThat(counterValue("auth.refresh_body_attempt_count")).isEqualTo(0.0);
-        }
-
-        @Test
-        @DisplayName("Cookie 와 body 둘 다 없으면 null 을 반환하고 bothAbsentCounter 를 1 증가시킨다")
-        void resolve_returnsNull_whenBothAbsent() {
-            // Given
-            final RefreshTokenCookieResolver resolver = resolverWithToggle(true);
-            final MockHttpServletRequest req = requestWithoutCookies();
-
-            // When
-            final String result = resolver.resolve(req, null);
-
-            // Then
-            assertThat(result).isNull();
-            assertThat(counterValue("auth.cookie_attempt_count")).isEqualTo(0.0);
-            assertThat(counterValue("auth.refresh_body_attempt_count")).isEqualTo(0.0);
-            assertThat(counterValue("auth.both_absent_count")).isEqualTo(1.0);
+            assertThat(counterValue("auth.cookie_attempt_count")).isEqualTo(2.0);
         }
     }
 
     // ----------------------------------------------------------------
-    // 토글 OFF (cookieEnabled = false) — body 단독 롤백 경로
+    // Edge Case — 다른 이름의 Cookie 존재
     // ----------------------------------------------------------------
 
     @Nested
-    @DisplayName("토글 OFF — body 단독 롤백 경로")
-    class WhenToggleOff {
+    @DisplayName("edge case — 다른 이름의 Cookie 존재")
+    class EdgeCase {
 
         @Test
-        @DisplayName("Cookie 만 있고 body 없으면 Cookie 를 무시하고 null 을 반환한다")
-        void resolve_ignoresCookie_whenToggleDisabled() {
+        @DisplayName("REFRESH_TOKEN 이름이 아닌 다른 Cookie 만 있으면 null 을 반환한다")
+        void resolve_returnsNull_whenOtherCookiePresent() {
             // Given
-            final RefreshTokenCookieResolver resolver = resolverWithToggle(false);
-            final MockHttpServletRequest req = requestWithCookie(
-                    AuthCookieFactory.REFRESH_COOKIE_NAME, COOKIE_TOKEN);
+            final MockHttpServletRequest req = requestWithCookie("OTHER_COOKIE", "some-value");
 
             // When
-            final String result = resolver.resolve(req, null);
+            final String result = resolver.resolve(req);
 
             // Then
             assertThat(result).isNull();
             assertThat(counterValue("auth.cookie_attempt_count")).isEqualTo(0.0);
-            assertThat(counterValue("auth.both_absent_count")).isEqualTo(1.0);
-        }
-
-        @Test
-        @DisplayName("body 만 있으면 body 값을 반환하고 bodyAttemptCounter 를 1 증가시킨다")
-        void resolve_returnsBody_whenToggleDisabled_andBodyPresent() {
-            // Given
-            final RefreshTokenCookieResolver resolver = resolverWithToggle(false);
-            final MockHttpServletRequest req = requestWithoutCookies();
-
-            // When
-            final String result = resolver.resolve(req, BODY_TOKEN);
-
-            // Then
-            assertThat(result).isEqualTo(BODY_TOKEN);
-            assertThat(counterValue("auth.cookie_attempt_count")).isEqualTo(0.0);
-            assertThat(counterValue("auth.refresh_body_attempt_count")).isEqualTo(1.0);
         }
     }
 
     // ----------------------------------------------------------------
-    // DTO null 허용 검증
+    // Negative Case — Cookie 부재 → null
     // ----------------------------------------------------------------
 
     @Nested
-    @DisplayName("DTO — @NotBlank 제거 후 null 허용")
-    class DtoNullAllowed {
-
-        private Validator validator;
-
-        @BeforeEach
-        void setUpValidator() {
-            this.validator = Validation.buildDefaultValidatorFactory().getValidator();
-        }
+    @DisplayName("negative case — Cookie 부재 시 null 반환")
+    class NegativeCase {
 
         @Test
-        @DisplayName("TokenRefreshRequest 는 null refreshToken 으로 생성해도 Bean Validation 위반이 없다")
-        void tokenRefreshRequest_allowsNullRefreshToken() {
+        @DisplayName("Cookie 가 전혀 없으면 null 을 반환하고 카운터가 증가하지 않는다")
+        void resolve_returnsNull_whenNoCookies() {
             // Given
-            final TokenRefreshRequest request = new TokenRefreshRequest(null);
+            final MockHttpServletRequest req = requestWithoutCookies();
 
             // When
-            final Set<ConstraintViolation<TokenRefreshRequest>> violations =
-                    this.validator.validate(request);
+            final String result = resolver.resolve(req);
 
             // Then
-            assertThat(violations).isEmpty();
-        }
-
-        @Test
-        @DisplayName("LogoutRequest 는 null refreshToken 으로 생성해도 Bean Validation 위반이 없다")
-        void logoutRequest_allowsNullRefreshToken() {
-            // Given
-            final LogoutRequest request = new LogoutRequest(null);
-
-            // When
-            final Set<ConstraintViolation<LogoutRequest>> violations =
-                    this.validator.validate(request);
-
-            // Then
-            assertThat(violations).isEmpty();
+            assertThat(result).isNull();
+            assertThat(counterValue("auth.cookie_attempt_count")).isEqualTo(0.0);
         }
     }
 }

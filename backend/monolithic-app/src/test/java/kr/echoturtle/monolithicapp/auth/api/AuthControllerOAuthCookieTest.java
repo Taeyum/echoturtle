@@ -1,7 +1,5 @@
 package kr.echoturtle.monolithicapp.auth.api;
 
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
 import kr.echoturtle.monolithicapp.auth.api.dto.AuthSessionResponse;
 import kr.echoturtle.monolithicapp.auth.api.dto.OAuthLoginRequest;
 import kr.echoturtle.monolithicapp.auth.application.AuthClaimService;
@@ -80,16 +78,13 @@ class AuthControllerOAuthCookieTest {
     @BeforeEach
     void setUp() {
         this.mockResponse = new MockHttpServletResponse();
-        // MeterRegistry — SimpleMeterRegistry 로 Counter 등록 허용
-        final MeterRegistry meterRegistry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
         this.authController = new AuthController(
                 this.oauthLogin,
                 this.tokenRefresh,
                 this.logout,
                 this.claim,
                 this.cookieFactory,
-                this.refreshCookieResolver,
-                meterRegistry
+                this.refreshCookieResolver
         );
         given(this.cookieFactory.buildRefreshCookie(anyString()))
                 .willReturn(ResponseCookie.from(AuthCookieFactory.REFRESH_COOKIE_NAME, DUMMY_REFRESH_JWT)
