@@ -23,11 +23,8 @@ describe('V2-2: localStorage 없이 Cookie 만으로 refresh 회전', () => {
         },
         body: {
           accessToken: 'new-access-token',
-          refreshToken: REFRESH_COOKIE_VALUE,
           tokenType: 'Bearer',
           expiresIn: 3600,
-          reuseDetected: false,
-          invalidateGuestSession: false,
         },
       })
     }).as('refresh')

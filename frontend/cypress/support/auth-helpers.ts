@@ -19,13 +19,11 @@ const MOCK_AUTH_SESSION = {
     provider: 'KAKAO',
   },
   accessToken: 'stub-access-token',
-  refreshToken: REFRESH_COOKIE_VALUE,
   tokenType: 'Bearer',
   expiresIn: 3600,
   isNewUser: false,
   signupStatus: 'ACTIVE',
   requiredActions: [],
-  invalidateGuestSession: false,
 }
 
 declare global {

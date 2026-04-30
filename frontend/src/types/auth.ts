@@ -16,23 +16,18 @@ export interface AuthSessionResponse {
   user: AuthUserResponse
   profile?: { nickname: string; provider: string }
   accessToken: string
-  refreshToken: string
   tokenType: 'Bearer'
   expiresIn: number
   isNewUser: boolean
   signupStatus: 'PROFILE_SETUP_REQUIRED' | 'ACTIVE'
   requiredActions: string[]
-  invalidateGuestSession: boolean
 }
 
 /** POST /auth/token/refresh 응답 */
 export interface TokenRefreshResponse {
   accessToken: string
-  refreshToken: string
   tokenType: 'Bearer'
   expiresIn: number
-  reuseDetected: boolean
-  invalidateGuestSession: boolean
 }
 
 /** POST /auth/guest/claim 응답 */

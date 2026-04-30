@@ -16,6 +16,7 @@ interface AuthState {
   setAccessToken: (accessToken: string) => void
   setSignupStatus: (status: 'PROFILE_SETUP_REQUIRED' | 'ACTIVE') => void
   clearSession: () => void
+  logout: () => void
   isLoggedIn: () => boolean
 }
 
@@ -41,6 +42,11 @@ export const useAuthStore = create<AuthState>()(
       setSignupStatus: (signupStatus) => set({ signupStatus }),
 
       clearSession: () => {
+        localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY)
+        set({ user: null, accessToken: null, signupStatus: null })
+      },
+
+      logout: () => {
         localStorage.removeItem(AUTH_WAS_ACTIVE_KEY)
         localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY)
         set({ user: null, accessToken: null, signupStatus: null })
