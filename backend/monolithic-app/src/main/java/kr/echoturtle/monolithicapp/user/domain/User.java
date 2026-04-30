@@ -15,6 +15,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -193,7 +194,7 @@ public class User extends BaseEntity {
      * @param at 흡수 처리 시각
      */
     public void markClaimed(final Instant at) {
-        this.claimedAt = java.util.Objects.requireNonNull(at, "claimedAt");
+        this.claimedAt = Objects.requireNonNull(at, "claimedAt");
     }
 
     /**
@@ -203,6 +204,39 @@ public class User extends BaseEntity {
      */
     public void updateNickname(final String name) {
         this.nickname = name;
+    }
+
+    /**
+     * 사용자의 역할을 변경한다.
+     *
+     * <p>이 메서드는 변경 invariant 만 책임지며 호출자 검증 ("요청자 ≠ 대상" 등) 은
+     * application 레이어 책임이다.</p>
+     *
+     * <p><b>설계 계약:</b> 익명화된 사용자는 {@code accountState} 가 여전히
+     * {@code REGISTERED} 로 남아 있고 {@code anonymizedAt} 칼럼으로 구분된다.
+     * 따라서 1차 가드 ({@code accountState != REGISTERED}) 만으로는 익명화
+     * 사용자를 차단하지 못하므로 반드시 2차 가드 ({@code anonymizedAt != null})
+     * 도 함께 검사한다. 향후 새 도메인 메서드를 추가할 때 동일 가드 패턴을
+     * 빠뜨리지 않도록 주의한다.</p>
+     *
+     * <p>같은 role 재할당은 도메인 레벨에서는 통과하고, application 레이어에서
+     * SAME_ROLE_NOOP 정책을 적용한다.</p>
+     *
+     * @param newRole 변경할 새 역할 (null 금지)
+     * @throws NullPointerException newRole 이 null 인 경우
+     * @throws IllegalStateException accountState 가 REGISTERED 가 아니거나 익명화된 사용자인 경우
+     * @since 2026-04-30
+     */
+    public void changeRole(final UserRole newRole) {
+        Objects.requireNonNull(newRole, "newRole");
+        if (this.accountState != AccountState.REGISTERED) {
+            throw new IllegalStateException("GUEST 또는 비등록 사용자의 역할은 변경할 수 없습니다");
+        }
+        if (this.anonymizedAt != null) {
+            throw new IllegalStateException("탈퇴한 사용자의 역할은 변경할 수 없습니다");
+        }
+        this.role = newRole;
+        this.lastActiveAt = Instant.now();
     }
 
     /**
