@@ -40,6 +40,7 @@ export default defineConfig({
     global: 'globalThis',
   },
   resolve: {
+    preserveSymlinks: true,
     alias: {
       '@': path.resolve(__dirname, './src'),
     },

@@ -1,9 +1,12 @@
 package kr.echoturtle.monolithicapp.notification.integration;
 
 import kr.echoturtle.monolithicapp._support.AbstractIntegrationTest;
+import kr.echoturtle.monolithicapp.engagement.application.ParticipationService;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
+import kr.echoturtle.monolithicapp.engagement.application.RaidStartReminderService;
 import kr.echoturtle.monolithicapp.engagement.application.TurtleStatsWriter;
 import kr.echoturtle.monolithicapp.engagement.application.policy.BadgePolicy;
+import kr.echoturtle.monolithicapp.engagement.dto.QrVerifyRequest;
 import kr.echoturtle.monolithicapp.notification.integration._support.NotificationIntegrationFixtures;
 import kr.echoturtle.monolithicapp.notification.integration._support.NotificationIntegrationFixtures.RaidWithParticipantFixture;
 import kr.echoturtle.monolithicapp.notification.integration._support.NotificationTestQueries;
@@ -13,6 +16,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
+import java.time.OffsetDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -33,7 +38,13 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
     private RaidLifecycleService raidLifecycleService;
 
     @Autowired
+    private ParticipationService participationService;
+
+    @Autowired
     private TurtleStatsWriter turtleStatsWriter;
+
+    @Autowired
+    private RaidStartReminderService raidStartReminderService;
 
     @MockitoSpyBean
     private BadgePolicy badgePolicy;
@@ -51,6 +62,93 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
 
     @Nested
     @DisplayName("레이드 종료 알림 wire-up")
+    class RaidStartWiring {
+
+        @Test
+        @DisplayName("activateRaid 호출 시 verified participant에게 RAID_START 알림을 생성한다")
+        void activateRaid_createsRaidStartNotification() {
+            final RaidWithParticipantFixture fixture =
+                    fixtures.createScheduledRaidWithAppliedRegisteredParticipant(OffsetDateTime.now().plusMinutes(10));
+
+            raidLifecycleService.activateRaid(fixture.raidId(), fixture.managerId());
+
+            final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
+                    fixture.participantUserId(),
+                    "RAID_START:" + fixture.raidId()
+            );
+            assertThat(exists).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("raid start reminder notification wire-up")
+    class RaidStartReminderWiring {
+
+        @Test
+        @DisplayName("24시간 전 reminder가 applied participant에게 생성된다")
+        void sendDueReminders_creates24HourReminderNotification() {
+            final OffsetDateTime now = OffsetDateTime.now().withSecond(0).withNano(0);
+            final RaidWithParticipantFixture fixture =
+                    fixtures.createScheduledRaidWithAppliedRegisteredParticipant(now.plusHours(24));
+
+            raidStartReminderService.sendDueReminders(now);
+
+            final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
+                    fixture.participantUserId(),
+                    "RAID_START_REMINDER:" + fixture.raidId() + ":24"
+            );
+            assertThat(exists).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("raid cancellation notification wire-up")
+    class RaidCancelledWiring {
+
+        @Test
+        @DisplayName("cancelRaid 호출 시 participant에게 RAID_CANCELLED 알림이 생성된다")
+        void cancelRaid_createsRaidCancelledNotification() {
+            final RaidWithParticipantFixture fixture =
+                    fixtures.createCancellableScheduledRaidWithVerifiedRegisteredParticipant();
+
+            raidLifecycleService.cancelRaid(fixture.raidId(), fixture.managerId());
+
+            final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
+                    fixture.participantUserId(),
+                    "RAID_CANCELLED:" + fixture.raidId()
+            );
+            assertThat(exists).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("participation approval notification wire-up")
+    class ParticipationApprovedWiring {
+
+        @Test
+        @DisplayName("verify 호출 시 participant에게 PARTICIPATION_APPROVED 알림이 생성된다")
+        void verify_createsParticipationApprovedNotification() {
+            final RaidWithParticipantFixture fixture =
+                    fixtures.createActiveRaidWithAppliedRegisteredParticipant();
+
+            participationService.verify(
+                    fixture.participation().getId(),
+                    new QrVerifyRequest(
+                            fixture.activeQrToken(),
+                            fixture.participation().getCreatedAt().plusMinutes(5)
+                    )
+            );
+
+            final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
+                    fixture.participantUserId(),
+                    "PARTICIPATION_APPROVED:" + fixture.participation().getId()
+            );
+            assertThat(exists).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("raid end notification wire-up")
     class RaidEndWiring {
 
         @Test

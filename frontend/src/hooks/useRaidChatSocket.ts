@@ -3,6 +3,7 @@ import { Client, type IMessage, type StompSubscription } from '@stomp/stompjs'
 import SockJS from 'sockjs-client'
 import { raidApi, type ChatMessageResponse } from '@/api/raid'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { ApiError } from '@/types/error'
 
 export interface RaidChatMessage {
   messageId: string
@@ -63,6 +64,7 @@ export function useRaidChatSocket({ raidId, enabled }: { raidId: string; enabled
 
   const [messages, setMessages] = useState<RaidChatMessage[]>([])
   const [connected, setConnected] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
 
   const clientRef = useRef<Client | null>(null)
   const subscriptionRef = useRef<StompSubscription | null>(null)
@@ -73,6 +75,10 @@ export function useRaidChatSocket({ raidId, enabled }: { raidId: string; enabled
     seenIdsRef.current.add(next.messageId)
     setMessages((prev) => [...prev, next])
   }, [raidId])
+
+  const clearSendError = useCallback(() => {
+    setSendError(null)
+  }, [])
 
   useEffect(() => {
     if (!enabled || !raidId) {
@@ -94,6 +100,7 @@ export function useRaidChatSocket({ raidId, enabled }: { raidId: string; enabled
         seenIdsRef.current.clear()
         next.forEach((message) => seenIdsRef.current.add(message.messageId))
         setMessages(next)
+        setSendError(null)
       })
       .catch(() => {
         if (!cancelled) setMessages([])
@@ -146,19 +153,25 @@ export function useRaidChatSocket({ raidId, enabled }: { raidId: string; enabled
 
   const canSend = enabled && connected
 
-  const sendMessage = useCallback((payload: { text: string }) => {
+  const sendMessage = useCallback(async (payload: { text: string }) => {
     const text = payload.text.trim()
     if (!text) return false
 
-    void raidApi.sendChatMessage(raidId, { content: text })
-      .then((res) => {
-        const next = normalizeMessage(res.data)
-        if (next) appendMessage(next)
-      })
-      .catch(() => {})
-
-    return true
+    try {
+      const res = await raidApi.sendChatMessage(raidId, { content: text })
+      const next = normalizeMessage(res.data)
+      if (next) appendMessage(next)
+      setSendError(null)
+      return true
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setSendError(error.message)
+      } else {
+        setSendError('채팅 전송 중 오류가 발생했습니다.')
+      }
+      return false
+    }
   }, [appendMessage, raidId])
 
-  return { messages, connected, canSend, sendMessage }
+  return { messages, connected, canSend, sendMessage, sendError, clearSendError }
 }

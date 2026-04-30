@@ -35,19 +35,36 @@ interface EventToggleGroupProps {
 
 export function EventToggleGroup({ preference, disabled = false, onPatch }: EventToggleGroupProps) {
   const items: Array<{
-    key: 'raidStartEnabled' | 'pointsEarnedEnabled' | 'raidEndEnabled'
+    key:
+      | 'raidStartEnabled'
+      | 'raidCancelledEnabled'
+      | 'participationApprovedEnabled'
+      | 'pointsEarnedEnabled'
+      | 'raidEndEnabled'
     label: string
     description: string
     value: boolean
   }> = [
     {
-      key: 'pointsEarnedEnabled' as const,
+      key: 'raidCancelledEnabled',
+      label: '레이드 취소 알림',
+      description: '참여한 레이드가 취소되면 안내를 받아요.',
+      value: preference.raidCancelledEnabled,
+    },
+    {
+      key: 'participationApprovedEnabled',
+      label: '참여 승인 알림',
+      description: 'QR 인증이 완료되면 안내를 받아요.',
+      value: preference.participationApprovedEnabled,
+    },
+    {
+      key: 'pointsEarnedEnabled',
       label: '포인트 획득 알림',
       description: '포인트 적립이나 보상 소식을 받아요.',
       value: preference.pointsEarnedEnabled,
     },
     {
-      key: 'raidEndEnabled' as const,
+      key: 'raidEndEnabled',
       label: '레이드 종료 알림',
       description: '진행 중인 레이드 종료 소식을 받아요.',
       value: preference.raidEndEnabled,

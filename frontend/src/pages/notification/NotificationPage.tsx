@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Bell, ChevronLeft } from 'lucide-react'
 import { useNotificationList } from '@/hooks/useNotificationList'
+import { ApiError } from '@/types/error'
 import type { NotificationType, NotificationViewModel } from '@/types/notification'
 import backgroundPng from '@/assets/background.png'
 
@@ -16,6 +17,9 @@ function formatNotificationTime(value: Date) {
 }
 
 function notificationEmoji(type: NotificationType) {
+  if (type === 'raid_cancelled') return 'X'
+  if (type === 'participation_approved') return 'OK'
+  if (type === 'raid_start_reminder') return 'AL'
   if (type === 'raid_start') return '🚀'
   if (type === 'points_earned') return '🏆'
   return '📣'
@@ -23,7 +27,8 @@ function notificationEmoji(type: NotificationType) {
 
 export default function NotificationPage() {
   const navigate = useNavigate()
-  const [filter, setFilter] = useState<'all' | 'unread'>('all')
+  const [filter, setFilter] = useState<'all' | 'unread'>('unread')
+  const [actionError, setActionError] = useState<string | null>(null)
   const {
     notifications,
     isLoading,
@@ -38,12 +43,26 @@ export default function NotificationPage() {
   } = useNotificationList(filter)
 
   async function handleNotificationClick(notification: NotificationViewModel) {
+    setActionError(null)
     if (!notification.isRead) {
       await markRead(notification.id)
     }
 
     if (notification.linkUrl) {
       navigate(notification.linkUrl)
+    }
+  }
+
+  async function handleMarkAllRead() {
+    setActionError(null)
+    try {
+      await markAllRead()
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 429) {
+        setActionError(error.message)
+        return
+      }
+      setActionError('읽음 처리 중 오류가 발생했습니다.')
     }
   }
 
@@ -71,7 +90,7 @@ export default function NotificationPage() {
           뒤로
         </button>
         <button
-          onClick={() => void markAllRead()}
+          onClick={() => void handleMarkAllRead()}
           disabled={markAllReadState.isPending || notifications.length === 0}
           className="rounded-full border border-emerald-200/70 bg-white/72 px-3 py-1.5 text-[11px] font-bold text-emerald-700 shadow-[0_8px_18px_rgba(16,185,129,0.08)] disabled:opacity-50"
         >
@@ -105,6 +124,11 @@ export default function NotificationPage() {
         </motion.section>
 
         <section className="mt-4 rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+          {actionError && (
+            <p className="mb-3 rounded-[14px] bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-500">
+              {actionError}
+            </p>
+          )}
           <div className="mb-4 inline-flex rounded-[18px] bg-white/70 p-1 shadow-[0_8px_18px_rgba(15,23,42,0.06)]">
             {[
               { key: 'all' as const, label: '전체' },

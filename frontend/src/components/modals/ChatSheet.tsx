@@ -25,7 +25,7 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
   const user = useAuthStore((s) => s.user)
 
-  const { messages, connected, canSend, sendMessage } = useRaidChatSocket({
+  const { messages, connected, canSend, sendMessage, sendError, clearSendError } = useRaidChatSocket({
     raidId: raid.raidId,
     enabled: open,
   })
@@ -34,9 +34,12 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
   const [showLoginNudge, setShowLoginNudge] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const isRaidClosed = raid.status !== 'ACTIVE'
+  const canSendMessage = isLoggedIn && !isRaidClosed && canSend
 
   function handleClose() {
     setShowLoginNudge(false)
+    clearSendError()
     onClose()
   }
 
@@ -57,10 +60,10 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [])
 
-  function handleSend() {
+  async function handleSend() {
     const text = input.trim()
-    if (!text || !user) return
-    const ok = sendMessage({ text })
+    if (!text || !user || isRaidClosed) return
+    const ok = await sendMessage({ text })
     if (!ok) return
     setInput('')
     setTimeout(scrollToBottom, 50)
@@ -78,12 +81,16 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
       setShowLoginNudge(true)
       return
     }
-    handleSend()
+    void handleSend()
   }
 
   function handleInputFocus() {
     if (!isLoggedIn) {
       setShowLoginNudge(true)
+      inputRef.current?.blur()
+      return
+    }
+    if (isRaidClosed) {
       inputRef.current?.blur()
     }
   }
@@ -117,7 +124,7 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
                     <p className="mt-0.5 text-[11px] font-semibold text-gray-400">
                       {raid.title} · {raid.participantCount}명 참여 중
                     </p>
-                    <p className={`mt-1 text-[10px] font-bold ${connected ? 'text-green-600' : 'text-gray-300'}`}>
+                    <p className={`mt-1 text-[10px] font-bold ${isRaidClosed ? 'text-red-500' : connected ? 'text-green-600' : 'text-gray-300'}`}>
                       {connected ? '실시간 연결됨' : '연결 중...'}
                     </p>
                   </div>
@@ -167,6 +174,18 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
                   <div ref={messagesEndRef} />
                 </div>
 
+                {isRaidClosed && (
+                  <div className="mx-4 mb-2 rounded-xl bg-red-50 px-4 py-3 text-[12px] font-semibold text-red-500">
+                    레이드가 종료되어 채팅을 보낼 수 없습니다. 잠시 후 화면이 이동됩니다.
+                  </div>
+                )}
+
+                {sendError && (
+                  <div className="mx-4 mb-2 rounded-xl bg-red-50 px-4 py-3 text-[12px] font-semibold text-red-500">
+                    {sendError}
+                  </div>
+                )}
+
                 <AnimatePresence>
                   {showLoginNudge && !isLoggedIn && (
                     <motion.div
@@ -202,14 +221,14 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
                     onKeyDown={handleInputKey}
                     onFocus={handleInputFocus}
                     placeholder={isLoggedIn ? '메시지를 입력하세요...' : '로그인하면 채팅할 수 있어요'}
-                    readOnly={!isLoggedIn}
+                    readOnly={!isLoggedIn || isRaidClosed}
                     className="flex-1 rounded-full bg-gray-100 px-4 py-2.5 text-[13px] font-semibold text-gray-800 outline-none placeholder:text-gray-400 focus:bg-gray-100"
                   />
                   <button
                     onClick={handleSendAttempt}
-                    disabled={isLoggedIn && (!input.trim() || !canSend)}
+                    disabled={isLoggedIn && (!input.trim() || !canSendMessage)}
                     className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full transition-colors ${
-                      isLoggedIn && input.trim() && canSend ? 'bg-primary-500 text-white' : 'bg-gray-200 text-gray-400'
+                      isLoggedIn && input.trim() && canSendMessage ? 'bg-primary-500 text-white' : 'bg-gray-200 text-gray-400'
                     }`}
                   >
                     <Send size={16} />

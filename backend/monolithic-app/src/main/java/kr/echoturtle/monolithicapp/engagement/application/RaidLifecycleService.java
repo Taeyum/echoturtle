@@ -338,6 +338,21 @@ public class RaidLifecycleService {
         } catch (IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
+        final List<Participation> appliedParticipants = this.participationRepository.findByRaidIdAndStatusIn(
+                raidId,
+                List.of(ParticipationStatus.APPLIED)
+        );
+        int notifiedParticipants = 0;
+        for (final Participation participation : appliedParticipants) {
+            if (participation.getActorStateAtCreation() != ActorState.REGISTERED) {
+                continue;
+            }
+            this.notificationProducerPort.createRaidStart(raidId, participation.getUserId());
+            notifiedParticipants++;
+        }
+
+        log.info("raid activated and start notifications created: raidId={}, actorId={}, notifiedParticipants={}",
+                raidId, actorId, notifiedParticipants);
         return HostQrSessionResponse.from(raid);
     }
 
@@ -393,6 +408,13 @@ public class RaidLifecycleService {
             raid.cancel(now);
         } catch (IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
+        }
+        final List<Participation> participantsToNotify = this.participationRepository.findByRaidIdAndStatusIn(
+                raidId,
+                List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED)
+        );
+        for (final Participation participation : participantsToNotify) {
+            this.notificationProducerPort.createRaidCancelled(raidId, participation.getUserId());
         }
         log.info("레이드 취소 — raidId={}, actorId={}", raidId, actorId);
     }

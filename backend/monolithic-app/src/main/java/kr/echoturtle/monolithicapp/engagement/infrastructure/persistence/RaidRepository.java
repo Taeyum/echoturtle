@@ -133,6 +133,20 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
             """)
     List<UUID> findExpiredRaidIdsByStatus(@Param("status") RaidStatus status, @Param("now") OffsetDateTime now, Pageable pageable);
 
+    @Query("""
+            select r.id
+            from Raid r
+            where r.status = :status
+              and r.scheduledAt >= :from
+              and r.scheduledAt < :to
+            order by r.scheduledAt asc
+            """)
+    List<UUID> findScheduledRaidIdsByStatusAndScheduledAtBetween(
+            @Param("status") RaidStatus status,
+            @Param("from") OffsetDateTime from,
+            @Param("to") OffsetDateTime to,
+            Pageable pageable);
+
     /**
      * creator_id 목록에 해당하는 사용자 닉네임을 일괄 조회한다 — RaidResponse 닉네임 포함용.
      *

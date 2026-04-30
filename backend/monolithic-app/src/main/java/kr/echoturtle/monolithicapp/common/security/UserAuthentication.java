@@ -45,4 +45,9 @@ public class UserAuthentication extends AbstractAuthenticationToken {
     public Object getPrincipal() {
         return this.principal;
     }
+
+    @Override
+    public String getName() {
+        return this.principal.userId().toString();
+    }
 }

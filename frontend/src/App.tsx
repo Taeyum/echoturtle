@@ -22,6 +22,8 @@ import SignupPage           from '@/pages/auth/SignupPage'
 import SignupNicknamePage   from '@/pages/auth/SignupNicknamePage'
 import MyInfoPage           from '@/pages/myinfo/MyInfoPage'
 import NotificationPage     from '@/pages/notification/NotificationPage'
+import NotificationToastViewport from '@/components/notification/NotificationToastViewport'
+import { useNotificationSocket } from '@/hooks/useNotificationSocket'
 
 // Layout
 import BottomNav from '@/components/common/BottomNav'
@@ -95,7 +97,9 @@ function shouldStartOnboarding(search: string) {
 
 function Layout() {
   const location = useLocation()
+  const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
   const showNav  = !NO_NAV_PATHS.some((p) => location.pathname.startsWith(p))
+  useNotificationSocket(isLoggedIn)
 
   if (location.pathname === ROUTES.HOME && shouldStartOnboarding(location.search)) {
     return <Navigate to={`${ROUTES.ONBOARDING}?from=qr`} replace />
@@ -108,6 +112,7 @@ function Layout() {
   return (
     <div className="flex flex-col h-full">
       {showNav && <GlobalHeader />}
+      <NotificationToastViewport />
       <main className={`flex-1 overflow-y-auto ${showNav ? 'pb-16' : ''}`}>
         <Routes>
           {/* 공개 라우트 */}

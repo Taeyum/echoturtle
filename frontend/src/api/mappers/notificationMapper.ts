@@ -7,8 +7,11 @@ import type {
 } from '@/types/notification'
 
 const TYPE_MAP: Record<NotificationApiType, NotificationType> = {
+  RAID_START_REMINDER: 'raid_start_reminder',
   RAID_START: 'raid_start',
   RAID_END: 'raid_end',
+  RAID_CANCELLED: 'raid_cancelled',
+  PARTICIPATION_APPROVED: 'participation_approved',
   POINTS_EARNED: 'points_earned',
 }
 

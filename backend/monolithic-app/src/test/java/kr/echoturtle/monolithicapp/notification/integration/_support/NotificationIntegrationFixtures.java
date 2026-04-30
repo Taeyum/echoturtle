@@ -57,6 +57,22 @@ public class NotificationIntegrationFixtures {
         return this.transactionTemplate.execute(status -> this.createActiveRaidInternal());
     }
 
+    public RaidWithParticipantFixture createSchedulableRaidWithVerifiedRegisteredParticipant() {
+        return this.transactionTemplate.execute(status -> this.createSchedulableRaidInternal());
+    }
+
+    public RaidWithParticipantFixture createCancellableScheduledRaidWithVerifiedRegisteredParticipant() {
+        return this.transactionTemplate.execute(status -> this.createCancellableScheduledRaidInternal());
+    }
+
+    public RaidWithParticipantFixture createActiveRaidWithAppliedRegisteredParticipant() {
+        return this.transactionTemplate.execute(status -> this.createActiveRaidWithAppliedParticipantInternal());
+    }
+
+    public RaidWithParticipantFixture createScheduledRaidWithAppliedRegisteredParticipant(final OffsetDateTime scheduledAt) {
+        return this.transactionTemplate.execute(status -> this.createScheduledRaidWithAppliedParticipantInternal(scheduledAt));
+    }
+
     /**
      * 단독 검증 참여자를 기존 레이드에 추가하여 반환한다.
      *
@@ -83,7 +99,13 @@ public class NotificationIntegrationFixtures {
             participation.markVerified("QR-" + participantUserId, OffsetDateTime.now());
             this.participationRepository.save(participation);
 
-            return new RaidWithParticipantFixture(raidId, participantUserId, managerId, participation);
+            return new RaidWithParticipantFixture(
+                    raidId,
+                    participantUserId,
+                    managerId,
+                    participation,
+                    null
+            );
         });
     }
 
@@ -117,6 +139,8 @@ public class NotificationIntegrationFixtures {
                 .scheduledAt(OffsetDateTime.now().plusHours(1))
                 .build();
         raid.activate(OffsetDateTime.now());
+        final String activeQrToken = "QR-ACTIVE-" + raid.getId();
+        raid.issueActiveQrToken(activeQrToken, OffsetDateTime.now());
         this.raidRepository.save(raid);
 
         final UUID participantUserId = this.uuidV7Generator.next();
@@ -135,7 +159,158 @@ public class NotificationIntegrationFixtures {
         participation.markVerified("QR-" + participantUserId, OffsetDateTime.now());
         this.participationRepository.save(participation);
 
-        return new RaidWithParticipantFixture(raid.getId(), participantUserId, managerId, participation);
+        return new RaidWithParticipantFixture(
+                raid.getId(),
+                participantUserId,
+                managerId,
+                participation,
+                activeQrToken
+        );
+    }
+
+    private RaidWithParticipantFixture createSchedulableRaidInternal() {
+        final UUID managerId = this.uuidV7Generator.next();
+        this.userRepository.save(User.newRegistered(
+                managerId,
+                "manager-" + managerId + "@test.local",
+                "manager-" + managerId
+        ));
+
+        final Raid raid = Raid.builder()
+                .id(this.uuidV7Generator.next())
+                .raidType(RaidType.OFFICIAL)
+                .creatorId(managerId)
+                .status(RaidStatus.SCHEDULED)
+                .title("Schedulable raid")
+                .description("Fixture raid for start notification wiring")
+                .locationName("Fixture location")
+                .locationLat(37.5)
+                .locationLng(127.0)
+                .capacity(30)
+                .scheduledAt(OffsetDateTime.now().plusMinutes(10))
+                .build();
+        this.raidRepository.save(raid);
+
+        final UUID participantUserId = this.uuidV7Generator.next();
+        this.userRepository.save(User.newRegistered(
+                participantUserId,
+                "participant-" + participantUserId + "@test.local",
+                "participant-" + participantUserId
+        ));
+
+        final Participation participation = Participation.builder()
+                .id(this.uuidV7Generator.next())
+                .raidId(raid.getId())
+                .userId(participantUserId)
+                .actorStateAtCreation(ActorState.REGISTERED)
+                .build();
+        participation.markVerified("QR-" + participantUserId, OffsetDateTime.now());
+        this.participationRepository.save(participation);
+
+        return new RaidWithParticipantFixture(
+                raid.getId(),
+                participantUserId,
+                managerId,
+                participation,
+                null
+        );
+    }
+
+    private RaidWithParticipantFixture createActiveRaidWithAppliedParticipantInternal() {
+        final UUID managerId = this.uuidV7Generator.next();
+        this.userRepository.save(User.newRegistered(
+                managerId,
+                "manager-" + managerId + "@test.local",
+                "manager-" + managerId
+        ));
+
+        final Raid raid = Raid.builder()
+                .id(this.uuidV7Generator.next())
+                .raidType(RaidType.OFFICIAL)
+                .creatorId(managerId)
+                .status(RaidStatus.SCHEDULED)
+                .title("Active applied raid")
+                .description("Fixture raid for participation approval wiring")
+                .locationName("Fixture location")
+                .locationLat(37.5)
+                .locationLng(127.0)
+                .capacity(30)
+                .scheduledAt(OffsetDateTime.now().plusHours(1))
+                .build();
+        raid.activate(OffsetDateTime.now());
+        final String activeQrToken = "QR-ACTIVE-" + raid.getId();
+        raid.issueActiveQrToken(activeQrToken, OffsetDateTime.now());
+        this.raidRepository.save(raid);
+
+        final UUID participantUserId = this.uuidV7Generator.next();
+        this.userRepository.save(User.newRegistered(
+                participantUserId,
+                "participant-" + participantUserId + "@test.local",
+                "participant-" + participantUserId
+        ));
+
+        final Participation participation = Participation.builder()
+                .id(this.uuidV7Generator.next())
+                .raidId(raid.getId())
+                .userId(participantUserId)
+                .actorStateAtCreation(ActorState.REGISTERED)
+                .build();
+        this.participationRepository.save(participation);
+
+        return new RaidWithParticipantFixture(
+                raid.getId(),
+                participantUserId,
+                managerId,
+                participation,
+                activeQrToken
+        );
+    }
+
+    private RaidWithParticipantFixture createScheduledRaidWithAppliedParticipantInternal(final OffsetDateTime scheduledAt) {
+        final UUID managerId = this.uuidV7Generator.next();
+        this.userRepository.save(User.newRegistered(
+                managerId,
+                "manager-" + managerId + "@test.local",
+                "manager-" + managerId
+        ));
+
+        final Raid raid = Raid.builder()
+                .id(this.uuidV7Generator.next())
+                .raidType(RaidType.OFFICIAL)
+                .creatorId(managerId)
+                .status(RaidStatus.SCHEDULED)
+                .title("Scheduled applied raid")
+                .description("Fixture raid for start reminder wiring")
+                .locationName("Fixture location")
+                .locationLat(37.5)
+                .locationLng(127.0)
+                .capacity(30)
+                .scheduledAt(scheduledAt)
+                .build();
+        this.raidRepository.save(raid);
+
+        final UUID participantUserId = this.uuidV7Generator.next();
+        this.userRepository.save(User.newRegistered(
+                participantUserId,
+                "participant-" + participantUserId + "@test.local",
+                "participant-" + participantUserId
+        ));
+
+        final Participation participation = Participation.builder()
+                .id(this.uuidV7Generator.next())
+                .raidId(raid.getId())
+                .userId(participantUserId)
+                .actorStateAtCreation(ActorState.REGISTERED)
+                .build();
+        this.participationRepository.save(participation);
+
+        return new RaidWithParticipantFixture(
+                raid.getId(),
+                participantUserId,
+                managerId,
+                participation,
+                null
+        );
     }
 
     /**
@@ -147,10 +322,59 @@ public class NotificationIntegrationFixtures {
      * @param participation     참여 엔티티
      * @since 2026-04-28
      */
+    private RaidWithParticipantFixture createCancellableScheduledRaidInternal() {
+        final UUID managerId = this.uuidV7Generator.next();
+        this.userRepository.save(User.newRegistered(
+                managerId,
+                "manager-" + managerId + "@test.local",
+                "manager-" + managerId
+        ));
+
+        final Raid raid = Raid.builder()
+                .id(this.uuidV7Generator.next())
+                .raidType(RaidType.OFFICIAL)
+                .creatorId(managerId)
+                .status(RaidStatus.SCHEDULED)
+                .title("Cancellable scheduled raid")
+                .description("Fixture raid for cancellation notification wiring")
+                .locationName("Fixture location")
+                .locationLat(37.5)
+                .locationLng(127.0)
+                .capacity(30)
+                .scheduledAt(OffsetDateTime.now().plusHours(5))
+                .build();
+        this.raidRepository.save(raid);
+
+        final UUID participantUserId = this.uuidV7Generator.next();
+        this.userRepository.save(User.newRegistered(
+                participantUserId,
+                "participant-" + participantUserId + "@test.local",
+                "participant-" + participantUserId
+        ));
+
+        final Participation participation = Participation.builder()
+                .id(this.uuidV7Generator.next())
+                .raidId(raid.getId())
+                .userId(participantUserId)
+                .actorStateAtCreation(ActorState.REGISTERED)
+                .build();
+        participation.markVerified("QR-" + participantUserId, OffsetDateTime.now());
+        this.participationRepository.save(participation);
+
+        return new RaidWithParticipantFixture(
+                raid.getId(),
+                participantUserId,
+                managerId,
+                participation,
+                null
+        );
+    }
+
     public record RaidWithParticipantFixture(
             UUID raidId,
             UUID participantUserId,
             UUID managerId,
-            Participation participation
+            Participation participation,
+            String activeQrToken
     ) {}
 }
