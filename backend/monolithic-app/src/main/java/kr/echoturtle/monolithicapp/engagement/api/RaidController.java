@@ -122,7 +122,7 @@ public class RaidController {
     }
 
     /**
-     * 공식 레이드를 생성한다 — ADMIN/SUPER_ADMIN/RAID_MANAGER 역할만 가능하다.
+     * 공식 레이드를 생성한다 — ADMIN/SUPER_ADMIN 역할만 가능하다.
      *
      * @param principal JWT에서 추출된 사용자 principal
      * @param req       레이드 생성 요청 DTO
@@ -130,7 +130,7 @@ public class RaidController {
      * @since 2026-04-28
      */
     @PostMapping("/official")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'RAID_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<RaidResponse> createOfficial(
             @AuthenticationPrincipal final UserPrincipal principal,
             @Valid @RequestBody final CreateRaidRequest req) {

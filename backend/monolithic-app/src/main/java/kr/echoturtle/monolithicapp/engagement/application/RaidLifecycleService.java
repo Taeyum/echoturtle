@@ -246,7 +246,7 @@ public class RaidLifecycleService {
     }
 
     /**
-     * 공식 레이드를 생성한다 — ADMIN/SUPER_ADMIN/RAID_MANAGER 역할만 가능하다.
+     * 공식 레이드를 생성한다 — ADMIN/SUPER_ADMIN 역할만 가능하다.
      *
      * @param creatorId 생성자 ID (SecurityContext에서 추출)
      * @param req       생성 요청 DTO
@@ -368,7 +368,7 @@ public class RaidLifecycleService {
      * 레이드를 취소한다.
      *
      * <p>CITIZEN 레이드는 creator 본인만 취소할 수 있다.
-     * OFFICIAL 레이드는 RAID_MANAGER 권한 검증은 Controller 레이어의 {@code @PreAuthorize}에서 수행한다.</p>
+     * OFFICIAL 레이드의 권한 검증은 Controller 레이어의 {@code @PreAuthorize}에서 수행한다.</p>
      *
      * @param raidId  레이드 ID
      * @param actorId 취소 요청자 ID

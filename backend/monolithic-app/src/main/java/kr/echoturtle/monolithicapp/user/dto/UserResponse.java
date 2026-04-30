@@ -12,7 +12,7 @@ import java.util.UUID;
  *
  * @param id            사용자 ID (UUIDv7)
  * @param accountState  계정 상태 문자열 (GUEST/REGISTERED)
- * @param role          사용자 역할 문자열 (USER/ADMIN/SUPER_ADMIN/RAID_MANAGER, GUEST이면 null)
+ * @param role          사용자 역할 문자열 (USER/ADMIN/SUPER_ADMIN, GUEST이면 null)
  * @param guestId       게스트 세션 ID (GUEST이면 not null, REGISTERED이면 null)
  * @param email         이메일 주소 (REGISTERED이면 not null, 익명화 후 null)
  * @param nickname      닉네임 (nullable)
