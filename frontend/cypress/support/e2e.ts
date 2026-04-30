@@ -1,1 +1,1 @@
-// Support entry for Cypress E2E tests.
+import './commands'
