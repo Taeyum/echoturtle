@@ -120,6 +120,24 @@ class FetchMetadataCsrfFilterTest {
             assertThat(res.getStatus()).isEqualTo(200);
             assertThat(csrfRejectedCount()).isEqualTo(0.0);
         }
+
+        @Test
+        @DisplayName("Sec-Fetch-Site: cross-site POST /api/v1/auth/oauth/google/callback — 통과")
+        void secFetchSite_crossSite_oauthCallback_통과() throws Exception {
+            // Given
+            final MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/auth/oauth/google/callback");
+            req.addHeader("Sec-Fetch-Site", "cross-site");
+            final MockHttpServletResponse res = new MockHttpServletResponse();
+            final MockFilterChain chain = new MockFilterChain();
+
+            // When
+            filter.doFilterInternal(req, res, chain);
+
+            // Then
+            assertThat(chain.getRequest()).isNotNull();
+            assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(csrfRejectedCount()).isEqualTo(0.0);
+        }
     }
 
     // =========================================================================

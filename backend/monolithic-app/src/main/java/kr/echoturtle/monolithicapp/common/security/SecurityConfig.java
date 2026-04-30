@@ -105,6 +105,7 @@ public class SecurityConfig {
                                 "/api/v1/badges",
                                 "/api/v1/chat/raids/{raidId}/messages",
                                 "/api/v1/chat/raids/{raidId}/photos",
+                                "/api/v1/chat/raids/{raidId}/photos/{photoId}/binary",
                                 "/api/v1/participations/{participationId}/share-card",
                                 "/api/v1/robot-devices/active-positions",
                                 "/api/v1/robot-collections/today-stats",
@@ -112,10 +113,10 @@ public class SecurityConfig {
                         ).permitAll()
                         // 그 외는 인증 필요 (USER 또는 GUEST principal)
                         .anyRequest().authenticated())
-                .addFilterBefore(this.trustedHeaderStrippingFilter, GuestSessionFilter.class)
-                .addFilterBefore(this.fetchMetadataCsrfFilter, GuestSessionFilter.class)
-                .addFilterBefore(this.guestSessionFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(this.jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(this.trustedHeaderStrippingFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(this.fetchMetadataCsrfFilter, TrustedHeaderStrippingFilter.class)
+                .addFilterAfter(this.guestSessionFilter, FetchMetadataCsrfFilter.class)
+                .addFilterAfter(this.jwtAuthFilter, GuestSessionFilter.class);
         return http.build();
     }
 

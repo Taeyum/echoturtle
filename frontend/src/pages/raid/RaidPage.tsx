@@ -58,6 +58,12 @@ function buildFallbackRaid(item: ParticipationHistoryItem): Raid {
   }
 }
 
+function buildCompletedRecordRoute(raid: Raid) {
+  return raid.raidType === 'OFFICIAL'
+    ? buildRoute.recordDetail(raid.raidId)
+    : buildRoute.userRecord(raid.raidId)
+}
+
 const fadeIn = {
   hidden: { opacity: 0, y: 12 },
   visible: (i: number) => ({
@@ -801,7 +807,7 @@ export default function RaidPage() {
                         initial="hidden"
                         animate="visible"
                         custom={i}
-                        onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onClick={() => navigate(buildCompletedRecordRoute(raid))}
                         className={`mb-2.5 cursor-pointer rounded-[24px] border p-4 backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98] ${
                           raid.status === 'ACTIVE'
                             ? 'border-white/50 bg-white/64 shadow-[0_20px_42px_rgba(245,158,11,0.12)]'

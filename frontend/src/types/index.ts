@@ -175,6 +175,7 @@ export interface RecordListItem {
   participantCount: number
   collectedCount: number
   uncollectedCount: number
+  hostUserId?: string | null
   hostNickname?: string | null
 }
 

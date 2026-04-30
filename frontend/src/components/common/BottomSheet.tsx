@@ -23,14 +23,14 @@ export default function BottomSheet({ isOpen, onClose, title, children }: Bottom
         <>
           <motion.div
             key="backdrop"
-            className="fixed inset-0 z-40 bg-black/40"
+            className="fixed inset-0 z-[60] bg-black/40"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
           />
 
-          <div className="fixed inset-x-0 bottom-0 z-50 flex justify-center">
+          <div className="fixed inset-x-0 bottom-0 z-[70] flex justify-center">
             <motion.div
               key="sheet"
               className="safe-bottom w-full max-w-[430px] rounded-t-2xl bg-white"

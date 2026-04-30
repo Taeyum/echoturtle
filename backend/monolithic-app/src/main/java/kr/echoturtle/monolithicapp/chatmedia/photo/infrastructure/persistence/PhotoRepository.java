@@ -29,6 +29,20 @@ public interface PhotoRepository extends MongoRepository<Photo, String> {
     List<Photo> findTop21ByRaidIdAndConfirmedOrderByIdDesc(UUID raidId, boolean confirmed);
 
     /**
+     * 지정된 레이드의 특정 공개 범위 사진 21건을 ID 내림차순으로 조회한다.
+     *
+     * @param raidId      레이드 ID
+     * @param confirmed   확정 여부
+     * @param visibility  공개 범위
+     * @return 사진 목록 (최대 21건)
+     */
+    List<Photo> findTop21ByRaidIdAndConfirmedAndVisibilityOrderByIdDesc(
+            UUID raidId,
+            boolean confirmed,
+            PhotoVisibility visibility
+    );
+
+    /**
      * 지정된 레이드에서 커서(ID) 이전의 확정된 사진 21건을 ID 내림차순으로 조회한다.
      *
      * @param raidId    레이드 ID
@@ -38,6 +52,22 @@ public interface PhotoRepository extends MongoRepository<Photo, String> {
      * @since 2026-04-23
      */
     List<Photo> findTop21ByRaidIdAndConfirmedAndIdLessThanOrderByIdDesc(UUID raidId, boolean confirmed, String cursor);
+
+    /**
+     * 지정된 레이드에서 커서(ID) 이전의 특정 공개 범위 사진 21건을 ID 내림차순으로 조회한다.
+     *
+     * @param raidId      레이드 ID
+     * @param confirmed   확정 여부
+     * @param visibility  공개 범위
+     * @param cursor      마지막으로 수신한 사진의 ID (UUIDv7 문자열)
+     * @return 커서 이전 사진 목록 (최대 21건)
+     */
+    List<Photo> findTop21ByRaidIdAndConfirmedAndVisibilityAndIdLessThanOrderByIdDesc(
+            UUID raidId,
+            boolean confirmed,
+            PhotoVisibility visibility,
+            String cursor
+    );
 
     /**
      * 업로더 ID와 객체 키로 단건 조회한다 (confirm 검증용).

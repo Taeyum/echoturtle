@@ -88,6 +88,8 @@ public interface ParticipationRepository extends JpaRepository<Participation, UU
      */
     List<Participation> findByRaidIdAndStatus(UUID raidId, ParticipationStatus status);
 
+    List<Participation> findByRaidIdAndStatusIn(UUID raidId, List<ParticipationStatus> statuses);
+
     /**
      * (raid_id, user_id) 조합의 참여 존재 여부를 확인한다.
      *

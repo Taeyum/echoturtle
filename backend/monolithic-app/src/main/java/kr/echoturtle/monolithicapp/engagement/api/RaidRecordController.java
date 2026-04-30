@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.engagement.api;
 
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.engagement.dto.CitizenRecordDetailResponse;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
@@ -63,7 +64,7 @@ public class RaidRecordController {
      * @since 2026-04-23
      */
     @GetMapping("/citizen/{raidId}")
-    public RaidResponse citizenRecordDetail(@PathVariable final UUID raidId) {
+    public CitizenRecordDetailResponse citizenRecordDetail(@PathVariable final UUID raidId) {
         return this.raidLifecycleService.findCompletedById(raidId, RaidType.CITIZEN);
     }
 }

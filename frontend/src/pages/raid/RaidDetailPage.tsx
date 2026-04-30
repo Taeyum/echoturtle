@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronLeft, MapPin, Check, Play, Square, QrCode } from 'lucide-react'
@@ -158,6 +158,15 @@ export default function RaidDetailPage() {
           <div className="h-32 rounded-[24px] bg-white/55" />
         </div>
       </div>
+    )
+  }
+
+  if (raid.status === 'COMPLETED') {
+    return (
+      <Navigate
+        to={raid.raidType === 'OFFICIAL' ? buildRoute.recordDetail(raid.raidId) : buildRoute.userRecord(raid.raidId)}
+        replace
+      />
     )
   }
 
