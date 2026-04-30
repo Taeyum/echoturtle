@@ -51,16 +51,18 @@ class RefreshTokenStoreTest {
     private UUID familyId;
     private UUID oldJti;
     private UUID newJti;
+    private UUID userId;
     private Duration ttl;
 
     @BeforeEach
     void setUp() {
         this.store = new RefreshTokenStore(this.redis, this.jwtKeyProperties);
-        this.store.initRotateScript();
+        this.store.initScripts();
 
         this.familyId = UUID.randomUUID();
         this.oldJti = UUID.randomUUID();
         this.newJti = UUID.randomUUID();
+        this.userId = UUID.randomUUID();
         this.ttl = Duration.ofSeconds(86400);
     }
 
@@ -90,7 +92,7 @@ class RefreshTokenStoreTest {
             stubExecute("ROTATED");
 
             // When
-            final RotateResult result = store.rotate(familyId, oldJti, newJti, ttl);
+            final RotateResult result = store.rotate(familyId, oldJti, newJti, userId, ttl);
 
             // Then
             assertThat(result).isEqualTo(RotateResult.ROTATED);
@@ -103,7 +105,7 @@ class RefreshTokenStoreTest {
             stubExecute("REUSE_DETECTED");
 
             // When
-            final RotateResult result = store.rotate(familyId, oldJti, newJti, ttl);
+            final RotateResult result = store.rotate(familyId, oldJti, newJti, userId, ttl);
 
             // Then
             assertThat(result).isEqualTo(RotateResult.REUSE_DETECTED);
@@ -116,7 +118,7 @@ class RefreshTokenStoreTest {
             stubExecute("INVALID");
 
             // When
-            final RotateResult result = store.rotate(familyId, oldJti, newJti, ttl);
+            final RotateResult result = store.rotate(familyId, oldJti, newJti, userId, ttl);
 
             // Then
             assertThat(result).isEqualTo(RotateResult.INVALID);
@@ -129,7 +131,7 @@ class RefreshTokenStoreTest {
             stubExecute("FAMILY_NOT_FOUND");
 
             // When
-            final RotateResult result = store.rotate(familyId, oldJti, newJti, ttl);
+            final RotateResult result = store.rotate(familyId, oldJti, newJti, userId, ttl);
 
             // Then
             assertThat(result).isEqualTo(RotateResult.FAMILY_NOT_FOUND);
@@ -145,7 +147,7 @@ class RefreshTokenStoreTest {
     class ExecuteArgumentVerification {
 
         @Test
-        @DisplayName("KEYS 인자가 [rt:family:<fid>, rt:jti:<oldJti>, rt:jti:<newJti>] 와 일치한다")
+        @DisplayName("KEYS 인자가 [rt:family, rt:jti:old, rt:jti:new, rt:user, rt:family:user] 5개와 일치한다")
         void rotate_passesCorrectKeys() {
             // Given
             stubExecute("ROTATED");
@@ -154,7 +156,7 @@ class RefreshTokenStoreTest {
             final ArgumentCaptor<List<String>> keysCaptor = ArgumentCaptor.forClass(List.class);
 
             // When
-            store.rotate(familyId, oldJti, newJti, ttl);
+            store.rotate(familyId, oldJti, newJti, userId, ttl);
 
             // Then
             verify(redis).execute(
@@ -165,12 +167,14 @@ class RefreshTokenStoreTest {
             assertThat(capturedKeys).containsExactly(
                     "rt:family:" + familyId,
                     "rt:jti:" + oldJti,
-                    "rt:jti:" + newJti
+                    "rt:jti:" + newJti,
+                    "rt:user:" + userId,
+                    "rt:family:user:" + familyId
             );
         }
 
         @Test
-        @DisplayName("ARGV 인자가 [oldJti.toString(), newJti.toString(), ttl.toSeconds()] 와 일치한다")
+        @DisplayName("ARGV 인자가 [oldJti, newJti, ttl, familyId] 4개와 일치한다")
         void rotate_passesCorrectArgv() {
             // Given
             stubExecute("ROTATED");
@@ -178,7 +182,7 @@ class RefreshTokenStoreTest {
             final ArgumentCaptor<Object[]> argvCaptor = ArgumentCaptor.forClass(Object[].class);
 
             // When
-            store.rotate(familyId, oldJti, newJti, ttl);
+            store.rotate(familyId, oldJti, newJti, userId, ttl);
 
             // Then
             verify(redis).execute(
@@ -189,7 +193,8 @@ class RefreshTokenStoreTest {
             assertThat(capturedArgv).containsExactly(
                     oldJti.toString(),
                     newJti.toString(),
-                    String.valueOf(ttl.toSeconds())
+                    String.valueOf(ttl.toSeconds()),
+                    familyId.toString()
             );
         }
     }
@@ -221,7 +226,7 @@ class RefreshTokenStoreTest {
             stubExecute("UNKNOWN_VALUE");
 
             // When / Then
-            assertThatThrownBy(() -> store.rotate(familyId, oldJti, newJti, ttl))
+            assertThatThrownBy(() -> store.rotate(familyId, oldJti, newJti, userId, ttl))
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }

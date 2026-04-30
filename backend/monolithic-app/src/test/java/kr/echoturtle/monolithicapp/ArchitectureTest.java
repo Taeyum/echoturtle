@@ -1,10 +1,13 @@
 package kr.echoturtle.monolithicapp;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.freeze.FreezingArchRule;
+import kr.echoturtle.monolithicapp.auth.application.RoleChangeTokenRevoker;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -23,6 +26,8 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
  * + {@code namingConvention} strict 규칙 추가 및 baseline 0 수렴.</p>
  * <p>Step 5 (Task 006): CI 게이트 등록.</p>
  * <p>Step 6: {@code notificationPortOnly} — 알림 모듈 경계 강제 규칙 추가.</p>
+ * <p>Step 7: {@code layered} ignoreDependency 예외 추가 + {@code roleChangeTokenRevokerUsesOnlyUserPort}
+ * scoped strict rule — {@code RoleChangeTokenRevoker} 가 user.application.port 만 의존하도록 강제.</p>
  *
  * <p>현재 도메인 패키지: {@code auth}, {@code user}, {@code engagement},
  * {@code robotcollection}, {@code robotdevice}, {@code chatmedia}, {@code crosscut}, {@code common},
@@ -67,6 +72,12 @@ class ArchitectureTest {
                     .whereLayer("application").mayOnlyBeAccessedByLayers("api")
                     .whereLayer("domain").mayOnlyBeAccessedByLayers("application", "infrastructure")
                     .whereLayer("infrastructure").mayOnlyBeAccessedByLayers("application")
+                    // RoleChangeTokenRevoker 는 user application port 를 구현하므로
+                    // auth application → user application port 방향의 의존이 허용된다.
+                    .ignoreDependency(
+                            JavaClass.Predicates.equivalentTo(RoleChangeTokenRevoker.class),
+                            JavaClass.Predicates.resideInAnyPackage("..user.application.port..")
+                    )
     );
 
     /**
@@ -159,4 +170,29 @@ class ArchitectureTest {
                     "..notification.application.service.."
             )
             .as("외부 모듈은 알림 모듈의 port 만 의존한다");
+
+    // =========================================================================
+    // RoleChangeTokenRevoker 범위 scoped strict rule
+    // — user.application.port 외 user 내부에 직접 의존 금지
+    // =========================================================================
+
+    /**
+     * {@code RoleChangeTokenRevoker} 는 {@code user.application.port} 만 의존하고
+     * user 모듈 내부 구현에 직접 의존하지 않는다.
+     *
+     * <p>전체 auth → user application 의존 제거는 별도 리팩터링 Story 에서 처리한다.
+     * 신규 {@code RoleChangeTokenRevoker} 만 scoped strict rule 로 잠근다.</p>
+     */
+    @ArchTest
+    static final ArchRule roleChangeTokenRevokerUsesOnlyUserPort = noClasses()
+            .that().resideInAPackage("..auth.application..")
+            .and().haveSimpleName("RoleChangeTokenRevoker")
+            .should().dependOnClassesThat(new DescribedPredicate<JavaClass>("user internals except application port") {
+                @Override
+                public boolean test(final JavaClass input) {
+                    return input.getPackageName().contains(".user.")
+                            && !input.getPackageName().contains(".user.application.port");
+                }
+            })
+            .as("RoleChangeTokenRevoker 는 user.application.port 만 의존하고 user 내부 구현에는 직접 의존하지 않는다");
 }
