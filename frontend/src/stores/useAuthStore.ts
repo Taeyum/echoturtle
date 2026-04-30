@@ -1,17 +1,21 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import type { User } from '@/types'
+
+const AUTH_STORAGE_KEY = 'echoturtle-auth'
+const AUTH_WAS_ACTIVE_KEY = 'auth-was-active'
+const LEGACY_REFRESH_TOKEN_KEY = 'refreshToken'
 
 interface AuthState {
   user: User | null
   accessToken: string | null
-  refreshToken: string | null
   signupStatus: 'PROFILE_SETUP_REQUIRED' | 'ACTIVE' | null
 
   setUser: (user: User) => void
-  setTokens: (accessToken: string, refreshToken: string) => void
+  setSession: (accessToken: string, user: User) => void
+  setAccessToken: (accessToken: string) => void
   setSignupStatus: (status: 'PROFILE_SETUP_REQUIRED' | 'ACTIVE') => void
-  logout: () => void
+  clearSession: () => void
   isLoggedIn: () => boolean
 }
 
@@ -20,28 +24,40 @@ export const useAuthStore = create<AuthState>()(
     (set, get) => ({
       user: null,
       accessToken: null,
-      refreshToken: null,
       signupStatus: null,
 
       setUser: (user) => set({ user }),
 
-      setTokens: (accessToken, refreshToken) => set({ accessToken, refreshToken }),
+      setSession: (accessToken, user) => {
+        localStorage.setItem(AUTH_WAS_ACTIVE_KEY, 'true')
+        set({ accessToken, user })
+      },
+
+      setAccessToken: (accessToken) => {
+        localStorage.setItem(AUTH_WAS_ACTIVE_KEY, 'true')
+        set({ accessToken })
+      },
 
       setSignupStatus: (signupStatus) => set({ signupStatus }),
 
-      logout: () => set({ user: null, accessToken: null, refreshToken: null, signupStatus: null }),
+      clearSession: () => {
+        localStorage.removeItem(AUTH_WAS_ACTIVE_KEY)
+        localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY)
+        set({ user: null, accessToken: null, signupStatus: null })
+      },
 
       isLoggedIn: () => !!get().accessToken,
     }),
     {
-      name: 'echoturtle-auth',
-      // 개발 환경: accessToken도 persist (새로고침 후 MSW 테스트 가능)
-      // 프로덕션: accessToken은 메모리에만 유지
-      partialize: (state) => ({ refreshToken: state.refreshToken, user: state.user, signupStatus: state.signupStatus }),
+      name: AUTH_STORAGE_KEY,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        accessToken: state.accessToken,
+        user: state.user,
+      }),
       merge: (persisted, current) => ({
         ...current,
         ...(persisted as Partial<AuthState>),
-        accessToken: null,
       }),
     },
   ),

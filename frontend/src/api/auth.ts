@@ -1,3 +1,4 @@
+import type { InternalAxiosRequestConfig } from 'axios'
 import { apiClient } from './client'
 import { getOrCreateDeviceId } from '@/utils/deviceId'
 import type { AuthSessionResponse, TokenRefreshResponse, GuestClaimResponse } from '@/types/auth'
@@ -6,10 +7,6 @@ interface OAuthCallbackBody {
   authorizationCode: string
   redirectUri: string
   deviceId: string
-}
-
-interface LogoutBody {
-  refreshToken: string
 }
 
 function buildOAuthBody(authorizationCode: string, redirectUri: string): OAuthCallbackBody {
@@ -33,13 +30,16 @@ export const authApi = {
       buildOAuthBody(authorizationCode, redirectUri),
     ),
 
-  refresh: (refreshToken: string) =>
-    apiClient.post<TokenRefreshResponse>('/auth/token/refresh', { refreshToken }),
+  refresh: (config?: InternalAxiosRequestConfig) =>
+    apiClient.post<TokenRefreshResponse>('/auth/token/refresh', undefined, config),
 
-  logout: (refreshToken: string) =>
-    apiClient.delete<void>('/auth/sessions/current', {
-      data: { refreshToken } as LogoutBody,
-    }),
+  refreshLegacy: (
+    body: { refreshToken: string },
+    config?: InternalAxiosRequestConfig,
+  ) => apiClient.post<TokenRefreshResponse>('/auth/token/refresh', body, config),
+
+  logout: () =>
+    apiClient.delete<void>('/auth/token/refresh'),
 
   guestClaim: () =>
     apiClient.post<GuestClaimResponse>('/auth/guest/claim'),

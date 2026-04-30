@@ -1,4 +1,4 @@
-import axios, { AxiosError } from 'axios'
+import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ApiError, type ProblemDetail } from '@/types/error'
 
@@ -51,9 +51,17 @@ function processQueue(error: unknown, token: string | null) {
 apiClient.interceptors.response.use(
   (res) => res,
   async (error) => {
-    const originalRequest = error.config
+    const originalRequest = error.config as InternalAxiosRequestConfig | undefined
 
-    if (error.response?.status !== 401 || originalRequest._retry) {
+    if (!originalRequest || !error.response) {
+      return Promise.reject(parseProblemDetail(error))
+    }
+
+    if (
+      error.response.status !== 401 ||
+      originalRequest._retry === true ||
+      originalRequest._isBootstrap === true
+    ) {
       return Promise.reject(parseProblemDetail(error))
     }
 
@@ -61,6 +69,7 @@ apiClient.interceptors.response.use(
       return new Promise((resolve, reject) => {
         failedQueue.push({ resolve, reject })
       }).then((token) => {
+        originalRequest.headers = originalRequest.headers ?? {}
         originalRequest.headers.Authorization = `Bearer ${token}`
         return apiClient(originalRequest)
       })
@@ -70,23 +79,20 @@ apiClient.interceptors.response.use(
     isRefreshing = true
 
     try {
-      const refreshToken = useAuthStore.getState().refreshToken
-      if (!refreshToken) throw new Error('No refresh token')
-
-      const { data } = await axios.post(
-        `${import.meta.env.VITE_API_BASE_URL ?? '/api/v1'}/auth/token/refresh`,
-        { refreshToken },
-        { withCredentials: true },
+      const { data } = await apiClient.post(
+        '/auth/token/refresh',
+        undefined,
+        {
+          _isBootstrap: true,
+        } as InternalAxiosRequestConfig,
       )
 
-      // 신규 응답 shape: { accessToken, refreshToken, tokenType, expiresIn, reuseDetected, invalidateGuestSession }
       const newToken: string = data.accessToken
-      const newRefreshToken: string = data.refreshToken ?? refreshToken
       const expiresAt = Date.now() + (data.expiresIn ?? 0) * 1000
       void expiresAt // 추후 useAuthStore 확장 시 사용
 
       if (data.reuseDetected === true) {
-        useAuthStore.getState().logout()
+        useAuthStore.getState().clearSession()
         const reuseErr = new ApiError(
           401,
           'AUTH_REFRESH_REUSE_DETECTED',
@@ -96,14 +102,18 @@ apiClient.interceptors.response.use(
         return Promise.reject(reuseErr)
       }
 
-      useAuthStore.getState().setTokens(newToken, newRefreshToken)
+      useAuthStore.getState().setAccessToken(newToken)
       processQueue(null, newToken)
 
+      originalRequest.headers = originalRequest.headers ?? {}
       originalRequest.headers.Authorization = `Bearer ${newToken}`
       return apiClient(originalRequest)
     } catch (err) {
       processQueue(err, null)
-      useAuthStore.getState().logout()
+      useAuthStore.getState().clearSession()
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login'
+      }
       return Promise.reject(parseProblemDetail(err))
     } finally {
       isRefreshing = false

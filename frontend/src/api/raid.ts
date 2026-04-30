@@ -150,8 +150,8 @@ export const raidApi = {
     locationName: string
     locationLat: number
     locationLng: number
-    scheduledAt: string
-    endAt: string
+    scheduledAt?: string
+    endAt?: string
     capacity: number
   }) => apiClient.patch<RawRaidResponse>(`/raids/${raidId}`, body).then((r) => ({ ...r, data: toRaid(r.data) })),
 

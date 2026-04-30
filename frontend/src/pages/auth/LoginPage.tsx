@@ -22,7 +22,7 @@ const fadeUp = {
 export default function LoginPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { setTokens, setUser, setSignupStatus } = useAuthStore()
+  const { setSession, setSignupStatus } = useAuthStore()
   const [isLoading, setIsLoading] = useState(() => !!searchParams.get('code'))
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const processedRef = useRef(false)
@@ -47,9 +47,8 @@ export default function LoginPage() {
     callback(code, getOAuthRedirectUri())
       .then((res) => {
         const session = toAuthSession(res.data)
-        setTokens(session.accessToken, session.refreshToken)
         // OAuth state의 provider가 가장 신뢰할 수 있는 소스이므로 override
-        setUser({ ...session.user, socialProvider: provider })
+        setSession(session.accessToken, { ...session.user, socialProvider: provider })
         setSignupStatus(session.signupStatus)
 
         const needsNickname =
@@ -67,7 +66,7 @@ export default function LoginPage() {
         setErrorMessage('로그인 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.')
         setIsLoading(false)
       })
-  }, [searchParams, navigate, setTokens, setUser])
+  }, [searchParams, navigate, setSession, setSignupStatus])
 
   function handleKakaoLogin() {
     setErrorMessage(null)
