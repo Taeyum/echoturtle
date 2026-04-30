@@ -263,16 +263,7 @@ export default function RaidCreatePage() {
       if (isEditMode && editingRaid?.raidType !== 'CITIZEN') {
         throw new Error('official raid editing is not supported')
       }
-      const body: {
-        title: string
-        description: string
-        locationName: string
-        locationLat: number
-        locationLng: number
-        scheduledAt?: string
-        endAt?: string
-        capacity: number
-      } = {
+      const baseBody = {
         title: resolvedTitle.trim(),
         description: resolvedDescription.trim(),
         locationName: resolvedSelectedPlace.name,
@@ -280,16 +271,42 @@ export default function RaidCreatePage() {
         locationLng: resolvedSelectedPlace.lng,
         capacity: resolvedTarget,
       }
-      // edit 모드에서 사용자가 변경하지 않은 날짜는 omit → 백엔드 null = 기존값 유지
-      // 과거 scheduledAt을 가진 지연된 레이드를 수정할 때 @Future 400을 피함
-      if (!isEditMode || startAt !== null) {
-        body.scheduledAt = fromLocalDateTimeInputValue(resolvedStartAt)
-      }
-      if (!isEditMode || endAt !== null) {
-        body.endAt = fromLocalDateTimeInputValue(resolvedEndAt)
-      }
+
       if (isEditMode) {
+        const body: {
+          title: string
+          description: string
+          locationName: string
+          locationLat: number
+          locationLng: number
+          scheduledAt?: string
+          endAt?: string
+          capacity: number
+        } = { ...baseBody }
+        // edit 모드에서 사용자가 변경하지 않은 날짜는 omit → 백엔드 null = 기존값 유지
+        // 과거 scheduledAt을 가진 지연된 레이드를 수정할 때 @Future 400을 피함
+        if (startAt !== null) {
+          body.scheduledAt = fromLocalDateTimeInputValue(resolvedStartAt)
+        }
+        if (endAt !== null) {
+          body.endAt = fromLocalDateTimeInputValue(resolvedEndAt)
+        }
         return raidApi.updateCitizenRaid(id!, body)
+      }
+
+      const body: {
+        title: string
+        description: string
+        locationName: string
+        locationLat: number
+        locationLng: number
+        scheduledAt: string
+        endAt: string
+        capacity: number
+      } = {
+        ...baseBody,
+        scheduledAt: fromLocalDateTimeInputValue(resolvedStartAt),
+        endAt: fromLocalDateTimeInputValue(resolvedEndAt),
       }
       return isOfficial ? raidApi.createOfficialRaid(body) : raidApi.createUserRaid(body)
     },

@@ -74,7 +74,7 @@ function DeleteModal({
 export default function MyInfoPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { user, setUser, logout: storeLogout } = useAuthStore()
+  const { user, setUser, clearSession } = useAuthStore()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [profileImage, setProfileImage] = useState<string | null>(null)
@@ -140,21 +140,18 @@ export default function MyInfoPage() {
   })
 
   async function performLogout() {
-    const rt = useAuthStore.getState().refreshToken
-    if (rt) {
-      try {
-        await authApi.logout(rt)
-      } catch {
-        // Ignore server logout failure and clear local session anyway.
-      }
+    try {
+      await authApi.logout()
+    } catch {
+      // Ignore server logout failure and clear local session anyway.
     }
-    storeLogout()
+    clearSession()
   }
 
   const deleteMutation = useMutation({
     mutationFn: () => userApi.deleteAccount(),
     onSuccess: () => {
-      storeLogout()
+      clearSession()
       navigate(ROUTES.LOGIN, { replace: true })
     },
   })

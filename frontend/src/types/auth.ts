@@ -47,7 +47,6 @@ export interface AuthSession {
   userId: string
   user: User
   accessToken: string
-  refreshToken: string
   accessTokenExpiresAt: number
   isNewUser: boolean
   signupStatus: 'PROFILE_SETUP_REQUIRED' | 'ACTIVE'

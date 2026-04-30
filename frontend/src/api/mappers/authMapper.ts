@@ -15,7 +15,6 @@ export function toAuthSession(res: AuthSessionResponse): AuthSession {
       createdAt: new Date().toISOString(),
     },
     accessToken: res.accessToken,
-    refreshToken: res.refreshToken,
     accessTokenExpiresAt: Date.now() + res.expiresIn * 1000,
     isNewUser: res.isNewUser,
     signupStatus: res.signupStatus,
