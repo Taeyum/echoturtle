@@ -28,6 +28,7 @@ import java.time.Instant;
  *   <li>Refresh Token 검증 ({@link JwtTokenValidator#validateRefresh})</li>
  *   <li>사용자 조회 ({@link UserService#findById})</li>
  *   <li>새 Refresh Token 발급 + Lua 원자 rotation ({@link RefreshTokenStore#rotate})</li>
+ *   <li>REUSE_DETECTED 시 Lua 가 {@code rt:user:{userId}} Set SREM 및 {@code rt:family:user:{familyId}} reverse key DEL 까지 원자 수행 — 호출자 측 추가 정리 불필요</li>
  *   <li>REUSE_DETECTED / INVALID / FAMILY_NOT_FOUND 시 AUTH_009 예외 발생</li>
  * </ol>
  *
@@ -63,7 +64,7 @@ public class TokenRefreshUseCase {
 
         final IssuedRefresh newRt = this.issuer.issueRefresh(claims.sub(), claims.fid());
         final Duration ttl = Duration.between(Instant.now(), newRt.expiresAt());
-        final RotateResult result = this.rtStore.rotate(claims.fid(), claims.jti(), newRt.jti(), ttl);
+        final RotateResult result = this.rtStore.rotate(claims.fid(), claims.jti(), newRt.jti(), claims.sub(), ttl);
         switch (result) {
             case ROTATED:
                 // 정상 진행
