@@ -19,24 +19,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * 알림 Aggregate Root — {@code notifications} 테이블에 매핑되는 JPA 엔티티.
- *
- * <p>PK(id)는 호출자가 UUIDv7로 발급하여 전달한다.
- * payload에는 {@code "v"} 키가 자동으로 삽입된다.
- * 호출자가 {@code "v"} 키를 직접 포함하면 {@link IllegalArgumentException}을 던진다.</p>
- *
- * <p>dedupKey는 type별로 자동 생성된다:
- * <ul>
- *   <li>RAID_START → {@code RAID_START:{raidId}}</li>
- *   <li>RAID_END → {@code RAID_END:{raidId}}</li>
- *   <li>POINTS_EARNED → {@code POINTS_EARNED:RAID_COMPLETED:{raidId}}</li>
- *   <li>payload에 {@code raidId}가 없으면 null</li>
- * </ul>
- * </p>
- *
- * @since 2026-04-28
- */
 @Entity
 @Table(name = "notifications")
 @Getter
@@ -78,24 +60,6 @@ public class Notification {
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
-    /**
-     * 알림 인스턴스를 생성하는 factory 메서드.
-     *
-     * <p>payload에 {@code "v"} 키가 포함되어 있으면 {@link IllegalArgumentException}을 던진다.
-     * 내부에서 {@code payload.put("v", 1)}을 자동으로 수행한다.</p>
-     *
-     * @param id      UUIDv7로 발급된 알림 ID
-     * @param userId  수신자 사용자 ID
-     * @param type    알림 유형
-     * @param title   알림 제목
-     * @param body    알림 본문
-     * @param linkUrl 연결 URL (nullable)
-     * @param payload 추가 데이터 맵 (nullable — null이면 빈 맵으로 처리)
-     * @param clock   현재 시각 계산에 사용할 Clock
-     * @return 생성된 Notification 인스턴스
-     * @throws IllegalArgumentException payload에 {@code "v"} 키가 포함된 경우
-     * @since 2026-04-28
-     */
     public static Notification create(
             final UUID id,
             final UUID userId,
@@ -118,8 +82,6 @@ public class Notification {
         }
         mutablePayload.put("v", 1);
 
-        final String computedDedupKey = computeDedupKey(type, mutablePayload);
-
         final Notification notification = new Notification();
         notification.id = id;
         notification.userId = userId;
@@ -128,31 +90,33 @@ public class Notification {
         notification.body = body;
         notification.linkUrl = linkUrl;
         notification.payload = mutablePayload;
-        notification.dedupKey = computedDedupKey;
+        notification.dedupKey = computeDedupKey(type, mutablePayload);
         notification.readAt = null;
         notification.createdAt = OffsetDateTime.now(clock);
         return notification;
     }
 
-    /**
-     * 읽음 처리 시각을 기록한다.
-     *
-     * @param now 읽음 처리 시각
-     */
     public void markRead(final OffsetDateTime now) {
         this.readAt = Objects.requireNonNull(now, "now must not be null");
     }
 
     private static String computeDedupKey(final NotificationType type, final Map<String, Object> payload) {
         final Object raidIdObj = payload.get("raidId");
-        if (raidIdObj == null) {
-            return null;
-        }
-        final String raidId = raidIdObj.toString();
+        final Object participationIdObj = payload.get("participationId");
+        final Object reminderHoursObj = payload.get("reminderHours");
+        final String raidId = raidIdObj == null ? null : raidIdObj.toString();
+        final String participationId = participationIdObj == null ? null : participationIdObj.toString();
+        final String reminderHours = reminderHoursObj == null ? null : reminderHoursObj.toString();
+
         return switch (type) {
-            case RAID_START -> "RAID_START:" + raidId;
-            case RAID_END -> "RAID_END:" + raidId;
-            case POINTS_EARNED -> "POINTS_EARNED:RAID_COMPLETED:" + raidId;
+            case RAID_START_REMINDER -> raidId == null || reminderHours == null
+                    ? null
+                    : "RAID_START_REMINDER:" + raidId + ":" + reminderHours;
+            case RAID_START -> raidId == null ? null : "RAID_START:" + raidId;
+            case RAID_END -> raidId == null ? null : "RAID_END:" + raidId;
+            case RAID_CANCELLED -> raidId == null ? null : "RAID_CANCELLED:" + raidId;
+            case PARTICIPATION_APPROVED -> participationId == null ? null : "PARTICIPATION_APPROVED:" + participationId;
+            case POINTS_EARNED -> raidId == null ? null : "POINTS_EARNED:RAID_COMPLETED:" + raidId;
         };
     }
 }

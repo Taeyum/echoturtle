@@ -18,14 +18,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * 알림 토글 설정 조회·갱신 서비스.
- *
- * <p>사용자의 알림 토글 row가 없으면 lazy insert로 기본값을 생성한 후 조회·갱신을 수행한다.
- * lazy insert는 {@code ON CONFLICT DO NOTHING}으로 동시 호출에 안전하다.</p>
- *
- * @since 2026-04-28
- */
 @Slf4j
 @Service
 @Transactional(readOnly = true)
@@ -36,35 +28,16 @@ public class NotificationPreferenceService {
     private final NotificationPreferenceInsertRepository preferenceInsertRepository;
     private final Clock systemClock;
 
-    /**
-     * 사용자의 알림 토글 설정을 조회한다.
-     *
-     * <p>row가 없으면 기본값 row를 삽입한 후 반환한다.</p>
-     *
-     * @param userId 사용자 ID
-     * @return 알림 토글 설정 응답
-     * @since 2026-04-28
-     */
     @Transactional
     public NotificationPreferenceView get(final UUID userId) {
         Objects.requireNonNull(userId, "userId must not be null");
         final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         this.preferenceInsertRepository.insertDefaultIfAbsent(userId, now);
         final NotificationPreference preference = this.preferenceRepository.findById(userId)
-                .orElseThrow(() -> new IllegalStateException("알림 토글 설정 조회에 실패했습니다: userId=" + userId));
+                .orElseThrow(() -> new IllegalStateException("failed to load notification preferences: userId=" + userId));
         return NotificationPreferenceView.from(preference);
     }
 
-    /**
-     * 사용자의 알림 토글 설정을 부분 갱신한다.
-     *
-     * <p>row가 없으면 기본값 row를 삽입한 후 갱신한다.</p>
-     *
-     * @param userId 사용자 ID
-     * @param cmd    갱신할 필드와 값의 커맨드
-     * @return 갱신된 알림 토글 설정 응답
-     * @since 2026-04-28
-     */
     @Transactional
     public NotificationPreferenceView patch(final UUID userId, final NotificationPreferencePatchCommand cmd) {
         Objects.requireNonNull(userId, "userId must not be null");
@@ -73,7 +46,7 @@ public class NotificationPreferenceService {
         final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         this.preferenceInsertRepository.insertDefaultIfAbsent(userId, now);
         final NotificationPreference preference = this.preferenceRepository.findById(userId)
-                .orElseThrow(() -> new IllegalStateException("알림 토글 설정 조회에 실패했습니다: userId=" + userId));
+                .orElseThrow(() -> new IllegalStateException("failed to load notification preferences: userId=" + userId));
 
         final NotificationPreference.PreferenceSnapshot before = preference.snapshot();
         applyPatch(preference, cmd, now);
@@ -86,41 +59,39 @@ public class NotificationPreferenceService {
         return NotificationPreferenceView.from(preference);
     }
 
-    /**
-     * 사용자의 레이드 종료 알림 수신 여부를 반환한다.
-     *
-     * <p>preference row가 없으면 기본값(true)을 삽입한 후 반환한다.</p>
-     *
-     * @param userId 사용자 ID
-     * @return 레이드 종료 알림 수신 여부
-     * @since 2026-04-28
-     */
     @Transactional
-    public boolean isRaidEndEnabled(final UUID userId) {
-        Objects.requireNonNull(userId, "userId must not be null");
-        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
-        this.preferenceInsertRepository.insertDefaultIfAbsent(userId, now);
-        return this.preferenceRepository.findById(userId)
-                .map(NotificationPreference::isRaidEndEnabled)
-                .orElse(true);
+    public boolean isRaidStartEnabled(final UUID userId) {
+        return this.findOrDefault(userId, NotificationPreference::isRaidStartEnabled);
     }
 
-    /**
-     * 사용자의 포인트 적립 알림 수신 여부를 반환한다.
-     *
-     * <p>preference row가 없으면 기본값(true)을 삽입한 후 반환한다.</p>
-     *
-     * @param userId 사용자 ID
-     * @return 포인트 적립 알림 수신 여부
-     * @since 2026-04-28
-     */
+    @Transactional
+    public boolean isRaidCancelledEnabled(final UUID userId) {
+        return this.findOrDefault(userId, NotificationPreference::isRaidCancelledEnabled);
+    }
+
+    @Transactional
+    public boolean isParticipationApprovedEnabled(final UUID userId) {
+        return this.findOrDefault(userId, NotificationPreference::isParticipationApprovedEnabled);
+    }
+
     @Transactional
     public boolean isPointsEarnedEnabled(final UUID userId) {
+        return this.findOrDefault(userId, NotificationPreference::isPointsEarnedEnabled);
+    }
+
+    @Transactional
+    public boolean isRaidEndEnabled(final UUID userId) {
+        return this.findOrDefault(userId, NotificationPreference::isRaidEndEnabled);
+    }
+
+    private boolean findOrDefault(
+            final UUID userId,
+            final java.util.function.Function<NotificationPreference, Boolean> extractor) {
         Objects.requireNonNull(userId, "userId must not be null");
         final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         this.preferenceInsertRepository.insertDefaultIfAbsent(userId, now);
         return this.preferenceRepository.findById(userId)
-                .map(NotificationPreference::isPointsEarnedEnabled)
+                .map(extractor)
                 .orElse(true);
     }
 
@@ -129,9 +100,11 @@ public class NotificationPreferenceService {
             final NotificationPreferencePatchCommand cmd,
             final OffsetDateTime now) {
         for (final Map.Entry<NotificationPreferenceField, Boolean> entry : cmd.changes().entrySet()) {
-            final Boolean value = Objects.requireNonNull(entry.getValue(), "변경 값은 null일 수 없습니다");
+            final Boolean value = Objects.requireNonNull(entry.getValue(), "patch value must not be null");
             switch (entry.getKey()) {
                 case RAID_START -> entity.changeRaidStartEnabled(value, now);
+                case RAID_CANCELLED -> entity.changeRaidCancelledEnabled(value, now);
+                case PARTICIPATION_APPROVED -> entity.changeParticipationApprovedEnabled(value, now);
                 case POINTS_EARNED -> entity.changePointsEarnedEnabled(value, now);
                 case RAID_END -> entity.changeRaidEndEnabled(value, now);
                 case WEB_PUSH -> entity.changeWebPushEnabled(value, now);

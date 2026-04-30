@@ -17,6 +17,7 @@ import kr.echoturtle.monolithicapp.engagement.event.ParticipationAppliedEvent;
 import kr.echoturtle.monolithicapp.engagement.event.ParticipationVerifiedEvent;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
+import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import kr.echoturtle.monolithicapp.user.application.UserService;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +56,7 @@ public class ParticipationService {
     private final UuidV7Generator uuidV7Generator;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactionTemplate;
+    private final NotificationProducerPort notificationProducerPort;
 
     /**
      * 레이드 참여를 신청한다.
@@ -191,6 +193,11 @@ public class ParticipationService {
         this.events.publishEvent(new ParticipationVerifiedEvent(
                 participation.getId(), participation.getRaidId(), participation.getUserId(),
                 participation.getActorStateAtCreation(), req.verifiedAt()));
+        this.notificationProducerPort.createParticipationApproved(
+                participation.getId(),
+                participation.getRaidId(),
+                participation.getUserId()
+        );
 
         final UserResponse user = this.userService.findById(participation.getUserId());
         log.info("QR 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());

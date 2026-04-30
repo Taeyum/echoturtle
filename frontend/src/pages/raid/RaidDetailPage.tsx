@@ -77,6 +77,7 @@ export default function RaidDetailPage() {
       }
     },
     enabled: !!id,
+    refetchInterval: showChat ? 5000 : false,
   })
 
   const isHost = !!raid?.hostUserId && !!currentUserId && raid.hostUserId === currentUserId
@@ -85,9 +86,20 @@ export default function RaidDetailPage() {
   const participation = useRaidParticipation(id ?? '')
   const applyMutation = participation.apply
 
-  const hostQrQuery = useQuery<HostQrSession>({
+  const hostQrQuery = useQuery<HostQrSession | null>({
     queryKey: ['raid', id, 'host-qr'],
-    queryFn: () => raidApi.getHostQrSession(id!).then((r) => r.data),
+    queryFn: async () => {
+      try {
+        const response = await raidApi.getHostQrSession(id!)
+        return response.data
+      } catch (error) {
+        const status = (error as { response?: { status?: number } }).response?.status
+        if (status === 422) {
+          return null
+        }
+        throw error
+      }
+    },
     enabled: !!id && !!raid && isHost && raid.status === 'ACTIVE',
     retry: false,
   })

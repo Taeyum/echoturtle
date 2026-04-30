@@ -150,14 +150,14 @@ function RaidCard({
         ) : (
           <button
             onClick={onApply}
-            disabled={isApplied}
+            disabled={isApplied || isHost}
             className={`flex-1 rounded-2xl py-2.5 text-[12px] font-bold ${
-              isApplied
+              isApplied || isHost
                 ? 'bg-slate-100 text-slate-400'
                 : 'border border-white/45 bg-white/75 text-slate-600'
             }`}
           >
-            {isApplied ? '참여 신청 완료' : '참여 신청하기'}
+            {isHost ? '주최 중' : isApplied ? '참여 신청 완료' : '참여 신청하기'}
           </button>
         )}
         <button

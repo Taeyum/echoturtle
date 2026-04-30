@@ -9,6 +9,8 @@ import kr.echoturtle.monolithicapp.chatmedia.infrastructure.persistence.ChatMess
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.engagement.application.RaidQueryService;
+import kr.echoturtle.monolithicapp.engagement.domain.Raid;
+import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.user.application.UserService;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
@@ -66,7 +68,7 @@ public class ChatMessageService {
         Objects.requireNonNull(senderId, "senderId는 필수입니다");
         Objects.requireNonNull(content, "content는 필수입니다");
 
-        validateRaidExists(raidId);
+        validateRaidIsActive(raidId);
 
         final UserResponse sender = this.userService.findById(senderId);
         final String nickname = resolveNickname(sender);
@@ -137,6 +139,14 @@ public class ChatMessageService {
     private void validateRaidExists(final UUID raidId) {
         if (!this.raidQueryService.existsById(raidId)) {
             throw new BusinessException(ChatErrorCode.CHAT_RAID_NOT_FOUND);
+        }
+    }
+
+    private void validateRaidIsActive(final UUID raidId) {
+        final Raid raid = this.raidQueryService.findById(raidId)
+                .orElseThrow(() -> new BusinessException(ChatErrorCode.CHAT_RAID_NOT_FOUND));
+        if (raid.getStatus() != RaidStatus.ACTIVE) {
+            throw new BusinessException(ChatErrorCode.CHAT_RAID_NOT_ACTIVE);
         }
     }
 

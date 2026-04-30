@@ -1,4 +1,10 @@
-export type NotificationApiType = 'RAID_START' | 'RAID_END' | 'POINTS_EARNED'
+export type NotificationApiType =
+  | 'RAID_START_REMINDER'
+  | 'RAID_START'
+  | 'RAID_END'
+  | 'RAID_CANCELLED'
+  | 'PARTICIPATION_APPROVED'
+  | 'POINTS_EARNED'
 
 export interface NotificationDto {
   notificationId: string
@@ -32,6 +38,8 @@ export interface ReadAllResponse {
 
 export interface NotificationPreferenceResponse {
   raidStartEnabled: boolean
+  raidCancelledEnabled: boolean
+  participationApprovedEnabled: boolean
   pointsEarnedEnabled: boolean
   raidEndEnabled: boolean
   webPushEnabled: boolean
@@ -40,6 +48,8 @@ export interface NotificationPreferenceResponse {
 
 export type NotificationPreferencePatchRequest = Partial<{
   raidStartEnabled: boolean
+  raidCancelledEnabled: boolean
+  participationApprovedEnabled: boolean
   pointsEarnedEnabled: boolean
   raidEndEnabled: boolean
   webPushEnabled: boolean
@@ -59,7 +69,13 @@ export interface PushSubscriptionResponse {
   message: string
 }
 
-export type NotificationType = 'raid_start' | 'raid_end' | 'points_earned'
+export type NotificationType =
+  | 'raid_start_reminder'
+  | 'raid_start'
+  | 'raid_end'
+  | 'raid_cancelled'
+  | 'participation_approved'
+  | 'points_earned'
 
 export interface NotificationViewModel {
   id: string

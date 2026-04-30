@@ -44,6 +44,8 @@ const seedNotifications: NotificationDto[] = [
 const notifications = [...seedNotifications]
 let preference: NotificationPreferenceResponse = {
   raidStartEnabled: true,
+  raidCancelledEnabled: true,
+  participationApprovedEnabled: true,
   pointsEarnedEnabled: true,
   raidEndEnabled: false,
   webPushEnabled: false,

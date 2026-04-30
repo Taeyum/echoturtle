@@ -25,7 +25,15 @@ public interface NotificationProducerPort {
      * @param participantUserId 알림 수신 대상 참여자 사용자 ID
      * @since 2026-04-28
      */
+    void createRaidStartReminder(UUID raidId, UUID participantUserId, int reminderHours);
+
+    void createRaidStart(UUID raidId, UUID participantUserId);
+
     void createRaidEnd(UUID raidId, UUID participantUserId);
+
+    void createRaidCancelled(UUID raidId, UUID participantUserId);
+
+    void createParticipationApproved(UUID participationId, UUID raidId, UUID userId);
 
     /**
      * 포인트 적립 알림을 생성한다.
