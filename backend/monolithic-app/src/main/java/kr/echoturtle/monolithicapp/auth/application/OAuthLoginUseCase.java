@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.auth.application;
 
 import kr.echoturtle.monolithicapp.auth.api.dto.AuthSessionResponse;
 import kr.echoturtle.monolithicapp.auth.api.dto.OAuthLoginRequest;
+import kr.echoturtle.monolithicapp.auth.application.dto.OAuthLoginResult;
 import kr.echoturtle.monolithicapp.auth.event.UserPromotedEvent;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.IssuedRefresh;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtKeyProperties;
@@ -53,17 +54,20 @@ public class OAuthLoginUseCase {
     private final JwtKeyProperties jwtKeyProperties;
 
     /**
-     * OAuth 콜백을 처리하여 인증 세션 응답을 반환한다.
+     * OAuth 콜백을 처리하여 로그인 결과를 반환한다.
+     *
+     * <p>반환된 {@link OAuthLoginResult#newRefreshToken()} 은 Cookie 부착 전용이며
+     * 응답 body 에 포함하지 않는다. Controller 는 {@link OAuthLoginResult#response()} 만 body 로 직렬화한다.</p>
      *
      * @param provider           OAuth provider 식별자 (대소문자 무관)
      * @param req                OAuth 콜백 요청 (authorizationCode, redirectUri)
      * @param currentGuestUserId 현재 세션의 게스트 사용자 ID (게스트 세션 없으면 null)
-     * @return 발급된 토큰과 사용자 정보를 포함한 세션 응답
+     * @return 세션 응답 DTO 와 새 Refresh Token 을 포함한 로그인 결과
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 지원하지 않는 provider 또는 OAuth 교환 실패 시
      * @since 2026-04-23
      */
-    public AuthSessionResponse login(final String provider, final OAuthLoginRequest req,
-                                     final UUID currentGuestUserId) {
+    public OAuthLoginResult login(final String provider, final OAuthLoginRequest req,
+                                  final UUID currentGuestUserId) {
         // 1. provider 검증 + token exchange (외부 HTTP — 트랜잭션 밖에서 수행)
         final OAuthClient client = this.registry.resolve(provider);
         final OAuthUserInfo info = client.exchange(req.authorizationCode(), req.redirectUri());
@@ -99,11 +103,12 @@ public class OAuthLoginUseCase {
         final List<String> requiredActions = "PROFILE_SETUP_REQUIRED".equals(signupStatus)
                 ? List.of("SET_NICKNAME") : List.of();
 
-        return new AuthSessionResponse(
+        final AuthSessionResponse sessionResponse = new AuthSessionResponse(
                 user.id(), user,
-                access, refresh.token(), "Bearer", this.jwtKeyProperties.accessTtlSeconds(),
+                access, "Bearer", this.jwtKeyProperties.accessTtlSeconds(),
                 isNewUser, signupStatus, requiredActions,
                 new AuthSessionResponse.Profile(info.nickname(), info.provider()),
                 wasGuest);
+        return new OAuthLoginResult(sessionResponse, refresh.token(), wasGuest);
     }
 }

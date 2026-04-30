@@ -5,6 +5,7 @@ import kr.echoturtle.monolithicapp.auth.application.AuthClaimService;
 import kr.echoturtle.monolithicapp.auth.application.LogoutService;
 import kr.echoturtle.monolithicapp.auth.application.OAuthLoginUseCase;
 import kr.echoturtle.monolithicapp.auth.application.TokenRefreshUseCase;
+import kr.echoturtle.monolithicapp.auth.application.dto.TokenRefreshResult;
 import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.FetchMetadataCsrfFilter;
@@ -123,14 +124,17 @@ class CookieOnlyChannelRegressionTest {
             // Given
             given(refreshTokenCookieResolver.resolve(any())).willReturn(VALID_REFRESH_JWT);
             given(tokenRefreshUseCase.refresh(VALID_REFRESH_JWT))
-                    .willReturn(new TokenRefreshResponse(NEW_ACCESS_JWT, NEW_REFRESH_JWT, "Bearer", 3600L, false, false));
+                    .willReturn(new TokenRefreshResult(
+                            new TokenRefreshResponse(NEW_ACCESS_JWT, "Bearer", 3600L),
+                            NEW_REFRESH_JWT));
 
             // When & Then
             mockMvc.perform(post("/api/v1/auth/token/refresh")
                             .cookie(new jakarta.servlet.http.Cookie(AuthCookieFactory.REFRESH_COOKIE_NAME, VALID_REFRESH_JWT)))
                     .andExpect(status().isOk())
                     .andExpect(header().exists("Set-Cookie"))
-                    .andExpect(jsonPath("$.accessToken").value(NEW_ACCESS_JWT));
+                    .andExpect(jsonPath("$.accessToken").value(NEW_ACCESS_JWT))
+                    .andExpect(jsonPath("$.refreshToken").doesNotExist());
         }
     }
 

@@ -1,7 +1,7 @@
 package kr.echoturtle.monolithicapp.auth.application;
 
-import kr.echoturtle.monolithicapp.auth.api.dto.AuthSessionResponse;
 import kr.echoturtle.monolithicapp.auth.api.dto.OAuthLoginRequest;
+import kr.echoturtle.monolithicapp.auth.application.dto.OAuthLoginResult;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.IssuedRefresh;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtKeyProperties;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtTokenIssuer;
@@ -137,12 +137,13 @@ class OAuthLoginUseCaseTest {
                     .willReturn(new UserCreationOutcome.NewlyCreated(userResponse));
 
             // When
-            final AuthSessionResponse response =
-                    useCase.login(PROVIDER, buildRequest(), null);
+            final OAuthLoginResult result = useCase.login(PROVIDER, buildRequest(), null);
 
             // Then
-            assertThat(response.isNewUser()).isTrue();
-            assertThat(response.accessToken()).isEqualTo(ACCESS_TOKEN);
+            assertThat(result.response().isNewUser()).isTrue();
+            assertThat(result.response().accessToken()).isEqualTo(ACCESS_TOKEN);
+            assertThat(result.newRefreshToken()).isNotBlank();
+            assertThat(result.invalidateGuestSession()).isFalse();
             verify(userService).findOrCreateOrPromote(
                     eq(EMAIL), eq(NICKNAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull());
         }
@@ -167,12 +168,12 @@ class OAuthLoginUseCaseTest {
                     .willReturn(new UserCreationOutcome.PromotedFromGuest(userResponse));
 
             // When
-            final AuthSessionResponse response =
-                    useCase.login(PROVIDER, buildRequest(), guestUserId);
+            final OAuthLoginResult result = useCase.login(PROVIDER, buildRequest(), guestUserId);
 
             // Then
-            assertThat(response.isNewUser()).isTrue();
-            assertThat(response.invalidateGuestSession()).isTrue();
+            assertThat(result.response().isNewUser()).isTrue();
+            assertThat(result.invalidateGuestSession()).isTrue();
+            assertThat(result.newRefreshToken()).isNotBlank();
             verify(userService).findOrCreateOrPromote(
                     eq(EMAIL), eq(NICKNAME), eq(PROVIDER), eq(EXTERNAL_ID), eq(guestUserId));
         }
@@ -196,11 +197,12 @@ class OAuthLoginUseCaseTest {
                     .willReturn(new UserCreationOutcome.LoggedInExisting(userResponse));
 
             // When
-            final AuthSessionResponse response =
-                    useCase.login(PROVIDER, buildRequest(), null);
+            final OAuthLoginResult result = useCase.login(PROVIDER, buildRequest(), null);
 
             // Then
-            assertThat(response.isNewUser()).isFalse();
+            assertThat(result.response().isNewUser()).isFalse();
+            assertThat(result.invalidateGuestSession()).isFalse();
+            assertThat(result.newRefreshToken()).isNotBlank();
             verify(userService).findOrCreateOrPromote(
                     eq(EMAIL), eq(NICKNAME), eq(PROVIDER), eq(EXTERNAL_ID), isNull());
         }

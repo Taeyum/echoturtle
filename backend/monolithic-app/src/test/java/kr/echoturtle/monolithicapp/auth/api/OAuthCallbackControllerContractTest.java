@@ -5,6 +5,7 @@ import kr.echoturtle.monolithicapp.auth.application.AuthClaimService;
 import kr.echoturtle.monolithicapp.auth.application.LogoutService;
 import kr.echoturtle.monolithicapp.auth.application.OAuthLoginUseCase;
 import kr.echoturtle.monolithicapp.auth.application.TokenRefreshUseCase;
+import kr.echoturtle.monolithicapp.auth.application.dto.OAuthLoginResult;
 import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.FetchMetadataCsrfFilter;
@@ -102,20 +103,21 @@ class OAuthCallbackControllerContractTest {
         given(authCookieFactory.buildExpireGuestCookie()).willReturn(stubExpireGuestCookie);
     }
 
-    private static AuthSessionResponse stubSessionResponse(final UUID userId) {
+    private static OAuthLoginResult stubLoginResult(final UUID userId) {
         final UserResponse user = new UserResponse(
                 userId, "REGISTERED", "USER", null,
                 "test@example.com", "테스터", null, null, null,
                 OffsetDateTime.parse("2026-01-01T00:00:00Z")
         );
-        return new AuthSessionResponse(
+        final AuthSessionResponse response = new AuthSessionResponse(
                 userId, user,
-                "access-token-stub", "refresh-token-stub",
+                "access-token-stub",
                 "Bearer", 3600L,
                 false, "ACTIVE", List.of(),
                 new AuthSessionResponse.Profile("테스터", "KAKAO"),
                 false
         );
+        return new OAuthLoginResult(response, "refresh-token-stub", false);
     }
 
     // -----------------------------------------------------------------------
@@ -135,7 +137,7 @@ class OAuthCallbackControllerContractTest {
             // Given
             final UUID userId = UUID.randomUUID();
             given(oAuthLoginUseCase.login(eq("kakao"), any(), any()))
-                    .willReturn(stubSessionResponse(userId));
+                    .willReturn(stubLoginResult(userId));
 
             // When & Then
             mockMvc.perform(post(CALLBACK_PATH, "kakao")
@@ -143,7 +145,7 @@ class OAuthCallbackControllerContractTest {
                             .content(VALID_BODY))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.accessToken").isString())
-                    .andExpect(jsonPath("$.refreshToken").isString())
+                    .andExpect(jsonPath("$.refreshToken").doesNotExist())
                     .andExpect(jsonPath("$.tokenType").value("Bearer"))
                     .andExpect(jsonPath("$.userId").isString());
         }
@@ -154,7 +156,7 @@ class OAuthCallbackControllerContractTest {
             // Given
             final UUID userId = UUID.randomUUID();
             given(oAuthLoginUseCase.login(eq("kakao"), any(), any()))
-                    .willReturn(stubSessionResponse(userId));
+                    .willReturn(stubLoginResult(userId));
 
             // When & Then
             mockMvc.perform(post(CALLBACK_PATH, "kakao")
@@ -171,7 +173,7 @@ class OAuthCallbackControllerContractTest {
             // Given
             final UUID userId = UUID.randomUUID();
             given(oAuthLoginUseCase.login(eq("kakao"), any(), any()))
-                    .willReturn(stubSessionResponse(userId));
+                    .willReturn(stubLoginResult(userId));
 
             // When & Then
             mockMvc.perform(post(CALLBACK_PATH, "kakao")

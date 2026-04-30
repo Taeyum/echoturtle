@@ -6,6 +6,7 @@ import kr.echoturtle.monolithicapp.auth.application.AuthClaimService;
 import kr.echoturtle.monolithicapp.auth.application.LogoutService;
 import kr.echoturtle.monolithicapp.auth.application.OAuthLoginUseCase;
 import kr.echoturtle.monolithicapp.auth.application.TokenRefreshUseCase;
+import kr.echoturtle.monolithicapp.auth.application.dto.OAuthLoginResult;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
 import kr.echoturtle.monolithicapp.common.security.GuestPrincipal;
 import org.junit.jupiter.api.BeforeEach;
@@ -108,12 +109,11 @@ class AuthControllerOAuthCookieTest {
         return new OAuthLoginRequest("auth-code-xyz", "https://example.com/callback", null);
     }
 
-    private static AuthSessionResponse sessionResponse(final boolean invalidateGuest) {
-        return new AuthSessionResponse(
+    private static OAuthLoginResult loginResult(final boolean invalidateGuest) {
+        final AuthSessionResponse sessionResponse = new AuthSessionResponse(
                 UUID.randomUUID(),
                 null,
                 "access-token-stub",
-                DUMMY_REFRESH_JWT,
                 "Bearer",
                 3600L,
                 false,
@@ -122,6 +122,7 @@ class AuthControllerOAuthCookieTest {
                 new AuthSessionResponse.Profile("테스터", "KAKAO"),
                 invalidateGuest
         );
+        return new OAuthLoginResult(sessionResponse, DUMMY_REFRESH_JWT, invalidateGuest);
     }
 
     // -----------------------------------------------------------------------
@@ -140,7 +141,7 @@ class AuthControllerOAuthCookieTest {
         void oauthCallback_attachesRefreshCookie_onSuccessfulLogin() {
             // Given
             given(oauthLogin.login(anyString(), any(), any()))
-                    .willReturn(sessionResponse(false));
+                    .willReturn(loginResult(false));
 
             // When
             authController.oauthCallback("kakao", loginRequest(), null, mockResponse);
@@ -157,7 +158,7 @@ class AuthControllerOAuthCookieTest {
             // Given
             final GuestPrincipal guestPrincipal = new GuestPrincipal(UUID.randomUUID(), UUID.randomUUID());
             given(oauthLogin.login(anyString(), any(), any()))
-                    .willReturn(sessionResponse(true));
+                    .willReturn(loginResult(true));
 
             // When
             authController.oauthCallback("kakao", loginRequest(), guestPrincipal, mockResponse);
@@ -173,15 +174,17 @@ class AuthControllerOAuthCookieTest {
         @DisplayName("신규 회원 가입 시에도 REFRESH_TOKEN cookie 헤더가 1건 부착된다")
         void oauthCallback_attachesRefreshCookie_forNewSignup() {
             // Given
-            final AuthSessionResponse newUserResponse = new AuthSessionResponse(
+            final AuthSessionResponse newUserSessionResponse = new AuthSessionResponse(
                     UUID.randomUUID(), null,
-                    "access-token-new", DUMMY_REFRESH_JWT,
+                    "access-token-new",
                     "Bearer", 3600L,
                     true, "PROFILE_SETUP_REQUIRED", List.of(),
                     new AuthSessionResponse.Profile("신규유저", "GOOGLE"),
                     false
             );
-            given(oauthLogin.login(anyString(), any(), any())).willReturn(newUserResponse);
+            final OAuthLoginResult newUserResult = new OAuthLoginResult(
+                    newUserSessionResponse, DUMMY_REFRESH_JWT, false);
+            given(oauthLogin.login(anyString(), any(), any())).willReturn(newUserResult);
 
             // When
             authController.oauthCallback("google", loginRequest(), null, mockResponse);
@@ -198,18 +201,18 @@ class AuthControllerOAuthCookieTest {
     // -----------------------------------------------------------------------
 
     /**
-     * 동일 사용자 재로그인 시 Set-Cookie 중복 부착이 발생하지 않음을 검증한다.
+     * 응답 body 에 refreshToken 키 부재 + accessToken 키 존재를 검증한다.
      */
     @Nested
-    @DisplayName("edge case — 재로그인 시 Set-Cookie 중복 방지")
+    @DisplayName("edge case — 응답 body refreshToken 키 부재 + accessToken 키 존재")
     class EdgeCase {
 
         @Test
-        @DisplayName("동일 사용자 재로그인 시 Set-Cookie 헤더가 정확히 1건만 부착된다")
+        @DisplayName("재로그인 시 Set-Cookie 헤더가 정확히 1건만 부착된다")
         void oauthCallback_doesNotDuplicateRefreshCookie_onRepeatLogin() {
             // Given — 이미 인증된 사용자의 재로그인 (게스트 promote 없음)
             given(oauthLogin.login(anyString(), any(), any()))
-                    .willReturn(sessionResponse(false));
+                    .willReturn(loginResult(false));
 
             // When — 동일 요청을 1회 수행 (중복 Set-Cookie는 컨트롤러 외부에서 발생하지 않음을 검증)
             authController.oauthCallback("kakao", loginRequest(), null, mockResponse);
@@ -220,6 +223,23 @@ class AuthControllerOAuthCookieTest {
                     .as("재로그인 시 REFRESH_TOKEN Set-Cookie는 정확히 1건이어야 한다")
                     .hasSize(1);
             assertThat(cookies.get(0)).contains("REFRESH_TOKEN");
+        }
+
+        @Test
+        @DisplayName("oauthCallback 응답 body 에 accessToken 이 존재하고 refreshToken 이 없다")
+        void oauthCallback_responseBody_hasAccessToken_noRefreshToken() {
+            // Given
+            given(oauthLogin.login(anyString(), any(), any()))
+                    .willReturn(loginResult(false));
+
+            // When
+            final var result = authController.oauthCallback("kakao", loginRequest(), null, mockResponse);
+
+            // Then — AccessToken 은 ADR-1 출구 형상에 따라 body 유지
+            assertThat(result.getBody()).isNotNull();
+            assertThat(result.getBody().accessToken()).isEqualTo("access-token-stub");
+            // refreshToken 필드가 record 에 존재하지 않으므로 컴파일 타임 보장
+            // (authSessionResponse.refreshToken() 호출 시 컴파일 에러 발생)
         }
     }
 

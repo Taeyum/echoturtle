@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.auth.application;
 
 import kr.echoturtle.monolithicapp.auth.api.dto.TokenRefreshResponse;
+import kr.echoturtle.monolithicapp.auth.application.dto.TokenRefreshResult;
 import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.IssuedRefresh;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtKeyProperties;
@@ -48,12 +49,15 @@ public class TokenRefreshUseCase {
     /**
      * Refresh Token을 검증하고 Access/Refresh Token을 갱신한다.
      *
+     * <p>반환된 {@link TokenRefreshResult#newRefreshToken()} 은 Cookie 부착 전용이며
+     * 응답 body 에 포함하지 않는다. Controller 는 {@link TokenRefreshResult#response()} 만 body 로 직렬화한다.</p>
+     *
      * @param refreshToken 갱신에 사용할 Refresh JWT 문자열
-     * @return 새로 발급된 토큰 쌍 응답
+     * @return 갱신된 Access Token 응답 DTO 와 새 Refresh Token 을 포함한 결과
      * @throws BusinessException rotation 실패(재사용 감지, 유효하지 않은 토큰, family 부재) 시 (AUTH_009)
      * @since 2026-04-23
      */
-    public TokenRefreshResponse refresh(final String refreshToken) {
+    public TokenRefreshResult refresh(final String refreshToken) {
         final RefreshClaims claims = this.validator.validateRefresh(refreshToken);
         final UserResponse user = this.userService.findById(claims.sub());
 
@@ -74,8 +78,8 @@ public class TokenRefreshUseCase {
         }
         final String newAccess = this.issuer.issueAccess(
                 user.id(), user.role(), user.accountState(), user.guestId());
-        return new TokenRefreshResponse(
-                newAccess, newRt.token(), "Bearer", this.jwtKeyProperties.accessTtlSeconds(),
-                false, false);
+        final TokenRefreshResponse response = new TokenRefreshResponse(
+                newAccess, "Bearer", this.jwtKeyProperties.accessTtlSeconds());
+        return new TokenRefreshResult(response, newRt.token());
     }
 }
