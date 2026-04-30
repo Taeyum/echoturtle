@@ -38,6 +38,9 @@ import java.util.List;
  *   <li>{@link GuestSessionFilter} → 쿠키 GUEST_SESSION 해석 후 SecurityContext 주입.</li>
  *   <li>{@link JwtAuthFilter} → Authorization Bearer 헤더 해석 후 SecurityContext 주입.</li>
  *   <li>공개 엔드포인트는 명시적으로 permitAll, 그 외는 authenticated.</li>
+ *   <li>{@code @EnableMethodSecurity} → 메서드 레벨 {@code @PreAuthorize("hasRole('SUPER_ADMIN')")}
+ *       형태 권한 표현식을 활성화한다. {@link UserAuthentication} 이 {@code ROLE_{role}} 접두사를
+ *       자동 부여하므로 {@code hasRole(...)} 표현식은 접두사 없는 role 명만 사용한다.</li>
  * </ul>
  *
  * @since 2026-04-22
