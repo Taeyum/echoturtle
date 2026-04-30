@@ -1,16 +1,12 @@
 package kr.echoturtle.monolithicapp.auth.api;
 
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import kr.echoturtle.monolithicapp.auth.api.dto.AuthSessionResponse;
 import kr.echoturtle.monolithicapp.auth.api.dto.ClaimResponse;
-import kr.echoturtle.monolithicapp.auth.api.dto.LogoutRequest;
 import kr.echoturtle.monolithicapp.auth.api.dto.OAuthLoginRequest;
-import kr.echoturtle.monolithicapp.auth.api.dto.TokenRefreshRequest;
 import kr.echoturtle.monolithicapp.auth.api.dto.TokenRefreshResponse;
 import kr.echoturtle.monolithicapp.auth.application.AuthClaimService;
 import kr.echoturtle.monolithicapp.auth.application.LogoutService;
@@ -39,7 +35,6 @@ import java.util.UUID;
  *   <li>POST /api/v1/auth/oauth/{provider}/callback — OAuth 콜백 처리 (게스트 promote 또는 신규 등록)</li>
  *   <li>POST /api/v1/auth/token/refresh — Access Token 갱신 (Refresh Token Rotation)</li>
  *   <li>DELETE /api/v1/auth/token/refresh — 로그아웃 canonical (Refresh Cookie path 정확 매칭)</li>
- *   <li>DELETE /api/v1/auth/sessions/current — 로그아웃 legacy alias (Cookie + body fallback)</li>
  *   <li>POST /api/v1/auth/guest/claim — USER 토큰 + 게스트 쿠키 동시 보유 시 자격 흡수</li>
  * </ul>
  *
@@ -57,18 +52,16 @@ public class AuthController {
     private final AuthClaimService claim;
     private final AuthCookieFactory cookieFactory;
     private final RefreshTokenCookieResolver refreshCookieResolver;
-    private final Counter legacyLogoutCounter;
 
     /**
-     * AuthController 를 생성하고 legacy logout 카운터를 등록한다.
+     * AuthController 를 생성한다.
      *
      * @param oauthLogin            OAuth 로그인 유스케이스
      * @param tokenRefresh          Access Token 갱신 유스케이스
      * @param logout                로그아웃 서비스
      * @param claim                 게스트 자격 흡수 서비스
      * @param cookieFactory         쿠키 조립 팩토리
-     * @param refreshCookieResolver Refresh Token Cookie/body 추출기
-     * @param meterRegistry         Micrometer 레지스트리
+     * @param refreshCookieResolver Refresh Token Cookie 추출기
      */
     public AuthController(
             final OAuthLoginUseCase oauthLogin,
@@ -76,17 +69,13 @@ public class AuthController {
             final LogoutService logout,
             final AuthClaimService claim,
             final AuthCookieFactory cookieFactory,
-            final RefreshTokenCookieResolver refreshCookieResolver,
-            final MeterRegistry meterRegistry) {
+            final RefreshTokenCookieResolver refreshCookieResolver) {
         this.oauthLogin = oauthLogin;
         this.tokenRefresh = tokenRefresh;
         this.logout = logout;
         this.claim = claim;
         this.cookieFactory = cookieFactory;
         this.refreshCookieResolver = refreshCookieResolver;
-        this.legacyLogoutCounter = Counter.builder("auth.legacy_logout_endpoint_count")
-                .description("legacy DELETE /sessions/current 호출 횟수 — canonical 전환 진입 조건 검증용")
-                .register(meterRegistry);
     }
 
     /**
@@ -121,24 +110,21 @@ public class AuthController {
     /**
      * Refresh Token으로 Access Token을 갱신한다 (Refresh Token Rotation).
      *
-     * <p>Cookie 우선 → body fallback 순으로 Refresh Token을 추출한다.
-     * 둘 다 부재하면 {@link BusinessException}({@link AuthErrorCode#REFRESH_TOKEN_FORMAT})을 던진다.
+     * <p>Cookie 에서 Refresh Token 을 추출한다.
+     * Cookie 부재 시 {@link BusinessException}({@link AuthErrorCode#REFRESH_TOKEN_FORMAT})을 던진다.
      * 정상 회전 시 새 Refresh Token을 sliding TTL Set-Cookie로 응답에 부착한다.</p>
      *
-     * @param req     TokenRefreshRequest — null 허용 (Cookie 단독 채널 지원)
-     * @param httpReq Cookie 추출용 서블릿 요청
+     * @param httpReq  Cookie 추출용 서블릿 요청
      * @param response Set-Cookie 응답 헤더 처리용
      * @return 갱신된 토큰 응답 (TokenRefreshResponse)
-     * @throws BusinessException Cookie / body 모두 부재 시 REFRESH_TOKEN_FORMAT, 재사용 감지 시 REFRESH_TOKEN_REUSE
+     * @throws BusinessException Cookie 부재 시 REFRESH_TOKEN_FORMAT, 재사용 감지 시 REFRESH_TOKEN_REUSE
      * @since 2026-04-23
      */
     @PostMapping("/token/refresh")
     public ResponseEntity<TokenRefreshResponse> refresh(
-            @RequestBody(required = false) final TokenRefreshRequest req,
             final HttpServletRequest httpReq,
             final HttpServletResponse response) {
-        final String bodyToken = (req == null) ? null : req.refreshToken();
-        final String token = this.refreshCookieResolver.resolve(httpReq, bodyToken);
+        final String token = this.refreshCookieResolver.resolve(httpReq);
         if (token == null) {
             throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_FORMAT);
         }
@@ -164,43 +150,7 @@ public class AuthController {
     public ResponseEntity<Void> logoutCanonical(
             final HttpServletRequest httpReq,
             final HttpServletResponse response) {
-        final String token = this.refreshCookieResolver.resolve(httpReq, null);
-        if (token == null) {
-            return ResponseEntity.noContent().build();
-        }
-        try {
-            this.logout.logout(token);
-        } catch (BusinessException ex) {
-            response.addHeader("Set-Cookie", this.cookieFactory.buildExpireRefreshCookie().toString());
-            throw ex;
-        }
-        response.addHeader("Set-Cookie", this.cookieFactory.buildExpireRefreshCookie().toString());
-        return ResponseEntity.noContent().build();
-    }
-
-    /**
-     * legacy 로그아웃 엔드포인트 — 기존 /sessions/current 호환성 유지.
-     *
-     * <p>호출마다 {@code auth.legacy_logout_endpoint_count} 카운터를 증가시켜
-     * canonical 전환 진입 조건을 모니터링한다.
-     * Cookie + body fallback 방식으로 Refresh Token을 추출하며,
-     * 양쪽 모두 부재 시 idempotent 처리(204 반환)한다.</p>
-     *
-     * @param req      LogoutRequest (refreshToken, null 허용)
-     * @param httpReq  Cookie 추출용 서블릿 요청
-     * @param response Set-Cookie 만료 헤더 부착용 서블릿 응답
-     * @return 204 No Content
-     * @throws BusinessException Refresh Token 형식·서명·만료 오류 시 (만료 쿠키 부착 후 전파)
-     * @since 2026-04-29
-     */
-    @DeleteMapping("/sessions/current")
-    public ResponseEntity<Void> logoutCurrent(
-            @RequestBody(required = false) final LogoutRequest req,
-            final HttpServletRequest httpReq,
-            final HttpServletResponse response) {
-        this.legacyLogoutCounter.increment();
-        final String bodyToken = (req == null) ? null : req.refreshToken();
-        final String token = this.refreshCookieResolver.resolve(httpReq, bodyToken);
+        final String token = this.refreshCookieResolver.resolve(httpReq);
         if (token == null) {
             return ResponseEntity.noContent().build();
         }

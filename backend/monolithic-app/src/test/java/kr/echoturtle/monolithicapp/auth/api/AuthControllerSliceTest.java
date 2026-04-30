@@ -22,7 +22,6 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -52,7 +51,6 @@ import org.springframework.test.web.servlet.MockMvc;
 )
 @Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class,
         RefreshTokenCookieResolver.class, AuthControllerSliceTest.SliceTestConfig.class})
-@TestPropertySource(properties = {"auth.cookie.enabled=true"})
 class AuthControllerSliceTest {
 
     /**
