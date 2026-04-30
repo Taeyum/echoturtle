@@ -83,10 +83,29 @@ public class S3ClientConfig {
                 .credentialsProvider(credentials)
                 .serviceConfiguration(serviceConfig);
 
-        if (this.props.endpoint() != null && !this.props.endpoint().isBlank()) {
-            builder.endpointOverride(URI.create(this.props.endpoint()));
+        final URI presignerEndpoint = this.resolvePresignerEndpoint();
+        if (presignerEndpoint != null) {
+            builder.endpointOverride(presignerEndpoint);
         }
 
         return builder.build();
+    }
+
+    /**
+     * 브라우저가 실제 접근 가능한 Presigned URL host를 우선 사용한다.
+     *
+     * <p>dev 환경에서는 애플리케이션이 Docker 내부 host(minio:9000)로 MinIO에 붙더라도,
+     * 브라우저는 해당 내부 DNS를 해석할 수 없다. presign 단계는 요청 Host가 서명에 포함되므로
+     * 프런트에서 host만 치환하면 403(Signature mismatch)가 발생한다. 따라서 presigner 자체가
+     * 외부 접근용 publicUrl 기준으로 URL을 서명해야 한다.</p>
+     */
+    private URI resolvePresignerEndpoint() {
+        if (this.props.publicUrl() != null && !this.props.publicUrl().isBlank()) {
+            return URI.create(this.props.publicUrl());
+        }
+        if (this.props.endpoint() != null && !this.props.endpoint().isBlank()) {
+            return URI.create(this.props.endpoint());
+        }
+        return null;
     }
 }

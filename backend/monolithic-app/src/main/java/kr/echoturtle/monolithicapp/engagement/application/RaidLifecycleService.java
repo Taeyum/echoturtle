@@ -9,6 +9,7 @@ import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import kr.echoturtle.monolithicapp.engagement.dto.CreateRaidRequest;
+import kr.echoturtle.monolithicapp.engagement.dto.CitizenRecordDetailResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.RaidResponse;
@@ -18,6 +19,8 @@ import kr.echoturtle.monolithicapp.engagement.event.RaidCompletedEvent;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
 import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
+import kr.echoturtle.monolithicapp.user.application.UserService;
+import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -62,6 +65,7 @@ public class RaidLifecycleService {
     private final ApplicationEventPublisher events;
     private final NotificationProducerPort notificationProducerPort;
     private final RaidAutoCompletionService raidAutoCompletionService;
+    private final UserService userService;
 
     /**
      * 레이드 ID로 단건을 조회한다.
@@ -96,7 +100,7 @@ public class RaidLifecycleService {
      * @throws BusinessException 레이드 미존재(ENG_001), COMPLETED 아닌 상태(ENG_001), 유형 불일치(ENG_001)
      * @since 2026-04-23
      */
-    public RaidResponse findCompletedById(final UUID raidId, final RaidType type) {
+    public CitizenRecordDetailResponse findCompletedById(final UUID raidId, final RaidType type) {
         Objects.requireNonNull(raidId, "raidId must not be null");
         Objects.requireNonNull(type, "type must not be null");
         final Raid raid = this.raidRepository.findById(raidId)
@@ -105,7 +109,22 @@ public class RaidLifecycleService {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
         }
         final long count = this.singleCount(raidId);
-        return RaidResponse.from(raid, (int) count, this.resolveNickname(raid.getCreatorId()));
+        final List<Participation> participations = this.participationRepository.findByRaidIdAndStatusIn(raidId, ACTIVE_STATUSES);
+        final Map<UUID, UserResponse> usersById = this.userService.findByIdIn(
+                participations.stream().map(Participation::getUserId).toList()
+        );
+        final List<CitizenRecordDetailResponse.ParticipantItem> participants = participations.stream()
+                .map(participation -> CitizenRecordDetailResponse.ParticipantItem.from(
+                        participation,
+                        usersById.get(participation.getUserId())
+                ))
+                .toList();
+        return CitizenRecordDetailResponse.from(
+                raid,
+                (int) count,
+                this.resolveNickname(raid.getCreatorId()),
+                participants
+        );
     }
 
     /**

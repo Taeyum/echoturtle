@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { recordApi } from '@/api/record'
+import { participationApi } from '@/api/participation'
 import { buildRoute } from '@/constants/routes'
-import { MapPin } from 'lucide-react'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { Check, MapPin } from 'lucide-react'
 import type { PagedResponse, RecordListItem } from '@/types'
+import type { ParticipationPage } from '@/types/participation'
 import backgroundPng from '@/assets/background.png'
 import turtleDefaultImage from '@/assets/turtle_default.png'
 
@@ -38,6 +41,8 @@ const listItem = {
 export default function RecordListPage() {
   const navigate = useNavigate()
   const [tab, setTab] = useState<'official' | 'user'>('official')
+  const [onlyMine, setOnlyMine] = useState(false)
+  const currentUserId = useAuthStore((s) => s.user?.id ?? s.user?.userId ?? null)
 
   const { data: officialData, isLoading: loadingOfficial } = useQuery<PagedResponse<RecordListItem>>({
     queryKey: ['record', 'official'],
@@ -49,10 +54,39 @@ export default function RecordListPage() {
     queryFn: () => recordApi.getCitizenRecords({ page: 0, size: 50 }),
   })
 
-  const officialRaids = officialData?.items ?? []
-  const userRaids = userData?.items ?? []
+  const { data: myHistory } = useQuery<{ data: ParticipationPage }>({
+    queryKey: ['participation', 'my-history', currentUserId],
+    queryFn: () => participationApi.getMyHistory({ page: 0, size: 200 }),
+    enabled: !!currentUserId,
+  })
+
+  const officialRaids = useMemo(
+    () => [...(officialData?.items ?? [])].sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt)),
+    [officialData?.items],
+  )
+  const userRaids = useMemo(
+    () => [...(userData?.items ?? [])].sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt)),
+    [userData?.items],
+  )
+  const myCitizenRaidIds = useMemo(() => {
+    const items = myHistory?.data.items ?? []
+    return new Set(
+      items
+        .filter((item) => item.status !== 'CANCELLED' && item.raid.type === 'CITIZEN')
+        .map((item) => item.raidId),
+    )
+  }, [myHistory?.data.items])
   const isLoading = tab === 'official' ? loadingOfficial : loadingUser
-  const raids = tab === 'official' ? officialRaids : userRaids
+  const filteredUserRaids = useMemo(() => {
+    if (!onlyMine || !currentUserId) {
+      return userRaids
+    }
+
+    return userRaids.filter((raid) =>
+      raid.hostUserId === currentUserId || myCitizenRaidIds.has(raid.raidId),
+    )
+  }, [currentUserId, myCitizenRaidIds, onlyMine, userRaids])
+  const raids = tab === 'official' ? officialRaids : filteredUserRaids
 
   const totalCollected = officialRaids.reduce((s, r) => s + r.collectedCount, 0)
   const officialParticipants = officialRaids.reduce((s, r) => s + r.participantCount, 0)
@@ -175,6 +209,29 @@ export default function RecordListPage() {
           </button>
         ))}
       </div>
+
+      {tab === 'user' && currentUserId && (
+        <div className="mx-4 mt-3">
+          <button
+            type="button"
+            onClick={() => setOnlyMine((prev) => !prev)}
+            className="flex w-full items-center gap-3 rounded-[18px] border border-white/40 bg-white/52 px-4 py-3 text-left shadow-[0_12px_28px_rgba(15,23,42,0.05)] transition-all"
+          >
+            <span
+              className={`flex h-5 w-5 items-center justify-center rounded-md border transition-all ${
+                onlyMine
+                  ? 'border-primary-500 bg-primary-500 text-white'
+                  : 'border-slate-300 bg-white text-transparent'
+              }`}
+            >
+              <Check size={12} strokeWidth={3} />
+            </span>
+            <span className={`text-[12px] font-bold ${onlyMine ? 'text-primary-700' : 'text-slate-500'}`}>
+              내가 참여한 클린업만 보기
+            </span>
+          </button>
+        </div>
+      )}
 
       <div className="relative z-10 flex-1 px-4 pb-24 pt-3">
         <AnimatePresence mode="wait">

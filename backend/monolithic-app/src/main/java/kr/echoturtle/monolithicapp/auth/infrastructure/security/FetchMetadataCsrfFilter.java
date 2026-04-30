@@ -48,6 +48,8 @@ public class FetchMetadataCsrfFilter extends OncePerRequestFilter {
     private static final String HEADER_ORIGIN = "Origin";
     private static final String VALUE_SAME_ORIGIN = "same-origin";
     private static final String VALUE_SAME_SITE = "same-site";
+    private static final String OAUTH_CALLBACK_PATH_PREFIX = "/api/v1/auth/oauth/";
+    private static final String OAUTH_CALLBACK_PATH_SUFFIX = "/callback";
 
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
 
@@ -98,6 +100,11 @@ public class FetchMetadataCsrfFilter extends OncePerRequestFilter {
     protected void doFilterInternal(final HttpServletRequest request,
                                     final HttpServletResponse response,
                                     final FilterChain chain) throws ServletException, IOException {
+        if (isOAuthCallback(request)) {
+            chain.doFilter(request, response);
+            return;
+        }
+
         // 1. SAFE method — 통과
         if (SAFE_METHODS.contains(request.getMethod())) {
             chain.doFilter(request, response);
@@ -142,6 +149,13 @@ public class FetchMetadataCsrfFilter extends OncePerRequestFilter {
 
         this.rejectRequest(request, response,
                 "Sec-Fetch-Site 부재, Origin 불일치 또는 부재 — " + origin);
+    }
+
+    private static boolean isOAuthCallback(final HttpServletRequest request) {
+        final String uri = request.getRequestURI();
+        return "POST".equals(request.getMethod())
+                && uri.startsWith(OAUTH_CALLBACK_PATH_PREFIX)
+                && uri.endsWith(OAUTH_CALLBACK_PATH_SUFFIX);
     }
 
     /**

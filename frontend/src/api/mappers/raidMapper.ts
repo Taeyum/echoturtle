@@ -25,6 +25,20 @@ export interface RawRaidResponse {
   cancelledAt?: string
   creatorId?: string
   creatorNickname?: string | null
+  participants?: Array<{
+    participationId: string
+    raidId: string
+    userId: string
+    user: {
+      id: string
+      accountState: 'GUEST' | 'REGISTERED'
+      role: string | null
+      nickname: string
+    }
+    actorStateAtCreation: 'GUEST' | 'REGISTERED'
+    status: 'APPLIED' | 'VERIFIED' | 'COMPLETED' | 'CANCELLED'
+    verifiedAt: string | null
+  }>
 }
 
 function toSafeNumber(value: number | null | undefined) {
@@ -66,7 +80,8 @@ export function toCitizenRecordDetail(raw: RawRaidResponse): CitizenRecordDetail
     scheduledAt: raw.scheduledAt,
     participantCount: toSafeNumber(raw.currentParticipants),
     hostUserId: raw.creatorId ?? undefined,
-    participants: [],
+    hostNickname: raw.creatorNickname ?? undefined,
+    participants: raw.participants ?? [],
   }
 }
 

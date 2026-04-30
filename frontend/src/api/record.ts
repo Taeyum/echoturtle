@@ -1,6 +1,7 @@
 import { apiClient } from './client'
 import { toPagedResponse, type PageResponse } from './mappers/pageMapper'
 import { toCitizenRecordDetail, toRaid, type RawRaidResponse } from './mappers/raidMapper'
+import { fromApiVisibility, toApiVisibility } from './mappers/visibilityMapper'
 import type {
   ChatPhotoResponse,
   HeatmapDetailResponse,
@@ -15,6 +16,13 @@ interface ChatPhotoPresignedResponse {
   objectKey: string
   uploadUrl: string
   expiresIn: number
+}
+
+interface RawChatPhotoResponse {
+  photoId: string
+  imageUrl: string
+  visibility: 'PUBLIC' | 'RAID_ONLY'
+  uploadedAt: string
 }
 
 interface RawShareResponse {
@@ -47,6 +55,7 @@ export const recordApi = {
               participantCount: raid.participantCount,
               collectedCount: raid.collectedCount,
               uncollectedCount: raid.uncollectedCount,
+              hostUserId: raid.hostUserId,
               hostNickname: raid.hostNickname,
             }
           }),
@@ -72,6 +81,7 @@ export const recordApi = {
               participantCount: raid.participantCount,
               collectedCount: raid.collectedCount,
               uncollectedCount: raid.uncollectedCount,
+              hostUserId: raid.hostUserId,
               hostNickname: raid.hostNickname,
             }
           }),
@@ -87,7 +97,17 @@ export const recordApi = {
     apiClient.get<HeatmapDetailResponse>(`/heatmaps/${raidId}`, { params }),
 
   getRaidPhotos: (raidId: string) =>
-    apiClient.get<{ photos: ChatPhotoResponse[] }>(`/chat/raids/${raidId}/photos`),
+    apiClient
+      .get<{ photos: RawChatPhotoResponse[] }>(`/chat/raids/${raidId}/photos`)
+      .then((r) => ({
+        ...r,
+        data: {
+          photos: r.data.photos.map((photo) => ({
+            ...photo,
+            visibility: fromApiVisibility(photo.visibility),
+          })),
+        },
+      })),
 
   getShareCard: (participationId: string) =>
     apiClient.get<RawShareResponse>(`/participations/${participationId}/share-card`).then((r) => ({
@@ -116,7 +136,7 @@ export const recordApi = {
       `/chat/raids/${raidId}/photos/presigned`,
       {
         contentType: file.type || 'application/octet-stream',
-        visibility,
+        visibility: toApiVisibility(visibility),
       },
     )
 
@@ -130,11 +150,14 @@ export const recordApi = {
       throw new Error('PHOTO_UPLOAD_FAILED')
     }
 
-    const { data: confirmed } = await apiClient.post<ChatPhotoResponse>(
+    const { data: confirmed } = await apiClient.post<RawChatPhotoResponse>(
       `/chat/raids/${raidId}/photos/${presigned.photoId}/confirm`,
       { objectKey: presigned.objectKey },
     )
 
-    return confirmed
+    return {
+      ...confirmed,
+      visibility: fromApiVisibility(confirmed.visibility),
+    } satisfies ChatPhotoResponse
   },
 }

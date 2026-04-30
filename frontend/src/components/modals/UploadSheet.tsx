@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Camera, Globe, Lock, CheckCircle2 } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -12,11 +12,18 @@ const IMAGE_ACCEPT_WITH_HEIC = `${IMAGE_ACCEPT_BASE},image/heic,image/heif`
 interface Props {
   open: boolean
   raidId: string
+  allowParticipantOnly?: boolean
   onClose: () => void
   onSuccess?: () => void
 }
 
-export default function UploadSheet({ open, raidId, onClose, onSuccess }: Props) {
+export default function UploadSheet({
+  open,
+  raidId,
+  allowParticipantOnly = true,
+  onClose,
+  onSuccess,
+}: Props) {
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -24,6 +31,12 @@ export default function UploadSheet({ open, raidId, onClose, onSuccess }: Props)
   const [file, setFile] = useState<File | null>(null)
   const [visibility, setVisibility] = useState<Visibility>('PUBLIC')
   const [done, setDone] = useState(false)
+
+  useEffect(() => {
+    if (!allowParticipantOnly && visibility === 'PARTICIPANTS_ONLY') {
+      setVisibility('PUBLIC')
+    }
+  }, [allowParticipantOnly, visibility])
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const nextFile = e.target.files?.[0]
@@ -60,11 +73,11 @@ export default function UploadSheet({ open, raidId, onClose, onSuccess }: Props)
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-black/50 z-50 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-[2px]"
             onClick={handleClose}
           />
 
-          <div className="fixed inset-x-0 bottom-0 z-50 flex justify-center" onClick={(e) => e.stopPropagation()}>
+          <div className="fixed inset-x-0 bottom-0 z-[70] flex justify-center" onClick={(e) => e.stopPropagation()}>
             <motion.div
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', stiffness: 340, damping: 32 }}
@@ -141,24 +154,45 @@ export default function UploadSheet({ open, raidId, onClose, onSuccess }: Props)
                         <p className="text-[13px] font-extrabold text-gray-700 mb-2">공개 설정</p>
                         <div className="grid grid-cols-2 gap-2">
                           {([
-                            { value: 'PUBLIC' as Visibility, label: '전체 공개', desc: '모든 사용자가 볼 수 있어요', Icon: Globe },
-                            { value: 'PARTICIPANTS_ONLY' as Visibility, label: '참여자만', desc: '이 클린업 참여자만 볼 수 있어요', Icon: Lock },
-                          ] as const).map(({ value, label, desc, Icon }) => (
+                            { value: 'PUBLIC' as Visibility, label: '전체 공개', desc: '모든 사용자가 볼 수 있어요', Icon: Globe, disabled: false },
+                            {
+                              value: 'PARTICIPANTS_ONLY' as Visibility,
+                              label: '참여자만',
+                              desc: allowParticipantOnly
+                                ? '이 클린업 참여자만 볼 수 있어요'
+                                : '이 클린업 참여자만 선택할 수 있어요',
+                              Icon: Lock,
+                              disabled: !allowParticipantOnly,
+                            },
+                          ] as const).map(({ value, label, desc, Icon, disabled }) => (
                             <button
                               key={value}
-                              onClick={() => setVisibility(value)}
+                              type="button"
+                              onClick={() => {
+                                if (!disabled) setVisibility(value)
+                              }}
+                              disabled={disabled}
                               className={`p-3.5 rounded-xl border-2 text-left transition-all ${
+                                disabled
+                                  ? 'cursor-not-allowed border-gray-100 bg-gray-50 opacity-55'
+                                  : ''
+                              } ${
                                 visibility === value
                                   ? 'border-primary-500 bg-primary-50'
                                   : 'border-gray-100 bg-white'
                               }`}
                             >
-                              <Icon size={16} className={visibility === value ? 'text-primary-600 mb-1.5' : 'text-gray-400 mb-1.5'} />
-                              <p className={`text-[12px] font-extrabold ${visibility === value ? 'text-primary-700' : 'text-gray-700'}`}>{label}</p>
+                              <Icon size={16} className={visibility === value && !disabled ? 'text-primary-600 mb-1.5' : 'text-gray-400 mb-1.5'} />
+                              <p className={`text-[12px] font-extrabold ${visibility === value && !disabled ? 'text-primary-700' : 'text-gray-700'}`}>{label}</p>
                               <p className="text-[10px] font-medium text-gray-400 mt-0.5 leading-snug">{desc}</p>
                             </button>
                           ))}
                         </div>
+                        {!allowParticipantOnly && (
+                          <p className="mt-2 text-[11px] font-medium text-amber-600">
+                            참여자 전용 사진은 실제 참여자로 등록된 계정만 조회할 수 있어요.
+                          </p>
+                        )}
                       </div>
 
                       {mutation.isError && (

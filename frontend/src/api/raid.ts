@@ -2,6 +2,7 @@ import { apiClient } from './client'
 import { uploadApi } from './upload'
 import { toPagedResponse, type PageResponse } from './mappers/pageMapper'
 import { toRaid, type RawRaidResponse } from './mappers/raidMapper'
+import { fromApiVisibility } from './mappers/visibilityMapper'
 import type { HostQrSession, Raid, HeatmapPoint, PagedResponse } from '@/types'
 
 export interface ChatMessageListResponse {
@@ -31,7 +32,7 @@ export interface ChatMessageResponse {
 
 export interface ChatPhotoPresignedRequest {
   contentType: string
-  visibility: 'PUBLIC' | 'PARTICIPANTS_ONLY'
+  visibility: 'PUBLIC' | 'RAID_ONLY'
 }
 
 export interface ChatPhotoPresignedResponse {
@@ -48,7 +49,7 @@ export interface ConfirmChatPhotoBody {
 export interface ChatPhotoResponse {
   photoId: string
   imageUrl: string
-  visibility: 'PUBLIC' | 'PARTICIPANTS_ONLY'
+  visibility: 'PUBLIC' | 'RAID_ONLY'
   uploadedAt: string
 }
 
@@ -182,5 +183,13 @@ export const raidApi = {
     apiClient.post<ChatPhotoPresignedResponse>(`/chat/raids/${raidId}/photos/presigned`, body),
 
   confirmChatPhotoUpload: (raidId: string, photoId: string, body: ConfirmChatPhotoBody) =>
-    apiClient.post<ChatPhotoResponse>(`/chat/raids/${raidId}/photos/${photoId}/confirm`, body),
+    apiClient
+      .post<ChatPhotoResponse>(`/chat/raids/${raidId}/photos/${photoId}/confirm`, body)
+      .then((r) => ({
+        ...r,
+        data: {
+          ...r.data,
+          visibility: fromApiVisibility(r.data.visibility),
+        },
+      })),
 }

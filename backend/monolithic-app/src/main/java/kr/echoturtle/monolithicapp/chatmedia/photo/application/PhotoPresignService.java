@@ -9,6 +9,8 @@ import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.crosscut.s3.S3PresignedUrlIssuer;
 import kr.echoturtle.monolithicapp.crosscut.s3.S3PresignedUrlIssuer.PresignedUploadUrl;
+import kr.echoturtle.monolithicapp.engagement.domain.Raid;
+import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +43,7 @@ public class PhotoPresignService {
 
     private final PhotoRepository photoRepository;
     private final RaidRepository raidRepository;
+    private final ParticipationRepository participationRepository;
     private final UuidV7Generator uuidV7Generator;
     private final S3PresignedUrlIssuer s3PresignedUrlIssuer;
 
@@ -75,9 +78,9 @@ public class PhotoPresignService {
             throw new BusinessException(ChatErrorCode.PHOTO_UNSUPPORTED_TYPE);
         }
 
-        if (!this.raidRepository.existsById(raidId)) {
-            throw new BusinessException(ChatErrorCode.CHAT_RAID_NOT_FOUND);
-        }
+        final Raid raid = this.raidRepository.findById(raidId)
+                .orElseThrow(() -> new BusinessException(ChatErrorCode.CHAT_RAID_NOT_FOUND));
+        validateUploadPermission(raid, uploaderId);
 
         final String photoId = this.uuidV7Generator.next().toString();
         final String extension = resolveExtension(contentType);
@@ -99,6 +102,15 @@ public class PhotoPresignService {
      * @return 파일 확장자 (jpg, png, webp)
      * @since 2026-04-23
      */
+    private void validateUploadPermission(final Raid raid, final UUID uploaderId) {
+        final boolean isHost = uploaderId.equals(raid.getCreatorId());
+        final boolean isParticipant = this.participationRepository.existsByRaidIdAndUserId(raid.getId(), uploaderId);
+
+        if (!isHost && !isParticipant) {
+            throw new BusinessException(ChatErrorCode.PHOTO_VISIBILITY_FORBIDDEN);
+        }
+    }
+
     private String resolveExtension(final String contentType) {
         return switch (contentType) {
             case "image/jpeg" -> "jpg";
