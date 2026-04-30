@@ -12,6 +12,8 @@ import kr.echoturtle.monolithicapp.auth.application.AuthClaimService;
 import kr.echoturtle.monolithicapp.auth.application.LogoutService;
 import kr.echoturtle.monolithicapp.auth.application.OAuthLoginUseCase;
 import kr.echoturtle.monolithicapp.auth.application.TokenRefreshUseCase;
+import kr.echoturtle.monolithicapp.auth.application.dto.OAuthLoginResult;
+import kr.echoturtle.monolithicapp.auth.application.dto.TokenRefreshResult;
 import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
@@ -99,12 +101,12 @@ public class AuthController {
             @AuthenticationPrincipal final Object principal,
             final HttpServletResponse response) {
         final UUID guestUserId = (principal instanceof GuestPrincipal gp) ? gp.userId() : null;
-        final AuthSessionResponse body = this.oauthLogin.login(provider, req, guestUserId);
-        response.addHeader("Set-Cookie", this.cookieFactory.buildRefreshCookie(body.refreshToken()).toString());
-        if (body.invalidateGuestSession()) {
+        final OAuthLoginResult result = this.oauthLogin.login(provider, req, guestUserId);
+        response.addHeader("Set-Cookie", this.cookieFactory.buildRefreshCookie(result.newRefreshToken()).toString());
+        if (result.invalidateGuestSession()) {
             response.addHeader("Set-Cookie", this.cookieFactory.buildExpireGuestCookie().toString());
         }
-        return ResponseEntity.ok(body);
+        return ResponseEntity.ok(result.response());
     }
 
     /**
@@ -128,10 +130,10 @@ public class AuthController {
         if (token == null) {
             throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_FORMAT);
         }
-        final TokenRefreshResponse body = this.tokenRefresh.refresh(token);
+        final TokenRefreshResult result = this.tokenRefresh.refresh(token);
         response.addHeader("Set-Cookie",
-                this.cookieFactory.buildRefreshCookie(body.refreshToken()).toString());
-        return ResponseEntity.ok(body);
+                this.cookieFactory.buildRefreshCookie(result.newRefreshToken()).toString());
+        return ResponseEntity.ok(result.response());
     }
 
     /**

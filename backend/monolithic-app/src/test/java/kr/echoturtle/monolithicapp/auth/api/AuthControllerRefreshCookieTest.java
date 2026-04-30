@@ -5,6 +5,7 @@ import kr.echoturtle.monolithicapp.auth.application.AuthClaimService;
 import kr.echoturtle.monolithicapp.auth.application.LogoutService;
 import kr.echoturtle.monolithicapp.auth.application.OAuthLoginUseCase;
 import kr.echoturtle.monolithicapp.auth.application.TokenRefreshUseCase;
+import kr.echoturtle.monolithicapp.auth.application.dto.TokenRefreshResult;
 import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
 import kr.echoturtle.monolithicapp.auth.infrastructure.security.AuthCookieFactory;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
@@ -96,9 +97,10 @@ class AuthControllerRefreshCookieTest {
     // 픽스처 헬퍼
     // -----------------------------------------------------------------------
 
-    private static TokenRefreshResponse stubRefreshResponse() {
-        return new TokenRefreshResponse(
-                NEW_ACCESS_TOKEN, NEW_REFRESH_TOKEN, "Bearer", 3600L, false, false);
+    private static TokenRefreshResult stubRefreshResult() {
+        final TokenRefreshResponse response = new TokenRefreshResponse(
+                NEW_ACCESS_TOKEN, "Bearer", 3600L);
+        return new TokenRefreshResult(response, NEW_REFRESH_TOKEN);
     }
 
     // -----------------------------------------------------------------------
@@ -117,7 +119,7 @@ class AuthControllerRefreshCookieTest {
         void refresh_setsCookieFromCookieChannel() {
             // Given
             given(refreshCookieResolver.resolve(any())).willReturn(COOKIE_TOKEN);
-            given(tokenRefresh.refresh(COOKIE_TOKEN)).willReturn(stubRefreshResponse());
+            given(tokenRefresh.refresh(COOKIE_TOKEN)).willReturn(stubRefreshResult());
 
             // When
             authController.refresh(mockRequest, mockResponse);
@@ -133,7 +135,7 @@ class AuthControllerRefreshCookieTest {
         void refresh_callsUseCaseWithCookieToken() {
             // Given
             given(refreshCookieResolver.resolve(any())).willReturn(COOKIE_TOKEN);
-            given(tokenRefresh.refresh(COOKIE_TOKEN)).willReturn(stubRefreshResponse());
+            given(tokenRefresh.refresh(COOKIE_TOKEN)).willReturn(stubRefreshResult());
 
             // When
             authController.refresh(mockRequest, mockResponse);
@@ -148,25 +150,27 @@ class AuthControllerRefreshCookieTest {
     // -----------------------------------------------------------------------
 
     /**
-     * 응답 body refreshToken 필드 유지 여부를 검증한다.
+     * 응답 body 에 accessToken 키 존재 + refreshToken 키 부재를 검증한다.
      */
     @Nested
-    @DisplayName("edge case — 응답 body refreshToken 필드 호환성")
+    @DisplayName("edge case — 응답 body accessToken 존재 + refreshToken 키 부재")
     class EdgeCase {
 
         @Test
-        @DisplayName("응답 body 의 refreshToken 필드가 기존 클라이언트 호환성을 위해 유지된다")
-        void refresh_responseBodyContainsRefreshToken() {
+        @DisplayName("refresh 응답 body 에 accessToken 이 존재하고 refreshToken 필드가 없다")
+        void refresh_responseBody_hasAccessToken_noRefreshToken() {
             // Given
             given(refreshCookieResolver.resolve(any())).willReturn(COOKIE_TOKEN);
-            given(tokenRefresh.refresh(COOKIE_TOKEN)).willReturn(stubRefreshResponse());
+            given(tokenRefresh.refresh(COOKIE_TOKEN)).willReturn(stubRefreshResult());
 
             // When
             final var result = authController.refresh(mockRequest, mockResponse);
 
-            // Then
+            // Then — AccessToken 은 ADR-1 출구 형상에 따라 body 유지
             assertThat(result.getBody()).isNotNull();
-            assertThat(result.getBody().refreshToken()).isEqualTo(NEW_REFRESH_TOKEN);
+            assertThat(result.getBody().accessToken()).isEqualTo(NEW_ACCESS_TOKEN);
+            // refreshToken 필드가 record 에 존재하지 않으므로 컴파일 타임 보장
+            // (tokenRefreshResponse.refreshToken() 호출 시 컴파일 에러 발생)
         }
     }
 
