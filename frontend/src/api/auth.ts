@@ -33,11 +33,6 @@ export const authApi = {
   refresh: (config?: InternalAxiosRequestConfig) =>
     apiClient.post<TokenRefreshResponse>('/auth/token/refresh', undefined, config),
 
-  refreshLegacy: (
-    body: { refreshToken: string },
-    config?: InternalAxiosRequestConfig,
-  ) => apiClient.post<TokenRefreshResponse>('/auth/token/refresh', body, config),
-
   logout: () =>
     apiClient.delete<void>('/auth/token/refresh'),
 

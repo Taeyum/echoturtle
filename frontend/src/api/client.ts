@@ -91,17 +91,6 @@ apiClient.interceptors.response.use(
       const expiresAt = Date.now() + (data.expiresIn ?? 0) * 1000
       void expiresAt // 추후 useAuthStore 확장 시 사용
 
-      if (data.reuseDetected === true) {
-        useAuthStore.getState().clearSession()
-        const reuseErr = new ApiError(
-          401,
-          'AUTH_REFRESH_REUSE_DETECTED',
-          'Refresh token reuse detected',
-        )
-        processQueue(reuseErr, null)
-        return Promise.reject(reuseErr)
-      }
-
       useAuthStore.getState().setAccessToken(newToken)
       processQueue(null, newToken)
 
@@ -109,12 +98,13 @@ apiClient.interceptors.response.use(
       originalRequest.headers.Authorization = `Bearer ${newToken}`
       return apiClient(originalRequest)
     } catch (err) {
-      processQueue(err, null)
+      const parsedError = parseProblemDetail(err)
+      processQueue(parsedError, null)
       useAuthStore.getState().clearSession()
       if (typeof window !== 'undefined') {
         window.location.href = '/login'
       }
-      return Promise.reject(parseProblemDetail(err))
+      return Promise.reject(parsedError)
     } finally {
       isRefreshing = false
     }

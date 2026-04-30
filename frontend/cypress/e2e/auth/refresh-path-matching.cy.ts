@@ -36,11 +36,8 @@ describe('V2-4: Cookie path 정합', () => {
         },
         body: {
           accessToken: 'new-access-token',
-          refreshToken: REFRESH_COOKIE_VALUE,
           tokenType: 'Bearer',
           expiresIn: 3600,
-          reuseDetected: false,
-          invalidateGuestSession: false,
         },
       })
     }).as('refresh')

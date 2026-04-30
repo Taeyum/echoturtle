@@ -28,33 +28,8 @@ import BottomNav from '@/components/common/BottomNav'
 import GlobalHeader from '@/components/common/GlobalHeader'
 
 const AUTH_WAS_ACTIVE_KEY = 'auth-was-active'
-const LEGACY_REFRESH_TOKEN_KEY = 'refreshToken'
-
-async function migrateLegacyRefreshToken() {
-  const legacy = localStorage.getItem(LEGACY_REFRESH_TOKEN_KEY)
-  if (!legacy) return false
-
-  try {
-    const { data } = await authApi.refreshLegacy(
-      { refreshToken: legacy },
-      { _isBootstrap: true } as InternalAxiosRequestConfig,
-    )
-    useAuthStore.getState().setAccessToken(data.accessToken)
-    return true
-  } catch {
-    // Ignore legacy migration failures and continue with normal bootstrap flow.
-    return false
-  } finally {
-    localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY)
-  }
-}
 
 async function runBootstrap() {
-  const migrated = await migrateLegacyRefreshToken()
-  if (migrated) {
-    return
-  }
-
   const wasActive = localStorage.getItem(AUTH_WAS_ACTIVE_KEY) === 'true'
   if (!wasActive) {
     return
