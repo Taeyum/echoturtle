@@ -1,0 +1,38 @@
+package kr.echoturtle.monolithicapp.user.application;
+
+import kr.echoturtle.monolithicapp.user.domain.UserRole;
+import kr.echoturtle.monolithicapp.user.dto.UserResponse;
+
+import java.util.UUID;
+
+/**
+ * 관리자 전용 사용자 관리 서비스 인터페이스.
+ *
+ * <p>모든 메서드는 호출 전에 {@link AdminAuthorizationGuard#requireCurrentSuperAdmin} 으로
+ * requester 의 DB 현재 role 을 검증해야 한다.</p>
+ *
+ * @since 2026-04-30
+ */
+public interface UserAdminService {
+
+    /**
+     * 대상 사용자의 역할을 변경한다.
+     *
+     * <p>역할 변경은 PostgreSQL advisory transaction lock 으로 직렬화된다.
+     * SUPER_ADMIN 을 강등할 때 활성 SUPER_ADMIN 이 1명뿐이면 거부된다.</p>
+     *
+     * @param requesterId 요청자 사용자 ID (SUPER_ADMIN 여부를 DB 에서 재검증)
+     * @param targetId    역할을 변경할 대상 사용자 ID
+     * @param newRole     변경할 새 역할
+     * @return 변경 후 사용자 응답
+     * @throws kr.echoturtle.monolithicapp.common.error.BusinessException requesterId 가 현재 SUPER_ADMIN 이 아니면 COMMON_001
+     * @throws kr.echoturtle.monolithicapp.common.error.BusinessException requesterId == targetId 이면 ADMIN_USER_001
+     * @throws kr.echoturtle.monolithicapp.common.error.BusinessException targetId 가 존재하지 않으면 ADMIN_USER_006 (NOT_FOUND)
+     * @throws kr.echoturtle.monolithicapp.common.error.BusinessException target 이 익명화된 사용자이면 ADMIN_USER_004
+     * @throws kr.echoturtle.monolithicapp.common.error.BusinessException target 이 GUEST 또는 비등록 사용자이면 ADMIN_USER_002
+     * @throws kr.echoturtle.monolithicapp.common.error.BusinessException newRole 이 현재 role 과 동일하면 ADMIN_USER_003
+     * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 마지막 SUPER_ADMIN 을 강등하려 하면 ADMIN_USER_005
+     * @since 2026-04-30
+     */
+    UserResponse changeRole(UUID requesterId, UUID targetId, UserRole newRole);
+}
