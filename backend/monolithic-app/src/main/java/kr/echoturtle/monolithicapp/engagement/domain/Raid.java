@@ -91,11 +91,14 @@ public class Raid {
     @Column(name = "cancelled_at")
     private OffsetDateTime cancelledAt;
 
-    @Column(name = "active_qr_token", length = 255)
-    private String activeQrToken;
+    @Column(name = "active_qr_token_hash", length = 64)
+    private String activeQrTokenHash;
 
     @Column(name = "active_qr_issued_at")
     private OffsetDateTime activeQrIssuedAt;
+
+    @Column(name = "active_qr_expires_at")
+    private OffsetDateTime activeQrExpiresAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -203,12 +206,22 @@ public class Raid {
      * @throws IllegalStateException 현재 상태가 ACTIVE가 아닌 경우 (ENG_009)
      * @since 2026-04-29
      */
-    public void issueActiveQrToken(final String token, final OffsetDateTime issuedAt) {
+    public void issueActiveQrTokenHash(
+            final String tokenHash,
+            final OffsetDateTime issuedAt,
+            final OffsetDateTime expiresAt) {
         if (this.status != RaidStatus.ACTIVE) {
             throw new IllegalStateException("ENG_009");
         }
-        this.activeQrToken = token;
+        if (tokenHash == null || tokenHash.isBlank()) {
+            throw new IllegalArgumentException("tokenHash must not be blank");
+        }
+        if (issuedAt == null || expiresAt == null || !expiresAt.isAfter(issuedAt)) {
+            throw new IllegalArgumentException("expiresAt must be after issuedAt");
+        }
+        this.activeQrTokenHash = tokenHash;
         this.activeQrIssuedAt = issuedAt;
+        this.activeQrExpiresAt = expiresAt;
     }
 
     /**
@@ -217,8 +230,9 @@ public class Raid {
      * @since 2026-04-29
      */
     public void clearActiveQrToken() {
-        this.activeQrToken = null;
+        this.activeQrTokenHash = null;
         this.activeQrIssuedAt = null;
+        this.activeQrExpiresAt = null;
     }
 
     /**
@@ -228,8 +242,12 @@ public class Raid {
      * @return 일치 여부
      * @since 2026-04-29
      */
-    public boolean matchesActiveQrToken(final String token) {
-        return this.activeQrToken != null && this.activeQrToken.equals(token);
+    public boolean hasUsableActiveQrSessionAt(final OffsetDateTime now) {
+        return this.status == RaidStatus.ACTIVE
+                && this.activeQrTokenHash != null
+                && this.activeQrExpiresAt != null
+                && now != null
+                && now.isBefore(this.activeQrExpiresAt);
     }
 
     public boolean canActivateAt(final OffsetDateTime now) {

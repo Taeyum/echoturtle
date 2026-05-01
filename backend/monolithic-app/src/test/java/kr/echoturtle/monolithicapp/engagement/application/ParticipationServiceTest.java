@@ -77,6 +77,9 @@ class ParticipationServiceTest {
     @Mock
     private Clock systemClock;
 
+    @Mock
+    private QrTokenHasher qrTokenHasher;
+
     @InjectMocks
     private ParticipationService participationService;
 
@@ -263,12 +266,17 @@ class ParticipationServiceTest {
                 .title("QR 테스트")
                 .scheduledAt(OffsetDateTime.now().minusHours(1))
                 .build();
-        raid.issueActiveQrToken("active-token", OffsetDateTime.now().minusMinutes(1));
+        final Instant verifiedInstant = Instant.parse("2026-05-02T00:00:00Z");
+        final OffsetDateTime issuedAt = OffsetDateTime.ofInstant(verifiedInstant, ZoneOffset.UTC).minusMinutes(1);
+        raid.issueActiveQrTokenHash(
+                "active-token-hash",
+                issuedAt,
+                issuedAt.plusMinutes(30)
+        );
         final UserResponse user = new UserResponse(
                 userId, "REGISTERED", "USER", null, "user@example.com", "tester",
                 Instant.now(), null, Instant.now(), OffsetDateTime.now()
         );
-        final Instant verifiedInstant = Instant.parse("2026-05-02T00:00:00Z");
         final QrVerifyRequest request = new QrVerifyRequest("active-token");
 
         given(this.participationRepository.findById(participationId)).willReturn(java.util.Optional.of(participation));
@@ -278,6 +286,7 @@ class ParticipationServiceTest {
         given(this.userService.findById(userId)).willReturn(user);
         given(this.systemClock.instant()).willReturn(verifiedInstant);
         given(this.systemClock.getZone()).willReturn(ZoneOffset.UTC);
+        given(this.qrTokenHasher.matches("active-token", "active-token-hash")).willReturn(true);
 
         final ParticipationResponse response = this.participationService.verify(participationId, request);
 

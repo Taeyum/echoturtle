@@ -64,6 +64,7 @@ public class ParticipationService {
     private final NotificationProducerPort notificationProducerPort;
     private final TurtleExperienceService turtleExperienceService;
     private final Clock systemClock;
+    private final QrTokenHasher qrTokenHasher;
 
     /**
      * 레이드 참여를 신청한다.
@@ -180,19 +181,19 @@ public class ParticipationService {
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
         final Raid raid = this.raidRepository.findById(participation.getRaidId())
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+        final OffsetDateTime verifiedAt = OffsetDateTime.now(this.systemClock);
 
-        if (raid.getStatus() != RaidStatus.ACTIVE || raid.getActiveQrToken() == null) {
+        if (raid.getStatus() != RaidStatus.ACTIVE || raid.getActiveQrTokenHash() == null) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_ACTIVE_FOR_QR);
         }
-        if (!raid.matchesActiveQrToken(req.qrToken())) {
+        if (!raid.hasUsableActiveQrSessionAt(verifiedAt)
+                || !this.qrTokenHasher.matches(req.qrToken(), raid.getActiveQrTokenHash())) {
             throw new BusinessException(EngagementErrorCode.INVALID_QR_TOKEN);
         }
 
         if (this.participationRepository.existsByQrTokenUsed(req.qrToken())) {
             throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED);
         }
-
-        final OffsetDateTime verifiedAt = OffsetDateTime.now(this.systemClock);
 
         try {
             participation.markVerified(req.qrToken(), verifiedAt);

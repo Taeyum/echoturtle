@@ -23,12 +23,14 @@ import kr.echoturtle.monolithicapp.user.application.UserService;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.HashMap;
@@ -66,6 +68,11 @@ public class RaidLifecycleService {
     private final NotificationProducerPort notificationProducerPort;
     private final RaidAutoCompletionService raidAutoCompletionService;
     private final UserService userService;
+    private final QrTokenHasher qrTokenHasher;
+    private final Clock systemClock;
+
+    @Value("${qr.session.ttl-minutes:30}")
+    private long qrSessionTtlMinutes;
 
     /**
      * 레이드 ID로 단건을 조회한다.
@@ -206,10 +213,11 @@ public class RaidLifecycleService {
 
         this.raidAutoCompletionService.completeExpiredActiveRaid(raidId);
         final Raid raid = this.requireManagedRaid(raidId, actorId);
-        if (raid.getStatus() != RaidStatus.ACTIVE || raid.getActiveQrToken() == null) {
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (!raid.hasUsableActiveQrSessionAt(now)) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_ACTIVE_FOR_QR);
         }
-        return HostQrSessionResponse.from(raid);
+        return this.toHostQrSessionResponse(raid, null);
     }
 
     /**
@@ -325,16 +333,18 @@ public class RaidLifecycleService {
         Objects.requireNonNull(actorId, "actorId must not be null");
 
         final Raid raid = this.requireManagedRaidForUpdate(raidId, actorId);
-        final OffsetDateTime now = OffsetDateTime.now();
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         if (raid.isExpiredAt(now)) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
         }
         if (!raid.canActivateAt(now)) {
             throw new BusinessException(EngagementErrorCode.ACTIVATION_NOT_READY);
         }
+        final String rawToken = this.qrTokenHasher.generateRawToken();
+        final OffsetDateTime expiresAt = now.plusMinutes(this.qrSessionTtlMinutes);
         try {
             raid.activate(now);
-            raid.issueActiveQrToken(this.uuidV7Generator.next().toString(), now);
+            raid.issueActiveQrTokenHash(this.qrTokenHasher.hash(rawToken), now, expiresAt);
         } catch (IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
@@ -353,7 +363,7 @@ public class RaidLifecycleService {
 
         log.info("raid activated and start notifications created: raidId={}, actorId={}, notifiedParticipants={}",
                 raidId, actorId, notifiedParticipants);
-        return HostQrSessionResponse.from(raid);
+        return this.toHostQrSessionResponse(raid, rawToken);
     }
 
     /**
@@ -370,13 +380,15 @@ public class RaidLifecycleService {
         Objects.requireNonNull(actorId, "actorId must not be null");
 
         final Raid raid = this.requireManagedRaidForUpdate(raidId, actorId);
-        final OffsetDateTime now = OffsetDateTime.now();
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        final String rawToken = this.qrTokenHasher.generateRawToken();
+        final OffsetDateTime expiresAt = now.plusMinutes(this.qrSessionTtlMinutes);
         try {
-            raid.issueActiveQrToken(this.uuidV7Generator.next().toString(), now);
+            raid.issueActiveQrTokenHash(this.qrTokenHasher.hash(rawToken), now, expiresAt);
         } catch (IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_ACTIVE_FOR_QR, e);
         }
-        return HostQrSessionResponse.from(raid);
+        return this.toHostQrSessionResponse(raid, rawToken);
     }
 
     /**
@@ -508,6 +520,16 @@ public class RaidLifecycleService {
             throw new BusinessException(EngagementErrorCode.FORBIDDEN);
         }
         return raid;
+    }
+
+    private HostQrSessionResponse toHostQrSessionResponse(final Raid raid, final String rawToken) {
+        return new HostQrSessionResponse(
+                raid.getId(),
+                raid.getStatus().name(),
+                rawToken,
+                raid.getActiveQrIssuedAt(),
+                raid.getActiveQrExpiresAt()
+        );
     }
 
     private void validateScheduleWindow(final OffsetDateTime scheduledAt, final OffsetDateTime endAt) {

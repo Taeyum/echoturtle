@@ -6,6 +6,7 @@ import kr.echoturtle.monolithicapp.engagement.domain.Participation;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
+import kr.echoturtle.monolithicapp.engagement.application.QrTokenHasher;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
 import kr.echoturtle.monolithicapp.user.domain.User;
@@ -43,6 +44,9 @@ public class NotificationIntegrationFixtures {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private QrTokenHasher qrTokenHasher;
 
     /**
      * 검증된 REGISTERED 참여자와 ACTIVE 레이드 세트를 생성하고 반환한다.
@@ -140,7 +144,7 @@ public class NotificationIntegrationFixtures {
                 .build();
         raid.activate(OffsetDateTime.now());
         final String activeQrToken = "QR-ACTIVE-" + raid.getId();
-        raid.issueActiveQrToken(activeQrToken, OffsetDateTime.now());
+        this.issueActiveQrToken(raid, activeQrToken);
         this.raidRepository.save(raid);
 
         final UUID participantUserId = this.uuidV7Generator.next();
@@ -239,7 +243,7 @@ public class NotificationIntegrationFixtures {
                 .build();
         raid.activate(OffsetDateTime.now());
         final String activeQrToken = "QR-ACTIVE-" + raid.getId();
-        raid.issueActiveQrToken(activeQrToken, OffsetDateTime.now());
+        this.issueActiveQrToken(raid, activeQrToken);
         this.raidRepository.save(raid);
 
         final UUID participantUserId = this.uuidV7Generator.next();
@@ -377,4 +381,13 @@ public class NotificationIntegrationFixtures {
             Participation participation,
             String activeQrToken
     ) {}
+
+    private void issueActiveQrToken(final Raid raid, final String rawToken) {
+        final OffsetDateTime issuedAt = OffsetDateTime.now();
+        raid.issueActiveQrTokenHash(
+                this.qrTokenHasher.hash(rawToken),
+                issuedAt,
+                issuedAt.plusMinutes(30)
+        );
+    }
 }
