@@ -1,12 +1,13 @@
 package kr.echoturtle.monolithicapp.user.application;
 
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.common.error.CommonErrorCode;
 import kr.echoturtle.monolithicapp.user.application.port.RoleChangeTokenRevocationPort;
 import kr.echoturtle.monolithicapp.user.domain.AccountState;
 import kr.echoturtle.monolithicapp.user.domain.User;
 import kr.echoturtle.monolithicapp.user.domain.UserRole;
+import kr.echoturtle.monolithicapp.user.dto.RoleChangeResponse;
 import kr.echoturtle.monolithicapp.user.dto.UserSearchResponse;
-import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import kr.echoturtle.monolithicapp.user.error.UserAdminErrorCode;
 import kr.echoturtle.monolithicapp.user.error.UserErrorCode;
 import kr.echoturtle.monolithicapp.user.infrastructure.persistence.UserAdminLockRepository;
@@ -82,7 +83,7 @@ public class UserAdminServiceImpl implements UserAdminService {
      * @param requesterId 요청자 사용자 ID
      * @param targetId    대상 사용자 ID
      * @param newRole     변경할 새 역할
-     * @return 변경 후 사용자 응답
+     * @return 변경 결과 응답
      * @throws BusinessException requesterId 가 현재 SUPER_ADMIN 이 아니면 COMMON_001
      * @throws BusinessException requesterId == targetId 이면 ADMIN_USER_001
      * @throws BusinessException targetId 가 존재하지 않으면 ADMIN_USER_006 (NOT_FOUND)
@@ -93,7 +94,31 @@ public class UserAdminServiceImpl implements UserAdminService {
      */
     @Override
     @Transactional
-    public UserResponse changeRole(final UUID requesterId, final UUID targetId, final UserRole newRole) {
+    public RoleChangeResponse changeRole(final UUID requesterId, final UUID targetId, final String newRole) {
+        return changeRole(requesterId, targetId, parseRole(newRole));
+    }
+
+    /**
+     * 대상 사용자의 역할을 변경한다.
+     *
+     * <p>advisory transaction lock 을 먼저 획득하여 동시 role 변경을 직렬화한다.
+     * SUPER_ADMIN 강등 시 활성 REGISTERED SUPER_ADMIN 수가 1명 이하이면 거부한다.</p>
+     *
+     * @param requesterId 요청자 사용자 ID
+     * @param targetId    대상 사용자 ID
+     * @param newRole     변경할 새 역할
+     * @return 변경 결과 응답
+     * @throws BusinessException requesterId 가 현재 SUPER_ADMIN 이 아니면 COMMON_001
+     * @throws BusinessException requesterId == targetId 이면 ADMIN_USER_001
+     * @throws BusinessException targetId 가 존재하지 않으면 ADMIN_USER_006 (NOT_FOUND)
+     * @throws BusinessException target 이 익명화된 사용자이면 ADMIN_USER_004
+     * @throws BusinessException target 이 GUEST/비등록이면 ADMIN_USER_002
+     * @throws BusinessException newRole 이 현재 role 과 동일하면 ADMIN_USER_003
+     * @throws BusinessException 마지막 SUPER_ADMIN 을 강등하려 하면 ADMIN_USER_005
+     */
+    @Override
+    @Transactional
+    public RoleChangeResponse changeRole(final UUID requesterId, final UUID targetId, final UserRole newRole) {
         Objects.requireNonNull(requesterId, "requesterId");
         Objects.requireNonNull(targetId, "targetId");
         Objects.requireNonNull(newRole, "newRole");
@@ -137,21 +162,21 @@ public class UserAdminServiceImpl implements UserAdminService {
         // role 변경 후 대상 사용자 Refresh Token 폐기 (트랜잭션 commit 이후 실행)
         this.revocationPort.revokeAllForUserAfterCommit(targetId);
 
-        return toResponse(target);
+        return new RoleChangeResponse(
+                target.getId(),
+                target.getEmail(),
+                previousRole.name(),
+                newRole.name(),
+                true
+        );
     }
 
-    private UserResponse toResponse(final User user) {
-        return new UserResponse(
-                user.getId(),
-                user.getAccountState().name(),
-                user.getRole() != null ? user.getRole().name() : null,
-                user.getGuestId(),
-                user.getEmail(),
-                user.getNickname(),
-                user.getPromotedAt(),
-                user.getAnonymizedAt(),
-                user.getLastActiveAt(),
-                user.getCreatedAt()
-        );
+    private UserRole parseRole(final String newRole) {
+        final String normalized = Objects.requireNonNull(newRole, "newRole").trim();
+        try {
+            return UserRole.valueOf(normalized);
+        } catch (final IllegalArgumentException e) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_FAILED);
+        }
     }
 }

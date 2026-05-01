@@ -1,8 +1,8 @@
 package kr.echoturtle.monolithicapp.user.application;
 
 import kr.echoturtle.monolithicapp.user.domain.UserRole;
+import kr.echoturtle.monolithicapp.user.dto.RoleChangeResponse;
 import kr.echoturtle.monolithicapp.user.dto.UserSearchResponse;
-import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 
 import java.util.UUID;
 
@@ -41,7 +41,7 @@ public interface UserAdminService {
      * @param requesterId 요청자 사용자 ID (SUPER_ADMIN 여부를 DB 에서 재검증)
      * @param targetId    역할을 변경할 대상 사용자 ID
      * @param newRole     변경할 새 역할
-     * @return 변경 후 사용자 응답
+     * @return 변경 결과 응답
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException requesterId 가 현재 SUPER_ADMIN 이 아니면 COMMON_001
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException requesterId == targetId 이면 ADMIN_USER_001
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException targetId 가 존재하지 않으면 ADMIN_USER_006 (NOT_FOUND)
@@ -51,5 +51,18 @@ public interface UserAdminService {
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 마지막 SUPER_ADMIN 을 강등하려 하면 ADMIN_USER_005
      * @since 2026-04-30
      */
-    UserResponse changeRole(UUID requesterId, UUID targetId, UserRole newRole);
+    RoleChangeResponse changeRole(UUID requesterId, UUID targetId, String newRole);
+
+    /**
+     * 대상 사용자의 역할을 변경한다.
+     *
+     * <p>애플리케이션 내부 또는 테스트에서 이미 파싱된 role 을 전달할 때 사용한다.</p>
+     *
+     * @param requesterId 요청자 사용자 ID (SUPER_ADMIN 여부를 DB 에서 재검증)
+     * @param targetId    역할을 변경할 대상 사용자 ID
+     * @param newRole     변경할 새 역할
+     * @return 변경 결과 응답
+     * @since 2026-05-01
+     */
+    RoleChangeResponse changeRole(UUID requesterId, UUID targetId, UserRole newRole);
 }
