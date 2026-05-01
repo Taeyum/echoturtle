@@ -5,14 +5,18 @@ import kr.echoturtle.monolithicapp.user.application.port.RoleChangeTokenRevocati
 import kr.echoturtle.monolithicapp.user.domain.AccountState;
 import kr.echoturtle.monolithicapp.user.domain.User;
 import kr.echoturtle.monolithicapp.user.domain.UserRole;
+import kr.echoturtle.monolithicapp.user.dto.UserSearchResponse;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import kr.echoturtle.monolithicapp.user.error.UserAdminErrorCode;
+import kr.echoturtle.monolithicapp.user.error.UserErrorCode;
 import kr.echoturtle.monolithicapp.user.infrastructure.persistence.UserAdminLockRepository;
 import kr.echoturtle.monolithicapp.user.infrastructure.persistence.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -39,6 +43,35 @@ public class UserAdminServiceImpl implements UserAdminService {
     private final UserRepository userRepository;
     private final UserAdminLockRepository lockRepository;
     private final RoleChangeTokenRevocationPort revocationPort;
+
+    /**
+     * 이메일로 등록 사용자를 단건 검색한다.
+     *
+     * @param requesterId 요청자 사용자 ID
+     * @param email       검색할 이메일
+     * @return 검색된 사용자 역할 정보
+     * @throws BusinessException requesterId 가 현재 SUPER_ADMIN 이 아니면 COMMON_001
+     * @throws BusinessException 검색 대상이 없으면 USER_001
+     */
+    @Override
+    public UserSearchResponse searchByEmail(final UUID requesterId, final String email) {
+        Objects.requireNonNull(requesterId, "requesterId");
+        final String normalizedEmail = Objects.requireNonNull(email, "email").trim();
+
+        this.authorizationGuard.requireCurrentSuperAdmin(requesterId);
+
+        final User user = this.userRepository.findActiveByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+        if (user.getAccountState() != AccountState.REGISTERED || user.getRole() == null) {
+            throw new BusinessException(UserErrorCode.USER_NOT_FOUND);
+        }
+
+        final List<String> availableRoles = Arrays.stream(UserRole.values())
+                .filter(role -> role != user.getRole())
+                .map(UserRole::name)
+                .toList();
+        return new UserSearchResponse(user.getId(), user.getEmail(), user.getRole().name(), availableRoles);
+    }
 
     /**
      * 대상 사용자의 역할을 변경한다.
