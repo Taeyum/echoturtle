@@ -104,9 +104,11 @@ public class Notification {
         final Object raidIdObj = payload.get("raidId");
         final Object participationIdObj = payload.get("participationId");
         final Object reminderHoursObj = payload.get("reminderHours");
+        final Object sourceObj = payload.get("source");
         final String raidId = raidIdObj == null ? null : raidIdObj.toString();
         final String participationId = participationIdObj == null ? null : participationIdObj.toString();
         final String reminderHours = reminderHoursObj == null ? null : reminderHoursObj.toString();
+        final String source = sourceObj == null ? null : sourceObj.toString();
 
         return switch (type) {
             case RAID_START_REMINDER -> raidId == null || reminderHours == null
@@ -116,7 +118,7 @@ public class Notification {
             case RAID_END -> raidId == null ? null : "RAID_END:" + raidId;
             case RAID_CANCELLED -> raidId == null ? null : "RAID_CANCELLED:" + raidId;
             case PARTICIPATION_APPROVED -> participationId == null ? null : "PARTICIPATION_APPROVED:" + participationId;
-            case POINTS_EARNED -> raidId == null ? null : "POINTS_EARNED:RAID_COMPLETED:" + raidId;
+            case POINTS_EARNED -> raidId == null || source == null ? null : "POINTS_EARNED:" + source + ":" + raidId;
         };
     }
 }

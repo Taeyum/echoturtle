@@ -59,6 +59,9 @@ public class ActivityLog {
     @Column(length = 255)
     private String description;
 
+    @Column(name = "dedup_key", length = 255)
+    private String dedupKey;
+
     @Column(name = "occurred_at", nullable = false)
     private OffsetDateTime occurredAt;
 
@@ -75,6 +78,7 @@ public class ActivityLog {
      * @param earnedPoints       획득 포인트 (null 이면 0)
      * @param pointPolicyVersion 포인트 정책 버전
      * @param description        활동 설명
+     * @param dedupKey           중복 지급 방지 키
      * @param occurredAt         활동 발생 일시 (null 이면 현재 시각)
      * @since 2026-04-23
      */
@@ -87,6 +91,7 @@ public class ActivityLog {
             final Integer earnedPoints,
             final String pointPolicyVersion,
             final String description,
+            final String dedupKey,
             final OffsetDateTime occurredAt) {
         this.id = id;
         this.userId = userId;
@@ -95,6 +100,7 @@ public class ActivityLog {
         this.earnedPoints = earnedPoints != null ? earnedPoints : 0;
         this.pointPolicyVersion = pointPolicyVersion;
         this.description = description;
+        this.dedupKey = dedupKey;
         this.occurredAt = occurredAt != null ? occurredAt : OffsetDateTime.now();
         this.createdAt = OffsetDateTime.now();
     }

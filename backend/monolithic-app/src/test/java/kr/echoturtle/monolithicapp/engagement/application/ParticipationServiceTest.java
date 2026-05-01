@@ -2,14 +2,23 @@ package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.engagement.domain.ActorState;
+import kr.echoturtle.monolithicapp.engagement.domain.ActivityLog;
+import kr.echoturtle.monolithicapp.engagement.domain.ActivityType;
 import kr.echoturtle.monolithicapp.engagement.domain.Participation;
+import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
+import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.dto.MyParticipationResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.ParticipationResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.QrVerifyRequest;
+import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ActivityLogRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
+import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import kr.echoturtle.monolithicapp.user.application.UserService;
+import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,14 +30,17 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class ParticipationServiceTest {
@@ -38,6 +50,9 @@ class ParticipationServiceTest {
 
     @Mock
     private RaidRepository raidRepository;
+
+    @Mock
+    private ActivityLogRepository activityLogRepository;
 
     @Mock
     private UserService userService;
@@ -50,6 +65,12 @@ class ParticipationServiceTest {
 
     @Mock
     private TransactionTemplate transactionTemplate;
+
+    @Mock
+    private NotificationProducerPort notificationProducerPort;
+
+    @Mock
+    private TurtleExperienceService turtleExperienceService;
 
     @InjectMocks
     private ParticipationService participationService;
@@ -81,5 +102,180 @@ class ParticipationServiceTest {
         assertThat(response.content()).hasSize(1);
         assertThat(response.content().get(0).raid().raidId()).isEqualTo(raidId);
         then(this.raidRepository).should().findAllById(anyIterable());
+    }
+
+    @Test
+    @DisplayName("내 참여 이력은 신청/QR 경험치를 합산해서 반환한다")
+    void findMyParticipations_returnsAggregatedEarnedPoints() {
+        final UUID userId = UUID.randomUUID();
+        final UUID raidId = UUID.randomUUID();
+        final UUID participationId = UUID.randomUUID();
+        final Participation participation = Participation.builder()
+                .id(participationId)
+                .raidId(raidId)
+                .userId(userId)
+                .actorStateAtCreation(ActorState.REGISTERED)
+                .build();
+        participation.markVerified("token", OffsetDateTime.parse("2026-05-01T01:00:00Z"));
+        final Raid raid = Raid.builder()
+                .id(raidId)
+                .raidType(RaidType.CITIZEN)
+                .title("경험치 이력")
+                .scheduledAt(OffsetDateTime.parse("2026-05-01T00:00:00Z"))
+                .build();
+        final ActivityLog applyLog = ActivityLog.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .activityType(ActivityType.PARTICIPATION_APPLIED)
+                .refId(participationId)
+                .earnedPoints(5)
+                .description("참여 신청 보상")
+                .occurredAt(OffsetDateTime.parse("2026-05-01T00:00:00Z"))
+                .build();
+        final ActivityLog verifyLog = ActivityLog.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .activityType(ActivityType.PARTICIPATION_VERIFIED)
+                .refId(participationId)
+                .earnedPoints(20)
+                .description("QR 인증 완료 보상")
+                .occurredAt(OffsetDateTime.parse("2026-05-01T01:00:00Z"))
+                .build();
+
+        given(this.participationRepository.findByUserId(userId, PageRequest.of(0, 20)))
+                .willReturn(new PageImpl<>(List.of(participation), PageRequest.of(0, 20), 1));
+        given(this.raidRepository.findAllById(List.of(raidId))).willReturn(List.of(raid));
+        given(this.activityLogRepository.findByUserIdAndRefIdInAndActivityTypeIn(
+                userId,
+                List.of(participationId),
+                List.of(ActivityType.PARTICIPATION_APPLIED, ActivityType.PARTICIPATION_VERIFIED)
+        )).willReturn(List.of(applyLog, verifyLog));
+
+        final PageResponse<MyParticipationResponse> response =
+                this.participationService.findMyParticipations(userId, null, PageRequest.of(0, 20));
+
+        assertThat(response.content()).hasSize(1);
+        assertThat(response.content().get(0).earnedPoints()).isEqualTo(25);
+        assertThat(response.content().get(0).description()).isEqualTo("참여 신청 + QR 인증 보상 지급");
+    }
+
+    @Test
+    @DisplayName("신규 REGISTERED 참여 신청은 경험치 보상을 지급한다")
+    void apply_awardsExperienceForNewRegisteredParticipation() {
+        final UUID raidId = UUID.randomUUID();
+        final UUID userId = UUID.randomUUID();
+        final UUID participationId = UUID.randomUUID();
+        final Raid raid = Raid.builder()
+                .id(raidId)
+                .raidType(RaidType.CITIZEN)
+                .creatorId(UUID.randomUUID())
+                .status(RaidStatus.SCHEDULED)
+                .title("시민 클린업")
+                .scheduledAt(OffsetDateTime.now().plusDays(1))
+                .build();
+        final Participation saved = Participation.builder()
+                .id(participationId)
+                .raidId(raidId)
+                .userId(userId)
+                .actorStateAtCreation(ActorState.REGISTERED)
+                .build();
+        final UserResponse user = new UserResponse(
+                userId, "REGISTERED", "USER", null, "user@example.com", "tester",
+                Instant.now(), null, Instant.now(), OffsetDateTime.now()
+        );
+
+        given(this.userService.findById(userId)).willReturn(user);
+        given(this.uuidV7Generator.next()).willReturn(participationId);
+        given(this.transactionTemplate.execute(any())).willAnswer(invocation -> invocation.<org.springframework.transaction.support.TransactionCallback<Participation>>getArgument(0)
+                .doInTransaction(null));
+        given(this.raidRepository.findByIdForUpdate(raidId)).willReturn(java.util.Optional.of(raid));
+        given(this.participationRepository.findByRaidIdAndUserId(raidId, userId)).willReturn(java.util.Optional.empty());
+        given(this.participationRepository.countByRaidIdAndStatusIn(any(), any())).willReturn(0L);
+        given(this.participationRepository.saveAndFlush(any(Participation.class))).willReturn(saved);
+
+        final ParticipationResponse response = this.participationService.apply(raidId, userId);
+
+        assertThat(response.id()).isEqualTo(participationId);
+        then(this.turtleExperienceService).should().awardParticipationApplied(
+                participationId, raidId, userId, ActorState.REGISTERED
+        );
+    }
+
+    @Test
+    @DisplayName("취소 후 재신청은 경험치 보상을 다시 지급하지 않는다")
+    void apply_doesNotAwardExperienceForReapply() {
+        final UUID raidId = UUID.randomUUID();
+        final UUID userId = UUID.randomUUID();
+        final Participation existing = Participation.builder()
+                .id(UUID.randomUUID())
+                .raidId(raidId)
+                .userId(userId)
+                .actorStateAtCreation(ActorState.REGISTERED)
+                .build();
+        existing.cancel(OffsetDateTime.now());
+        final Raid raid = Raid.builder()
+                .id(raidId)
+                .raidType(RaidType.CITIZEN)
+                .creatorId(UUID.randomUUID())
+                .status(RaidStatus.SCHEDULED)
+                .title("재신청 테스트")
+                .scheduledAt(OffsetDateTime.now().plusDays(1))
+                .build();
+        final UserResponse user = new UserResponse(
+                userId, "REGISTERED", "USER", null, "user@example.com", "tester",
+                Instant.now(), null, Instant.now(), OffsetDateTime.now()
+        );
+
+        given(this.userService.findById(userId)).willReturn(user);
+        given(this.transactionTemplate.execute(any())).willAnswer(invocation -> invocation.<org.springframework.transaction.support.TransactionCallback<Participation>>getArgument(0)
+                .doInTransaction(null));
+        given(this.raidRepository.findByIdForUpdate(raidId)).willReturn(java.util.Optional.of(raid));
+        given(this.participationRepository.findByRaidIdAndUserId(raidId, userId)).willReturn(java.util.Optional.of(existing));
+
+        final ParticipationResponse response = this.participationService.apply(raidId, userId);
+
+        assertThat(response.status()).isEqualTo(ParticipationStatus.APPLIED);
+        then(this.turtleExperienceService).should(never()).awardParticipationApplied(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("REGISTERED QR 인증 완료는 경험치 보상을 지급한다")
+    void verify_awardsExperienceForRegisteredParticipation() {
+        final UUID raidId = UUID.randomUUID();
+        final UUID userId = UUID.randomUUID();
+        final UUID participationId = UUID.randomUUID();
+        final Participation participation = Participation.builder()
+                .id(participationId)
+                .raidId(raidId)
+                .userId(userId)
+                .actorStateAtCreation(ActorState.REGISTERED)
+                .build();
+        final Raid raid = Raid.builder()
+                .id(raidId)
+                .raidType(RaidType.CITIZEN)
+                .creatorId(UUID.randomUUID())
+                .status(RaidStatus.ACTIVE)
+                .title("QR 테스트")
+                .scheduledAt(OffsetDateTime.now().minusHours(1))
+                .build();
+        raid.issueActiveQrToken("active-token", OffsetDateTime.now().minusMinutes(1));
+        final UserResponse user = new UserResponse(
+                userId, "REGISTERED", "USER", null, "user@example.com", "tester",
+                Instant.now(), null, Instant.now(), OffsetDateTime.now()
+        );
+        final QrVerifyRequest request = new QrVerifyRequest("active-token", OffsetDateTime.now());
+
+        given(this.participationRepository.findById(participationId)).willReturn(java.util.Optional.of(participation));
+        given(this.raidRepository.findById(raidId)).willReturn(java.util.Optional.of(raid));
+        given(this.participationRepository.existsByQrTokenUsed("active-token")).willReturn(false);
+        given(this.participationRepository.save(any(Participation.class))).willReturn(participation);
+        given(this.userService.findById(userId)).willReturn(user);
+
+        final ParticipationResponse response = this.participationService.verify(participationId, request);
+
+        assertThat(response.status()).isEqualTo(ParticipationStatus.VERIFIED);
+        then(this.turtleExperienceService).should().awardParticipationVerified(
+                participationId, raidId, userId, ActorState.REGISTERED
+        );
     }
 }

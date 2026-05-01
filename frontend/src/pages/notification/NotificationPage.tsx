@@ -17,10 +17,11 @@ function formatNotificationTime(value: Date) {
 }
 
 function notificationEmoji(type: NotificationType) {
-  if (type === 'raid_cancelled') return 'X'
-  if (type === 'participation_approved') return 'OK'
-  if (type === 'raid_start_reminder') return 'AL'
+  if (type === 'raid_start_reminder') return '⏰'
   if (type === 'raid_start') return '🚀'
+  if (type === 'raid_end') return '🏁'
+  if (type === 'raid_cancelled') return '✖'
+  if (type === 'participation_approved') return '✓'
   if (type === 'points_earned') return '🏆'
   return '📣'
 }

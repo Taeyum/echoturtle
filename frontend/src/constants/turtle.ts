@@ -18,8 +18,10 @@ export const LEVEL_NAMES: Record<number, string> = {
 }
 
 export const POINTS = {
-  UPLOAD: 30,
-  QR_VERIFY: 120,
+  APPLY: 5,
+  QR_VERIFY: 20,
+  HOST_BONUS_BASE: 20,
+  HOST_BONUS_MIN_VERIFIED: 10,
 } as const
 
 export const TRASH_CATEGORIES = [

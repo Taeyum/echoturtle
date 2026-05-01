@@ -8,7 +8,9 @@ import { useNotificationToastStore } from '@/stores/useNotificationToastStore'
 import type { NotificationDto, NotificationListResponse } from '@/types/notification'
 
 function iconFor(type: NotificationDto['type']) {
+  if (type === 'RAID_START_REMINDER') return '⏰'
   if (type === 'RAID_START') return '🚀'
+  if (type === 'RAID_END') return '🏁'
   if (type === 'RAID_CANCELLED') return '✖'
   if (type === 'PARTICIPATION_APPROVED') return '✓'
   if (type === 'POINTS_EARNED') return '🏆'

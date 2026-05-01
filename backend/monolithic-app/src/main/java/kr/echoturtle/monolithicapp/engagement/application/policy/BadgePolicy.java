@@ -17,7 +17,7 @@ import java.util.List;
  * </ul>
  *
  * <p>반환된 코드는 {@code engagement_badge.code}와 매핑된다.
- * Idempotent 설계: 호출자({@link kr.echoturtle.monolithicapp.engagement.application.TurtleStatsWriter})가
+ * Idempotent 설계: 호출자가
  * {@link kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.UserBadgeRepository#existsByUserIdAndBadgeId}
  * 로 중복 수여를 방지한다.</p>
  *

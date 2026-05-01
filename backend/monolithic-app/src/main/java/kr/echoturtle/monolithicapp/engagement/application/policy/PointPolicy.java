@@ -1,7 +1,5 @@
 package kr.echoturtle.monolithicapp.engagement.application.policy;
 
-import kr.echoturtle.monolithicapp.engagement.domain.ActorState;
-import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,46 +21,59 @@ public class PointPolicy {
     public static final String VERSION = "v1";
 
     /**
-     * 레이드 완료 보상 포인트를 계산한다.
+     * 레이드 참여 신청 보상 포인트를 반환한다.
      *
-     * <p>BR-RAID-007 규칙:</p>
-     * <ul>
-     *   <li>{@code actorStateAtCreation = REGISTERED} + {@code status = COMPLETED} → 50점</li>
-     *   <li>그 외 조합 (GUEST, 미완료 등) → 0점</li>
-     * </ul>
-     *
-     * @param actorStateAtCreation 참여 시점의 계정 상태 (영구 보존 값)
-     * @param status               현재 참여 상태
-     * @return 지급할 포인트 (0 이상)
-     * @since 2026-04-23
+     * @return 참여 신청 보상 포인트 (5)
+     * @since 2026-05-01
      */
-    public int calculateRaidCompletionReward(final ActorState actorStateAtCreation, final ParticipationStatus status) {
-        if (actorStateAtCreation != ActorState.REGISTERED) {
-            return 0;
-        }
-        if (status != ParticipationStatus.COMPLETED) {
-            return 0;
-        }
-        return 50;
+    public int participationApplyReward() {
+        return 5;
     }
 
     /**
      * QR 인증 완료 보상 포인트를 반환한다.
      *
-     * @return QR 인증 보상 포인트 (30)
+     * @return QR 인증 보상 포인트 (20)
+     * @since 2026-05-01
+     */
+    public int participationVerifyReward() {
+        return 20;
+    }
+
+    /**
+     * 시민 클린업 주최자 보너스를 계산한다.
+     *
+     * <p>종료 시점 VERIFIED 인원이 10명 미만이면 보상하지 않는다.
+     * 10명 이상이면 {@code 20 + verifiedCount} 를 지급한다.</p>
+     *
+     * @param verifiedCount 종료 시점 VERIFIED 인원 수
+     * @return 주최자 보너스 포인트
+     * @since 2026-05-01
+     */
+    public int calculateCitizenHostBonus(final int verifiedCount) {
+        if (verifiedCount < 10) {
+            return 0;
+        }
+        return 20 + verifiedCount;
+    }
+
+    /**
+     * QR 인증 완료 보상 포인트를 반환한다.
+     *
+     * @return QR 인증 보상 포인트 (20)
      * @since 2026-04-23
      */
     public int qrVerifyReward() {
-        return 30;
+        return 20;
     }
 
     /**
      * 사진 업로드 보상 포인트를 반환한다.
      *
-     * @return 사진 업로드 보상 포인트 (30)
+     * @return 사진 업로드 보상 포인트 (0)
      * @since 2026-04-23
      */
     public int photoUploadReward() {
-        return 30;
+        return 0;
     }
 }

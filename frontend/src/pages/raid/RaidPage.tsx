@@ -43,7 +43,7 @@ function buildFallbackRaid(item: ParticipationHistoryItem): Raid {
     raidId: item.raidId,
     raidType: item.raid.type as RaidType,
     title: item.raid.title,
-    description: item.description ?? '',
+    description: '',
     location: '',
     lat: 0,
     lng: 0,
@@ -62,6 +62,11 @@ function buildCompletedRecordRoute(raid: Raid) {
   return raid.raidType === 'OFFICIAL'
     ? buildRoute.recordDetail(raid.raidId)
     : buildRoute.userRecord(raid.raidId)
+}
+
+function formatEarnedPoints(earnedPoints: number | null | undefined) {
+  if (earnedPoints == null || earnedPoints <= 0) return null
+  return `+${earnedPoints}점 획득`
 }
 
 const fadeIn = {
@@ -430,6 +435,8 @@ export default function RaidPage() {
     raid: Raid
     participationStatus: 'APPLIED' | 'VERIFIED' | 'CANCELLED' | 'COMPLETED' | 'HOST'
     hasResolvedRaid: boolean
+    earnedPoints: number | null
+    rewardDescription: string | null
   }
 
   const participatedItems: MyRaidItem[] = myParticipations.map((item) => {
@@ -438,11 +445,13 @@ export default function RaidPage() {
       raid: resolvedRaid ?? buildFallbackRaid(item),
       participationStatus: item.status,
       hasResolvedRaid: !!resolvedRaid,
+      earnedPoints: item.earnedPoints,
+      rewardDescription: item.description,
     }
   })
   const createdItems: MyRaidItem[] = createdRaids
     .filter((r) => !myParticipations.some((p) => p.raidId === r.raidId))
-    .map((raid) => ({ raid, participationStatus: 'HOST' as const, hasResolvedRaid: true }))
+    .map((raid) => ({ raid, participationStatus: 'HOST' as const, hasResolvedRaid: true, earnedPoints: null, rewardDescription: null }))
   const allMyItems: MyRaidItem[] = [...participatedItems, ...createdItems]
 
   const upcomingMyRaids = allMyItems
@@ -647,14 +656,16 @@ export default function RaidPage() {
                   <h3 className="mb-3 text-[13px] font-extrabold text-slate-900">지난 클린업</h3>
                   <div className="space-y-2">
                     {endedOfficial.slice(0, 3).map((raid, i) => (
-                      <div
+                      <button
                         key={raid.raidId}
-                        className={`flex items-center gap-3 rounded-2xl px-1 py-2 ${i > 0 ? 'border-t border-white/45' : ''}`}
+                        type="button"
+                        onClick={() => navigate(buildCompletedRecordRoute(raid))}
+                        className={`flex w-full items-center gap-3 rounded-2xl px-1 py-2 text-left ${i > 0 ? 'border-t border-white/45' : ''}`}
                       >
                         <div className={`h-2.5 w-2.5 rounded-full ${i < 2 ? 'bg-emerald-500' : 'bg-sky-300'}`} />
                         <span className="flex-1 text-[12px] font-semibold text-slate-600">{raid.title}</span>
-                        <span className="text-[11px] font-bold text-emerald-600">+120점</span>
-                      </div>
+                        <span className="text-[11px] font-bold text-slate-400">기록 보기 →</span>
+                      </button>
                     ))}
                   </div>
                 </section>
@@ -966,7 +977,7 @@ export default function RaidPage() {
                     </span>
                   </div>
                   {completedMyRaids.length > 0 ? (
-                    completedMyRaids.map(({ raid }, i) => (
+                    completedMyRaids.map(({ raid, earnedPoints, rewardDescription, participationStatus }, i) => (
                       <motion.div
                         key={raid.raidId}
                         variants={fadeIn}
@@ -989,8 +1000,12 @@ export default function RaidPage() {
                           <MapPin size={12} className="inline -mt-0.5" /> {raid.location}
                         </p>
                         <div className="mt-2.5 flex items-center justify-between">
-                          <span className="text-[13px] font-extrabold text-emerald-600">+120점 획득</span>
-                          <span className="text-[11px] font-semibold text-slate-400">QR 인증 완료 · 기록 보기 →</span>
+                          <span className={`text-[13px] font-extrabold ${earnedPoints && earnedPoints > 0 ? 'text-emerald-600' : 'text-slate-500'}`}>
+                            {formatEarnedPoints(earnedPoints) ?? (participationStatus === 'HOST' ? '주최 완료' : '경험치 없음')}
+                          </span>
+                          <span className="text-[11px] font-semibold text-slate-400">
+                            {rewardDescription ?? '기록 보기'} →
+                          </span>
                         </div>
                       </motion.div>
                     ))
