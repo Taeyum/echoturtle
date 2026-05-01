@@ -188,6 +188,58 @@ class RefreshTokenStoreUserIndexIT extends RedisIntegrationSupport {
         }
 
         @Test
+        @DisplayName("invalidateFamily 가 family pointer + active jti + reverse key + user index 를 함께 정리한다")
+        void invalidateFamily_cleansFamilyStateAtomically() {
+            // Given
+            final UUID userId = UUID.randomUUID();
+            final UUID familyId = UUID.randomUUID();
+            final UUID jti = UUID.randomUUID();
+            store.createFamily(familyId, jti, userId, Duration.ofMinutes(5));
+
+            // When
+            store.invalidateFamily(familyId);
+
+            // Then
+            assertThat(redisTemplate.hasKey("rt:family:" + familyId)).isFalse();
+            assertThat(redisTemplate.opsForValue().get("rt:jti:" + jti)).isEqualTo("REVOKED");
+            assertThat(redisTemplate.hasKey("rt:family:user:" + familyId)).isFalse();
+            assertThat(redisTemplate.opsForSet().members("rt:user:" + userId))
+                    .doesNotContain(familyId.toString());
+        }
+
+        @Test
+        @DisplayName("invalidateFamily 는 family pointer 가 없어도 reverse key 와 user index 를 정리한다")
+        void invalidateFamily_whenFamilyPointerMissing_cleansReverseIndex() {
+            // Given
+            final UUID userId = UUID.randomUUID();
+            final UUID familyId = UUID.randomUUID();
+            final UUID jti = UUID.randomUUID();
+            store.createFamily(familyId, jti, userId, Duration.ofMinutes(5));
+            redisTemplate.delete("rt:family:" + familyId);
+
+            // When
+            store.invalidateFamily(familyId);
+
+            // Then
+            assertThat(redisTemplate.hasKey("rt:family:user:" + familyId)).isFalse();
+            assertThat(redisTemplate.opsForSet().members("rt:user:" + userId))
+                    .doesNotContain(familyId.toString());
+        }
+
+        @Test
+        @DisplayName("invalidateFamily 는 이미 삭제된 family 에 재호출되어도 예외 없이 종료한다")
+        void invalidateFamily_isIdempotent() {
+            // Given
+            final UUID familyId = UUID.randomUUID();
+
+            // When & Then
+            assertThatCode(() -> store.invalidateFamily(familyId))
+                    .doesNotThrowAnyException();
+            assertThatCode(() -> store.invalidateFamily(familyId))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
         @DisplayName("invalidateFamily 가 같은 userId 의 다른 family 에는 영향을 주지 않는다")
         void invalidateFamily_doesNotAffectOtherFamilies() {
             // Given
@@ -204,6 +256,22 @@ class RefreshTokenStoreUserIndexIT extends RedisIntegrationSupport {
             final Set<String> members = redisTemplate.opsForSet().members("rt:user:" + userId);
             assertThat(members).containsExactly(f2.toString());
         }
+    }
+
+    @Test
+    @DisplayName("revokeAllForUser 는 reverse key 와 family pointer 가 없는 stale index member 도 제거한다")
+    void revokeAllForUser_removesStaleIndexMemberWithoutReverseKeyAndFamilyPointer() {
+        // Given
+        final UUID userId = UUID.randomUUID();
+        final UUID staleFamilyId = UUID.randomUUID();
+        redisTemplate.opsForSet().add("rt:user:" + userId, staleFamilyId.toString());
+
+        // When
+        store.revokeAllForUser(userId);
+
+        // Then
+        assertThat(redisTemplate.opsForSet().members("rt:user:" + userId))
+                .doesNotContain(staleFamilyId.toString());
     }
 
     // =========================================================================

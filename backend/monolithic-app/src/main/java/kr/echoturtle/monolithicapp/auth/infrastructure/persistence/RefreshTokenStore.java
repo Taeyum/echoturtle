@@ -3,6 +3,7 @@ package kr.echoturtle.monolithicapp.auth.infrastructure.persistence;
 import jakarta.annotation.PostConstruct;
 import kr.echoturtle.monolithicapp.auth.infrastructure.jwt.JwtKeyProperties;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -38,6 +39,7 @@ import java.util.UUID;
  */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class RefreshTokenStore {
 
     private final StringRedisTemplate redis;
@@ -45,6 +47,7 @@ public class RefreshTokenStore {
 
     private DefaultRedisScript<String> rotateScript;
     private DefaultRedisScript<String> createFamilyScript;
+    private DefaultRedisScript<String> invalidateFamilyScript;
 
     /**
      * Lua 스크립트를 classpath에서 로드하여 캐시한다.
@@ -60,6 +63,11 @@ public class RefreshTokenStore {
         this.createFamilyScript.setScriptSource(
                 new ResourceScriptSource(new ClassPathResource("scripts/refresh-create-family.lua")));
         this.createFamilyScript.setResultType(String.class);
+
+        this.invalidateFamilyScript = new DefaultRedisScript<>();
+        this.invalidateFamilyScript.setScriptSource(
+                new ResourceScriptSource(new ClassPathResource("scripts/refresh-invalidate-family.lua")));
+        this.invalidateFamilyScript.setResultType(String.class);
     }
 
     /**
@@ -117,33 +125,37 @@ public class RefreshTokenStore {
     }
 
     /**
-     * family 전체를 무효화한다 (logout 또는 외부에서 명시적 invalidation).
+     * family 전체를 Lua 스크립트 단일 호출로 원자적으로 무효화한다.
      *
-     * <p>reverse key 로 userId 를 찾아 {@code rt:user:{userId}} Set 에서 familyId 를 제거한다.</p>
+     * <p>family pointer 삭제, active jti REVOKED, user index SREM,
+     * reverse key 삭제를 한 번에 수행한다. 이미 삭제된 family 여도 idempotent 하게 종료한다.</p>
      *
      * @param familyId family ID
      */
     public void invalidateFamily(final UUID familyId) {
-        final String familyKey = "rt:family:" + familyId;
-        final String reverseKey = "rt:family:user:" + familyId;
-        final String active = this.redis.opsForValue().get(familyKey);
-        final String userId = this.redis.opsForValue().get(reverseKey);
-        if (active != null) {
-            this.redis.opsForValue().set("rt:jti:" + active, "REVOKED",
-                    Duration.ofSeconds(this.jwtKeyProperties.refreshTtlSeconds()));
+        final List<String> keys = List.of(
+                "rt:family:" + familyId,
+                "rt:family:user:" + familyId
+        );
+        final String result = this.redis.execute(
+                this.invalidateFamilyScript,
+                keys,
+                familyId.toString(),
+                String.valueOf(this.jwtKeyProperties.refreshTtlSeconds())
+        );
+        if (log.isDebugEnabled()) {
+            log.debug("Refresh token family invalidation result={}, familyId={}", result, familyId);
         }
-        this.redis.delete(familyKey);
-        if (userId != null) {
-            this.redis.opsForSet().remove("rt:user:" + userId, familyId.toString());
-        }
-        this.redis.delete(reverseKey);
     }
 
     /**
      * 사용자의 모든 Refresh Token family 를 폐기한다.
      *
      * <p>{@code rt:user:{userId}} Set 에서 SMEMBERS 로 family 목록을 조회하여
-     * 각 family 에 {@link #invalidateFamily} 를 호출하고, 마지막으로 user index Set 을 삭제한다.</p>
+     * snapshot 에 포함된 각 family 에 {@link #invalidateFamily} 를 호출한다.
+     * reverse key 와 family pointer 가 모두 사라진 stale index member 도 정리하기 위해
+     * snapshot 으로 읽은 familyId 는 invalidateFamily 호출 후 한 번 더 SREM 한다.
+     * snapshot 이후 생성된 family index 를 삭제하지 않기 위해 마지막 user index DEL 은 수행하지 않는다.</p>
      *
      * @param userId 폐기 대상 사용자 ID
      */
@@ -157,12 +169,12 @@ public class RefreshTokenStore {
         for (final String familyId : familyIds) {
             try {
                 this.invalidateFamily(UUID.fromString(familyId));
+                this.redis.opsForSet().remove(userIndexKey, familyId);
             } catch (final IllegalArgumentException e) {
                 // stale 또는 손상된 familyId 는 Set 에서 직접 제거
                 this.redis.opsForSet().remove(userIndexKey, familyId);
             }
         }
-        this.redis.delete(userIndexKey);
     }
 
     /**
