@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.user.application;
 
 import kr.echoturtle.monolithicapp.user.domain.UserRole;
+import kr.echoturtle.monolithicapp.user.dto.UserSearchResponse;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 
 import java.util.UUID;
@@ -14,6 +15,22 @@ import java.util.UUID;
  * @since 2026-04-30
  */
 public interface UserAdminService {
+
+    /**
+     * 이메일로 등록 사용자를 단건 검색한다.
+     *
+     * <p>관리자 API 이므로 requester 의 DB 현재 role 을 먼저 재검증한다.
+     * 이메일은 대소문자를 구분하지 않고 조회하며, 익명화 또는 비등록 사용자는
+     * 검색 대상에서 제외한다.</p>
+     *
+     * @param requesterId 요청자 사용자 ID (SUPER_ADMIN 여부를 DB 에서 재검증)
+     * @param email       검색할 이메일
+     * @return 검색된 사용자 역할 정보
+     * @throws kr.echoturtle.monolithicapp.common.error.BusinessException requesterId 가 현재 SUPER_ADMIN 이 아니면 COMMON_001
+     * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 검색 대상이 없으면 USER_001
+     * @since 2026-05-01
+     */
+    UserSearchResponse searchByEmail(UUID requesterId, String email);
 
     /**
      * 대상 사용자의 역할을 변경한다.
