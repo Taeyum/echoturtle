@@ -9,17 +9,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -46,6 +49,9 @@ class RefreshTokenStoreTest {
     @Mock
     private JwtKeyProperties jwtKeyProperties;
 
+    @Mock
+    private SetOperations<String, String> setOperations;
+
     private RefreshTokenStore store;
 
     private UUID familyId;
@@ -64,6 +70,29 @@ class RefreshTokenStoreTest {
         this.newJti = UUID.randomUUID();
         this.userId = UUID.randomUUID();
         this.ttl = Duration.ofSeconds(86400);
+    }
+
+    // =========================================================================
+    // revokeAllForUser 빈 snapshot 방어
+    // =========================================================================
+
+    @Nested
+    @DisplayName("revokeAllForUser — 빈 snapshot")
+    class RevokeAllForUserEmptySnapshot {
+
+        @Test
+        @DisplayName("인덱스 snapshot 이 비어 있으면 user index DEL 을 호출하지 않는다")
+        void revokeAllForUser_doesNotDeleteUserIndex_whenSnapshotEmpty() {
+            // Given
+            given(redis.opsForSet()).willReturn(setOperations);
+            given(setOperations.members("rt:user:" + userId)).willReturn(Set.of());
+
+            // When
+            store.revokeAllForUser(userId);
+
+            // Then
+            verify(redis, never()).delete("rt:user:" + userId);
+        }
     }
 
     /**

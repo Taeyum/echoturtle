@@ -163,7 +163,6 @@ public class RefreshTokenStore {
         final String userIndexKey = "rt:user:" + userId;
         final Set<String> familyIds = this.redis.opsForSet().members(userIndexKey);
         if (familyIds == null || familyIds.isEmpty()) {
-            this.redis.delete(userIndexKey);
             return;
         }
         for (final String familyId : familyIds) {
