@@ -1,8 +1,5 @@
 package kr.echoturtle.monolithicapp.engagement.dto;
 
-import kr.echoturtle.monolithicapp.engagement.domain.Raid;
-import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
-
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -18,19 +15,9 @@ import java.util.UUID;
  */
 public record HostQrSessionResponse(
         UUID raidId,
-        RaidStatus status,
+        String status,
         String qrToken,
         OffsetDateTime issuedAt,
         OffsetDateTime expiresAt
 ) {
-
-    public static HostQrSessionResponse from(final Raid raid) {
-        return new HostQrSessionResponse(
-                raid.getId(),
-                raid.getStatus(),
-                raid.getActiveQrToken(),
-                raid.getActiveQrIssuedAt(),
-                null
-        );
-    }
 }
