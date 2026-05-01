@@ -1,7 +1,10 @@
 package kr.echoturtle.monolithicapp.user.api;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import kr.echoturtle.monolithicapp.user.application.UserAdminService;
+import kr.echoturtle.monolithicapp.user.dto.RoleChangeRequest;
+import kr.echoturtle.monolithicapp.user.dto.RoleChangeResponse;
 import kr.echoturtle.monolithicapp.user.dto.UserSearchResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -9,6 +12,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,5 +50,21 @@ public class UserAdminController {
             @AuthenticationPrincipal(expression = "userId") final UUID requesterId,
             @RequestParam @NotBlank final String email) {
         return ResponseEntity.ok(this.userAdminService.searchByEmail(requesterId, email));
+    }
+
+    /**
+     * 대상 사용자의 역할을 변경한다.
+     *
+     * @param requesterId 인증 사용자 ID
+     * @param userId      대상 사용자 ID
+     * @param request     역할 변경 요청
+     * @return 200 OK + 역할 변경 결과
+     */
+    @PatchMapping("/{userId}/role")
+    public ResponseEntity<RoleChangeResponse> changeRole(
+            @AuthenticationPrincipal(expression = "userId") final UUID requesterId,
+            @PathVariable final UUID userId,
+            @Valid @RequestBody final RoleChangeRequest request) {
+        return ResponseEntity.ok(this.userAdminService.changeRole(requesterId, userId, request.newRole()));
     }
 }
