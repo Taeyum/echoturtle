@@ -1,5 +1,5 @@
 -- =====================================================
--- V9: RAID_MANAGER 역할 강등 및 CHECK 제약 재정의
+-- V10: RAID_MANAGER 역할 강등 및 CHECK 제약 재정의
 --
 -- 배경: RAID_MANAGER 역할을 도메인에서 제거한다.
 --   - 기존 RAID_MANAGER row를 USER로 강등

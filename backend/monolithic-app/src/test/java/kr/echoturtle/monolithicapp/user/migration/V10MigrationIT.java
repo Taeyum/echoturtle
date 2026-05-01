@@ -14,32 +14,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * V9 Flyway 마이그레이션 적용 검증 통합 테스트.
+ * V10 Flyway 마이그레이션 적용 검증 통합 테스트.
  *
- * <p>Testcontainers PostgreSQL 위에서 V1~V9 마이그레이션이 순서대로 적용된 후
+ * <p>Testcontainers PostgreSQL 위에서 V1~V10 마이그레이션이 순서대로 적용된 후
  * 아래 두 가지 불변조건이 성립하는지 검증한다.</p>
  *
  * <ul>
- *   <li>V9 적용 후 {@code role = 'RAID_MANAGER'} 행이 {@code 0}건이다.</li>
- *   <li>V9 적용 후 {@code role = 'RAID_MANAGER'} 값으로 INSERT 하면 CHECK 제약 위반 예외가 발생한다.</li>
+ *   <li>V10 적용 후 {@code role = 'RAID_MANAGER'} 행이 {@code 0}건이다.</li>
+ *   <li>V10 적용 후 {@code role = 'RAID_MANAGER'} 값으로 INSERT 하면 CHECK 제약 위반 예외가 발생한다.</li>
  * </ul>
  *
  * @since 2026-04-30
  */
-@DisplayName("V9 RAID_MANAGER 강등 마이그레이션 검증")
-class V9MigrationIT extends AbstractIntegrationTest {
+@DisplayName("V10 RAID_MANAGER 강등 마이그레이션 검증")
+class V10MigrationIT extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Nested
-    @DisplayName("V9 강등 결과 검증")
+    @DisplayName("V10 강등 결과 검증")
     class AfterMigration {
 
         @Test
-        @DisplayName("V9 적용 후 RAID_MANAGER role을 가진 행이 존재하지 않는다")
+        @DisplayName("V10 적용 후 RAID_MANAGER role을 가진 행이 존재하지 않는다")
         void noRaidManagerRoleAfterMigration() {
-            // Given: V1~V9 Flyway 마이그레이션이 컨텍스트 로드 시 이미 적용되었다
+            // Given: V1~V10 Flyway 마이그레이션이 컨텍스트 로드 시 이미 적용되었다
 
             // When
             final Integer count = jdbcTemplate.queryForObject(
@@ -48,11 +48,11 @@ class V9MigrationIT extends AbstractIntegrationTest {
             );
 
             // Then
-            assertThat(count).as("V9 적용 후 RAID_MANAGER role 행은 0건이어야 한다").isZero();
+            assertThat(count).as("V10 적용 후 RAID_MANAGER role 행은 0건이어야 한다").isZero();
         }
 
         @Test
-        @DisplayName("V9 적용 후 RAID_MANAGER 값으로 INSERT 하면 CHECK 제약 위반이 발생한다")
+        @DisplayName("V10 적용 후 RAID_MANAGER 값으로 INSERT 하면 CHECK 제약 위반이 발생한다")
         void insertRaidManagerRole_violatesCheckConstraint() {
             // Given: REGISTERED 상태의 사용자 행을 RAID_MANAGER role로 INSERT 시도
             final String insertSql = """
