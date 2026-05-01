@@ -1,6 +1,5 @@
-package kr.echoturtle.monolithicapp.engagement.infrastructure.scheduler;
+package kr.echoturtle.monolithicapp.engagement.application;
 
-import kr.echoturtle.monolithicapp.engagement.application.RaidStartReminderService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
