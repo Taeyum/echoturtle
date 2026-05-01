@@ -235,10 +235,13 @@ export default function MyTurtlePage() {
             <p className="mb-2 text-[12px] font-extrabold text-slate-900">포인트 획득 방법</p>
             <div className="flex flex-wrap gap-2">
               <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-700">
-                사진 업로드 +{POINTS.UPLOAD}P
+                참여 신청 +{POINTS.APPLY}P
               </span>
               <span className="rounded-full bg-sky-50 px-3 py-1.5 text-[11px] font-semibold text-sky-700">
                 QR 인증 +{POINTS.QR_VERIFY}P
+              </span>
+              <span className="rounded-full bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-700">
+                시민 클린업 주최 보너스 ({POINTS.HOST_BONUS_MIN_VERIFIED}명 이상 인증 시 {POINTS.HOST_BONUS_BASE}P + 인증 인원 수)
               </span>
             </div>
           </motion.section>

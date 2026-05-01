@@ -146,7 +146,7 @@ class NotificationProducerService implements NotificationProducerPort {
                 NotificationType.POINTS_EARNED,
                 "포인트가 적립됐어요",
                 earnedPoints + "P가 적립되었습니다.",
-                "/me/points",
+                "/turtle",
                 Map.of("raidId", raidId.toString(), "earnedPoints", earnedPoints, "source", source)
         ));
     }

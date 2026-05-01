@@ -2,6 +2,8 @@ package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
+import kr.echoturtle.monolithicapp.engagement.domain.ActivityLog;
+import kr.echoturtle.monolithicapp.engagement.domain.ActivityType;
 import kr.echoturtle.monolithicapp.engagement.domain.ActorState;
 import kr.echoturtle.monolithicapp.engagement.domain.Participation;
 import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
@@ -15,6 +17,7 @@ import kr.echoturtle.monolithicapp.engagement.dto.ShareCardResponse;
 import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import kr.echoturtle.monolithicapp.engagement.event.ParticipationAppliedEvent;
 import kr.echoturtle.monolithicapp.engagement.event.ParticipationVerifiedEvent;
+import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ActivityLogRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
 import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
@@ -52,11 +55,13 @@ public class ParticipationService {
 
     private final ParticipationRepository participationRepository;
     private final RaidRepository raidRepository;
+    private final ActivityLogRepository activityLogRepository;
     private final UserService userService;
     private final UuidV7Generator uuidV7Generator;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactionTemplate;
     private final NotificationProducerPort notificationProducerPort;
+    private final TurtleExperienceService turtleExperienceService;
 
     /**
      * 레이드 참여를 신청한다.
@@ -80,6 +85,7 @@ public class ParticipationService {
         final ActorState snapshot = "GUEST".equalsIgnoreCase(user.accountState())
                 ? ActorState.GUEST : ActorState.REGISTERED;
         final AtomicBoolean applied = new AtomicBoolean(false);
+        final AtomicBoolean created = new AtomicBoolean(false);
 
         // TransactionTemplate으로 DB 작업(Lock 획득 ~ INSERT)만 감싸 트랜잭션 범위 최소화
         final Participation participation = this.transactionTemplate.execute(status -> {
@@ -110,17 +116,18 @@ public class ParticipationService {
                 throw new BusinessException(EngagementErrorCode.CAPACITY_EXCEEDED);
             }
 
-            final Participation newParticipation = Participation.builder()
-                    .id(this.uuidV7Generator.next())
-                    .raidId(raidId)
-                    .userId(userId)
-                    .actorStateAtCreation(snapshot)
-                    .build();
-            try {
-                applied.set(true);
-                return this.participationRepository.saveAndFlush(newParticipation);
-            } catch (DataIntegrityViolationException e) {
-                final Participation duplicatedParticipation = this.participationRepository.findByRaidIdAndUserId(raidId, userId)
+                final Participation newParticipation = Participation.builder()
+                        .id(this.uuidV7Generator.next())
+                        .raidId(raidId)
+                        .userId(userId)
+                        .actorStateAtCreation(snapshot)
+                        .build();
+                try {
+                    applied.set(true);
+                    created.set(true);
+                    return this.participationRepository.saveAndFlush(newParticipation);
+                } catch (DataIntegrityViolationException e) {
+                    final Participation duplicatedParticipation = this.participationRepository.findByRaidIdAndUserId(raidId, userId)
                         .orElseThrow(() -> new BusinessException(EngagementErrorCode.DUPLICATE_PARTICIPATION, e));
                 applied.set(false);
                 return duplicatedParticipation;
@@ -133,6 +140,14 @@ public class ParticipationService {
                     new ParticipationAppliedEvent(participation.getId(), raidId, userId, snapshot));
             log.info("레이드 참여 신청 — participationId={}, raidId={}, userId={}, actorState={}",
                     participation.getId(), raidId, userId, snapshot);
+            if (created.get() && snapshot == ActorState.REGISTERED) {
+                this.turtleExperienceService.awardParticipationApplied(
+                        participation.getId(),
+                        raidId,
+                        userId,
+                        snapshot
+                );
+            }
         }
         return ParticipationResponse.from(participation, toUserSummary(user));
     }
@@ -198,6 +213,14 @@ public class ParticipationService {
                 participation.getRaidId(),
                 participation.getUserId()
         );
+        if (participation.getActorStateAtCreation() == ActorState.REGISTERED) {
+            this.turtleExperienceService.awardParticipationVerified(
+                    participation.getId(),
+                    participation.getRaidId(),
+                    participation.getUserId(),
+                    participation.getActorStateAtCreation()
+            );
+        }
 
         final UserResponse user = this.userService.findById(participation.getUserId());
         log.info("QR 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());
@@ -277,11 +300,15 @@ public class ParticipationService {
                 .map(Participation::getRaidId)
                 .distinct()
                 .toList();
+        final List<UUID> participationIds = participations.stream()
+                .map(Participation::getId)
+                .toList();
         final Map<UUID, Raid> raidsById = this.raidRepository.findAllById(raidIds)
                 .stream()
                 .collect(Collectors.toMap(Raid::getId, Function.identity()));
+        final Map<UUID, Integer> earnedPointsByParticipationId = this.lookupEarnedPoints(userId, participationIds);
         final List<MyParticipationResponse> content = participations.stream()
-                .map(participation -> toMyParticipation(participation, raidsById))
+                .map(participation -> toMyParticipation(participation, raidsById, earnedPointsByParticipationId))
                 .toList();
         return new PageResponse<>(content, new PageResponse.PageMeta(
                 page.getNumber(),
@@ -324,16 +351,16 @@ public class ParticipationService {
 
     private MyParticipationResponse toMyParticipation(
             final Participation participation,
-            final Map<UUID, Raid> raidsById) {
+            final Map<UUID, Raid> raidsById,
+            final Map<UUID, Integer> earnedPointsByParticipationId) {
         final Raid raid = raidsById.get(participation.getRaidId());
         if (raid == null) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
         }
-        final String description = (participation.getActorStateAtCreation() == ActorState.GUEST)
-                ? "비회원 참여 — 보상 제외" : "회원 참여 — 보상 지급";
-        final Integer earnedPoints = (participation.getActorStateAtCreation() == ActorState.REGISTERED
-                && participation.getStatus() == ParticipationStatus.COMPLETED)
-                ? lookupEarnedPoints(participation.getId()) : null;
+        final Integer earnedPoints = participation.getActorStateAtCreation() == ActorState.REGISTERED
+                ? earnedPointsByParticipationId.getOrDefault(participation.getId(), 0)
+                : null;
+        final String description = resolveParticipationDescription(participation, earnedPoints);
         return new MyParticipationResponse(
                 participation.getId(),
                 participation.getRaidId(),
@@ -351,8 +378,33 @@ public class ParticipationService {
         );
     }
 
-    private Integer lookupEarnedPoints(final UUID participationId) {
+    private Map<UUID, Integer> lookupEarnedPoints(final UUID userId, final List<UUID> participationIds) {
         // TODO: Story 07 RewardSettlementService 구현 후 ActivityLogRepository에서 조회
-        return null;
+        if (participationIds.isEmpty()) {
+            return Map.of();
+        }
+        return this.activityLogRepository.findByUserIdAndRefIdInAndActivityTypeIn(
+                        userId,
+                        participationIds,
+                        List.of(ActivityType.PARTICIPATION_APPLIED, ActivityType.PARTICIPATION_VERIFIED)
+                ).stream()
+                .collect(Collectors.groupingBy(
+                        ActivityLog::getRefId,
+                        Collectors.summingInt(log -> log.getEarnedPoints() != null ? log.getEarnedPoints() : 0)
+                ));
+    }
+
+    private String resolveParticipationDescription(final Participation participation, final Integer earnedPoints) {
+        if (participation.getActorStateAtCreation() == ActorState.GUEST) {
+            return "비회원 참여 - 경험치 지급 없음";
+        }
+        final int resolvedPoints = earnedPoints != null ? earnedPoints : 0;
+        if (resolvedPoints >= 25) {
+            return "참여 신청 + QR 인증 보상 지급";
+        }
+        if (resolvedPoints >= 5) {
+            return "참여 신청 보상 지급";
+        }
+        return "회원 참여 - 경험치 지급 이력 없음";
     }
 }

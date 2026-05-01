@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Camera, ChevronLeft } from 'lucide-react'
 import { authApi } from '@/api/auth'
+import { toMyTurtle } from '@/api/mappers/turtleMapper'
 import { notificationApi } from '@/api/notification'
+import { turtleApi } from '@/api/turtle'
 import { userApi } from '@/api/user'
 import TurtleIcon from '@/components/common/TurtleIcon'
 import { EventToggleGroup } from '@/components/notification/EventToggleGroup'
@@ -93,6 +95,11 @@ export default function MyInfoPage() {
   const preferenceQuery = useQuery({
     queryKey: ['notification-preferences'],
     queryFn: notificationApi.getPreference,
+  })
+  const turtleQuery = useQuery({
+    queryKey: ['turtles', 'me'],
+    queryFn: () => turtleApi.getMyTurtle().then((r) => toMyTurtle(r.data)),
+    enabled: !!user,
   })
 
   useEffect(() => {
@@ -206,6 +213,10 @@ export default function MyInfoPage() {
   }
 
   const preference = preferenceQuery.data
+  const turtle = turtleQuery.data
+  const expPercent = turtle && turtle.nextLevelExp > 0
+    ? Math.min((turtle.currentExp / turtle.nextLevelExp) * 100, 100)
+    : 0
   const provider = user?.socialProvider
   const socialLabel = provider === 'kakao' ? '카카오 계정' : provider === 'google' ? 'Google 계정' : '연결된 계정'
   const socialEmail = userInfo?.email ?? user?.socialEmail ?? ''
@@ -255,6 +266,28 @@ export default function MyInfoPage() {
             <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
 
             <p className="text-[24px] font-black tracking-[-0.03em] text-slate-900">{userInfo?.nickname ?? '...'}</p>
+            {turtle && (
+              <div className="mx-auto mt-3 max-w-[240px] rounded-[22px] border border-white/45 bg-white/70 px-4 py-3 text-left shadow-[0_14px_30px_rgba(15,23,42,0.06)]">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
+                    Lv.{turtle.level}
+                  </span>
+                  <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-bold text-sky-700">
+                    {turtle.stageName}
+                  </span>
+                </div>
+                <div className="mb-1 h-[7px] overflow-hidden rounded-full bg-slate-200/80">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 transition-all duration-500"
+                    style={{ width: `${expPercent}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-500">
+                  <span>{turtle.currentExp.toLocaleString()} / {turtle.nextLevelExp.toLocaleString()} EXP</span>
+                  <span>총 {turtle.totalPoints.toLocaleString()}P</span>
+                </div>
+              </div>
+            )}
             <p className="mt-1 text-[12px] font-semibold text-slate-500">{socialLabel}</p>
           </div>
         </section>

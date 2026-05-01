@@ -44,7 +44,7 @@ public interface NotificationProducerPort {
      * @param raidId       적립의 기준이 된 레이드 ID
      * @param userId       알림 수신 대상 사용자 ID
      * @param earnedPoints 적립된 포인트 수
-     * @param source       적립 출처 식별자 (예: {@code "RAID_COMPLETED"})
+     * @param source       적립 출처 식별자 (예: {@code "PARTICIPATION_APPLIED"})
      * @since 2026-04-28
      */
     void createPointsEarned(UUID raidId, UUID userId, int earnedPoints, String source);

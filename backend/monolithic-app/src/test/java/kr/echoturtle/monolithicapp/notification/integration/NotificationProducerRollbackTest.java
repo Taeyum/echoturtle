@@ -79,7 +79,7 @@ class NotificationProducerRollbackTest extends AbstractIntegrationTest {
             // given
             final RaidWithParticipantFixture fixture =
                     fixtures.createActiveRaidWithVerifiedRegisteredParticipant();
-            final int earnedPoints = 50;
+            final int earnedPoints = 5;
 
             // when
             assertThatThrownBy(() ->
@@ -90,7 +90,7 @@ class NotificationProducerRollbackTest extends AbstractIntegrationTest {
             // then
             final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
                     fixture.participantUserId(),
-                    "POINTS_EARNED:RAID_COMPLETED:" + fixture.raidId()
+                    "POINTS_EARNED:PARTICIPATION_APPLIED:" + fixture.raidId()
             );
             assertThat(exists)
                     .as("트랜잭션 롤백 시 포인트 적립 알림 row가 존재하지 않아야 한다")
@@ -123,7 +123,7 @@ class NotificationProducerRollbackTest extends AbstractIntegrationTest {
 
             // when & then
             assertThatThrownBy(() ->
-                    notificationProducerPort.createPointsEarned(raidId, userId, 100, "RAID_COMPLETED"))
+                    notificationProducerPort.createPointsEarned(raidId, userId, 100, "PARTICIPATION_APPLIED"))
                     .isInstanceOf(IllegalTransactionStateException.class);
         }
     }
@@ -166,7 +166,7 @@ class NotificationProducerRollbackTest extends AbstractIntegrationTest {
         @Transactional
         public void createPointsEarnedAndThrow(
                 final java.util.UUID raidId, final java.util.UUID userId, final int earnedPoints) {
-            this.notificationProducerPort.createPointsEarned(raidId, userId, earnedPoints, "RAID_COMPLETED");
+            this.notificationProducerPort.createPointsEarned(raidId, userId, earnedPoints, "PARTICIPATION_APPLIED");
             throw new RuntimeException("의도적 롤백 유도");
         }
     }

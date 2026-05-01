@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
  * 거북이 통계 / 활동 기록 / 뱃지 조회 서비스.
  *
  * <p>읽기 전용 트랜잭션({@code readOnly=true})으로 동작한다.
- * 포인트·뱃지 적립 쓰기 연산은 {@link TurtleStatsWriter}에 위임한다.</p>
+ * 포인트·뱃지 적립 쓰기 연산은 별도 경험치 지급 서비스에서 처리한다.</p>
  *
  * <p>cursor 페이지네이션 표준: limit+1 조회 후 {@code hasNext} 판정,
  * 초과분을 제거하고 마지막 항목의 UUIDv7을 {@code nextCursor}로 반환한다.</p>

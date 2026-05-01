@@ -21,6 +21,9 @@ public enum ActivityType {
     /** 사진 업로드. */
     PHOTO_UPLOADED,
 
+    /** 시민 클린업 주최 보너스 지급. */
+    HOST_BONUS_AWARDED,
+
     /** 뱃지 수여. */
     BADGE_AWARDED,
 

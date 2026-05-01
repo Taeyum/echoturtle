@@ -7,6 +7,7 @@ export type ActivityType =
   | 'PARTICIPATION_VERIFIED'
   | 'RAID_COMPLETED'
   | 'PHOTO_UPLOADED'
+  | 'HOST_BONUS_AWARDED'
   | 'BADGE_AWARDED'
   | 'RETRY_EXCEEDED'
 

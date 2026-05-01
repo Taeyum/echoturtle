@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.engagement.infrastructure.persistence;
 
 import kr.echoturtle.monolithicapp.engagement.domain.ActivityLog;
+import kr.echoturtle.monolithicapp.engagement.domain.ActivityType;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -41,4 +42,10 @@ public interface ActivityLogRepository extends JpaRepository<ActivityLog, UUID> 
      * @since 2026-04-23
      */
     List<ActivityLog> findByUserIdAndIdLessThanOrderByIdDesc(UUID userId, UUID cursor, Limit limit);
+
+    List<ActivityLog> findByUserIdAndRefIdInAndActivityTypeIn(
+            UUID userId,
+            List<UUID> refIds,
+            List<ActivityType> activityTypes
+    );
 }
