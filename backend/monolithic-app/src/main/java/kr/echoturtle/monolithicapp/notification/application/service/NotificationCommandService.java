@@ -8,6 +8,7 @@ import kr.echoturtle.monolithicapp.notification.event.NotificationCreatedEvent;
 import kr.echoturtle.monolithicapp.notification.infrastructure.persistence.NotificationInsertRepository;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.MDC;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -64,7 +65,18 @@ public class NotificationCommandService implements NotificationCommandPort {
 
         return this.notificationInsertRepository.insertOnConflictDoNothing(notification)
                 .map(id -> {
-                    this.applicationEventPublisher.publishEvent(NotificationCreatedEvent.from(notification));
+                    this.applicationEventPublisher.publishEvent(new NotificationCreatedEvent(
+                            notification.getId(),
+                            notification.getUserId(),
+                            notification.getType().name(),
+                            notification.getTitle(),
+                            notification.getBody(),
+                            notification.getLinkUrl(),
+                            notification.getReadAt(),
+                            notification.getCreatedAt(),
+                            notification.getDedupKey(),
+                            MDC.get("traceId")
+                    ));
                     return new NotificationId(id);
                 });
     }

@@ -67,7 +67,18 @@ class MdcPropagationTest extends AbstractIntegrationTest {
                 );
 
                 // when: AFTER_COMMIT 이벤트 발행 후 트랜잭션 커밋
-                eventPublisher.publishEvent(NotificationCreatedEvent.from(notification));
+                eventPublisher.publishEvent(new NotificationCreatedEvent(
+                        notification.getId(),
+                        notification.getUserId(),
+                        notification.getType().name(),
+                        notification.getTitle(),
+                        notification.getBody(),
+                        notification.getLinkUrl(),
+                        notification.getReadAt(),
+                        notification.getCreatedAt(),
+                        notification.getDedupKey(),
+                        MDC.get("traceId")
+                ));
                 TestTransaction.flagForCommit();
                 TestTransaction.end();
 
