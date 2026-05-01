@@ -275,6 +275,42 @@ class RefreshTokenStoreUserIndexIT extends RedisIntegrationSupport {
     }
 
     // =========================================================================
+    // rotate ROTATED — user index / reverse key 유지 회귀 (Happy)
+    // =========================================================================
+
+    @Nested
+    @DisplayName("rotate ROTATED — user index 정합성")
+    class NormalRotation {
+
+        @Test
+        @DisplayName("정상 rotate 후 user index 와 reverse key 는 유지되고 active jti 만 교체된다")
+        void rotate_keepsUserIndexAndReverseKey() {
+            // Given
+            final UUID userId = UUID.randomUUID();
+            final UUID familyId = UUID.randomUUID();
+            final UUID oldJti = UUID.randomUUID();
+            final UUID newJti = UUID.randomUUID();
+            store.createFamily(familyId, oldJti, userId, Duration.ofMinutes(5));
+
+            // When
+            final RotateResult result = store.rotate(familyId, oldJti, newJti, userId, Duration.ofMinutes(5));
+
+            // Then
+            assertThat(result).isEqualTo(RotateResult.ROTATED);
+            assertThat(redisTemplate.opsForValue().get("rt:family:" + familyId))
+                    .isEqualTo(newJti.toString());
+            assertThat(redisTemplate.opsForValue().get("rt:jti:" + oldJti))
+                    .isEqualTo("USED");
+            assertThat(redisTemplate.opsForValue().get("rt:jti:" + newJti))
+                    .isEqualTo("VALID");
+            assertThat(redisTemplate.opsForValue().get("rt:family:user:" + familyId))
+                    .isEqualTo(userId.toString());
+            assertThat(redisTemplate.opsForSet().members("rt:user:" + userId))
+                    .containsExactly(familyId.toString());
+        }
+    }
+
+    // =========================================================================
     // rotate REUSE_DETECTED — user index cleanup 회귀 (Negative)
     // =========================================================================
 
