@@ -53,7 +53,7 @@ public class ParticipationController {
      * QR 토큰으로 참여를 인증 처리한다.
      *
      * @param participationId 인증할 참여의 UUID
-     * @param req             QR 인증 요청 DTO (qrToken, verifiedAt)
+     * @param req             QR 인증 요청 DTO (qrToken)
      * @return 인증된 참여 응답 DTO
      * @throws BusinessException 참여 미존재(ENG_006), QR 토큰 재사용(ENG_007)
      * @since 2026-04-23
