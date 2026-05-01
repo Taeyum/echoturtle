@@ -111,7 +111,7 @@ class ParticipationServiceConcurrentVerifyIT {
 
             // given: 동일한 QR 토큰 (TOCTOU 시나리오 — 같은 물리 QR이 두 단말에서 동시 스캔)
             final String sharedQrToken = "QR-RACE-TOKEN-" + UUID.randomUUID();
-            final QrVerifyRequest req = new QrVerifyRequest(sharedQrToken, OffsetDateTime.now());
+            final QrVerifyRequest req = new QrVerifyRequest(sharedQrToken);
 
             // when: 두 스레드에서 같은 QR 토큰으로 동시 verify 호출
             final ExecutorService pool = Executors.newFixedThreadPool(2);

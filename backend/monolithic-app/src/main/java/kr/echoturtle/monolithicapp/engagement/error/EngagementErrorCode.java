@@ -23,6 +23,8 @@ public enum EngagementErrorCode implements ErrorCode {
     PARTICIPATION_ALREADY_VERIFIED(HttpStatus.UNPROCESSABLE_ENTITY, "ENG_012", "이미 참여 인증이 완료되었습니다"),
     ACTIVATION_NOT_READY(HttpStatus.UNPROCESSABLE_ENTITY, "ENG_013", "클린업 시작은 예정 시각 30분 전부터 가능합니다"),
     CANCELLATION_DEADLINE_PASSED(HttpStatus.UNPROCESSABLE_ENTITY, "ENG_014", "시작 3시간 전까지만 취소할 수 있습니다"),
+    RAID_EXPIRED(HttpStatus.GONE, "ENG_015", "만료된 레이드입니다"),
+    HOST_QR_RELOAD_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "ENG_016", "호스트 QR 재발급이 필요합니다"),
 
     DUPLICATE_PARTICIPATION(HttpStatus.CONFLICT, "ENG_PART_001", "이미 참여한 레이드입니다"),
     CAPACITY_EXCEEDED(HttpStatus.CONFLICT, "ENG_PART_002", "레이드 정원이 초과되었습니다"),

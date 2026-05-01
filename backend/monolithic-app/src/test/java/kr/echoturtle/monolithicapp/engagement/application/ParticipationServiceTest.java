@@ -30,8 +30,10 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -71,6 +73,9 @@ class ParticipationServiceTest {
 
     @Mock
     private TurtleExperienceService turtleExperienceService;
+
+    @Mock
+    private Clock systemClock;
 
     @InjectMocks
     private ParticipationService participationService;
@@ -263,13 +268,16 @@ class ParticipationServiceTest {
                 userId, "REGISTERED", "USER", null, "user@example.com", "tester",
                 Instant.now(), null, Instant.now(), OffsetDateTime.now()
         );
-        final QrVerifyRequest request = new QrVerifyRequest("active-token", OffsetDateTime.now());
+        final Instant verifiedInstant = Instant.parse("2026-05-02T00:00:00Z");
+        final QrVerifyRequest request = new QrVerifyRequest("active-token");
 
         given(this.participationRepository.findById(participationId)).willReturn(java.util.Optional.of(participation));
         given(this.raidRepository.findById(raidId)).willReturn(java.util.Optional.of(raid));
         given(this.participationRepository.existsByQrTokenUsed("active-token")).willReturn(false);
         given(this.participationRepository.save(any(Participation.class))).willReturn(participation);
         given(this.userService.findById(userId)).willReturn(user);
+        given(this.systemClock.instant()).willReturn(verifiedInstant);
+        given(this.systemClock.getZone()).willReturn(ZoneOffset.UTC);
 
         final ParticipationResponse response = this.participationService.verify(participationId, request);
 

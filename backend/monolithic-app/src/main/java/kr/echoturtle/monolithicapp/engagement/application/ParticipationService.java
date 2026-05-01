@@ -33,6 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +63,7 @@ public class ParticipationService {
     private final TransactionTemplate transactionTemplate;
     private final NotificationProducerPort notificationProducerPort;
     private final TurtleExperienceService turtleExperienceService;
+    private final Clock systemClock;
 
     /**
      * 레이드 참여를 신청한다.
@@ -164,7 +166,7 @@ public class ParticipationService {
      * 이미 인증된 Participation 을 반환한다.</p>
      *
      * @param participationId 인증할 참여 ID
-     * @param req             QR 인증 요청 DTO (qrToken, verifiedAt)
+     * @param req             QR 인증 요청 DTO (qrToken)
      * @return 인증된 참여 응답 DTO
      * @throws BusinessException 참여 미존재(ENG_006), QR 토큰 재사용(ENG_007), 상태 전이 불가(ENG_007)
      * @since 2026-04-23
@@ -190,8 +192,10 @@ public class ParticipationService {
             throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED);
         }
 
+        final OffsetDateTime verifiedAt = OffsetDateTime.now(this.systemClock);
+
         try {
-            participation.markVerified(req.qrToken(), req.verifiedAt());
+            participation.markVerified(req.qrToken(), verifiedAt);
             // save()를 명시적으로 호출하여 UNIQUE 위반(동시 인증) 시 DataIntegrityViolationException을 즉시 catch
             this.participationRepository.save(participation);
         } catch (DataIntegrityViolationException e) {
@@ -207,7 +211,7 @@ public class ParticipationService {
 
         this.events.publishEvent(new ParticipationVerifiedEvent(
                 participation.getId(), participation.getRaidId(), participation.getUserId(),
-                participation.getActorStateAtCreation(), req.verifiedAt()));
+                participation.getActorStateAtCreation(), verifiedAt));
         this.notificationProducerPort.createParticipationApproved(
                 participation.getId(),
                 participation.getRaidId(),
