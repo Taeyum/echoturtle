@@ -1,10 +1,10 @@
-# Mari Gazebo Baseline이 필요한 이유
+# Mari Gazebo 기준선이 필요한 이유
 
 ## 결론
 
 - Mari를 Gazebo에 띄우는 이유는 3D 모델을 예쁘게 보기 위해서가 아니다.
 - 실제 로봇을 바로 움직이기 전에 `/cmd_vel -> 로봇 이동 -> /odom -> TF -> 센서/Nav2/VSLAM` 흐름을 안전하게 검증하기 위해서다.
-- RViz2에서는 URDF/Xacro와 센서 frame 배치를 확인했고, Gazebo에서는 visual baseline과 virtual wheel diff-drive 1차 주행까지 확인했다.
+- RViz2에서는 URDF/Xacro와 센서 frame 배치를 확인했고, Gazebo에서는 visual 기준선과 virtual wheel diff-drive 1차 주행까지 확인했다.
 - 다음 개발 순서는 `Gazebo 주행 파라미터 튜닝 -> Nav2/VSLAM 연결 준비`가 맞다.
 
 ## 먼저 알아둘 용어
@@ -35,11 +35,11 @@ RViz2에서 Mari가 잘 보이는 것은 "로봇의 뼈대와 좌표계가 맞�
 - Nav2 설정 문제
 - 바퀴 반지름 또는 track width 값 문제
 
-Gazebo baseline을 먼저 만들면 하드웨어 문제를 빼고 소프트웨어 구조부터 검증할 수 있다.
+Gazebo 기준선을 먼저 만들면 하드웨어 문제를 빼고 소프트웨어 구조부터 검증할 수 있다.
 
 ## 핵심 개념
 
-Mari의 Gazebo baseline은 아래 흐름을 확인하기 위한 중간 단계다.
+Mari의 Gazebo 기준선은 아래 흐름을 확인하기 위한 중간 단계다.
 
 ```text
 Nav2 또는 테스트 명령

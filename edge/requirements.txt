@@ -1,8 +1,9 @@
-adafruit-blinka
+kaadafruit-blinka
 adafruit-extended-bus
 adafruit-circuitpython-pca9685
 adafruit-circuitpython-servokit
 smbus2
 pyserial
+pynmea2
 PyYAML
 websockets

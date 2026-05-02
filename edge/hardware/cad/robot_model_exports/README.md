@@ -1,21 +1,29 @@
-# Robot Model Exports
+# 로봇 모델 export
 
-## Purpose
+## 목적
 
-This directory stores exported robot model files and visual evidence used for
-URDF, RViz2, and Gazebo checks.
+이 디렉터리는 URDF, RViz2, Gazebo 확인에 사용한 로봇 모델 export 파일과
+시각 증빙을 보관한다.
 
-## Contents
+## 구성
 
 - `Mari.step`: Mari source CAD export.
-- `mari_visual_mesh.stl`: Mari visual mesh used by `trashbot_description`.
-- `mari_view/`: Mari Onshape/RViz2 view captures and TF evidence.
-- `mari_gazebo/`: Mari Gazebo Classic spawn and sensor-topic evidence.
-- `duri_view/`: Duri CAD view captures.
-- `onshape_urdf_exports/`: Onshape URDF export archives.
+- `mari_visual_mesh.stl`: `trashbot_description`에서 사용하는 Mari visual mesh.
+- `mari_view/`: Mari Onshape/RViz2 view capture와 TF 증빙.
+- `mari_gazebo/`: Mari Gazebo Classic spawn과 센서 topic 증빙.
+- `duri_view/`: Duri CAD view capture.
+- `onshape_urdf_exports/`: Onshape URDF export archive.
 
-## Notes
+## 현재 요약
 
-- Keep CAD source/export artifacts separate from ROS2 package files.
-- Use `edge/jetson/ros2_ws/src/trashbot_description/meshes/` for runtime meshes.
-- Use this directory for documentation evidence and CAD traceability.
+- Mari CAD export와 visual mesh는 하드웨어/모델 추적용 자산으로 이곳에 둔다.
+- 런타임 ROS 패키지 파일은 `edge/jetson/ros2_ws/src/trashbot_description`에 둔다.
+- RViz2 증빙 기준으로 현재 TF/modeling 확인에는 Mari mesh와 센서 frame 정렬이 충분하다.
+- Gazebo Classic 증빙은 과거 visual/sensor-topic 확인 기록으로 보관한다. 다만 현재 Jetson arm64 apt source에서는 해당 launch 경로가 사용한 예전 Gazebo Classic ROS 패키지 세트가 바로 제공되지 않는다.
+- 일반 설정과 운영 절차는 `edge/jetson/docs/README.md`에서 시작한다. 이 폴더는 물리 모델 export나 시각 증빙을 확인할 때만 본다.
+
+## 메모
+
+- CAD source/export artifact와 ROS2 패키지 파일은 분리한다.
+- 런타임 mesh는 `edge/jetson/ros2_ws/src/trashbot_description/meshes/`를 사용한다.
+- 이 디렉터리는 문서 증빙과 CAD 추적성을 위해 사용한다.

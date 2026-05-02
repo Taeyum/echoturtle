@@ -1,4 +1,4 @@
-# RTAB-Map Candidate Comparison
+# RTAB-Map 후보 비교
 
 ## 실험 정보
 

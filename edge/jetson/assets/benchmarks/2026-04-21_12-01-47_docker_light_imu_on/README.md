@@ -1,36 +1,36 @@
-# 2026-04-21_12-01-47 Docker light IMU on Benchmark
+# 2026-04-21_12-01-47 Docker light IMU ON 벤치마크
 
 ## 목적
 
-- 같은 Docker light 계열 RTAB-Map baseline에서
+- 같은 Docker light 계열 RTAB-Map 기준선에서
 - BNO08x IMU를 끈 상태와 켠 상태를 같은 방식으로 비교한다.
 - 체감 안정성 판단을 보조하기 위해 `topic hz`, odometry quality, delay, 전력 로그를 남긴다.
 
 ## 이번 실행 조건
 
-- preset: `light`
+- 프리셋: `light`
 - imu mode: `on`
 - imu topic: `/imu/data`
 - wait imu to init: `true`
-- duration: `20s`
-- color profile: `424x240x15`
-- depth profile: `424x240x15`
+- 측정 시간: `20s`
+- color 프로파일: `424x240x15`
+- depth 프로파일: `424x240x15`
 - detection rate: `2`
-- odom profile: `relaxed`
-- queue size: `15`
+- odom 프로파일: `relaxed`
+- queue 크기: `15`
 - tmpfs DB/log: `enabled`
 
 ## 생성 파일
 
-- `00_compose_ps.txt`: benchmark 당시 compose 서비스 상태
-- `01_nodes.txt`: host에서 본 ROS node 목록
+- `00_compose_ps.txt`: 벤치마크 당시 compose 서비스 상태
+- `01_nodes.txt`: host에서 본 ROS 노드 목록
 - `02_topics.txt`: host에서 본 ROS topic 목록
 - `03_odom_info.txt`: 시작 시점 odom_info 샘플
 - `04_tf_static.txt`: static TF 샘플
 - `05_imu_sample.txt`: IMU 샘플 또는 비활성 상태 확인용 출력
 - `10_tegrastats.txt`: Jetson 자원 사용량
-- `11_camera.log`: camera service log
-- `12_rtabmap.log`: rtabmap service log
+- `11_camera.log`: camera 서비스 로그
+- `12_rtabmap.log`: rtabmap 서비스 로그
 - `20_color_hz.txt`: color image topic hz
 - `21_aligned_depth_hz.txt`: depth hz
 - `22_odom_hz.txt`: /rtabmap/odom hz

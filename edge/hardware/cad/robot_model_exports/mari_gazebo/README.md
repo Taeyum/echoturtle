@@ -1,4 +1,4 @@
-# Mari Gazebo Evidence
+# Mari Gazebo 증빙
 
 ## 결론
 
@@ -7,11 +7,12 @@
 - full STL visual 캡처에서 카메라 박스도 Mari 상단 위치에 맞게 표시되는 것을 확인했다.
 - 같은 날짜 기준으로 Gazebo 가상 `/odom`, `/imu/data`, RGB image, depth image, camera_info topic 수신도 확인했다.
 - 이후 RViz2/Gazebo 장착 높이를 맞추기 위해 `camera_z`는 캡처 시점보다 `10 mm` 낮춘 `0.112174 m`로 조정했다.
+- 현재 Jetson arm64 Humble apt 저장소에서는 당시 Gazebo Classic ROS 패키지 세트가 바로 설치되지 않으므로, 이 폴더는 실행 가이드가 아니라 증빙 보관소로 본다.
 
 ## 파일명 규칙
 
 - `01_mari_gazebo_debug_box_visual_baseline.png`
-  - `use_mesh_visual:=false` 기준 Gazebo debug box visual baseline 캡처
+  - `use_mesh_visual:=false` 기준 Gazebo debug box visual 기준선 캡처
 - `02_mari_gazebo_full_stl_visual_success.png`
   - `use_mesh_visual:=true` 기준 Gazebo full STL visual과 카메라 박스 표시 성공 캡처
 
@@ -20,7 +21,7 @@
 자세한 실행 절차는 [Mari_Gazebo_Run_Guide.md](../../../../jetson/docs/modeling/Mari_Gazebo_Run_Guide.md)를 기준으로 한다.
 
 ```bash
-cd /home/ssafy/my_ws/git_lab/S14P31C205/edge/jetson/ros2_ws
+cd /home/jetson/S14P31C205/edge/jetson/ros2_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 
@@ -31,7 +32,7 @@ ros2 launch trashbot_description gazebo_mari.launch.py use_mesh_visual:=true
 ## 센서 topic 확인 기준
 
 ```bash
-cd /home/ssafy/my_ws/git_lab/S14P31C205/edge/jetson/ros2_ws
+cd /home/jetson/S14P31C205/edge/jetson/ros2_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 

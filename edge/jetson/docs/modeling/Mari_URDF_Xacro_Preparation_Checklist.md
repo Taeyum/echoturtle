@@ -1,4 +1,4 @@
-# Mari URDF/Xacro Preparation Checklist
+# Mari URDF/Xacro 준비 체크리스트
 
 ## 결론
 
