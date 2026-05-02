@@ -113,7 +113,7 @@ public class Participation {
     /**
      * QR 토큰 인증 완료 처리를 수행한다 — APPLIED → VERIFIED 전이.
      *
-     * <p>{@code qr_token_used} UNIQUE 제약으로 동일 토큰 재사용이 구조적으로 차단된다.</p>
+     * <p>{@code qr_token_used}에는 raw QR 토큰이 아니라 해시를 저장한다.</p>
      *
      * @param qrToken    사용된 QR 토큰 문자열
      * @param verifiedAt QR 인증 완료 일시

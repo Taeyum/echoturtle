@@ -13,6 +13,7 @@ import kr.echoturtle.monolithicapp.engagement.application.HomeService;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
+import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionMetaResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.RaidResponse;
 import org.junit.jupiter.api.DisplayName;
@@ -234,7 +235,8 @@ class RaidControllerContractTest {
                             .with(authentication(userAuth()))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"title\":\"내 레이드\",\"scheduledAt\":\"2027-06-01T10:00:00Z\"}"))
+                            .content("{\"title\":\"내 레이드\",\"scheduledAt\":\"2027-06-01T10:00:00Z\","
+                                    + "\"endAt\":\"2027-06-01T12:00:00Z\"}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.raidId").isString())
                     .andExpect(jsonPath("$.type").value("CITIZEN"));
@@ -293,6 +295,32 @@ class RaidControllerContractTest {
                     .andExpect(jsonPath("$.raidId").value(RAID_ID))
                     .andExpect(jsonPath("$.type").isString())
                     .andExpect(jsonPath("$.status").isString());
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /{raidId}/host-qr — raw token 미포함 contract")
+    class HostQrContract {
+
+        @Test
+        @DisplayName("GET host-qr 응답에는 qrToken 필드가 없다")
+        void GET_host_qr_response_doesNotExposeQrToken() throws Exception {
+            given(raidLifecycleService.getHostQrSession(RAID_UUID, USER_ID))
+                    .willReturn(new HostQrSessionMetaResponse(
+                            RAID_UUID,
+                            "ACTIVE",
+                            OffsetDateTime.parse("2026-05-02T01:00:00Z"),
+                            OffsetDateTime.parse("2026-05-02T01:30:00Z")
+                    ));
+
+            mockMvc.perform(get("/api/v1/raids/{raidId}/host-qr", RAID_ID)
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.raidId").value(RAID_ID))
+                    .andExpect(jsonPath("$.status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.issuedAt").exists())
+                    .andExpect(jsonPath("$.expiresAt").exists())
+                    .andExpect(jsonPath("$.qrToken").doesNotExist());
         }
     }
 }

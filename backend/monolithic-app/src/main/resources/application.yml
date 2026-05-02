@@ -67,6 +67,7 @@ cookie:
 qr:
   session:
     ttl-minutes: ${QR_SESSION_TTL_MINUTES:30}
+    host-qr-meta-response-enabled: ${QR_HOST_QR_META_RESPONSE_ENABLED:false}
 
 # -----------------------------------------------------------------
 # app.security.* — JwtKeyProperties / KakaoOAuthProperties / GoogleOAuthProperties prefix 일치

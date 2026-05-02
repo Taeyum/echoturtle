@@ -116,8 +116,8 @@ class ParticipationServiceConcurrentVerifyIT {
             // when: 두 스레드에서 같은 QR 토큰으로 동시 verify 호출
             final ExecutorService pool = Executors.newFixedThreadPool(2);
             final List<Callable<Object>> tasks = List.of(
-                    () -> verifyQuietly(p1.id(), req),
-                    () -> verifyQuietly(p2.id(), req)
+                    () -> verifyQuietly(p1.id(), req, user1.id()),
+                    () -> verifyQuietly(p2.id(), req, user2.id())
             );
 
             final List<Future<Object>> futures = pool.invokeAll(tasks);
@@ -156,9 +156,9 @@ class ParticipationServiceConcurrentVerifyIT {
      * @param req             QR 인증 요청
      * @return 성공 시 ParticipationResponse, 실패 시 발생한 Throwable
      */
-    private Object verifyQuietly(final UUID participationId, final QrVerifyRequest req) {
+    private Object verifyQuietly(final UUID participationId, final QrVerifyRequest req, final UUID actorId) {
         try {
-            return participationService.verify(participationId, req);
+            return participationService.verify(participationId, req, actorId);
         } catch (final Exception e) {
             return e;
         }

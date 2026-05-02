@@ -7,6 +7,7 @@ import kr.echoturtle.monolithicapp.engagement.application.HomeService;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.dto.CreateRaidRequest;
+import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionMetaResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.RaidResponse;
@@ -115,7 +116,7 @@ public class RaidController {
     }
 
     @GetMapping("/{raidId}/host-qr")
-    public HostQrSessionResponse getHostQr(
+    public HostQrSessionMetaResponse getHostQr(
             @PathVariable final UUID raidId,
             @AuthenticationPrincipal final UserPrincipal principal) {
         return this.raidLifecycleService.getHostQrSession(raidId, principal.userId());
