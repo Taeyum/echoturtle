@@ -1,13 +1,13 @@
-# Jetson Robot Control API
+# Jetson 로봇 제어 API
 
-## Endpoints
+## 엔드포인트
 
 ```text
-Control page: http://<jetson-ip>:8080
-WebSocket:    ws://<jetson-ip>:8765
+조작 페이지: http://<jetson-ip>:8080
+WebSocket:   ws://<jetson-ip>:8765
 ```
 
-## Message Direction
+## 메시지 방향
 
 ```text
 browser -> server: control
@@ -17,7 +17,7 @@ server  -> browser: telemetry
 server  -> browser: speaker_ack
 ```
 
-## Control
+## 제어
 
 브라우저에서 서버로 보내는 모터/서보 명령이다.
 
@@ -53,22 +53,22 @@ server  -> browser: speaker_ack
 }
 ```
 
-### Control Fields
+### 제어 필드
 
 ```text
 type                 "control"
-seq                  browser-side monotonically increasing integer
-timestamp            browser timestamp in milliseconds
+seq                  browser 쪽 단조 증가 정수
+timestamp            millisecond 단위 browser timestamp
 drive.left           left motor speed, -1.0 ~ 1.0
 drive.right          right motor speed, -1.0 ~ 1.0
-head.x               head x normalized servo value, -1.0 ~ 1.0
-head.y               head y normalized servo value, -1.0 ~ 1.0
-front_left.x         front-left x servo normalized value, -1.0 ~ 1.0
-front_left.y         front-left y servo normalized value, -1.0 ~ 1.0
-front_right.x        front-right x servo normalized value, -1.0 ~ 1.0
-front_right.y        front-right y servo normalized value, -1.0 ~ 1.0
-rear_left.x          rear-left x servo normalized value, -1.0 ~ 1.0
-rear_right.x         rear-right x servo normalized value, -1.0 ~ 1.0
+head.x               head x normalized servo 값, -1.0 ~ 1.0
+head.y               head y normalized servo 값, -1.0 ~ 1.0
+front_left.x         front-left x servo normalized 값, -1.0 ~ 1.0
+front_left.y         front-left y servo normalized 값, -1.0 ~ 1.0
+front_right.x        front-right x servo normalized 값, -1.0 ~ 1.0
+front_right.y        front-right y servo normalized 값, -1.0 ~ 1.0
+rear_left.x          rear-left x servo normalized 값, -1.0 ~ 1.0
+rear_right.x         rear-right x servo normalized 값, -1.0 ~ 1.0
 ```
 
 Servo normalized value는 서버 service에서 각도로 변환된다.
@@ -81,30 +81,30 @@ Servo normalized value는 서버 service에서 각도로 변환된다.
 
 추가로 어떤 서보 필드를 반전할지는 `robots/*.yaml -> control.servo.invert_fields`로 설정한다.
 
-## Web-Only Limits
+## 웹 전용 제한값
 
 현재 DC/servo 제한값은 로봇 설정이나 서버 상태에 저장하지 않고 브라우저에서만 반영한다.
 
 브라우저는 사용자가 조작한 원본 값을 그대로 보내지 않고, 아래 제한을 적용한 뒤 `control` payload를 만든다. 따라서 서버 API 입장에서는 여전히 `drive.left/right`와 servo normalized 값만 받는다.
 
-### DC Motor Limits
+### DC 모터 제한
 
 ```text
-max_forward_speed  0.1 ~ 1.0, default 0.5
-max_reverse_speed  0.1 ~ 1.0, default 0.5
-max_turn_speed     0.1 ~ 1.0, default 0.5
+max_forward_speed  0.1 ~ 1.0, 기본값 0.5
+max_reverse_speed  0.1 ~ 1.0, 기본값 0.5
+max_turn_speed     0.1 ~ 1.0, 기본값 0.5
 ```
 
 브라우저는 좌우 모터 값을 forward/turn 성분으로 분해하고, 각 성분에 제한을 적용한 뒤 다시 left/right 값으로 합성한다.
 
-### Servo Limits
+### 서보 제한
 
 각 servo field는 angle 기준 제한을 가진다.
 
 ```text
-min   0 ~ 180 deg, default 45
-max   0 ~ 180 deg, default 135
-home  0 ~ 180 deg, default 90
+min   0 ~ 180 deg, 기본값 45
+max   0 ~ 180 deg, 기본값 135
+home  0 ~ 180 deg, 기본값 90
 ```
 
 `home`은 기본적으로 `min`과 `max`의 중앙값이다. 현재 기본 min/max가 `45/135`이므로 기본 home은 `90`이다.
@@ -120,7 +120,7 @@ right thumb  max
 
 현재 제어값은 2축 세트인 `head`, `front_left`, `front_right`는 사각 조이스틱으로 조작하고, 단일축인 `rear_left_x`, `rear_right_x`는 슬라이더로 조작한다. `home`은 같은 행의 숫자 입력과 Home 버튼으로 제어한다.
 
-### Mirror Mode
+### 미러 모드
 
 Mirror mode가 켜져 있으면 좌우 servo 조작과 설정 변경이 동시에 적용된다. X축 좌우 쌍은 값이 반전된다.
 
@@ -132,7 +132,7 @@ rear_left_x   <-> rear_right_x   inverted
 
 X축 angle 제한은 180도를 기준으로 반사된다. 예를 들어 left X가 `min=40`, `max=130`, `home=80`이면 right X는 `min=50`, `max=140`, `home=100`이 된다.
 
-## Heartbeat
+## 하트비트
 
 브라우저에서 서버로 1초마다 보낸다.
 
@@ -147,13 +147,13 @@ X축 angle 제한은 180도를 기준으로 반사된다. 예를 들어 left X�
 }
 ```
 
-## Speaker
+## 스피커
 
 브라우저에서 Bluetooth speaker 상태 조회/연결/`wav` 재생 요청을 보낼 수 있다.
 
 `play_wav`는 queue를 쌓지 않고 최신 요청 우선으로 동작한다. 새 요청이 오면 현재 재생 중인 음원은 중단되고 새 요청 음원을 재생한다.
 
-### Speaker Command
+### 스피커 명령
 
 ```json
 {
@@ -177,7 +177,7 @@ X축 angle 제한은 180도를 기준으로 반사된다. 예를 들어 left X�
 
 `play_wav.sound_path`는 `audio.sounds_root` 내부 상대 경로만 허용한다.
 
-### Speaker Ack
+### 스피커 응답
 
 ```json
 {
@@ -204,16 +204,16 @@ X축 angle 제한은 180도를 기준으로 반사된다. 예를 들어 left X�
 
 재생이 실제로 끝나면 서버는 `action: "play_wav_done"` ack를 추가로 보낸다.
 
-## Telemetry
+## 텔레메트리
 
 서버에서 브라우저로 `runtime.telemetry.publish_interval_s` 주기로 push한다.
 
 각 센서는 `status`를 가진다.
 
 ```text
-ok        sensor read succeeded
-error     sensor read failed; error contains the reason
-disabled  disabled by environment variable
+ok        sensor 읽기 성공
+error     sensor 읽기 실패. error에 이유 포함
+disabled  환경 변수로 비활성화됨
 ```
 
 서버는 각 드라이버가 받을 수 있는 값을 가능한 한 모두 싣는다. 센서 값이 추가되면 telemetry payload에도 그대로 추가하는 것을 원칙으로 한다.
@@ -272,7 +272,7 @@ disabled  disabled by environment variable
 }
 ```
 
-## Telemetry Environment Variables
+## 텔레메트리 환경 변수
 
 ```bash
 TELEMETRY_IMU=1

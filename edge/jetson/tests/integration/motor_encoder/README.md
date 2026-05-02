@@ -1,10 +1,10 @@
-# motor_encoder
+# 모터-엔코더 통합 테스트
 
 DC 모터를 실제로 구동하면서 좌/우 엔코더 count가 어떻게 변하는지 확인하는 통합 테스트다.
 
 손으로 바퀴를 돌리는 raw encoder console보다 실제 주행 상황에 가까운 count, cps, A/B state, invalid transition을 볼 수 있다.
 
-## Usage
+## 사용법
 
 기본 실행:
 
@@ -41,7 +41,7 @@ edge callback이 의심되면 polling 진단을 같이 켠다.
 sudo .venv/bin/python jetson/tests/integration/motor_encoder/motor_encoder_test.py --poll
 ```
 
-## Output
+## 출력
 
 - `count`: 현재 maneuver 시작 이후 누적 엔코더 count
 - `delta`: 직전 sample 대비 count 변화량

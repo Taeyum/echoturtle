@@ -1,4 +1,4 @@
-# sensor_monitor
+# 센서 모니터 통합 테스트
 
 엔코더, IMU, GPS 상태를 한 콘솔 화면에서 동시에 관측하는 통합 모니터다.
 
@@ -6,7 +6,7 @@
 IMU/Blinka와 Jetson.GPIO encoder가 같은 프로세스에서 GPIO chip 접근 방식을 충돌시킬 수 있어서 process 단위로 분리한다.
 한 센서가 연결되지 않았거나 실패해도 다른 센서 출력은 계속 갱신된다.
 
-## Usage
+## 사용법
 
 기본 실행:
 
@@ -30,13 +30,13 @@ gpsd 자동 시작을 끄고 싶을 때:
 .venv/bin/python jetson/tests/integration/sensor_monitor/sensor_monitor.py --no-start-gpsd
 ```
 
-## Sensors
+## 센서
 
 - encoder: 좌/우 count, delta, cps, A/B raw state, invalid transition
 - IMU: acceleration, gyro, magnetic, quaternion
 - GPS: fix, latitude, longitude, satellites, hdop, altitude, speed, course, UTC time
 
-## Notes
+## 메모
 
 - 엔코더는 Jetson GPIO 접근 권한이 필요하다. 권한 에러가 나면 `sudo`로 다시 실행한다.
 - GPS는 gpsd를 통해 읽는다. 연결이 거부되면 모니터가 `systemctl start gpsd`를 한 번 시도하며, 권한이 없거나 실패하면 화면에 실패 이유를 표시한다.

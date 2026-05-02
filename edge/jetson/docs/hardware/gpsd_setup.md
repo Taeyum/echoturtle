@@ -1,14 +1,42 @@
-# gpsd setup
+# gpsd 설정
 
-Jetson GPS는 `gpsd`를 통해 읽는 구성을 기본값으로 사용한다. 이 문서는 Jetson UART GPS를 `gpsd`에 등록하고 확인하는 절차를 정리한다.
+Jetson GPS는 `gpsd`를 통해 읽는 구성을 기본값으로 사용한다. 이 문서는 Jetson UART GPS를
+`gpsd`에 등록하고 확인하는 절차를 정리한다.
+
+Jetson에서 `GY-NEO6MV2` raw 수신이 실패했던 이력이 있고, 같은 모듈이 Raspberry Pi 4B에서
+`5V` 전원과 `/dev/serial0 / 9600 baud` raw NMEA 테스트로 정상 동작했다. 따라서 Jetson
+재시도 때는 `gpsd` 설정 전에 raw UART가 먼저 정상인지 확인한다. 프로젝트 코드 기준 기본
+전원 핀은 [pins.py](/home/jetson/S14P31C205/edge/jetson/configs/hardware/pins.py)의
+`power_pin=4`, 즉 `Pin 4 (5V)`이다.
 
 ## 대상 장치
 
-- GPS module: GY-NEO6MV2
-- Linux device: `/dev/ttyTHS1`
-- Baud rate: `9600`
+- GPS 모듈: GY-NEO6MV2
+- Linux 장치: `/dev/ttyTHS1`
+- 통신 속도: `9600`
+- 기본 전원 핀: `Pin 4 (5V)`
+- GND: `Pin 6`
 - Jetson TX: `Pin 8`
 - Jetson RX: `Pin 10`
+
+## gpsd 전 raw UART 확인
+
+`gpsd`가 장치를 점유하지 않도록 멈춘다.
+
+```bash
+sudo systemctl stop gpsd
+```
+
+NMEA를 직접 읽는다.
+
+```bash
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python jetson/tests/manual/gps/gps_nmea_uart_console.py -p /dev/ttyTHS1 --raw
+```
+
+`RAW: $GNGGA...`, `RAW: $GPGGA...`, `RAW: $GNRMC...`, 또는 `RAW: $GPRMC...` 같은 문장이
+정상적으로 보이면 UART 경로는 통과다. 이후에만 아래 `gpsd` 설정으로 넘어간다.
 
 ## 패키지 설치
 

@@ -1,4 +1,4 @@
-# 2026-04-15 Jetson Docker ROS 2 D435i Check
+# 2026-04-15 Jetson Docker ROS 2 D435i 확인
 
 ## 결론
 

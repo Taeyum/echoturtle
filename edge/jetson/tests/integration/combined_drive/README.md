@@ -1,4 +1,4 @@
-# combined_drive
+# 통합 주행 테스트
 
 `drive` 계층의 추상화를 사용해 DC 모터와 서보 모터를 같은 프로세스에서 동시에 제어할 수 있는지 확인하는 통합 테스트 디렉터리다.
 
@@ -10,7 +10,7 @@
 - 서보 모터: `ServoDriveController`
 - 통합 제어: `CombinedDriveController`
 
-## Usage
+## 사용법
 
 기본 실행:
 

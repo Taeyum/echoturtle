@@ -1,4 +1,4 @@
-# Jetson Benchmarks
+# Jetson 벤치마크
 
 ## 결론
 
@@ -35,7 +35,7 @@
 - 실험마다 마지막에 `README.md` 한 장으로 결론을 남긴다.
 - `Docker` benchmark는 요약 파일과 root 인덱스를 자동 갱신한다.
 
-## Docker Benchmark Index
+## Docker 벤치마크 색인
 
 - CSV 인덱스: [`docker_benchmark_index.csv`](./docker_benchmark_index.csv)
 - 각 benchmark 폴더의 `91_summary.md`를 같이 보면 빠르게 비교할 수 있다.

@@ -77,7 +77,7 @@ class GPSWiringConfig:
     baud: int = 9600
     tx_pin: int = 8
     rx_pin: int = 10
-    power_pin: int = 1
+    power_pin: int = 4
     gnd_pin: int = 6
     logic_level: str = "3.3v"
 

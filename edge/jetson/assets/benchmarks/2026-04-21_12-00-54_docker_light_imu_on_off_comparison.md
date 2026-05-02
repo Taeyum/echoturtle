@@ -1,4 +1,4 @@
-# 2026-04-21_12-00-54 Docker light IMU ON/OFF Comparison
+# 2026-04-21_12-00-54 Docker light IMU ON/OFF 비교
 
 ## 결론 작성 기준
 

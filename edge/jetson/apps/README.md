@@ -1,27 +1,27 @@
-# apps
+# 앱
 
 운영 중에 계속 띄워두는 Jetson 런타임 프로세스를 두는 디렉터리다.
 
-## Responsibility
+## 역할
 
 - 로봇 제어 서버처럼 장시간 실행되는 프로세스를 둔다
 - 하드웨어를 실제로 사용하지만, 배선 검증 로직이나 GPIO 정책은 `libs/`에 의존한다
 - 센서/하드웨어 동작 확인용 콘솔과 수동 검증 절차는 `jetson/tests/manual/`에 둔다
 
-## Examples
+## 예시
 
 - `server.py`: 주행/서보 제어 WebSocket 서버와 로컬 조작 웹
 - `web/`: `server.py`가 서빙하는 브라우저 조작 페이지
 
-## Run
+## 실행
 
 ```bash
 .venv/bin/python jetson/apps/server.py
 ```
 
 - WebSocket: `ws://<jetson-ip>:8765`
-- Control page: `http://<jetson-ip>:8080`
-- API document: [API.md](/home/jetson/S14P31C205/edge/jetson/apps/API.md)
+- 조작 페이지: `http://<jetson-ip>:8080`
+- API 문서: [API.md](/home/jetson/S14P31C205/edge/jetson/apps/API.md)
 - Control payload는 조작 이벤트가 있을 때만 `seq`를 붙여 전송하고, heartbeat는 1초마다 전송한다.
 - 서버는 연결별 마지막 control `seq`보다 오래된 명령을 무시하고 최신 명령만 반영한다.
 - 서버는 `robot profile`의 `runtime.watchdog` 값을 기준으로 heartbeat timeout 시 `stop_all()`을 실행한다.
