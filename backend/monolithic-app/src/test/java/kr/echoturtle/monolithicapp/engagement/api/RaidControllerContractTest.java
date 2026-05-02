@@ -14,6 +14,7 @@ import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionMetaResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.RaidResponse;
 import org.junit.jupiter.api.DisplayName;
@@ -301,6 +302,52 @@ class RaidControllerContractTest {
     @Nested
     @DisplayName("GET /{raidId}/host-qr — raw token 미포함 contract")
     class HostQrContract {
+
+        @Test
+        @DisplayName("POST activation response includes qrToken and expiresAt")
+        void POST_activation_response_includesQrTokenAndExpiresAt() throws Exception {
+            given(raidLifecycleService.activateRaid(RAID_UUID, USER_ID))
+                    .willReturn(new HostQrSessionResponse(
+                            RAID_UUID,
+                            "ACTIVE",
+                            "raw-qr-token",
+                            OffsetDateTime.parse("2026-05-02T01:00:00Z"),
+                            OffsetDateTime.parse("2026-05-02T01:30:00Z")
+                    ));
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/activation", RAID_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.raidId").value(RAID_ID))
+                    .andExpect(jsonPath("$.status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.qrToken").value("raw-qr-token"))
+                    .andExpect(jsonPath("$.issuedAt").exists())
+                    .andExpect(jsonPath("$.expiresAt").exists());
+        }
+
+        @Test
+        @DisplayName("POST host-qr reissue response includes qrToken and expiresAt")
+        void POST_host_qr_reissue_response_includesQrTokenAndExpiresAt() throws Exception {
+            given(raidLifecycleService.reissueActiveQrToken(RAID_UUID, USER_ID))
+                    .willReturn(new HostQrSessionResponse(
+                            RAID_UUID,
+                            "ACTIVE",
+                            "reissued-raw-qr-token",
+                            OffsetDateTime.parse("2026-05-02T02:00:00Z"),
+                            OffsetDateTime.parse("2026-05-02T02:30:00Z")
+                    ));
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/host-qr/reissue", RAID_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.raidId").value(RAID_ID))
+                    .andExpect(jsonPath("$.status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.qrToken").value("reissued-raw-qr-token"))
+                    .andExpect(jsonPath("$.issuedAt").exists())
+                    .andExpect(jsonPath("$.expiresAt").exists());
+        }
 
         @Test
         @DisplayName("GET host-qr 응답에는 qrToken 필드가 없다")
