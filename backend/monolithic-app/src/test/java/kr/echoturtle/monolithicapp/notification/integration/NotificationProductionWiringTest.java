@@ -114,7 +114,8 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
 
             participationService.verify(
                     fixture.participation().getId(),
-                    new QrVerifyRequest(fixture.activeQrToken())
+                    new QrVerifyRequest(fixture.activeQrToken()),
+                    fixture.participantUserId()
             );
 
             final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(

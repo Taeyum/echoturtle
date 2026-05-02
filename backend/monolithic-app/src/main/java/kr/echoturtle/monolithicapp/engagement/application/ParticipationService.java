@@ -173,17 +173,26 @@ public class ParticipationService {
      * @since 2026-04-23
      */
     @Transactional(timeout = 30)
-    public ParticipationResponse verify(final UUID participationId, final QrVerifyRequest req) {
+    public ParticipationResponse verify(final UUID participationId, final QrVerifyRequest req, final UUID actorId) {
         Objects.requireNonNull(participationId, "participationId must not be null");
         Objects.requireNonNull(req, "req must not be null");
+        Objects.requireNonNull(actorId, "actorId must not be null");
 
-        final Participation participation = this.participationRepository.findById(participationId)
+        final Participation participation = this.participationRepository.findByIdForUpdate(participationId)
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
+        if (!actorId.equals(participation.getUserId())) {
+            throw new BusinessException(EngagementErrorCode.FORBIDDEN);
+        }
         final Raid raid = this.raidRepository.findById(participation.getRaidId())
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
         final OffsetDateTime verifiedAt = OffsetDateTime.now(this.systemClock);
 
-        if (raid.getStatus() != RaidStatus.ACTIVE || raid.getActiveQrTokenHash() == null) {
+        if (raid.isExpiredAt(verifiedAt)) {
+            throw new BusinessException(EngagementErrorCode.RAID_EXPIRED);
+        }
+        if (raid.getStatus() != RaidStatus.ACTIVE
+                || raid.getActiveQrTokenHash() == null
+                || raid.getActiveQrExpiresAt() == null) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_ACTIVE_FOR_QR);
         }
         if (!raid.hasUsableActiveQrSessionAt(verifiedAt)
@@ -191,17 +200,9 @@ public class ParticipationService {
             throw new BusinessException(EngagementErrorCode.INVALID_QR_TOKEN);
         }
 
-        if (this.participationRepository.existsByQrTokenUsed(req.qrToken())) {
-            throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED);
-        }
-
         try {
-            participation.markVerified(req.qrToken(), verifiedAt);
-            // save()를 명시적으로 호출하여 UNIQUE 위반(동시 인증) 시 DataIntegrityViolationException을 즉시 catch
+            participation.markVerified(this.qrTokenHasher.hash(req.qrToken()), verifiedAt);
             this.participationRepository.save(participation);
-        } catch (DataIntegrityViolationException e) {
-            // TOCTOU race: 동시 요청이 동일 QR 토큰으로 먼저 커밋한 경우 ENG_007 매핑
-            throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED, e);
         } catch (IllegalStateException e) {
             if (participation.getStatus() == ParticipationStatus.VERIFIED
                     || participation.getStatus() == ParticipationStatus.COMPLETED) {
