@@ -1,7 +1,6 @@
 package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
-import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.engagement.domain.ActorState;
 import kr.echoturtle.monolithicapp.engagement.domain.ActivityLog;
 import kr.echoturtle.monolithicapp.engagement.domain.ActivityType;
@@ -29,7 +28,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -44,7 +42,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class ParticipationServiceTest {
@@ -62,19 +59,16 @@ class ParticipationServiceTest {
     private UserService userService;
 
     @Mock
-    private UuidV7Generator uuidV7Generator;
-
-    @Mock
     private ApplicationEventPublisher events;
-
-    @Mock
-    private TransactionTemplate transactionTemplate;
 
     @Mock
     private NotificationProducerPort notificationProducerPort;
 
     @Mock
     private TurtleExperienceService turtleExperienceService;
+
+    @Mock
+    private ParticipationCommandService participationCommandService;
 
     @Mock
     private Clock systemClock;
@@ -170,82 +164,27 @@ class ParticipationServiceTest {
     }
 
     @Test
-    @DisplayName("신규 REGISTERED 참여 신청은 경험치 보상을 지급한다")
-    void apply_awardsExperienceForNewRegisteredParticipation() {
+    @DisplayName("참여 신청은 쓰기 전용 서비스로 위임한다")
+    void apply_delegatesToCommandService() {
         final UUID raidId = UUID.randomUUID();
         final UUID userId = UUID.randomUUID();
-        final UUID participationId = UUID.randomUUID();
-        final Raid raid = Raid.builder()
-                .id(raidId)
-                .raidType(RaidType.CITIZEN)
-                .creatorId(UUID.randomUUID())
-                .status(RaidStatus.SCHEDULED)
-                .title("시민 클린업")
-                .scheduledAt(OffsetDateTime.now().plusDays(1))
-                .build();
-        final Participation saved = Participation.builder()
-                .id(participationId)
-                .raidId(raidId)
-                .userId(userId)
-                .actorStateAtCreation(ActorState.REGISTERED)
-                .build();
-        final UserResponse user = new UserResponse(
-                userId, "REGISTERED", "USER", null, "user@example.com", "tester",
-                Instant.now(), null, Instant.now(), OffsetDateTime.now()
-        );
-
-        given(this.userService.findById(userId)).willReturn(user);
-        given(this.uuidV7Generator.next()).willReturn(participationId);
-        given(this.transactionTemplate.execute(any())).willAnswer(invocation -> invocation.<org.springframework.transaction.support.TransactionCallback<Participation>>getArgument(0)
-                .doInTransaction(null));
-        given(this.raidRepository.findByIdForUpdate(raidId)).willReturn(java.util.Optional.of(raid));
-        given(this.participationRepository.findByRaidIdAndUserId(raidId, userId)).willReturn(java.util.Optional.empty());
-        given(this.participationRepository.countByRaidIdAndStatusIn(any(), any())).willReturn(0L);
-        given(this.participationRepository.saveAndFlush(any(Participation.class))).willReturn(saved);
-
-        final ParticipationResponse response = this.participationService.apply(raidId, userId);
-
-        assertThat(response.id()).isEqualTo(participationId);
-        then(this.turtleExperienceService).should().awardParticipationApplied(
-                participationId, raidId, userId, ActorState.REGISTERED
-        );
-    }
-
-    @Test
-    @DisplayName("취소 후 재신청은 경험치 보상을 다시 지급하지 않는다")
-    void apply_doesNotAwardExperienceForReapply() {
-        final UUID raidId = UUID.randomUUID();
-        final UUID userId = UUID.randomUUID();
-        final Participation existing = Participation.builder()
+        final Participation participation = Participation.builder()
                 .id(UUID.randomUUID())
                 .raidId(raidId)
                 .userId(userId)
                 .actorStateAtCreation(ActorState.REGISTERED)
                 .build();
-        existing.cancel(OffsetDateTime.now());
-        final Raid raid = Raid.builder()
-                .id(raidId)
-                .raidType(RaidType.CITIZEN)
-                .creatorId(UUID.randomUUID())
-                .status(RaidStatus.SCHEDULED)
-                .title("재신청 테스트")
-                .scheduledAt(OffsetDateTime.now().plusDays(1))
-                .build();
-        final UserResponse user = new UserResponse(
-                userId, "REGISTERED", "USER", null, "user@example.com", "tester",
-                Instant.now(), null, Instant.now(), OffsetDateTime.now()
+        final ParticipationResponse expected = ParticipationResponse.from(
+                participation,
+                new ParticipationResponse.UserSummary(userId, "REGISTERED", "USER", "tester")
         );
 
-        given(this.userService.findById(userId)).willReturn(user);
-        given(this.transactionTemplate.execute(any())).willAnswer(invocation -> invocation.<org.springframework.transaction.support.TransactionCallback<Participation>>getArgument(0)
-                .doInTransaction(null));
-        given(this.raidRepository.findByIdForUpdate(raidId)).willReturn(java.util.Optional.of(raid));
-        given(this.participationRepository.findByRaidIdAndUserId(raidId, userId)).willReturn(java.util.Optional.of(existing));
+        given(this.participationCommandService.apply(raidId, userId)).willReturn(expected);
 
         final ParticipationResponse response = this.participationService.apply(raidId, userId);
 
-        assertThat(response.status()).isEqualTo(ParticipationStatus.APPLIED);
-        then(this.turtleExperienceService).should(never()).awardParticipationApplied(any(), any(), any(), any());
+        assertThat(response).isSameAs(expected);
+        then(this.participationCommandService).should().apply(raidId, userId);
     }
 
     @Test
