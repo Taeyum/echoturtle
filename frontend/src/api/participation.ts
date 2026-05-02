@@ -5,7 +5,6 @@ import type { ParticipationPage, ParticipationResponse, ParticipationStatus } fr
 
 export interface VerifyParticipationBody {
   qrToken: string
-  verifiedAt: string  // ISO 8601 timestamp
 }
 
 export const participationApi = {

@@ -12,6 +12,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   ENG_008: '유효하지 않은 QR 코드예요',
   ENG_009: '아직 시작되지 않았거나 종료된 클린업이에요',
   ENG_012: '이미 참여 인증이 완료되었어요',
+  ENG_015: '이미 만료된 클린업이에요',
+  ENG_016: '호스트가 QR 코드를 다시 발급해야 해요',
 }
 
 function extractQrToken(payload: string): string {
@@ -72,7 +74,6 @@ export default function QrScannerSheet({ open, raidId, onClose, onSuccess }: Pro
       const qrToken = extractQrToken(qrPayload)
       const res = await participationApi.verify(cached.id, {
         qrToken,
-        verifiedAt: new Date().toISOString(),
       })
 
       onSuccess(res.data)
