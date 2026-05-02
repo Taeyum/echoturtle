@@ -29,7 +29,11 @@ public enum EngagementErrorCode implements ErrorCode {
     DUPLICATE_PARTICIPATION(HttpStatus.CONFLICT, "ENG_PART_001", "이미 참여한 레이드입니다"),
     CAPACITY_EXCEEDED(HttpStatus.CONFLICT, "ENG_PART_002", "레이드 정원이 초과되었습니다"),
     RAID_NOT_OPEN(HttpStatus.UNPROCESSABLE_ENTITY, "ENG_PART_003", "참여 신청이 불가능한 레이드 상태입니다"),
-    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "ENG_PART_004", "참여자 정보를 찾을 수 없습니다");
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "ENG_PART_004", "참여자 정보를 찾을 수 없습니다"),
+    PARTICIPATION_ALREADY_COMPLETED_FOR_REAPPLY(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "ENG_PART_005",
+            "완료된 참여는 다시 신청할 수 없습니다");
 
     private final HttpStatus httpStatus;
     private final String code;
