@@ -1,28 +1,17 @@
 ### =====================================================
-### Echo Turtle Monolithic — 공통 변수 / 헬스체크
-### IntelliJ HTTP Client 또는 VS Code REST Client 호환
+### Common - 공통 공개 API
 ### =====================================================
 
-### Variables (다른 .http 에서 import 권장)
 @host = http://localhost:8080
-@guestSession = REPLACE_WITH_OPAQUE_GUEST_COOKIE
-@raidId = 6a59f8e2-681e-4d95-a3bd-7192d7470ffd
-@participationId = 11111111-2222-3333-4444-555555555555
-@photoId = 0d8d5d75-c2df-4f7f-b7cd-c08b1176ed30
-@userId = 7c4967fc-6dd7-4fbb-b3d4-6b22ce9b8a91
 
-### -----------------------------------------------------
-### Health Check
-### -----------------------------------------------------
-
-### 1. Actuator Health (공개)
+### Actuator health - 공개
 GET {{host}}/actuator/health
 Accept: application/json
 
-### 2. Actuator Info (공개)
+### Actuator info - 공개
 GET {{host}}/actuator/info
 Accept: application/json
 
-### 3. JWKS (공개) — Auth Service spec
+### JWKS - 공개
 GET {{host}}/.well-known/jwks.json
 Accept: application/json
