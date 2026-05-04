@@ -67,7 +67,6 @@ public class RaidLifecycleService {
     private final UuidV7Generator uuidV7Generator;
     private final ApplicationEventPublisher events;
     private final NotificationProducerPort notificationProducerPort;
-    private final RaidAutoCompletionService raidAutoCompletionService;
     private final UserService userService;
     private final QrTokenHasher qrTokenHasher;
     private final Clock systemClock;
@@ -82,21 +81,20 @@ public class RaidLifecycleService {
      * 레이드 ID로 단건을 조회한다.
      *
      * @param raidId 레이드 ID
-     * @return 레이드 응답 DTO (현재 참여자 수 포함)
-     * @throws BusinessException 레이드를 찾을 수 없는 경우 (ENG_001)
+     * @return 레이드 응답 DTO (현재 참여자 수 및 만료 여부 포함)
+     * @throws BusinessException 레이드를 찾을 수 없는 경우 (ENG_001), 만료된 레이드인 경우 (ENG_015)
      * @since 2026-04-23
      */
-    @Transactional
     public RaidResponse findById(final UUID raidId) {
         Objects.requireNonNull(raidId, "raidId must not be null");
-        this.raidAutoCompletionService.completeExpiredActiveRaid(raidId);
         final Raid raid = this.raidRepository.findById(raidId)
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
-        if (raid.isExpiredAt(OffsetDateTime.now())) {
-            throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (raid.isExpiredAt(now)) {
+            throw new BusinessException(EngagementErrorCode.RAID_EXPIRED);
         }
         final long count = this.singleCount(raidId);
-        return RaidResponse.from(raid, (int) count, this.resolveNickname(raid.getCreatorId()));
+        return RaidResponse.from(raid, (int) count, this.resolveNickname(raid.getCreatorId()), now);
     }
 
     /**
@@ -148,17 +146,13 @@ public class RaidLifecycleService {
      * @return 레이드 페이지 응답
      * @since 2026-04-23
      */
-    @Transactional
     public PageResponse<RaidResponse> findByType(final RaidType type, final Pageable pageable) {
         Objects.requireNonNull(type, "type must not be null");
-        Page<Raid> page = this.raidRepository.findByRaidType(type, pageable);
-        page.getContent().stream()
-                .map(Raid::getId)
-                .forEach(this.raidAutoCompletionService::completeExpiredActiveRaid);
-        page = this.raidRepository.findByRaidType(type, pageable);
+        final Page<Raid> page = this.raidRepository.findByRaidType(type, pageable);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         final Map<UUID, Long> counts = this.batchCount(page);
         final Map<UUID, String> nicknames = this.resolveNicknames(page);
-        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId())));
+        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId()), now));
     }
 
     /**
@@ -174,9 +168,10 @@ public class RaidLifecycleService {
     public PageResponse<RaidResponse> findCompletedByType(final RaidType type, final Pageable pageable) {
         Objects.requireNonNull(type, "type must not be null");
         final Page<Raid> page = this.raidRepository.findByRaidTypeAndStatus(type, RaidStatus.COMPLETED, pageable);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         final Map<UUID, Long> counts = this.batchCount(page);
         final Map<UUID, String> nicknames = this.resolveNicknames(page);
-        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId())));
+        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId()), now));
     }
 
     /**
@@ -189,17 +184,13 @@ public class RaidLifecycleService {
      * @return 시민 레이드 페이지 응답
      * @since 2026-04-23
      */
-    @Transactional
     public PageResponse<RaidResponse> findMyRaids(final UUID creatorId, final Pageable pageable) {
         Objects.requireNonNull(creatorId, "creatorId must not be null");
-        Page<Raid> page = this.raidRepository.findByCreatorIdAndRaidType(creatorId, RaidType.CITIZEN, pageable);
-        page.getContent().stream()
-                .map(Raid::getId)
-                .forEach(this.raidAutoCompletionService::completeExpiredActiveRaid);
-        page = this.raidRepository.findByCreatorIdAndRaidType(creatorId, RaidType.CITIZEN, pageable);
+        final Page<Raid> page = this.raidRepository.findByCreatorIdAndRaidType(creatorId, RaidType.CITIZEN, pageable);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         final Map<UUID, Long> counts = this.batchCount(page);
         final Map<UUID, String> nicknames = this.resolveNicknames(page);
-        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId())));
+        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId()), now));
     }
 
     /**
@@ -215,7 +206,6 @@ public class RaidLifecycleService {
         Objects.requireNonNull(raidId, "raidId must not be null");
         Objects.requireNonNull(actorId, "actorId must not be null");
 
-        this.raidAutoCompletionService.completeExpiredActiveRaid(raidId);
         final Raid raid = this.requireManagedRaid(raidId, actorId);
         final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         if (raid.getStatus() != RaidStatus.ACTIVE) {
@@ -257,7 +247,7 @@ public class RaidLifecycleService {
                 .build();
         this.raidRepository.save(raid);
         log.info("시민 레이드 생성 — raidId={}, creatorId={}", raid.getId(), creatorId);
-        return RaidResponse.from(raid, 0, this.resolveNickname(creatorId));
+        return RaidResponse.from(raid, 0, this.resolveNickname(creatorId), OffsetDateTime.now(this.systemClock));
     }
 
     /**
@@ -290,7 +280,7 @@ public class RaidLifecycleService {
                 .build();
         this.raidRepository.save(raid);
         log.info("공식 레이드 생성 — raidId={}, creatorId={}", raid.getId(), creatorId);
-        return RaidResponse.from(raid, 0, this.resolveNickname(creatorId));
+        return RaidResponse.from(raid, 0, this.resolveNickname(creatorId), OffsetDateTime.now(this.systemClock));
     }
 
     /**
@@ -323,7 +313,7 @@ public class RaidLifecycleService {
                 req.locationLat(), req.locationLng(), req.capacity(), req.scheduledAt(), req.endAt());
         log.info("시민 레이드 수정 — raidId={}, actorId={}", raidId, actorId);
         final long count = this.singleCount(raidId);
-        return RaidResponse.from(raid, (int) count, this.resolveNickname(raid.getCreatorId()));
+        return RaidResponse.from(raid, (int) count, this.resolveNickname(raid.getCreatorId()), OffsetDateTime.now(this.systemClock));
     }
 
     /**

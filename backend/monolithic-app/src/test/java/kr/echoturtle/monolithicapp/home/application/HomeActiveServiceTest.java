@@ -3,7 +3,6 @@ package kr.echoturtle.monolithicapp.home.application;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
-import kr.echoturtle.monolithicapp.engagement.application.RaidAutoCompletionService;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
 import kr.echoturtle.monolithicapp.home.domain.motto.MottoPolicy;
@@ -42,9 +41,6 @@ class HomeActiveServiceTest {
     private ParticipationRepository participationRepository;
 
     @Mock
-    private RaidAutoCompletionService raidAutoCompletionService;
-
-    @Mock
     private CollectionStatsService collectionStatsService;
 
     @Mock
@@ -62,7 +58,6 @@ class HomeActiveServiceTest {
         this.homeActiveService = new HomeActiveService(
                 this.raidRepository,
                 this.participationRepository,
-                this.raidAutoCompletionService,
                 this.collectionStatsService,
                 this.robotDeviceQueryService,
                 this.mottoPolicy,

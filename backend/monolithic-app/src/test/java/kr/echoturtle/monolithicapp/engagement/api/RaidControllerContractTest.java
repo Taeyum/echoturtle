@@ -99,7 +99,8 @@ class RaidControllerContractTest {
                 OffsetDateTime.parse("2026-05-01T09:00:00Z"),
                 OffsetDateTime.parse("2026-05-01T10:00:00Z"),
                 OffsetDateTime.parse("2026-05-01T12:00:00Z"),
-                null, null, null
+                null, null, null,
+                false
         );
     }
 
@@ -109,7 +110,9 @@ class RaidControllerContractTest {
                 "시민 레이드 제목", "시민 설명", "광장", 37.6, 127.1,
                 20, 0,
                 OffsetDateTime.parse("2027-05-01T09:00:00Z"),
-                null, null, null, USER_ID, null
+                null, null, null,
+                USER_ID, "닉네임샘플",
+                false
         );
     }
 
@@ -296,6 +299,49 @@ class RaidControllerContractTest {
                     .andExpect(jsonPath("$.raidId").value(RAID_ID))
                     .andExpect(jsonPath("$.type").isString())
                     .andExpect(jsonPath("$.status").isString());
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // expired 필드 contract
+    // -----------------------------------------------------------------------
+
+    /**
+     * GET 단건 응답에 expired 필드(boolean)가 노출됨을 고정한다.
+     */
+    @Nested
+    @DisplayName("expired 필드 contract")
+    class ExpiredFieldContract {
+
+        @Test
+        @DisplayName("GET 단건 응답에 expired 필드(boolean)가 노출된다")
+        void GET_단건_응답_expired_필드_노출() throws Exception {
+            // Given
+            given(raidLifecycleService.findById(RAID_UUID)).willReturn(stubCitizenRaid());
+
+            // When & Then
+            mockMvc.perform(get("/api/v1/raids/{raidId}", RAID_ID)
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.expired").value(false));
+        }
+
+        @Test
+        @DisplayName("GET 목록 응답의 각 항목에 expired 필드가 존재한다")
+        void GET_목록_응답_항목에_expired_필드_존재() throws Exception {
+            // Given
+            final PageResponse<RaidResponse> page = new PageResponse<>(
+                    List.of(stubCitizenRaid()),
+                    new PageResponse.PageMeta(0, 20, 1L, 1)
+            );
+            given(raidLifecycleService.findByType(eq(RaidType.CITIZEN), any()))
+                    .willReturn(page);
+
+            // When & Then
+            mockMvc.perform(get("/api/v1/raids/citizen")
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[0].expired").isBoolean());
         }
     }
 
