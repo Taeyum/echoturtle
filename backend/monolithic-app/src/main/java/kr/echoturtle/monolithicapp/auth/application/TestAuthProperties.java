@@ -1,6 +1,6 @@
 package kr.echoturtle.monolithicapp.auth.application;
 
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.AssertTrue;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 /**
  * 테스트 JWT 발급 기능 설정값.
  *
+ * @param enabled      테스트 JWT 발급 기능 활성 여부
  * @param key          테스트 토큰 발급 키
  * @param allowedRoles 발급 허용 role 목록
  * @since 2026-05-04
@@ -18,7 +19,8 @@ import java.util.stream.Collectors;
 @Validated
 @ConfigurationProperties(prefix = "app.test.auth")
 public record TestAuthProperties(
-        @NotBlank String key,
+        boolean enabled,
+        String key,
         Set<String> allowedRoles
 ) {
 
@@ -26,6 +28,11 @@ public record TestAuthProperties(
 
     public TestAuthProperties {
         allowedRoles = normalizeAllowedRoles(allowedRoles);
+    }
+
+    @AssertTrue(message = "app.test.auth.key must be configured when test-auth is enabled")
+    public boolean isKeyConfiguredWhenEnabled() {
+        return !enabled || (key != null && !key.isBlank());
     }
 
     private static Set<String> normalizeAllowedRoles(final Set<String> roles) {
