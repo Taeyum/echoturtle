@@ -15,30 +15,16 @@ Content-Type: application/json
 
 {}
 
-### 참여 신청 - 게스트 쿠키
+> {%
+    if (response.status === 201 && response.body.id) {
+        client.global.set("participationId", response.body.id);
+    }
+%}
+
+### 참여 신청 - guest cookie 인증
 POST {{host}}/api/v1/raids/{{raidId}}/participations
 Origin: {{origin}}
 Cookie: GUEST_SESSION={{guestSession}}
 Content-Type: application/json
 
 {}
-
-### 참여 예약 alias
-POST {{host}}/api/v1/participations/reservations
-Origin: {{origin}}
-Authorization: Bearer {{accessToken}}
-Content-Type: application/json
-
-{
-  "raidId": "{{raidId}}"
-}
-
-### 현장 참여 walk-in
-POST {{host}}/api/v1/participations/walk-ins
-Origin: {{origin}}
-Authorization: Bearer {{accessToken}}
-Content-Type: application/json
-
-{
-  "raidId": "{{raidId}}"
-}

@@ -1,5 +1,5 @@
 ### =====================================================
-### Raid - 생성 / 수정 / 취소 / 완료
+### Raid - 생성 / 수정 / 취소 / 활성화 / 완료 / Host QR
 ### =====================================================
 
 @host = http://localhost:8080
@@ -18,8 +18,8 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "title": "http로 만드는 긴 기간의 레이드",
-  "description": "엄청 긴 레이드에요",
+  "title": "http 시민 레이드",
+  "description": "HTTP Client로 생성한 시민 레이드",
   "locationName": "광주광역시 서구 금호동",
   "locationLat": 35.1490,
   "locationLng": 126.9202,
@@ -39,11 +39,58 @@ Content-Type: application/json
     }
 %}
 
+### 공식 레이드 생성 - ADMIN/SUPER_ADMIN 인증
+< {%
+    const now = Date.now();
+    request.variables.set("officialRaidScheduledAt", new Date(now + 60 * 1000).toISOString());
+    request.variables.set("officialRaidEndAt", new Date(now + 2 * 60 * 60 * 1000).toISOString());
+%}
+POST {{host}}/api/v1/raids/official
+Origin: {{origin}}
+Authorization: Bearer {{superAdminAccessToken}}
+Content-Type: application/json
+
+{
+  "title": "http 공식 레이드",
+  "description": "HTTP Client로 생성한 공식 레이드",
+  "locationName": "광주광역시 서구 금호동",
+  "locationLat": 35.1490,
+  "locationLng": 126.9202,
+  "scheduledAt": "{{officialRaidScheduledAt}}",
+  "endAt": "{{officialRaidEndAt}}",
+  "capacity": 50
+}
+
 ### 방금 생성한 시민 레이드 즉시 활성화 - 생성자 인증
 POST {{host}}/api/v1/raids/{{createdRaidId}}/activation
 Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 Accept: application/json
+
+> {%
+    if ((response.status === 200 || response.status === 201) && response.body.qrToken) {
+        client.global.set("qrToken", response.body.qrToken);
+    }
+%}
+
+### 레이드 host QR 조회 - host 인증
+### 기본 dev 설정에서 app.engagement.host-qr-meta-response-enabled=false 이면 422 ENG_016이 정상이다.
+### QR 원문이 필요하면 아래 host QR 재발급 요청을 사용한다.
+GET {{host}}/api/v1/raids/{{raidId}}/host-qr
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 활성 레이드 host QR 재발급 - host 인증
+POST {{host}}/api/v1/raids/{{raidId}}/host-qr/reissue
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+> {%
+    if ((response.status === 200 || response.status === 201) && response.body.qrToken) {
+        client.global.set("qrToken", response.body.qrToken);
+    }
+%}
 
 ### 시민 레이드 수정 - 생성자 인증
 PATCH {{host}}/api/v1/raids/{{raidId}}
@@ -52,7 +99,7 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "title": "서구 플로깅 같이해요 v2",
+  "title": "http 시민 레이드 v2",
   "capacity": 40
 }
 
@@ -60,18 +107,10 @@ Content-Type: application/json
 POST {{host}}/api/v1/raids/{{raidId}}/cancellation-requests
 Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
-Content-Type: application/json
+Accept: application/json
 
-{
-  "reason": "기상 악화"
-}
-
-### 레이드 완료 처리 - ADMIN/SUPER_ADMIN
+### 레이드 완료 처리 - host 인증
 POST {{host}}/api/v1/raids/{{raidId}}/completion
 Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
-Content-Type: application/json
-
-{
-  "completedAt": "2026-12-25T11:30:00+09:00"
-}
+Accept: application/json
