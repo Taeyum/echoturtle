@@ -60,6 +60,10 @@ logs/
 *.keystore
 secrets/
 .idea/httpRequests/
+http-client.private.env.json
+**/http-client.private.env.json
+*.private.http
+*.local.http
 docker-compose.override.yml
 compose.override.yml
 Thumbs.db
