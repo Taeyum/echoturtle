@@ -111,7 +111,7 @@ public class SecurityConfig {
                                 "/api/v1/raid-records/official",
                                 "/api/v1/raid-records/citizen",
                                 "/api/v1/raid-records/citizen/{raidId}",
-                                "/api/v1/rankings/weekly",
+                                "/api/v1/rankings/cumulative",
                                 "/api/v1/badges",
                                 "/api/v1/chat/raids/{raidId}/messages",
                                 "/api/v1/chat/raids/{raidId}/photos",
