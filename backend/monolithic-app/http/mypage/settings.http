@@ -1,0 +1,18 @@
+### =====================================================
+### MyPage - 내 설정 변경
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+
+### 알림 설정 변경
+PATCH {{host}}/api/v1/users/me/notification-preferences
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "raidStartReminder": true,
+  "raidCompletionAlert": true,
+  "marketing": false
+}

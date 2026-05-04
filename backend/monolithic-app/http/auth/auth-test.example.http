@@ -29,6 +29,7 @@ X-Test-Auth-Key: {{testAuthKey}}
         client.assert(response.body.accessToken !== undefined, "accessToken is required");
     });
 
+    client.global.set("accessToken", response.body.accessToken);
     client.global.set("userAccessToken", response.body.accessToken);
 %}
 
@@ -49,6 +50,7 @@ X-Test-Auth-Key: {{testAuthKey}}
         client.assert(response.body.accessToken !== undefined, "accessToken is required");
     });
 
+    client.global.set("accessToken", response.body.accessToken);
     client.global.set("superAdminAccessToken", response.body.accessToken);
 %}
 
@@ -67,3 +69,20 @@ X-Test-Auth-Key: {{testAuthKey}}
   "role": "ROLE_SYSTEM",
   "accountState": "REGISTERED"
 }
+
+### 저장된 테스트 JWT 변수 제거
+< {%
+    client.global.clear("accessToken");
+    client.global.clear("userAccessToken");
+    client.global.clear("superAdminAccessToken");
+%}
+GET {{host}}/actuator/health
+Accept: application/json
+
+> {%
+    client.test("Test JWT variables cleared", function () {
+        client.assert(client.global.get("accessToken") === undefined, "accessToken must be cleared");
+        client.assert(client.global.get("userAccessToken") === undefined, "userAccessToken must be cleared");
+        client.assert(client.global.get("superAdminAccessToken") === undefined, "superAdminAccessToken must be cleared");
+    });
+%}

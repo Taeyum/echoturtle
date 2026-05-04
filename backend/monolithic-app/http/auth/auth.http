@@ -5,7 +5,7 @@
 ### =====================================================
 
 @host = http://localhost:8080
-@accessToken = REPLACE_WITH_BEARER_JWT
+@origin = http://localhost:5173
 @refreshToken = REPLACE_WITH_REFRESH_TOKEN
 @guestSession = REPLACE_WITH_OPAQUE_GUEST_COOKIE
 @oauthProvider = google
@@ -31,6 +31,7 @@ Accept: text/html
 ### Status: 200 OK
 ### -----------------------------------------------------
 POST {{host}}/api/v1/auth/oauth/{{oauthProvider}}/callback
+Origin: {{origin}}
 Content-Type: application/json
 
 {
@@ -41,6 +42,7 @@ Content-Type: application/json
 
 ### Google
 POST {{host}}/api/v1/auth/oauth/google/callback
+Origin: {{origin}}
 Content-Type: application/json
 
 {
@@ -50,6 +52,7 @@ Content-Type: application/json
 
 ### Naver
 POST {{host}}/api/v1/auth/oauth/naver/callback
+Origin: {{origin}}
 Content-Type: application/json
 
 {
@@ -64,6 +67,7 @@ Content-Type: application/json
 ### Status: 200 OK
 ### -----------------------------------------------------
 POST {{host}}/api/v1/auth/token/refresh
+Origin: {{origin}}
 Content-Type: application/json
 
 {
@@ -76,6 +80,7 @@ Content-Type: application/json
 ### Status: 204 No Content
 ### -----------------------------------------------------
 DELETE {{host}}/api/v1/auth/sessions/current
+Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
@@ -89,5 +94,6 @@ Content-Type: application/json
 ### Status: 200 OK | 409 Conflict
 ### -----------------------------------------------------
 POST {{host}}/api/v1/auth/guest/claim
+Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 Cookie: GUEST_SESSION={{guestSession}}
