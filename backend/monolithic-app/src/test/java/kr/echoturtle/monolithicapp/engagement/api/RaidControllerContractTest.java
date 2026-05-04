@@ -7,6 +7,7 @@ import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
 import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
 import kr.echoturtle.monolithicapp.common.config.ClockConfig;
+import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.security.UserAuthentication;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
 import kr.echoturtle.monolithicapp.engagement.application.HomeService;
@@ -17,6 +18,7 @@ import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionMetaResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.RaidResponse;
+import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -63,7 +65,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 )
         }
 )
-@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class, ProblemDetailFactory.class, ClockConfig.class})
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class})
 class RaidControllerContractTest {
 
     private static final String RAID_ID = "33333333-3333-3333-3333-333333333333";
@@ -414,6 +416,64 @@ class RaidControllerContractTest {
                     .andExpect(jsonPath("$.issuedAt").exists())
                     .andExpect(jsonPath("$.expiresAt").exists())
                     .andExpect(jsonPath("$.qrToken").doesNotExist());
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // 만료 레이드 응답 고정 — 410 Gone (ENG_015) / 422 (ENG_016)
+    // -----------------------------------------------------------------------
+
+    /**
+     * 만료된 레이드에 대한 Command API 호출이 올바른 오류 응답을 반환함을 고정한다.
+     *
+     * <p>{@code status=ACTIVE} + {@code endAt <= now} 인 transient 만료 상태에서
+     * GET 단건 조회는 410 Gone + {@code ENG_015}, 호스트 QR 메타 조회는 422 + {@code ENG_016}을 반환한다.</p>
+     */
+    @Nested
+    @DisplayName("만료 레이드 오류 응답 contract")
+    class ExpiredRaidErrorContract {
+
+        @Test
+        @DisplayName("GET 단건 조회 시 만료 레이드는 410 Gone + ENG_015 envelope을 반환한다")
+        void GET_단건_만료_레이드는_410_ENG_015() throws Exception {
+            // Given
+            given(raidLifecycleService.findById(RAID_UUID))
+                    .willThrow(new BusinessException(EngagementErrorCode.RAID_EXPIRED));
+
+            // When & Then
+            mockMvc.perform(get("/api/v1/raids/{raidId}", RAID_ID)
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isGone())
+                    .andExpect(jsonPath("$.code").value("ENG_015"));
+        }
+
+        @Test
+        @DisplayName("GET host-qr 조회 시 만료 QR 메타는 422 + ENG_016 envelope을 반환한다")
+        void GET_host_qr_만료_메타는_422_ENG_016() throws Exception {
+            // Given
+            given(raidLifecycleService.getHostQrSession(RAID_UUID, USER_ID))
+                    .willThrow(new BusinessException(EngagementErrorCode.HOST_QR_RELOAD_REQUIRED));
+
+            // When & Then
+            mockMvc.perform(get("/api/v1/raids/{raidId}/host-qr", RAID_ID)
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.code").value("ENG_016"));
+        }
+
+        @Test
+        @DisplayName("POST activation 시 만료 레이드는 410 Gone + ENG_015 envelope을 반환한다")
+        void POST_activation_만료_레이드는_410_ENG_015() throws Exception {
+            // Given
+            given(raidLifecycleService.activateRaid(RAID_UUID, USER_ID))
+                    .willThrow(new BusinessException(EngagementErrorCode.RAID_EXPIRED));
+
+            // When & Then
+            mockMvc.perform(post("/api/v1/raids/{raidId}/activation", RAID_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf()))
+                    .andExpect(status().isGone())
+                    .andExpect(jsonPath("$.code").value("ENG_015"));
         }
     }
 }

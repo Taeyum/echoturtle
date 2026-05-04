@@ -332,7 +332,7 @@ public class RaidLifecycleService {
         final Raid raid = this.requireManagedRaidForUpdate(raidId, actorId);
         final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         if (raid.isExpiredAt(now)) {
-            throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
+            throw new BusinessException(EngagementErrorCode.RAID_EXPIRED);
         }
         if (!raid.canActivateAt(now)) {
             throw new BusinessException(EngagementErrorCode.ACTIVATION_NOT_READY);
