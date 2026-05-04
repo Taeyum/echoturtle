@@ -8,7 +8,9 @@ import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
 import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
 import kr.echoturtle.monolithicapp.common.config.ClockConfig;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.engagement.application.RaidAuthorization;
 import kr.echoturtle.monolithicapp.common.security.UserAuthentication;
+import kr.echoturtle.monolithicapp.engagement.api.RaidActorResolver;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
 import kr.echoturtle.monolithicapp.engagement.application.HomeService;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
@@ -65,7 +67,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 )
         }
 )
-@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class})
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class,
+        RaidAuthorization.class, RaidActorResolver.class})
 class RaidControllerContractTest {
 
     private static final String RAID_ID = "33333333-3333-3333-3333-333333333333";
@@ -278,7 +281,7 @@ class RaidControllerContractTest {
         @DisplayName("POST cancellation-requests는 204 NoContent를 반환한다")
         void POST_cancellation_requests는_204_Accepted() throws Exception {
             // Given
-            willDoNothing().given(raidLifecycleService).cancelRaid(eq(RAID_UUID), eq(USER_ID));
+            willDoNothing().given(raidLifecycleService).cancelRaid(eq(RAID_UUID), any());
 
             // When & Then
             mockMvc.perform(post("/api/v1/raids/{raidId}/cancellation-requests", RAID_ID)
@@ -354,7 +357,7 @@ class RaidControllerContractTest {
         @Test
         @DisplayName("POST activation response includes qrToken and expiresAt")
         void POST_activation_response_includesQrTokenAndExpiresAt() throws Exception {
-            given(raidLifecycleService.activateRaid(RAID_UUID, USER_ID))
+            given(raidLifecycleService.activateRaid(eq(RAID_UUID), any()))
                     .willReturn(new HostQrSessionResponse(
                             RAID_UUID,
                             "ACTIVE",
@@ -377,7 +380,7 @@ class RaidControllerContractTest {
         @Test
         @DisplayName("POST host-qr reissue response includes qrToken and expiresAt")
         void POST_host_qr_reissue_response_includesQrTokenAndExpiresAt() throws Exception {
-            given(raidLifecycleService.reissueActiveQrToken(RAID_UUID, USER_ID))
+            given(raidLifecycleService.reissueActiveQrToken(eq(RAID_UUID), any()))
                     .willReturn(new HostQrSessionResponse(
                             RAID_UUID,
                             "ACTIVE",
@@ -400,7 +403,7 @@ class RaidControllerContractTest {
         @Test
         @DisplayName("GET host-qr 응답에는 qrToken 필드가 없다")
         void GET_host_qr_response_doesNotExposeQrToken() throws Exception {
-            given(raidLifecycleService.getHostQrSession(RAID_UUID, USER_ID))
+            given(raidLifecycleService.getHostQrSession(eq(RAID_UUID), any()))
                     .willReturn(new HostQrSessionMetaResponse(
                             RAID_UUID,
                             "ACTIVE",
@@ -451,7 +454,7 @@ class RaidControllerContractTest {
         @DisplayName("GET host-qr 조회 시 만료 QR 메타는 422 + ENG_016 envelope을 반환한다")
         void GET_host_qr_만료_메타는_422_ENG_016() throws Exception {
             // Given
-            given(raidLifecycleService.getHostQrSession(RAID_UUID, USER_ID))
+            given(raidLifecycleService.getHostQrSession(eq(RAID_UUID), any()))
                     .willThrow(new BusinessException(EngagementErrorCode.HOST_QR_RELOAD_REQUIRED));
 
             // When & Then
@@ -465,7 +468,7 @@ class RaidControllerContractTest {
         @DisplayName("POST activation 시 만료 레이드는 410 Gone + ENG_015 envelope을 반환한다")
         void POST_activation_만료_레이드는_410_ENG_015() throws Exception {
             // Given
-            given(raidLifecycleService.activateRaid(RAID_UUID, USER_ID))
+            given(raidLifecycleService.activateRaid(eq(RAID_UUID), any()))
                     .willThrow(new BusinessException(EngagementErrorCode.RAID_EXPIRED));
 
             // When & Then
