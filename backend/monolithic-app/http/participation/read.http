@@ -5,8 +5,9 @@
 @host = http://localhost:8080
 @participationId = 11111111-2222-3333-4444-555555555555
 
-### 참여 상세 조회 - 공개 설정 기준
+### 참여 상세 조회 - USER 인증
 GET {{host}}/api/v1/participations/{{participationId}}
+Authorization: Bearer {{accessToken}}
 Accept: application/json
 
 ### QR 인증 공유 카드 - 공개

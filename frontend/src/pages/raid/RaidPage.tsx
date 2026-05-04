@@ -818,7 +818,7 @@ export default function RaidPage() {
                         initial="hidden"
                         animate="visible"
                         custom={i}
-                        onClick={() => navigate(buildCompletedRecordRoute(raid))}
+                        onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
                         className={`mb-2.5 cursor-pointer rounded-[24px] border p-4 backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98] ${
                           raid.status === 'ACTIVE'
                             ? 'border-white/50 bg-white/64 shadow-[0_20px_42px_rgba(245,158,11,0.12)]'
@@ -984,7 +984,7 @@ export default function RaidPage() {
                         initial="hidden"
                         animate="visible"
                         custom={i}
-                        onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onClick={() => navigate(buildCompletedRecordRoute(raid))}
                         className="mb-2.5 cursor-pointer rounded-[24px] border border-white/45 bg-white/56 p-4 opacity-90 shadow-[0_18px_40px_rgba(15,23,42,0.08)] backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98]"
                       >
                         <div className="mb-1.5 flex items-center gap-2">
