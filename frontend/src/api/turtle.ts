@@ -1,9 +1,9 @@
 import { apiClient } from './client'
 import type {
+  CumulativeRankingResponse,
   TurtleActivityCursorResponse,
   TurtleBadgeResponse,
   TurtleStatsResponse,
-  WeeklyRankingResponse,
 } from '@/types/turtle'
 
 export const turtleApi = {
@@ -16,6 +16,6 @@ export const turtleApi = {
   getBadges: () =>
     apiClient.get<TurtleBadgeResponse[]>('/turtles/me/badges'),
 
-  getWeeklyRanking: (params?: { weekStart?: string; size?: number }) =>
-    apiClient.get<WeeklyRankingResponse>('/rankings/weekly', { params }),
+  getCumulativeRanking: (params?: { size?: number }) =>
+    apiClient.get<CumulativeRankingResponse>('/rankings/cumulative', { params }),
 }

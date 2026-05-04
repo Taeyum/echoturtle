@@ -61,9 +61,8 @@ export function useNotificationSocket(enabled: boolean) {
           void queryClient.invalidateQueries({ queryKey: ['notifications', 'list'] })
           if (notification.type === 'POINTS_EARNED') {
             void queryClient.invalidateQueries({ queryKey: ['turtles', 'me'] })
-            void queryClient.invalidateQueries({ queryKey: ['turtle', 'activities'] })
-            void queryClient.invalidateQueries({ queryKey: ['turtle', 'badges'] })
-            void queryClient.invalidateQueries({ queryKey: ['ranking', 'weekly'] })
+            void queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'activities'] })
+            void queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'badges'] })
           }
         })
       },

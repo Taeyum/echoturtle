@@ -46,16 +46,17 @@ export interface TurtleBadgeResponse {
   awardedAt: string | null
 }
 
-export interface WeeklyRankingEntryResponse {
+export interface CumulativeRankingEntryResponse {
   userId: string
   nickname: string
   rank: number
   points: number
 }
 
-export interface WeeklyRankingResponse {
-  weekStart: string
-  entries: WeeklyRankingEntryResponse[]
+export interface CumulativeRankingResponse {
+  snapshotDate: string
+  entries: CumulativeRankingEntryResponse[]
+  myEntry: CumulativeRankingEntryResponse | null
 }
 
 export interface MyTurtle {
@@ -88,9 +89,15 @@ export interface TurtleBadge {
   earnedAt: string | null
 }
 
-export interface WeeklyRankingEntry {
+export interface CumulativeRankingEntry {
   userId: string
   nickname: string
   rank: number
   points: number
+}
+
+export interface CumulativeRanking {
+  snapshotDate: string
+  entries: CumulativeRankingEntry[]
+  myEntry: CumulativeRankingEntry | null
 }

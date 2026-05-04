@@ -17,26 +17,26 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
- * 주간 랭킹 스냅샷 엔티티.
+ * 누적 랭킹 스냅샷 엔티티.
  *
- * <p>{@code engagement_ranking_weekly_snapshot} 테이블에 매핑된다.</p>
- * <p>(week_start, user_id) 복합 PK — cross-cutting 스케줄러가 매주 갱신한다.</p>
+ * <p>{@code engagement_cumulative_ranking_snapshot} 테이블에 매핑된다.</p>
+ * <p>(snapshot_date, user_id) 복합 PK — cross-cutting 스케줄러가 매일 갱신한다.</p>
  *
  * @since 2026-04-23
  */
 @Entity
 @Table(
-    name = "engagement_ranking_weekly_snapshot",
-    indexes = @Index(name = "ranking_weekly_points_idx", columnList = "week_start, points DESC")
+    name = "engagement_cumulative_ranking_snapshot",
+    indexes = @Index(name = "cumulative_ranking_snapshot_points_idx", columnList = "snapshot_date, points DESC")
 )
-@IdClass(RankingWeeklySnapshotId.class)
+@IdClass(CumulativeRankingSnapshotId.class)
 @Getter
 @NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
-public class RankingWeeklySnapshot {
+public class CumulativeRankingSnapshot {
 
     @Id
-    @Column(name = "week_start", nullable = false)
-    private LocalDate weekStart;
+    @Column(name = "snapshot_date", nullable = false)
+    private LocalDate snapshotDate;
 
     @Id
     @JdbcTypeCode(SqlTypes.UUID)
@@ -53,21 +53,21 @@ public class RankingWeeklySnapshot {
     private OffsetDateTime createdAt;
 
     /**
-     * 주간 랭킹 스냅샷 생성 빌더 생성자.
+     * 누적 랭킹 스냅샷 생성 빌더 생성자.
      *
-     * @param weekStart 주간 시작일 (월요일)
+     * @param snapshotDate 스냅샷 기준일
      * @param userId    사용자 ID
-     * @param rank      이번 주 순위
-     * @param points    이번 주 점수
+     * @param rank      누적 랭킹 순위
+     * @param points    누적 포인트
      * @since 2026-04-23
      */
     @Builder
-    private RankingWeeklySnapshot(
-            final LocalDate weekStart,
+    private CumulativeRankingSnapshot(
+            final LocalDate snapshotDate,
             final UUID userId,
             final Integer rank,
             final Integer points) {
-        this.weekStart = weekStart;
+        this.snapshotDate = snapshotDate;
         this.userId = userId;
         this.rank = rank;
         this.points = points;

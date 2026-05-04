@@ -5,17 +5,19 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 주간 랭킹 응답 DTO.
+ * 누적 랭킹 응답 DTO.
  *
  * <p>{@code nickname}은 UserService.findById 배치 조회로 N+1을 방지한다.</p>
  *
- * @param weekStart 주간 시작일 (월요일)
- * @param entries   랭킹 항목 목록
+ * @param snapshotDate 랭킹 스냅샷 기준일 (KST 00:00 갱신일)
+ * @param entries      상위 랭킹 항목 목록
+ * @param myEntry      현재 로그인 사용자의 랭킹 항목 (비로그인 또는 미집계 시 null)
  * @since 2026-04-23
  */
-public record WeeklyRankingResponse(
-        LocalDate weekStart,
-        List<Entry> entries
+public record CumulativeRankingResponse(
+        LocalDate snapshotDate,
+        List<Entry> entries,
+        Entry myEntry
 ) {
 
     /**
