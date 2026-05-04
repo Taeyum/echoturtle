@@ -6,7 +6,7 @@ metadata:
   labels:
     app: mqtt-bridge
 spec:
-  replicas: 2
+  replicas: 0
   selector:
     matchLabels:
       app: mqtt-bridge

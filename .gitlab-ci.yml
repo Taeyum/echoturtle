@@ -38,7 +38,7 @@ stages:
   - build
   - test
   - docker
-  - deploy
+# deploy stage 제거 — ArgoCD Image Updater가 ECR polling으로 매니페스트 patch 담당 (#135)
 
 # ============================================================
 # Spring Boot 9 services — anchor 템플릿
@@ -335,21 +335,13 @@ docker-frontend-release:
     - echo "frontend placeholder"
 
 # ============================================================
-# Deploy stage — release 브랜치 매니페스트 image tag sed 일괄 교체
-# 트러블슈팅 #12: sed 멀티라인 YAML invalid 회피 → 한 줄로 합침
+# Deploy stage 제거됨 (#135 — ArgoCD Image Updater 도입)
+#
+# 이전엔 CI가 release 브랜치에 매니페스트 sed 후 push했지만:
+# - Protected Branch (Allowed to push: No one) 정책으로 CI_JOB_TOKEN push 거부 (트러블슈팅 #21)
+# - sed 패턴이 placeholder image:nginx와 매치 안 됨 (트러블슈팅 #20)
+#
+# 해결: ArgoCD Image Updater가 ECR을 polling해서 새 이미지 발견 시
+# 매니페스트 image tag를 자동 patch + release 브랜치에 commit.
+# CI는 ECR push까지만 책임.
 # ============================================================
-deploy-update-manifests:
-  stage: deploy
-  image: alpine:3
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "release"'
-      changes: [backend/**]
-  before_script:
-    - apk add --no-cache git
-    - git config user.email "ci@echoturtle.kr"
-    - git config user.name "GitLab CI"
-  script:
-    - 'for svc in auth-service user-service engagement-service chat-media-service robot-device-service robot-collection-service vision-report-service api-gateway mqtt-bridge; do find infra/k8s -name deployment.yaml -path "*/$svc/*" -exec sed -i "s|image:.*turtle-$svc.*|image: $ECR_URL/turtle-$svc:$CI_COMMIT_SHORT_SHA|" {} \; ; done'
-    - git add infra/k8s/
-    - git diff --cached --quiet || git commit -m "ci(infra) update image tags to $CI_COMMIT_SHORT_SHA"
-    - git push http://gitlab-ci-token:${CI_JOB_TOKEN}@lab.ssafy.com/s14-final/S14P31C205.git HEAD:release
