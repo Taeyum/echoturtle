@@ -2,19 +2,24 @@
 
 ## 0. 흐름 개요
 
-GitLab CI + ArgoCD 기반 GitOps 파이프라인.
+GitLab CI + ArgoCD App-of-Apps + ArgoCD Image Updater 기반 GitOps 파이프라인.
 
 ```
 개발자 push to dev → CI build/test (품질 게이트)
                   ↓ MR + Squash Merge
-dev → release 머지 → CI 이미지 빌드 + ECR push
-                  → 매니페스트 image tag sed 수정
-                  → release 브랜치에 자동 commit/push
+dev → release 머지 → CI 이미지 빌드 + ECR push (CI는 여기까지)
                   ↓
-            ArgoCD가 release 브랜치 자동 감시 (이슈 #135)
+[ArgoCD Image Updater]  ECR polling (1~5분 주기)
+                  ↓ 새 이미지 발견
+            매니페스트 image tag 자동 patch
+            (release 브랜치에 ArgoCD가 직접 commit)
                   ↓
+[ArgoCD App-of-Apps]  release 브랜치 변경 감지
+                  ↓ 자동 sync
               k3s 클러스터 자동 배포
 ```
+
+**핵심 변경 (#135 도입)**: CI는 ECR push까지만 책임. release 브랜치에 매니페스트 push는 ArgoCD Image Updater가 담당. 이전 deploy job(sed + git push)은 제거.
 
 ## 1. ✅ 확정값 (v21 adopted SSoT 추종)
 
@@ -100,25 +105,72 @@ dev → release 머지 → CI 이미지 빌드 + ECR push
 | MR 이벤트 (`merge_request_event`) | ❌ never | 트러블슈팅 #12·#13 회피 (이슈 #6 MR 파이프라인 반복 실패 원인) |
 | dev push + `backend/<svc>/**` 변경 | ✅ build + test | 해당 서비스만 |
 | dev push + `frontend/**`, `ai/**`, `edge/**` 변경 | ⏸ 현재 placeholder | 활성화 시 build job |
-| release push + `backend/<svc>/**` 변경 | ✅ docker build + ECR push + deploy-update-manifests | 해당 서비스만 |
-| release push + `infra/**` 변경 | ❌ never | ArgoCD 전담 |
+| release push + `backend/<svc>/**` 변경 | ✅ docker build + ECR push (deploy job 제거됨, #135) | 해당 서비스만. 이후 ArgoCD Image Updater가 매니페스트 patch 담당 |
+| release push + `infra/**` 변경 | ❌ never | ArgoCD App-of-Apps 전담 |
 | 그 외 | ❌ never | |
 
-## 7. Deploy Job — sed 멀티라인 함정 (트러블슈팅 #12)
+## 7. ArgoCD App-of-Apps + Image Updater (#135)
 
-`deploy-update-manifests` job의 sed 명령은 **반드시 한 줄**로 작성. YAML 멀티라인으로 쪼개면 GitLab CI lint가 `script config should be a string or a nested array of strings` 에러 출력 (이슈 #6 MR 파이프라인 반복 실패 원인).
+### 구조
 
-현 매니페스트는 `for svc in ... do find ... -exec sed ... ; done` 형태로 한 줄에 압축.
+```
+ArgoCD UI
+  └─ echoturtle-root (부모, infra/k8s/infra/argocd/applications/ 감시)
+       ├─ auth-service        (자식 → infra/k8s/node-a/auth-service/)
+       ├─ user-service        (자식 → infra/k8s/node-a/user-service/)
+       ├─ engagement-service
+       ├─ chat-media-service
+       ├─ robot-device-service
+       ├─ robot-collection-service
+       ├─ vision-report-service
+       ├─ api-gateway
+       ├─ mqtt-bridge
+       ├─ vision-model-service
+       └─ frontend            (→ infra/k8s/node-a/nginx-frontend/)
+```
+
+각 자식 Application은 다음 annotation 박힘:
+
+```yaml
+argocd-image-updater.argoproj.io/image-list: app=600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/turtle-<service>
+argocd-image-updater.argoproj.io/app.update-strategy: latest
+argocd-image-updater.argoproj.io/write-back-method: git
+argocd-image-updater.argoproj.io/git-branch: release
+```
+
+### 동작 흐름
+
+1. CI가 `turtle-<svc>:abc123` ECR에 push
+2. ArgoCD Image Updater (1~5분 주기 polling)가 ECR에서 `latest` 태그(=가장 최신 SHA)를 발견
+3. Image Updater가 release 브랜치의 해당 deployment.yaml `image:` 라인을 patch + commit
+4. ArgoCD App-of-Apps가 release 변경 감지 → 자동 sync → k3s 배포
+
+### baseline 정책 — `replicas: 0`
+
+매니페스트에 `replicas: 0` 박혀있음. 이유:
+- BE 코드 미진입이라 ECR에 진짜 이미지 없음
+- 매니페스트 image는 `image: nginx` placeholder (Image Updater가 덮어쓸 예정)
+- replicas: 0이면 Deployment 객체만 생성 + pod 0개 → 자원 낭비 X
+- BE 진입 후 첫 ECR push + Image Updater patch 완료 → 별도 PR로 `replicas: 1+` 활성화
+
+### Image Updater ECR 인증
+
+별도 IAM `argocd-image-updater-ecr-read` (AmazonEC2ContainerRegistryReadOnly) Access Key를
+ArgoCD Secret으로 등록. CI의 `gitlab-ci-ecr-push`(PowerUser)와 권한 분리.
 
 ## 8. 후속 이슈
 
-- **#135 — ArgoCD Application 등록**: release 브랜치 자동 sync. 본 PR 머지 후 즉시 진행
-- (BE MSA 분리 후) — 잠정값 정정 + Python·frontend 활성화
+- ✅ **#134 — gitlab-ci 파이프라인 활성화** (머지 완료)
+- 🔄 **#135 — ArgoCD App-of-Apps + Image Updater** (본 PR)
+- (BE MSA 분리 후) — 잠정값 정정 + Python·frontend 활성화 + replicas 1+
 - (BE 답변 후) — Spring profile 활성화 / 이미지 태그 전략 / MSA 분리 시점 통합 정책
 
 ## 9. 관련 트러블슈팅
 
 `echoturtle-infra-planning` 스킬 §14 참조:
 
-- **#12**: `.gitlab-ci.yml` script 멀티라인 YAML invalid → 한 줄로 합침
+- **#12**: `.gitlab-ci.yml` script 멀티라인 YAML invalid → 한 줄로 합침 (#135에서 deploy job 제거하면서 함정 자체 사라짐)
 - **#13**: workflow.rules `- when: never` 단독으로는 MR 파이프라인 막지 못 함 → `merge_request_event` 명시 제외 필요
+- **#19**: ECR repo 명명 SSoT 일관성 (`turtle-` prefix)
+- **#20**: deploy job sed 패턴 vs 매니페스트 placeholder 불일치 — 본 PR로 해결 (Image Updater가 sed 대체)
+- **#21**: CI_JOB_TOKEN의 Protected Branch push 거부 — 본 PR로 해결 (CI는 release push 안 함)
