@@ -1,11 +1,13 @@
 package kr.echoturtle.monolithicapp.engagement.infrastructure.persistence;
 
+import jakarta.persistence.LockModeType;
 import kr.echoturtle.monolithicapp.engagement.domain.ActorState;
 import kr.echoturtle.monolithicapp.engagement.domain.Participation;
 import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -32,6 +34,10 @@ public interface ParticipationRepository extends JpaRepository<Participation, UU
      * @since 2026-04-23
      */
     Optional<Participation> findByRaidIdAndUserId(UUID raidId, UUID userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Participation p where p.id = :id")
+    Optional<Participation> findByIdForUpdate(@Param("id") UUID id);
 
     /**
      * 레이드의 활성 참여자 수를 조회한다 (정원 체크: CANCELLED 제외).
@@ -99,15 +105,6 @@ public interface ParticipationRepository extends JpaRepository<Participation, UU
      * @since 2026-04-23
      */
     boolean existsByRaidIdAndUserId(UUID raidId, UUID userId);
-
-    /**
-     * QR 토큰 사용 여부를 확인한다 (재사용 방지).
-     *
-     * @param qrTokenUsed 사용된 QR 토큰 문자열
-     * @return 사용 여부
-     * @since 2026-04-23
-     */
-    boolean existsByQrTokenUsed(String qrTokenUsed);
 
     /**
      * 복수 레이드의 활성 참여자 수를 단일 GROUP BY 쿼리로 집계한다 — N+1 방지용 배치 조회.

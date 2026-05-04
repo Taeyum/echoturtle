@@ -48,16 +48,21 @@ Content-Type: application/json
   "visibility": "PUBLIC"
 }
 
-### -----------------------------------------------------
-### 4. presigned URL 재발급 (5분당 최대 3회 — CHAT_008)
-### POST /api/v1/chat/raids/{raidId}/photos/{photoId}/presigned/refresh
-### -----------------------------------------------------
-POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/presigned/refresh
-Origin: {{origin}}
-Authorization: Bearer {{accessToken}}
+> {%
+    client.test("사진 presigned URL 발급 성공", function () {
+        client.assert(response.status === 201, "status must be 201");
+        client.assert(response.body.photoId !== undefined, "photoId is required");
+        client.assert(response.body.objectKey !== undefined, "objectKey is required");
+    });
+
+    if (response.status === 201 && response.body.photoId) {
+        client.global.set("photoId", response.body.photoId);
+        client.global.set("photoObjectKey", response.body.objectKey);
+    }
+%}
 
 ### -----------------------------------------------------
-### 5. 사진 업로드 확정 (etag 제출)
+### 4. 사진 업로드 확정
 ### POST /api/v1/chat/raids/{raidId}/photos/{photoId}/confirm
 ### -----------------------------------------------------
 POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/confirm
@@ -66,18 +71,18 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "objectKey": "photos/{{raidId}}/{{photoId}}.jpg"
+  "objectKey": "{{photoObjectKey}}"
 }
 
 ### -----------------------------------------------------
-### 6. 사진 갤러리 조회 (공개, Visibility 필터)
+### 5. 사진 갤러리 조회 (공개, Visibility 필터)
 ### GET /api/v1/chat/raids/{raidId}/photos
 ### -----------------------------------------------------
 GET {{host}}/api/v1/chat/raids/{{raidId}}/photos
 Accept: application/json
 
 ### -----------------------------------------------------
-### 7. WebSocket 채팅 (placeholder — wscat 또는 STOMP 클라이언트로 검증)
+### 6. WebSocket 채팅 (placeholder — wscat 또는 STOMP 클라이언트로 검증)
 ### WS /ws/chat
 ###
 ### CONNECT 프레임 헤더:
@@ -91,7 +96,7 @@ Accept: application/json
 GET {{host}}/ws/chat
 
 ### -----------------------------------------------------
-### 8. Photo binary relay (USER)
+### 7. Photo binary relay (USER)
 ### GET /api/v1/chat/raids/{raidId}/photos/{photoId}/binary
 ### -----------------------------------------------------
 GET {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/binary

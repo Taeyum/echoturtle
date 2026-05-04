@@ -511,7 +511,7 @@ export default function RaidDetailPage() {
               <motion.button
                 whileTap={{ scale: 0.97 }}
                 onClick={() => {
-                  if (hostSession) {
+                  if (hostSession?.qrToken) {
                     setShowHostQr(true)
                     return
                   }
@@ -524,11 +524,13 @@ export default function RaidDetailPage() {
                   <QrCode size={16} />
                   {hostQrQuery.isLoading
                     ? 'QR 확인 중...'
-                    : hostSession
+                    : hostSession?.qrToken
                       ? '현재 QR 보기'
                       : reissueMutation.isPending
                         ? 'QR 발급 중...'
-                        : 'QR 코드 발급'}
+                        : hostSession
+                          ? 'QR 코드 재발급'
+                          : 'QR 코드 발급'}
                 </span>
               </motion.button>
               <motion.button

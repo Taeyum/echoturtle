@@ -2,13 +2,14 @@ package kr.echoturtle.monolithicapp.engagement.api;
 
 import jakarta.validation.Valid;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
-import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
+import kr.echoturtle.monolithicapp.common.security.AuthenticatedActor;
 import kr.echoturtle.monolithicapp.engagement.application.ParticipationService;
 import kr.echoturtle.monolithicapp.engagement.dto.ParticipationResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.QrVerifyRequest;
 import kr.echoturtle.monolithicapp.engagement.dto.ShareCardResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,7 +54,7 @@ public class ParticipationController {
      * QR 토큰으로 참여를 인증 처리한다.
      *
      * @param participationId 인증할 참여의 UUID
-     * @param req             QR 인증 요청 DTO (qrToken, verifiedAt)
+     * @param req             QR 인증 요청 DTO (qrToken)
      * @return 인증된 참여 응답 DTO
      * @throws BusinessException 참여 미존재(ENG_006), QR 토큰 재사용(ENG_007)
      * @since 2026-04-23
@@ -61,8 +62,15 @@ public class ParticipationController {
     @PatchMapping("/{participationId}/verify")
     public ParticipationResponse verify(
             @PathVariable final UUID participationId,
-            @Valid @RequestBody final QrVerifyRequest req) {
-        return this.participationService.verify(participationId, req);
+            @Valid @RequestBody final QrVerifyRequest req,
+            @AuthenticationPrincipal final Object principal) {
+        final UUID actorId = switch (principal) {
+            case AuthenticatedActor actor -> actor.userId();
+            case null -> throw new AccessDeniedException("인증 정보가 없습니다.");
+            default -> throw new AccessDeniedException("지원하지 않는 principal 타입입니다: "
+                    + principal.getClass().getSimpleName());
+        };
+        return this.participationService.verify(participationId, req, actorId);
     }
 
     /**
@@ -77,7 +85,7 @@ public class ParticipationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancel(
             @PathVariable final UUID participationId,
-            @AuthenticationPrincipal final UserPrincipal principal) {
+            @AuthenticationPrincipal final AuthenticatedActor principal) {
         this.participationService.cancel(participationId, principal.userId());
     }
 

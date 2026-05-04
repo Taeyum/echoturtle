@@ -31,20 +31,34 @@ import GlobalHeader from '@/components/common/GlobalHeader'
 
 const AUTH_WAS_ACTIVE_KEY = 'auth-was-active'
 
+let bootstrapAttempted = false
+let bootstrapRefreshPromise: Promise<void> | null = null
+
 async function runBootstrap() {
+  if (bootstrapAttempted) {
+    return bootstrapRefreshPromise ?? Promise.resolve()
+  }
+  bootstrapAttempted = true
+
   const wasActive = localStorage.getItem(AUTH_WAS_ACTIVE_KEY) === 'true'
   if (!wasActive) {
     return
   }
 
-  try {
-    const { data } = await authApi.refresh({
-      _isBootstrap: true,
-    } as InternalAxiosRequestConfig)
-    useAuthStore.getState().setAccessToken(data.accessToken)
-  } catch {
-    useAuthStore.getState().clearSession()
-  }
+  bootstrapRefreshPromise = (async () => {
+    try {
+      const { data } = await authApi.refresh({
+        _isBootstrap: true,
+      } as InternalAxiosRequestConfig)
+      useAuthStore.getState().setAccessToken(data.accessToken)
+    } catch {
+      useAuthStore.getState().clearSession()
+    } finally {
+      bootstrapRefreshPromise = null
+    }
+  })()
+
+  return bootstrapRefreshPromise
 }
 
 function AuthInitializer({ children }: { children: React.ReactNode }) {

@@ -62,16 +62,18 @@ export interface ChatPhotoListResponse {
 export interface RawHostQrSessionResponse {
   raidId: string
   status: Raid['status']
-  qrToken: string
+  qrToken?: string | null
   issuedAt: string
+  expiresAt?: string | null
 }
 
 function toHostQrSession(raw: RawHostQrSessionResponse): HostQrSession {
   return {
     raidId: raw.raidId,
     status: raw.status,
-    qrToken: raw.qrToken,
+    qrToken: raw.qrToken ?? null,
     issuedAt: raw.issuedAt,
+    expiresAt: raw.expiresAt ?? null,
   }
 }
 

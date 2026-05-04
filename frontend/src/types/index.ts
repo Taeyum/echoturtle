@@ -100,8 +100,9 @@ export interface RaidParticipant {
 export interface HostQrSession {
   raidId: string
   status: RaidStatus
-  qrToken: string
+  qrToken: string | null
   issuedAt: string
+  expiresAt: string | null
 }
 
 export type ParticipationStatus = 'APPLIED' | 'VERIFIED' | 'CANCELLED' | 'COMPLETED'
