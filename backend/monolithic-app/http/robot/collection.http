@@ -28,6 +28,6 @@ Accept: application/json
 GET {{host}}/api/v1/heatmaps/{{raidId}}?bbox=126.91,35.14,126.93,35.16&date=2026-04-25
 Accept: application/json
 
-### trashType 필터 (CIGARETTE / PLASTIC / GENERAL ...)
-GET {{host}}/api/v1/heatmaps/{{raidId}}?trashType=CIGARETTE
+### trashType 필터 (PLASTIC / METAL / PAPER / GLASS / ORGANIC / OTHER)
+GET {{host}}/api/v1/heatmaps/{{raidId}}?trashType=PLASTIC
 Accept: application/json

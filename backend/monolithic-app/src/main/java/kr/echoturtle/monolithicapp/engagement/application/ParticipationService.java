@@ -1,7 +1,6 @@
 package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
-import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.engagement.domain.ActivityLog;
 import kr.echoturtle.monolithicapp.engagement.domain.ActivityType;
 import kr.echoturtle.monolithicapp.engagement.domain.ActorState;
@@ -15,7 +14,6 @@ import kr.echoturtle.monolithicapp.engagement.dto.ParticipationResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.QrVerifyRequest;
 import kr.echoturtle.monolithicapp.engagement.dto.ShareCardResponse;
 import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
-import kr.echoturtle.monolithicapp.engagement.event.ParticipationAppliedEvent;
 import kr.echoturtle.monolithicapp.engagement.event.ParticipationVerifiedEvent;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ActivityLogRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
@@ -30,15 +28,15 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -57,146 +55,68 @@ public class ParticipationService {
     private final RaidRepository raidRepository;
     private final ActivityLogRepository activityLogRepository;
     private final UserService userService;
-    private final UuidV7Generator uuidV7Generator;
     private final ApplicationEventPublisher events;
-    private final TransactionTemplate transactionTemplate;
     private final NotificationProducerPort notificationProducerPort;
     private final TurtleExperienceService turtleExperienceService;
+    private final ParticipationCommandService participationCommandService;
+    private final Clock systemClock;
+    private final QrTokenHasher qrTokenHasher;
 
     /**
      * 레이드 참여를 신청한다.
      *
-     * <p>BR-RAID-007: 참여 시점의 {@link ActorState}를 {@code actorStateAtCreation} 필드에 snapshot하여
-     * 이후 보상 자격 결정 근거를 영구 보존한다.</p>
+     * <p>쓰기 로직은 {@link ParticipationCommandService}에 위임한다.
+     * 클래스 레벨 read-only 트랜잭션이 레이드 잠금 획득과 저장 구간을 감싸지 않도록
+     * 트랜잭션 없이 위임한다.</p>
      *
      * @param raidId 참여할 레이드 ID
      * @param userId 참여 사용자 ID
-     * @return 생성된 참여 응답 DTO
-     * @throws BusinessException 레이드 미존재(ENG_001), 참여 불가 상태(ENG_PART_003), 정원 초과(ENG_PART_002), 중복 참여(ENG_PART_001)
-     * @since 2026-04-23
+     * @return 생성되었거나 이미 존재하는 참여 응답 DTO
      */
-    @Transactional(timeout = 30)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ParticipationResponse apply(final UUID raidId, final UUID userId) {
-        Objects.requireNonNull(raidId, "raidId must not be null");
-        Objects.requireNonNull(userId, "userId must not be null");
-
-        // 외부 서비스 호출은 트랜잭션 진입 전 (Lock 보유 중 I/O로 인한 Connection Pool 고갈 회피)
-        final UserResponse user = this.userService.findById(userId);
-        final ActorState snapshot = "GUEST".equalsIgnoreCase(user.accountState())
-                ? ActorState.GUEST : ActorState.REGISTERED;
-        final AtomicBoolean applied = new AtomicBoolean(false);
-        final AtomicBoolean created = new AtomicBoolean(false);
-
-        // TransactionTemplate으로 DB 작업(Lock 획득 ~ INSERT)만 감싸 트랜잭션 범위 최소화
-        final Participation participation = this.transactionTemplate.execute(status -> {
-            // Pessimistic Write Lock — 정원 체크 시 동시성 보장 (ID 오름차순 lock 획득)
-            final Raid raid = this.raidRepository.findByIdForUpdate(raidId)
-                    .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
-            if (raid.isExpiredAt(OffsetDateTime.now())) {
-                throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
-            }
-
-            if (raid.getStatus() != RaidStatus.SCHEDULED && raid.getStatus() != RaidStatus.ACTIVE) {
-                throw new BusinessException(EngagementErrorCode.RAID_NOT_OPEN);
-            }
-
-            final Participation existingParticipation = this.participationRepository.findByRaidIdAndUserId(raidId, userId)
-                    .orElse(null);
-            if (existingParticipation != null) {
-                if (existingParticipation.getStatus() == ParticipationStatus.CANCELLED) {
-                    existingParticipation.reapply();
-                    applied.set(true);
-                }
-                return existingParticipation;
-            }
-
-            final long current = this.participationRepository.countByRaidIdAndStatusIn(
-                    raidId, List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED, ParticipationStatus.COMPLETED));
-            if (current >= raid.getCapacity()) {
-                throw new BusinessException(EngagementErrorCode.CAPACITY_EXCEEDED);
-            }
-
-                final Participation newParticipation = Participation.builder()
-                        .id(this.uuidV7Generator.next())
-                        .raidId(raidId)
-                        .userId(userId)
-                        .actorStateAtCreation(snapshot)
-                        .build();
-                try {
-                    applied.set(true);
-                    created.set(true);
-                    return this.participationRepository.saveAndFlush(newParticipation);
-                } catch (DataIntegrityViolationException e) {
-                    final Participation duplicatedParticipation = this.participationRepository.findByRaidIdAndUserId(raidId, userId)
-                        .orElseThrow(() -> new BusinessException(EngagementErrorCode.DUPLICATE_PARTICIPATION, e));
-                applied.set(false);
-                return duplicatedParticipation;
-            }
-        });
-
-        // 트랜잭션 커밋 이후 이벤트 발행 (transaction-management: 이벤트는 트랜잭션 밖에서 발행)
-        if (applied.get()) {
-            this.events.publishEvent(
-                    new ParticipationAppliedEvent(participation.getId(), raidId, userId, snapshot));
-            log.info("레이드 참여 신청 — participationId={}, raidId={}, userId={}, actorState={}",
-                    participation.getId(), raidId, userId, snapshot);
-            if (created.get() && snapshot == ActorState.REGISTERED) {
-                this.turtleExperienceService.awardParticipationApplied(
-                        participation.getId(),
-                        raidId,
-                        userId,
-                        snapshot
-                );
-            }
-        }
-        return ParticipationResponse.from(participation, toUserSummary(user));
+        return this.participationCommandService.apply(raidId, userId);
     }
 
     /**
      * QR 토큰으로 참여를 인증 처리한다.
      *
-     * <p>동일한 {@code qr_token}이 이미 사용된 경우 ENG_007을 던진다.
-     * 인증 후 {@link ParticipationVerifiedEvent}를 발행한다.</p>
-     *
-     * <p>동시 스캔 race 는 V2 마이그레이션의 partial UNIQUE index
-     * {@code uq_engagement_participation_qr_token_used} 로 DB 레벨 방어된다.
-     * 경합 발생 시 {@link DataIntegrityViolationException}을 catch하여 ENG_007로 매핑하고
-     * 이미 인증된 Participation 을 반환한다.</p>
-     *
      * @param participationId 인증할 참여 ID
-     * @param req             QR 인증 요청 DTO (qrToken, verifiedAt)
+     * @param req             QR 인증 요청 DTO
+     * @param actorId         인증된 사용자 ID
      * @return 인증된 참여 응답 DTO
-     * @throws BusinessException 참여 미존재(ENG_006), QR 토큰 재사용(ENG_007), 상태 전이 불가(ENG_007)
-     * @since 2026-04-23
      */
     @Transactional(timeout = 30)
-    public ParticipationResponse verify(final UUID participationId, final QrVerifyRequest req) {
+    public ParticipationResponse verify(final UUID participationId, final QrVerifyRequest req, final UUID actorId) {
         Objects.requireNonNull(participationId, "participationId must not be null");
         Objects.requireNonNull(req, "req must not be null");
+        Objects.requireNonNull(actorId, "actorId must not be null");
 
-        final Participation participation = this.participationRepository.findById(participationId)
+        final Participation participation = this.participationRepository.findByIdForUpdate(participationId)
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
+        if (!actorId.equals(participation.getUserId())) {
+            throw new BusinessException(EngagementErrorCode.FORBIDDEN);
+        }
         final Raid raid = this.raidRepository.findById(participation.getRaidId())
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+        final OffsetDateTime verifiedAt = OffsetDateTime.now(this.systemClock);
 
-        if (raid.getStatus() != RaidStatus.ACTIVE || raid.getActiveQrToken() == null) {
+        if (raid.isExpiredAt(verifiedAt)) {
+            throw new BusinessException(EngagementErrorCode.RAID_EXPIRED);
+        }
+        if (raid.getStatus() != RaidStatus.ACTIVE
+                || raid.getActiveQrTokenHash() == null
+                || raid.getActiveQrExpiresAt() == null) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_ACTIVE_FOR_QR);
         }
-        if (!raid.matchesActiveQrToken(req.qrToken())) {
+        if (!raid.hasUsableActiveQrSessionAt(verifiedAt)
+                || !this.qrTokenHasher.matches(req.qrToken(), raid.getActiveQrTokenHash())) {
             throw new BusinessException(EngagementErrorCode.INVALID_QR_TOKEN);
         }
 
-        if (this.participationRepository.existsByQrTokenUsed(req.qrToken())) {
-            throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED);
-        }
-
         try {
-            participation.markVerified(req.qrToken(), req.verifiedAt());
-            // save()를 명시적으로 호출하여 UNIQUE 위반(동시 인증) 시 DataIntegrityViolationException을 즉시 catch
+            participation.markVerified(this.qrTokenHasher.hash(req.qrToken()), verifiedAt);
             this.participationRepository.save(participation);
-        } catch (DataIntegrityViolationException e) {
-            // TOCTOU race: 동시 요청이 동일 QR 토큰으로 먼저 커밋한 경우 ENG_007 매핑
-            throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED, e);
         } catch (IllegalStateException e) {
             if (participation.getStatus() == ParticipationStatus.VERIFIED
                     || participation.getStatus() == ParticipationStatus.COMPLETED) {
@@ -207,7 +127,7 @@ public class ParticipationService {
 
         this.events.publishEvent(new ParticipationVerifiedEvent(
                 participation.getId(), participation.getRaidId(), participation.getUserId(),
-                participation.getActorStateAtCreation(), req.verifiedAt()));
+                participation.getActorStateAtCreation(), verifiedAt));
         this.notificationProducerPort.createParticipationApproved(
                 participation.getId(),
                 participation.getRaidId(),
