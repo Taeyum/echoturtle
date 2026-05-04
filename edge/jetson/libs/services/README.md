@@ -1,4 +1,4 @@
-# services
+# 서비스
 
 `services`는 앱과 하드웨어 제어 라이브러리 사이에 있는 use-case 계층이다.
 
@@ -6,7 +6,7 @@
 `services`는 운영 앱이 호출할 수 있는 로봇 기능 단위의 API를 제공한다. WebSocket 서버, ROS2 노드,
 CLI 앱은 이 계층을 통해 명령 파싱, 상태 수집, 안전 정지, 장치 조립 정책을 공유한다.
 
-## Structure
+## 구조
 
 ```text
 jetson/libs/services/
@@ -52,7 +52,7 @@ jetson/libs/services/
 초기에는 필요한 파일부터 만든다. 위 구조는 목표 형태이며, 비어 있는 모듈을 한꺼번에 늘리기보다
 `apps/server.py`에서 실제로 분리되는 책임부터 추가한다. 현재는 `control/` 서비스부터 구현되어 있다.
 
-## Service Purposes
+## 서비스 목적
 
 ### `control/`
 
@@ -130,7 +130,7 @@ jetson/libs/services/
 
 수동 테스트 자체는 `jetson/tests/manual/`에 남기고, 반복 가능한 점검 로직만 서비스로 승격한다.
 
-## Boundaries
+## 경계
 
 - `services`는 앱 프로토콜에 종속되지 않는다. WebSocket message shape, ROS2 message type, CLI argument parsing은 `apps/` 또는 ROS2 package에 둔다.
 - `services`는 하드웨어 핀을 직접 hard-code하지 않는다. 핀 원본은 `jetson/configs/hardware/pins.py`이고, 로봇 선택은 `jetson/libs/config`를 통한다.
@@ -138,7 +138,7 @@ jetson/libs/services/
 - `services`는 장시간 실행 loop를 가질 수 있지만, 프로세스 lifetime 자체는 `apps/`가 관리한다.
 - `services`의 공개 API는 가능한 dataclass 기반 command/result 모델로 둔다. 앱은 dict를 파싱한 뒤 typed command를 넘긴다.
 
-## First Migration Target
+## 첫 migration 대상
 
 첫 번째 분리 대상은 `jetson/apps/server.py`의 제어 path이다. 원본은 임시 비교용으로
 `jetson/apps/_server.py`에 보존한다.

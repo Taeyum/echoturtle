@@ -1,0 +1,44 @@
+# ArgoCD Image Updater values
+# - ECR registry 등록 + helper script로 token 11h 주기 갱신
+# - ECR credentials secret(ecr-credentials) env 주입
+# - Node-A 고정 (role: app)
+
+config:
+  registries:
+    - name: ECR
+      api_url: https://600696219486.dkr.ecr.ap-northeast-2.amazonaws.com
+      prefix: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com
+      ping: yes
+      insecure: no
+      credentials: ext:/scripts/ecr-login.sh
+      credsexpire: 11h
+
+authScripts:
+  enabled: true
+  scripts:
+    ecr-login.sh: |
+      #!/bin/sh
+      aws ecr --region "${AWS_DEFAULT_REGION}" get-authorization-token \
+        --output text --query 'authorizationData[].authorizationToken' \
+        | base64 -d
+
+# ecr-credentials Secret을 env로 주입 (helper script가 사용)
+extraEnv:
+  - name: AWS_ACCESS_KEY_ID
+    valueFrom:
+      secretKeyRef:
+        name: ecr-credentials
+        key: AWS_ACCESS_KEY_ID
+  - name: AWS_SECRET_ACCESS_KEY
+    valueFrom:
+      secretKeyRef:
+        name: ecr-credentials
+        key: AWS_SECRET_ACCESS_KEY
+  - name: AWS_DEFAULT_REGION
+    valueFrom:
+      secretKeyRef:
+        name: ecr-credentials
+        key: AWS_DEFAULT_REGION
+
+nodeSelector:
+  role: app

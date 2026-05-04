@@ -1,11 +1,14 @@
 server:
   service:
-    type: NodePort
+    type: ClusterIP
+  insecure: true
   resources:
     requests:
       memory: "256Mi"
     limits:
       memory: "512Mi"
+  nodeSelector:
+    role: app
 
 controller:
   resources:
@@ -13,6 +16,8 @@ controller:
       memory: "256Mi"
     limits:
       memory: "512Mi"
+  nodeSelector:
+    role: app
 
 repoServer:
   resources:
@@ -20,6 +25,8 @@ repoServer:
       memory: "128Mi"
     limits:
       memory: "256Mi"
+  nodeSelector:
+    role: app
 
 redis:
   resources:
@@ -27,6 +34,5 @@ redis:
       memory: "64Mi"
     limits:
       memory: "128Mi"
-
-# nodeSelector:
-#   role: app
+  nodeSelector:
+    role: app

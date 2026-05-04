@@ -1,4 +1,4 @@
-# RTAB-Map Baseline Benchmark
+# RTAB-Map 기준선 벤치마크
 
 ## 실험 정보
 
@@ -54,7 +54,7 @@
   [04_topics.txt](./04_topics.txt)
 - odom_info:
   [05_odom_info.txt](./05_odom_info.txt)
-  이번 run에서는 guide가 `/odom_info`를 사용해 capture에 실패했다.
+  이번 실행에서는 guide가 `/odom_info`를 사용해 capture에 실패했다.
   실제 topic은 `/rtabmap/odom_info`였고, guide는 이후 수정했다.
 - color hz:
   [06_color_hz.txt](./06_color_hz.txt)
@@ -62,7 +62,7 @@
   [07_aligned_depth_hz.txt](./07_aligned_depth_hz.txt)
 - odom hz:
   [08_odom_hz.txt](./08_odom_hz.txt)
-  이것도 같은 이유로 이번 run에서는 데이터가 비었다.
+  이것도 같은 이유로 이번 실행에서는 데이터가 비었다.
 - memory:
   [09_memory.txt](./09_memory.txt)
 - top:
@@ -74,11 +74,11 @@
 
 ## 오늘 판단
 
-- 이 조합을 계속 기본 baseline으로 쓸 수 있는가?
-  네. 현재 Jetson 기준 첫 기본 baseline으로 쓰기에는 충분하다.
+- 이 조합을 계속 기본 기준선으로 쓸 수 있는가?
+  네. 현재 Jetson 기준 첫 기본 기준선으로 쓰기에는 충분하다.
   지금은 `424x240x15 + DetectionRate 2 + IMU OFF`를 기준 세팅으로 잡고 비교를 이어가는 편이 맞다.
 - 다음에 비교할 후보는 무엇인가?
   `DetectionRate 3`, `640x480x15`, 그리고 GUI on/off에 따른 체감 차이를 비교한다.
 - 오늘 가장 큰 블로커는 무엇이었는가?
   `D435i IMU HID` 문제는 여전히 남아 있다.
-  그리고 이번 benchmark에서는 `/rtabmap` namespace를 반영하지 못한 topic capture 실수가 있었다.
+  그리고 이번 benchmark에서는 `/rtabmap` namespace를 반영하지 못한 topic 캡처 실수가 있었다.

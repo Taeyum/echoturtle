@@ -1,10 +1,10 @@
-# motor
+# 모터 수동 테스트
 
 Jetson GPIO로 Cytron MDD10A의 2개 채널 `PWM1/DIR1`, `PWM2/DIR2`를 직접 제어해 DC 모터를 수동 시험하는 디렉터리다.
 
 사용자는 계속 `BOARD` 핀 번호를 기준으로 설정하면 되고, GPIO 모드와 pin setup/cleanup 정책은 공통 드라이버 레이어에서만 관리한다.
 
-## Default Wiring
+## 기본 배선
 
 - Jetson `BOARD 32` -> MDD10A `PWM1`
 - Jetson `BOARD 31` -> MDD10A `DIR1`
@@ -15,7 +15,7 @@ Jetson GPIO로 Cytron MDD10A의 2개 채널 `PWM1/DIR1`, `PWM2/DIR2`를 직접 �
 MDD10A 수동 테스트 버튼 기준은 `M1A = left forward`, `M1B = left reverse`, `M2A = right forward`, `M2B = right reverse`로 맞춘다.
 코드에서 forward에 해당하는 DIR polarity는 [pins.py](/home/jetson/S14P31C205/edge/jetson/configs/hardware/pins.py)의 `left_forward_high`, `right_forward_high`를 기본값으로 사용한다.
 
-## Pin Setup
+## 핀 설정
 
 Jetson-IO에서 아래처럼 설정되어 있어야 한다.
 
@@ -30,7 +30,7 @@ Jetson-IO에서 아래처럼 설정되어 있어야 한다.
 sudo /opt/nvidia/jetson-io/jetson-io.py
 ```
 
-## Usage
+## 사용법
 
 두 채널 모두 테스트:
 

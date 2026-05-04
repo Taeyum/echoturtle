@@ -1,11 +1,11 @@
-# Mari Gazebo Run Guide
+# Mari Gazebo 실행 가이드
 
 ## 결론
 
 - Mari를 Gazebo Classic에 띄울 때는 `trashbot_description` 패키지의 `gazebo_mari.launch.py`를 실행한다.
-- 먼저 debug-box visual로 spawn, TF, `/cmd_vel`, `/odom`, sensor topic 흐름을 확인하고, 그 다음 full STL visual을 켠다.
+- 먼저 debug-box visual로 spawn, TF, `/cmd_vel`, `/odom`, 센서 topic 흐름을 확인하고, 그 다음 full STL visual을 켠다.
 - 키보드 조종은 Gazebo 창이 아니라 `teleop_mari_keyboard.py`를 실행한 터미널에서 입력한다.
-- Gazebo baseline의 목적은 실제 로봇 투입 전에 `/cmd_vel -> /odom -> TF -> RGB-D/IMU topic -> RTAB-Map` 흐름을 분리 검증하는 것이다.
+- Gazebo 기준선의 목적은 실제 로봇 투입 전에 `/cmd_vel -> /odom -> TF -> RGB-D/IMU topic -> RTAB-Map` 흐름을 분리 검증하는 것이다.
 
 ## 용어
 
@@ -19,29 +19,33 @@
 모든 명령은 GitLab ROS2 workspace 기준으로 실행한다.
 
 ```bash
-cd /home/ssafy/my_ws/git_lab/S14P31C205/edge/jetson/ros2_ws
+cd /home/jetson/S14P31C205/edge/jetson/ros2_ws
 source /opt/ros/humble/setup.bash
 
 colcon build --symlink-install --packages-select trashbot_description
 source install/setup.bash
 ```
 
-필요 패키지가 없다면 먼저 설치한다.
+필요 패키지가 없다면 먼저 설치한다. 전체 ROS2 workspace 의존성 기준은
+`jetson/ros2_ws/README.md`를 같이 본다.
 
 ```bash
 sudo apt update
 sudo apt install -y \
-  ros-humble-gazebo-ros-pkgs \
-  ros-humble-gazebo-plugins \
   ros-humble-xacro \
   ros-humble-rtabmap-launch \
   ros-humble-rtabmap-msgs \
   ros-humble-rqt-image-view
 ```
 
+현재 Jetson arm64 Humble apt 저장소에서는 Gazebo Classic용
+`ros-humble-gazebo-ros-pkgs`, `ros-humble-gazebo-plugins` 패키지가 잡히지
+않았다. 이 가이드는 `gazebo_ros` 패키지가 준비된 환경에서만 Gazebo Classic
+구간을 실행한다.
+
 ## 1. Gazebo 실행
 
-Debug box visual은 가장 안정적인 baseline이다.
+Debug box visual은 가장 안정적인 기준선이다.
 
 ```bash
 ros2 launch trashbot_description gazebo_mari.launch.py
@@ -71,7 +75,7 @@ ros2 launch trashbot_description gazebo_mari.launch.py \
 Gazebo를 켠 상태에서 새 터미널을 연다.
 
 ```bash
-cd /home/ssafy/my_ws/git_lab/S14P31C205/edge/jetson/ros2_ws
+cd /home/jetson/S14P31C205/edge/jetson/ros2_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 
@@ -91,25 +95,25 @@ python3 src/trashbot_description/scripts/teleop_mari_keyboard.py \
 기본 조작:
 
 ```text
-w / up        forward
-s / down      backward
-a / left      rotate left
-d / right     rotate right
-q, e          forward arc left/right
-z, c          backward arc right/left
-space, x, k   stop
-r / f         linear speed up/down
-t / g         angular speed up/down
-h             help
-Ctrl-C, Esc   stop and exit
+w / up        전진
+s / down      후진
+a / left      왼쪽 회전
+d / right     오른쪽 회전
+q, e          전진하며 좌/우 회전
+z, c          후진하며 우/좌 회전
+space, x, k   정지
+r / f         직선 속도 증가/감소
+t / g         각속도 증가/감소
+h             도움말
+Ctrl-C, Esc   정지 후 종료
 ```
 
-## 3. Sensor Topic 확인
+## 3. 센서 Topic 확인
 
 Gazebo가 켜진 상태에서 새 터미널을 연다.
 
 ```bash
-cd /home/ssafy/my_ws/git_lab/S14P31C205/edge/jetson/ros2_ws
+cd /home/jetson/S14P31C205/edge/jetson/ros2_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 
@@ -162,7 +166,7 @@ RViz2로 보려면 `Fixed Frame`을 `camera_color_optical_frame`으로 두고 Im
 Gazebo와 teleop이 켜진 상태에서 새 터미널을 연다.
 
 ```bash
-cd /home/ssafy/my_ws/git_lab/S14P31C205/edge/jetson/ros2_ws
+cd /home/jetson/S14P31C205/edge/jetson/ros2_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 

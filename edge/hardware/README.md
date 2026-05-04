@@ -1,4 +1,4 @@
-# hardware
+# 하드웨어
 
 ## 결론
 
@@ -20,3 +20,4 @@ hardware/
 
 - 설계 변경 이력은 가능하면 관련 문서, BOM, CAD 변경과 함께 남긴다.
 - 배선 설명을 먼저 수정하지 말고, 핀 변경이 있으면 먼저 `jetson/configs/hardware/pins.py`를 수정한 뒤 문서를 맞춘다.
+- URDF/RViz/Gazebo 확인 중 만들어진 CAD/시각 증빙은 [cad/robot_model_exports/README.md](cad/robot_model_exports/README.md)에 요약한다.

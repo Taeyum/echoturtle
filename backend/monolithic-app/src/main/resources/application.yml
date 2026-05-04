@@ -74,6 +74,12 @@ qr:
 # (기존 최상위 `jwt.*`, `oauth.*` 구조에서 2026-04-24 Issue #28에서 정규화)
 # -----------------------------------------------------------------
 app:
+  test:
+    auth:
+      enabled: ${APP_TEST_AUTH_ENABLED:false}
+      key: ${APP_TEST_AUTH_KEY:}
+      allowed-roles: ${APP_TEST_AUTH_ALLOWED_ROLES:USER,ADMIN,SUPER_ADMIN}
+
   security:
     jwt:
       issuer: ${JWT_ISSUER:http://localhost:8080/auth}
