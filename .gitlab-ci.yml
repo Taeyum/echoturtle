@@ -1,0 +1,355 @@
+# ============================================================
+# EchoTurtle GitLab CI Pipeline
+# - 10 services (Spring 9 + Python 1) build/test/docker push
+# - release 브랜치 머지 시 매니페스트 image tag sed 자동 교체 → ArgoCD sync
+# - 잠정값 / placeholder 정책은 infra/CICD.md 참조
+# ============================================================
+
+variables:
+  ECR_URL: "600696219486.dkr.ecr.ap-northeast-2.amazonaws.com"
+  AWS_REGION: "ap-northeast-2"
+  DOCKER_DRIVER: overlay2
+
+# ------------------------------------------------------------
+# Workflow rules
+# - MR 이벤트는 트리거 X (트러블슈팅 #12 — 이슈 #6 MR 파이프라인 반복 실패 회피)
+# - infra/** 변경은 트리거 X (ArgoCD 전담, 무한루프 방지)
+# - dev / release branch + 코드 영역 변경 시만 트리거
+# ------------------------------------------------------------
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - backend/**
+        - frontend/**
+        - ai/**
+        - edge/**
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - backend/**
+        - frontend/**
+        - ai/**
+        - edge/**
+    - when: never
+
+stages:
+  - build
+  - test
+  - docker
+  - deploy
+
+# ============================================================
+# Spring Boot 9 services — anchor 템플릿
+# ============================================================
+
+.spring-build:
+  stage: build
+  image: gradle:8-jdk21
+  script:
+    - cd backend/$SERVICE
+    - gradle build -x test
+  artifacts:
+    paths:
+      - backend/$SERVICE/build/
+
+.spring-test:
+  stage: test
+  image: gradle:8-jdk21
+  script:
+    - cd backend/$SERVICE
+    - gradle test
+
+.spring-docker:
+  stage: docker
+  image: docker:24
+  services:
+    - docker:24-dind
+  before_script:
+    - apk add --no-cache aws-cli
+    - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_URL
+  script:
+    - docker build -t $ECR_URL/turtle-$SERVICE:$CI_COMMIT_SHORT_SHA backend/$SERVICE/
+    - docker push $ECR_URL/turtle-$SERVICE:$CI_COMMIT_SHORT_SHA
+
+# ------------------------------------------------------------
+# auth-service
+# ------------------------------------------------------------
+build-auth-service-dev:
+  extends: .spring-build
+  variables: { SERVICE: auth-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/auth-service/**]
+
+test-auth-service-dev:
+  extends: .spring-test
+  variables: { SERVICE: auth-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/auth-service/**]
+
+docker-auth-service-release:
+  extends: .spring-docker
+  variables: { SERVICE: auth-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes: [backend/auth-service/**]
+
+# ------------------------------------------------------------
+# user-service
+# ------------------------------------------------------------
+build-user-service-dev:
+  extends: .spring-build
+  variables: { SERVICE: user-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/user-service/**]
+
+test-user-service-dev:
+  extends: .spring-test
+  variables: { SERVICE: user-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/user-service/**]
+
+docker-user-service-release:
+  extends: .spring-docker
+  variables: { SERVICE: user-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes: [backend/user-service/**]
+
+# ------------------------------------------------------------
+# engagement-service
+# ------------------------------------------------------------
+build-engagement-service-dev:
+  extends: .spring-build
+  variables: { SERVICE: engagement-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/engagement-service/**]
+
+test-engagement-service-dev:
+  extends: .spring-test
+  variables: { SERVICE: engagement-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/engagement-service/**]
+
+docker-engagement-service-release:
+  extends: .spring-docker
+  variables: { SERVICE: engagement-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes: [backend/engagement-service/**]
+
+# ------------------------------------------------------------
+# chat-media-service
+# ------------------------------------------------------------
+build-chat-media-service-dev:
+  extends: .spring-build
+  variables: { SERVICE: chat-media-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/chat-media-service/**]
+
+test-chat-media-service-dev:
+  extends: .spring-test
+  variables: { SERVICE: chat-media-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/chat-media-service/**]
+
+docker-chat-media-service-release:
+  extends: .spring-docker
+  variables: { SERVICE: chat-media-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes: [backend/chat-media-service/**]
+
+# ------------------------------------------------------------
+# robot-device-service
+# ------------------------------------------------------------
+build-robot-device-service-dev:
+  extends: .spring-build
+  variables: { SERVICE: robot-device-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/robot-device-service/**]
+
+test-robot-device-service-dev:
+  extends: .spring-test
+  variables: { SERVICE: robot-device-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/robot-device-service/**]
+
+docker-robot-device-service-release:
+  extends: .spring-docker
+  variables: { SERVICE: robot-device-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes: [backend/robot-device-service/**]
+
+# ------------------------------------------------------------
+# robot-collection-service
+# ------------------------------------------------------------
+build-robot-collection-service-dev:
+  extends: .spring-build
+  variables: { SERVICE: robot-collection-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/robot-collection-service/**]
+
+test-robot-collection-service-dev:
+  extends: .spring-test
+  variables: { SERVICE: robot-collection-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/robot-collection-service/**]
+
+docker-robot-collection-service-release:
+  extends: .spring-docker
+  variables: { SERVICE: robot-collection-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes: [backend/robot-collection-service/**]
+
+# ------------------------------------------------------------
+# vision-report-service (Java orchestrator)
+# Python vision-model은 별도 placeholder (when: never)
+# ------------------------------------------------------------
+build-vision-report-service-dev:
+  extends: .spring-build
+  variables: { SERVICE: vision-report-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/vision-report-service/**]
+
+test-vision-report-service-dev:
+  extends: .spring-test
+  variables: { SERVICE: vision-report-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/vision-report-service/**]
+
+docker-vision-report-service-release:
+  extends: .spring-docker
+  variables: { SERVICE: vision-report-service }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes: [backend/vision-report-service/**]
+
+# ------------------------------------------------------------
+# api-gateway
+# ------------------------------------------------------------
+build-api-gateway-dev:
+  extends: .spring-build
+  variables: { SERVICE: api-gateway }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/api-gateway/**]
+
+test-api-gateway-dev:
+  extends: .spring-test
+  variables: { SERVICE: api-gateway }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/api-gateway/**]
+
+docker-api-gateway-release:
+  extends: .spring-docker
+  variables: { SERVICE: api-gateway }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes: [backend/api-gateway/**]
+
+# ------------------------------------------------------------
+# mqtt-bridge
+# ------------------------------------------------------------
+build-mqtt-bridge-dev:
+  extends: .spring-build
+  variables: { SERVICE: mqtt-bridge }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/mqtt-bridge/**]
+
+test-mqtt-bridge-dev:
+  extends: .spring-test
+  variables: { SERVICE: mqtt-bridge }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes: [backend/mqtt-bridge/**]
+
+docker-mqtt-bridge-release:
+  extends: .spring-docker
+  variables: { SERVICE: mqtt-bridge }
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes: [backend/mqtt-bridge/**]
+
+# ============================================================
+# Python vision-model — placeholder (when: never)
+# BE 디렉토리/Dockerfile 확정 후 활성화. 잠정 backend/vision-model-service/
+# ============================================================
+build-vision-model-dev:
+  stage: build
+  image: python:3.11
+  rules:
+    - when: never
+  script:
+    - echo "vision-model placeholder — activate when BE confirms directory/Dockerfile"
+
+docker-vision-model-release:
+  stage: docker
+  image: docker:24
+  services:
+    - docker:24-dind
+  rules:
+    - when: never
+  script:
+    - echo "vision-model placeholder"
+
+# ============================================================
+# Frontend — placeholder (when: never)
+# Dockerfile 작성 후 활성화. 현 frontend/는 Vite + React npm 프로젝트
+# ============================================================
+build-frontend-dev:
+  stage: build
+  image: node:20-alpine
+  rules:
+    - when: never
+  script:
+    - echo "frontend placeholder — activate when Dockerfile is added"
+
+docker-frontend-release:
+  stage: docker
+  image: docker:24
+  services:
+    - docker:24-dind
+  rules:
+    - when: never
+  script:
+    - echo "frontend placeholder"
+
+# ============================================================
+# Deploy stage — release 브랜치 매니페스트 image tag sed 일괄 교체
+# 트러블슈팅 #12: sed 멀티라인 YAML invalid 회피 → 한 줄로 합침
+# ============================================================
+deploy-update-manifests:
+  stage: deploy
+  image: alpine:3
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes: [backend/**]
+  before_script:
+    - apk add --no-cache git
+    - git config user.email "ci@echoturtle.kr"
+    - git config user.name "GitLab CI"
+  script:
+    - 'for svc in auth-service user-service engagement-service chat-media-service robot-device-service robot-collection-service vision-report-service api-gateway mqtt-bridge; do find infra/k8s -name deployment.yaml -path "*/$svc/*" -exec sed -i "s|image:.*turtle-$svc.*|image: $ECR_URL/turtle-$svc:$CI_COMMIT_SHORT_SHA|" {} \; ; done'
+    - git add infra/k8s/
+    - git diff --cached --quiet || git commit -m "ci(infra) update image tags to $CI_COMMIT_SHORT_SHA"
+    - git push http://gitlab-ci-token:${CI_JOB_TOKEN}@lab.ssafy.com/s14-final/S14P31C205.git HEAD:release
