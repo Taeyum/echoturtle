@@ -59,6 +59,11 @@ dependencies {
     implementation 'software.amazon.awssdk:s3'
     implementation 'software.amazon.awssdk:s3-transfer-manager'
 
+    // ===== Distributed Lock (ShedLock) =====
+    // k3s 멀티 파드 환경에서 @Scheduled cron 중복 실행 방지 (M-4)
+    implementation "net.javacrumbs.shedlock:shedlock-spring:5.16.0"
+    implementation "net.javacrumbs.shedlock:shedlock-provider-jdbc-template:5.16.0"
+
     // ===== Util =====
     implementation "com.fasterxml.uuid:java-uuid-generator:${javaUuidGeneratorVersion}"  // UUIDv7
     runtimeOnly   'io.micrometer:micrometer-registry-prometheus'
