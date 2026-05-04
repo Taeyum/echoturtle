@@ -6,7 +6,7 @@ metadata:
   labels:
     app: vision-report-service
 spec:
-  replicas: 1
+  replicas: 0
   selector:
     matchLabels:
       app: vision-report-service
