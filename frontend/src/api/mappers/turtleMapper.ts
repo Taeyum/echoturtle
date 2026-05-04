@@ -1,5 +1,8 @@
 import { TURTLE_STAGES } from '@/constants/turtle'
 import type {
+  CumulativeRanking,
+  CumulativeRankingEntry,
+  CumulativeRankingResponse,
   MyTurtle,
   TurtleActivity,
   TurtleActivityCursorResponse,
@@ -7,8 +10,6 @@ import type {
   TurtleBadgeResponse,
   TurtleStage,
   TurtleStatsResponse,
-  WeeklyRankingEntry,
-  WeeklyRankingResponse,
 } from '@/types/turtle'
 
 function resolveStage(level: number): TurtleStage {
@@ -56,11 +57,19 @@ export function toTurtleBadges(res: TurtleBadgeResponse[]): TurtleBadge[] {
   }))
 }
 
-export function toWeeklyRanking(res: WeeklyRankingResponse): WeeklyRankingEntry[] {
-  return res.entries.map((entry) => ({
+function toRankingEntry(entry: CumulativeRankingResponse['entries'][number]): CumulativeRankingEntry {
+  return {
     userId: entry.userId,
     nickname: entry.nickname,
     rank: entry.rank,
     points: entry.points,
-  }))
+  }
+}
+
+export function toCumulativeRanking(res: CumulativeRankingResponse): CumulativeRanking {
+  return {
+    snapshotDate: res.snapshotDate,
+    entries: res.entries.map(toRankingEntry),
+    myEntry: res.myEntry ? toRankingEntry(res.myEntry) : null,
+  }
 }

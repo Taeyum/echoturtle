@@ -9,6 +9,8 @@
 ### =====================================================
 
 @host = {{host}}
+@mockUserId = 00000000-0000-7000-8000-000000000105
+@mockSuperAdminId = 00000000-0000-7000-8000-000000000104
 
 ### 테스트 JWT 발급 - USER
 POST {{host}}/test/auth/token
@@ -16,7 +18,7 @@ Content-Type: application/json
 X-Test-Auth-Key: {{testAuthKey}}
 
 {
-  "userId": "11111111-1111-4111-8111-111111111111",
+  "userId": "{{mockUserId}}",
   "role": "USER",
   "accountState": "REGISTERED"
 }
@@ -36,7 +38,7 @@ Content-Type: application/json
 X-Test-Auth-Key: {{testAuthKey}}
 
 {
-  "userId": "22222222-2222-4222-8222-222222222222",
+  "userId": "{{mockSuperAdminId}}",
   "role": "SUPER_ADMIN",
   "accountState": "REGISTERED"
 }
