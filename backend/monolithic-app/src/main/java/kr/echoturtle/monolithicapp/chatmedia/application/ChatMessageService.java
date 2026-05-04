@@ -68,7 +68,7 @@ public class ChatMessageService {
         Objects.requireNonNull(senderId, "senderId는 필수입니다");
         Objects.requireNonNull(content, "content는 필수입니다");
 
-        validateRaidIsActive(raidId);
+        validateRaidAllowsChat(raidId);
 
         final UserResponse sender = this.userService.findById(senderId);
         final String nickname = resolveNickname(sender);
@@ -142,10 +142,10 @@ public class ChatMessageService {
         }
     }
 
-    private void validateRaidIsActive(final UUID raidId) {
+    private void validateRaidAllowsChat(final UUID raidId) {
         final Raid raid = this.raidQueryService.findById(raidId)
                 .orElseThrow(() -> new BusinessException(ChatErrorCode.CHAT_RAID_NOT_FOUND));
-        if (raid.getStatus() != RaidStatus.ACTIVE) {
+        if (raid.getStatus() != RaidStatus.SCHEDULED && raid.getStatus() != RaidStatus.ACTIVE) {
             throw new BusinessException(ChatErrorCode.CHAT_RAID_NOT_ACTIVE);
         }
     }
