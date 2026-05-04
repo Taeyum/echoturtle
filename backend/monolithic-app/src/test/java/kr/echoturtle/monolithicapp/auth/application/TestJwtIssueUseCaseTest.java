@@ -51,6 +51,7 @@ class TestJwtIssueUseCaseTest {
         @DisplayName("ROLE_ prefix가 붙은 role 요청을 프로젝트 role claim으로 정규화한다")
         void normalizesRolePrefix() {
             final TestAuthProperties properties = new TestAuthProperties(
+                    true,
                     "secret",
                     Set.of("USER", "ADMIN", "SUPER_ADMIN")
             );
@@ -75,7 +76,7 @@ class TestJwtIssueUseCaseTest {
         @Test
         @DisplayName("role과 accountState가 비어 있으면 USER/REGISTERED로 발급한다")
         void appliesDefaults() {
-            final TestAuthProperties properties = new TestAuthProperties("secret", Set.of("USER"));
+            final TestAuthProperties properties = new TestAuthProperties(true, "secret", Set.of("USER"));
             final TestJwtIssueUseCase useCase = new TestJwtIssueUseCase(
                     properties,
                     jwtTokenIssuer,
@@ -108,7 +109,7 @@ class TestJwtIssueUseCaseTest {
         @DisplayName("테스트 키가 다르면 401을 반환한다")
         void rejectsWrongKey() {
             final TestJwtIssueUseCase useCase = new TestJwtIssueUseCase(
-                    new TestAuthProperties("secret", Set.of("USER")),
+                    new TestAuthProperties(true, "secret", Set.of("USER")),
                     jwtTokenIssuer,
                     jwtKeyProperties
             );
@@ -126,7 +127,7 @@ class TestJwtIssueUseCaseTest {
         @DisplayName("허용 목록에 없는 role은 400을 반환한다")
         void rejectsRoleOutsideAllowlist() {
             final TestJwtIssueUseCase useCase = new TestJwtIssueUseCase(
-                    new TestAuthProperties("secret", Set.of("USER")),
+                    new TestAuthProperties(true, "secret", Set.of("USER")),
                     jwtTokenIssuer,
                     jwtKeyProperties
             );
@@ -144,7 +145,7 @@ class TestJwtIssueUseCaseTest {
         @DisplayName("지원하지 않는 accountState는 400을 반환한다")
         void rejectsUnsupportedAccountState() {
             final TestJwtIssueUseCase useCase = new TestJwtIssueUseCase(
-                    new TestAuthProperties("secret", Set.of("USER")),
+                    new TestAuthProperties(true, "secret", Set.of("USER")),
                     jwtTokenIssuer,
                     jwtKeyProperties
             );
