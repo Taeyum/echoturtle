@@ -6,7 +6,7 @@
 @origin = http://localhost:5173
 @participationId = 11111111-2222-3333-4444-555555555555
 
-### 참여 취소
+### 참여 취소 - 본인 인증
 DELETE {{host}}/api/v1/participations/{{participationId}}
 Origin: {{origin}}
 Authorization: Bearer {{accessToken}}

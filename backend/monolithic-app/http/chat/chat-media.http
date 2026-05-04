@@ -1,6 +1,5 @@
 ### =====================================================
-### Echo Turtle Monolithic — Chat & Media Service
-### Spec: docdoc/04_api/design/400_chat-media-service-design.md
+### Chat & Media - 채팅 / 사진
 ### Base: /api/v1/chat
 ### =====================================================
 
@@ -10,34 +9,26 @@
 @photoId = 0d8d5d75-c2df-4f7f-b7cd-c08b1176ed30
 @cursor = REPLACE_WITH_OPAQUE_BASE64_CURSOR
 
-### -----------------------------------------------------
-### 1. 채팅 메시지 목록 (cursor pagination, 공개)
-### GET /api/v1/chat/raids/{raidId}/messages
-### -----------------------------------------------------
+### 채팅 메시지 목록 - 공개
 GET {{host}}/api/v1/chat/raids/{{raidId}}/messages?limit=50
 Accept: application/json
 
-### 1-b. 이전 페이지 (before cursor)
+### 채팅 메시지 이전 페이지 - 공개
 GET {{host}}/api/v1/chat/raids/{{raidId}}/messages?before={{cursor}}&limit=50
 Accept: application/json
 
-### -----------------------------------------------------
-### 2. 채팅 메시지 전송 (USER 인증)
-### POST /api/v1/chat/raids/{raidId}/messages
-### -----------------------------------------------------
+### 채팅 메시지 전송 - USER 인증
 POST {{host}}/api/v1/chat/raids/{{raidId}}/messages
 Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "content": "도착할 수 있을까요 ?22"
+  "content": "HTTP Client 채팅 테스트"
 }
 
-### -----------------------------------------------------
-### 3. 사진 업로드 - presigned URL 발급
-### POST /api/v1/chat/raids/{raidId}/photos/presigned
-### -----------------------------------------------------
+### 사진 업로드 presigned URL 발급 - USER 인증
+### visibility: PUBLIC / RAID_ONLY
 POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/presigned
 Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
@@ -61,10 +52,8 @@ Content-Type: application/json
     }
 %}
 
-### -----------------------------------------------------
-### 4. 사진 업로드 확정
-### POST /api/v1/chat/raids/{raidId}/photos/{photoId}/confirm
-### -----------------------------------------------------
+### 사진 업로드 확정 - USER 인증
+### 실제 파일 PUT 후 presigned 응답의 objectKey로 호출한다.
 POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/confirm
 Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
@@ -74,32 +63,18 @@ Content-Type: application/json
   "objectKey": "{{photoObjectKey}}"
 }
 
-### -----------------------------------------------------
-### 5. 사진 갤러리 조회 (공개, Visibility 필터)
-### GET /api/v1/chat/raids/{raidId}/photos
-### -----------------------------------------------------
+### 사진 갤러리 조회 - 공개
 GET {{host}}/api/v1/chat/raids/{{raidId}}/photos
 Accept: application/json
 
-### -----------------------------------------------------
-### 6. WebSocket 채팅 (placeholder — wscat 또는 STOMP 클라이언트로 검증)
-### WS /ws/chat
-###
-### CONNECT 프레임 헤더:
-###   Authorization: Bearer {{accessToken}}
-### SUBSCRIBE: /topic/raids/{raidId}
-### SEND:      /app/raids/{raidId}/messages   payload: {"content":"hello"}
-###
-### IntelliJ HTTP Client 는 WS 미지원. 별도 클라이언트 사용 권장:
-###   wscat -c ws://localhost:8080/ws/chat -H "Authorization: Bearer {{accessToken}}"
-### -----------------------------------------------------
-GET {{host}}/ws/chat
-
-### -----------------------------------------------------
-### 7. Photo binary relay (USER)
-### GET /api/v1/chat/raids/{raidId}/photos/{photoId}/binary
-### -----------------------------------------------------
+### 사진 binary relay - USER 인증
 GET {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/binary
 Authorization: Bearer {{accessToken}}
 Accept: image/*
-# placeholder — 실제로는 ws:// 프로토콜로 STOMP CONNECT
+
+### WebSocket/STOMP 참고
+### 실제 검증은 별도 STOMP client 권장.
+### CONNECT: ws://localhost:8080/ws/chat
+### Header: Authorization: Bearer {{accessToken}}
+### SUBSCRIBE: /topic/raids/{raidId}
+### SEND: /app/raids/{raidId}/messages

@@ -16,4 +16,3 @@ Accept: application/json
 ### 시민 레이드 기록 상세 - 공개
 GET {{host}}/api/v1/raid-records/citizen/{{raidId}}
 Accept: application/json
-

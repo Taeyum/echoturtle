@@ -1,14 +1,16 @@
 ### =====================================================
-### Echo Turtle Monolithic — Test JWT
-### Requires:
+### Auth - Test JWT
+###
+### Required server config:
 ###   SPRING_PROFILES_ACTIVE=dev,test-auth
 ###   APP_TEST_AUTH_ENABLED=true
 ###   APP_TEST_AUTH_KEY=<private value>
-### Private value location:
+###
+### IntelliJ private env example:
 ###   http-client.private.env.json -> local.testAuthKey
 ### =====================================================
 
-@host = {{host}}
+@host = http://localhost:8080
 @mockUserId = 00000000-0000-7000-8000-000000000105
 @mockSuperAdminId = 00000000-0000-7000-8000-000000000104
 
@@ -55,11 +57,11 @@ X-Test-Auth-Key: {{testAuthKey}}
 %}
 
 ### 보호 API 호출 예시
-### 일부 API는 JWT의 userId가 DB에 존재해야 정상 응답을 반환합니다.
 GET {{host}}/api/v1/users/me
 Authorization: Bearer {{userAccessToken}}
+Accept: application/json
 
-### 허용되지 않은 role 요청 - 실패해야 정상
+### 허용되지 않는 role 요청 - 400 기대
 POST {{host}}/test/auth/token
 Content-Type: application/json
 X-Test-Auth-Key: {{testAuthKey}}
