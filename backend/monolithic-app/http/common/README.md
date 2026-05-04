@@ -1,11 +1,11 @@
 # Common HTTP Requests
 
-## 파일
+## Files
 
-| 파일 | 구분 | 요청 |
+| File | Purpose | Requests |
 |---|---|---|
-| [common.http](common.http) | 공통 | actuator health, actuator info, JWKS |
+| [common.http](common.http) | 공통 공개 API | actuator health, actuator info, JWKS |
 
-## 인증
+## Notes
 
-- 모두 공개 조회입니다.
+- 모든 요청은 공개 API라서 인증 토큰 없이 실행할 수 있다.

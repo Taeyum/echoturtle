@@ -45,7 +45,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         }
 )
 @ActiveProfiles({"dev", "test-auth"})
-@TestPropertySource(properties = "app.test.auth.enabled=true")
+@TestPropertySource(properties = {
+        "app.test.auth.enabled=true",
+        "app.test.auth.key=secret"
+})
 @Import({ProblemDetailFactory.class, ClockConfig.class, TestAuthSecurityConfig.class})
 @DisplayName("테스트 인증 컨트롤러")
 class TestAuthControllerSliceTest {

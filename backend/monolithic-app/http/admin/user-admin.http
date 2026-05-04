@@ -1,28 +1,23 @@
 ### =====================================================
-### Echo Turtle Monolithic - 사용자 관리자 API
-### 명세: docdoc/04_api/shared/user-role-management.md
+### Admin - 사용자 관리 API
+### Base: /api/v1/admin/users
 ###
-### 실행 전 준비:
-### 1. ../auth/auth-test.local.http 또는 ../auth/auth-test.example.http에서 USER 토큰 발급 요청을 실행한다.
-###    - 응답 핸들러가 userAccessToken에 저장한다.
-### 2. 같은 auth-test 파일에서 SUPER_ADMIN 토큰 발급 요청도 실행한다.
-###    - 응답 핸들러가 superAdminAccessToken에 저장한다.
+### 준비:
+### 1. auth/auth-test.local.http 또는 auth/auth-test.example.http에서 USER 토큰을 발급한다.
+###    - 응답 핸들러가 userAccessToken 또는 accessToken을 저장한다.
+### 2. 같은 파일에서 SUPER_ADMIN 토큰을 발급한다.
+###    - 응답 핸들러가 superAdminAccessToken을 저장한다.
 ###
-### 주의:
-### - 아래 첫 번째 요청은 성공 케이스라 superAdminAccessToken을 사용한다.
-### - USER 권한 거부를 검증하려면 두 번째 요청을 실행해야 한다.
-### - JetBrains HTTP Client global 변수는 이전 실행 값이 남을 수 있다.
-###   USER 토큰만 새로 발급해도 예전 superAdminAccessToken이 남아 있으면 첫 번째 요청은 통과할 수 있다.
-### - 관리자 API는 JWT role claim만 보지 않고, token subject(userId)가 DB에서 현재 SUPER_ADMIN인지 재검증한다.
-###   로컬 목업 SUPER_ADMIN:
-###   00000000-0000-7000-8000-000000000104 / test.superadmin@example.com
+### 로컬 mock SUPER_ADMIN:
+### 00000000-0000-7000-8000-000000000104 / test.superadmin@example.com
 ### =====================================================
 
 @host = http://localhost:8080
+@origin = http://localhost:5173
 @targetEmail = test.member@example.com
 @targetUserId = 00000000-0000-7000-8000-000000000105
 
-### 관리자 사용자 검색 - SUPER_ADMIN 토큰은 성공해야 한다
+### 사용자 검색 - SUPER_ADMIN 성공
 GET {{host}}/api/v1/admin/users/search?email={{targetEmail}}
 Authorization: Bearer {{superAdminAccessToken}}
 Accept: application/json
@@ -37,7 +32,7 @@ Accept: application/json
     });
 %}
 
-### 관리자 사용자 검색 - USER 토큰은 403으로 거부되어야 한다
+### 사용자 검색 - USER 권한 거부
 GET {{host}}/api/v1/admin/users/search?email={{targetEmail}}
 Authorization: Bearer {{userAccessToken}}
 Accept: application/json
@@ -48,7 +43,7 @@ Accept: application/json
     });
 %}
 
-### 관리자 사용자 검색 - 토큰이 없으면 401로 거부되어야 한다
+### 사용자 검색 - 토큰 없음
 GET {{host}}/api/v1/admin/users/search?email={{targetEmail}}
 Accept: application/json
 
@@ -57,3 +52,24 @@ Accept: application/json
         client.assert(response.status === 401, "Expected status 401");
     });
 %}
+
+### 사용자 role 변경 - SUPER_ADMIN 전용
+### 주의: 실제 사용자 권한이 변경된다. 테스트용 사용자에만 실행한다.
+PATCH {{host}}/api/v1/admin/users/{{targetUserId}}/role
+Origin: {{origin}}
+Authorization: Bearer {{superAdminAccessToken}}
+Content-Type: application/json
+
+{
+  "newRole": "ADMIN"
+}
+
+### 사용자 role 원복 - SUPER_ADMIN 전용
+PATCH {{host}}/api/v1/admin/users/{{targetUserId}}/role
+Origin: {{origin}}
+Authorization: Bearer {{superAdminAccessToken}}
+Content-Type: application/json
+
+{
+  "newRole": "USER"
+}
