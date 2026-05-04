@@ -5,7 +5,6 @@
 
 ### Variables (다른 .http 에서 import 권장)
 @host = http://localhost:8080
-@accessToken = REPLACE_WITH_BEARER_JWT
 @guestSession = REPLACE_WITH_OPAQUE_GUEST_COOKIE
 @raidId = 6a59f8e2-681e-4d95-a3bd-7192d7470ffd
 @participationId = 11111111-2222-3333-4444-555555555555

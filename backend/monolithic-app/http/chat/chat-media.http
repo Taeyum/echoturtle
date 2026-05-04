@@ -5,8 +5,8 @@
 ### =====================================================
 
 @host = http://localhost:8080
-@accessToken = REPLACE_WITH_BEARER_JWT
-@raidId = 6a59f8e2-681e-4d95-a3bd-7192d7470ffd
+@origin = http://localhost:5173
+@raidId = 019df194-2633-7d9c-8ad8-1f10b98cfdd4
 @photoId = 0d8d5d75-c2df-4f7f-b7cd-c08b1176ed30
 @cursor = REPLACE_WITH_OPAQUE_BASE64_CURSOR
 
@@ -26,11 +26,12 @@ Accept: application/json
 ### POST /api/v1/chat/raids/{raidId}/messages
 ### -----------------------------------------------------
 POST {{host}}/api/v1/chat/raids/{{raidId}}/messages
+Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "content": "방금 도착했어요!"
+  "content": "도착할 수 있을까요 ?22"
 }
 
 ### -----------------------------------------------------
@@ -38,6 +39,7 @@ Content-Type: application/json
 ### POST /api/v1/chat/raids/{raidId}/photos/presigned
 ### -----------------------------------------------------
 POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/presigned
+Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
@@ -51,6 +53,7 @@ Content-Type: application/json
 ### POST /api/v1/chat/raids/{raidId}/photos/{photoId}/presigned/refresh
 ### -----------------------------------------------------
 POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/presigned/refresh
+Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 
 ### -----------------------------------------------------
@@ -58,6 +61,7 @@ Authorization: Bearer {{accessToken}}
 ### POST /api/v1/chat/raids/{raidId}/photos/{photoId}/confirm
 ### -----------------------------------------------------
 POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/confirm
+Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 

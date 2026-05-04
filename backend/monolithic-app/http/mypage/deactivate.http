@@ -1,0 +1,26 @@
+### =====================================================
+### MyPage - 탈퇴 / 비활성화
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+
+### 회원 탈퇴
+DELETE {{host}}/api/v1/users/me
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+
+### Legacy alias - 회원 탈퇴
+DELETE {{host}}/users/me
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+
+### 호환 alias - 탈퇴 요청 생성
+POST {{host}}/api/v1/users/me/deactivation-requests
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "reason": "사용 빈도 감소"
+}

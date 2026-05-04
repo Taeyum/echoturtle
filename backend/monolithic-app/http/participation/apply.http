@@ -1,0 +1,44 @@
+### =====================================================
+### Participation - 참여 신청 생성
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@guestSession = REPLACE_WITH_OPAQUE_GUEST_COOKIE
+@raidId = 6a59f8e2-681e-4d95-a3bd-7192d7470ffd
+
+### 참여 신청 - USER 인증
+POST {{host}}/api/v1/raids/{{raidId}}/participations
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{}
+
+### 참여 신청 - 게스트 쿠키
+POST {{host}}/api/v1/raids/{{raidId}}/participations
+Origin: {{origin}}
+Cookie: GUEST_SESSION={{guestSession}}
+Content-Type: application/json
+
+{}
+
+### 참여 예약 alias
+POST {{host}}/api/v1/participations/reservations
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "raidId": "{{raidId}}"
+}
+
+### 현장 참여 walk-in
+POST {{host}}/api/v1/participations/walk-ins
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "raidId": "{{raidId}}"
+}

@@ -1,0 +1,27 @@
+### =====================================================
+### Participation - QR 인증
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@participationId = 11111111-2222-3333-4444-555555555555
+
+### QR 인증
+PATCH {{host}}/api/v1/participations/{{participationId}}/verify
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "qrToken": "qr_eyJhbGciOiJIUzI1NiJ9..."
+}
+
+### QR 인증 alias
+POST {{host}}/api/v1/participations/{{participationId}}/qr-verifications
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "qrToken": "qr_eyJhbGciOiJIUzI1NiJ9..."
+}
