@@ -10,7 +10,7 @@ GET {{host}}/api/v1/participations/{{participationId}}
 Authorization: Bearer {{accessToken}}
 Accept: application/json
 
-### QR 인증 공유 카드 - 공개
+### QR 공유 카드 - 공개
 GET {{host}}/api/v1/participations/{{participationId}}/share-card
 Accept: application/json
 

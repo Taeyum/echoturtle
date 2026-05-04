@@ -1,23 +1,23 @@
 # Auth HTTP Requests
 
-## 파일
+## Files
 
-| 파일 | 구분 | 요청 |
+| File | Purpose | Requests |
 |---|---|---|
-| [auth-test.local.http](auth-test.local.http) | 로컬 전용 | 테스트 JWT 발급/토큰 변수 제거 |
+| [auth-test.local.http](auth-test.local.http) | 로컬 전용 | 테스트 JWT 발급, 토큰 변수 저장/삭제 |
 | [auth-test.example.http](auth-test.example.http) | 공유 예시 | 테스트 JWT 발급 예시 |
-| [auth.http](auth.http) | 인증 | OAuth callback, refresh, logout, guest claim |
+| [auth.http](auth.http) | 실제 인증 | OAuth callback, refresh cookie 기반 access token 재발급, logout, guest claim |
 
-## 토큰 변수
+## Token Variables
 
-| 변수 | 의미 |
+| Variable | Purpose |
 |---|---|
-| `accessToken` | 현재 테스트 사용자 토큰. 다른 도메인 HTTP 파일에서 공통 사용 |
-| `userAccessToken` | USER 권한 검증용 토큰 |
-| `superAdminAccessToken` | SUPER_ADMIN 권한 검증용 토큰 |
+| `accessToken` | 일반 API에서 공통으로 쓰는 access token |
+| `userAccessToken` | USER 권한 검증용 access token |
+| `superAdminAccessToken` | SUPER_ADMIN 권한 검증용 access token |
 
-## 권장 흐름
+## Recommended Flow
 
-1. [auth-test.local.http](auth-test.local.http)에서 USER 또는 SUPER_ADMIN 토큰을 발급합니다.
-2. 다른 도메인 파일의 `Authorization: Bearer {{accessToken}}` 요청을 실행합니다.
-3. 테스트 토큰을 지우려면 `저장된 테스트 JWT 변수 제거` 요청을 실행합니다.
+1. [auth-test.local.http](auth-test.local.http)에서 필요한 role의 테스트 JWT를 발급한다.
+2. 다른 도메인 `.http` 파일에서 `Authorization: Bearer {{accessToken}}` 요청을 실행한다.
+3. `refresh`와 `logout`은 request body가 아니라 `REFRESH_TOKEN` cookie를 사용한다.

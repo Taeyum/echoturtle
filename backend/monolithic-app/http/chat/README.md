@@ -1,22 +1,14 @@
-# Chat / Media HTTP Requests
+# Chat HTTP Requests
 
-## 파일
+## Files
 
-| 파일 | 구분 | 요청 |
+| File | Purpose | Requests |
 |---|---|---|
-| [chat-media.http](chat-media.http) | 채팅/사진 | 메시지 목록, 메시지 전송, presigned URL, 사진 확정, 갤러리, binary relay |
+| [chat-media.http](chat-media.http) | 채팅/사진 | 메시지 목록, 메시지 전송, 사진 presigned 발급, 사진 confirm, 갤러리, binary relay |
 
-## 요청 구분
+## Notes
 
-| 구분 | 요청 |
-|---|---|
-| 조회 | 메시지 목록, 사진 갤러리, photo binary |
-| 생성 | 채팅 메시지 전송, presigned URL 발급 |
-| 수정/확정 | presigned URL refresh, 사진 업로드 confirm |
-| WebSocket | 파일 내 wscat 예시 참고 |
-
-## 인증
-
-- 조회 일부는 공개입니다.
-- 쓰기 요청과 RAID_ONLY 사진 접근은 `{{accessToken}}`이 필요할 수 있습니다.
-- 쓰기 요청은 `Origin: {{origin}}`을 포함합니다.
+- 메시지 목록과 공개 사진 갤러리는 공개 조회가 가능하다.
+- 메시지 전송, 사진 presigned 발급, 사진 confirm, binary relay는 인증이 필요하다.
+- 사진 presigned 요청은 `contentType`과 `visibility`가 필수다. `visibility`는 `PUBLIC` 또는 `RAID_ONLY`다.
+- WebSocket/STOMP는 `.http`에서 완전 검증하기 어렵기 때문에 `chat-media.http`에 접속 정보만 남겼다.

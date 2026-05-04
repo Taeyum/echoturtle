@@ -1,18 +1,37 @@
 ### =====================================================
-### MyPage - 내 설정 변경
+### MyPage - 알림 수신 설정
+### 실제 API: /api/v1/users/me/notification-preferences
 ### =====================================================
 
 @host = http://localhost:8080
 @origin = http://localhost:5173
 
-### 알림 설정 변경
+### 알림 수신 설정 조회
+GET {{host}}/api/v1/users/me/notification-preferences
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 알림 수신 설정 부분 수정 - canonical
 PATCH {{host}}/api/v1/users/me/notification-preferences
 Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "raidStartReminder": true,
-  "raidCompletionAlert": true,
-  "marketing": false
+  "raidStartEnabled": true,
+  "raidCancelledEnabled": true,
+  "participationApprovedEnabled": true,
+  "pointsEarnedEnabled": true,
+  "raidEndEnabled": true,
+  "webPushEnabled": false
+}
+
+### 알림 수신 설정 부분 수정 - deprecated alias
+PATCH {{host}}/api/v1/users/me/notifications
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "webPushEnabled": true
 }

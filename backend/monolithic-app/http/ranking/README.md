@@ -1,7 +1,11 @@
 # Ranking HTTP Requests
 
-## 파일
+## Files
 
-| 파일 | 구분 | 요청 |
+| File | Purpose | Requests |
 |---|---|---|
-| [ranking.http](ranking.http) | 조회 | 주간 랭킹 |
+| [ranking.http](ranking.http) | 랭킹 조회 | 누적 랭킹 조회 |
+
+## Notes
+
+- 랭킹 조회는 공개 API다.
