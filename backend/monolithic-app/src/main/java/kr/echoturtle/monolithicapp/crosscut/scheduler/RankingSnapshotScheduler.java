@@ -6,14 +6,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
 /**
- * 주간 랭킹 스냅샷 스케줄러 — 매주 월요일 KST 03:00에 직전 주 스냅샷을 재산정한다.
+ * 누적 랭킹 스냅샷 스케줄러 — 매일 KST 00:00에 누적 순위 스냅샷을 재산정한다.
  *
- * <p>직전 주 월요일~일요일 범위를 계산하여 {@link RankingService#refreshWeeklySnapshot}에 위임한다.
+ * <p>실행일(KST)을 스냅샷 기준일로 사용하여 {@link RankingService#refreshDailyCumulativeSnapshot}에 위임한다.
  * 실패 시 예외를 삼키고 로그로 기록하여 다음 실행에 영향을 주지 않는다.</p>
  *
  * @since 2026-04-24
@@ -28,25 +27,22 @@ class RankingSnapshotScheduler {
     private final RankingService rankingService;
 
     /**
-     * 직전 주(월~일)의 랭킹 스냅샷을 재산정한다.
+     * 당일 00시 기준 누적 랭킹 스냅샷을 재산정한다.
      *
-     * <p>실행 시각: 매주 월요일 KST 03:00 (cron {@code "0 0 3 ? * MON"}).
-     * 직전 주 월요일 = 오늘 - 7일의 MONDAY, 직전 주 일요일 = 직전 주 월요일 + 6일.</p>
+     * <p>실행 시각: 매일 KST 00:00 (cron {@code "0 0 0 * * *"}).</p>
      *
      * @since 2026-04-24
      */
-    @Scheduled(cron = "0 0 3 ? * MON", zone = "Asia/Seoul")
-    public void runWeeklySnapshot() {
+    @Scheduled(cron = "0 0 0 * * *", zone = "Asia/Seoul")
+    public void runDailyCumulativeSnapshot() {
         LocalDate today = LocalDate.now(KST);
-        LocalDate lastMonday = today.minusWeeks(1).with(DayOfWeek.MONDAY);
-        LocalDate lastSunday = lastMonday.plusDays(6);
 
-        log.info("주간 랭킹 스냅샷 시작 — {} ~ {}", lastMonday, lastSunday);
+        log.info("누적 랭킹 스냅샷 시작 — snapshotDate={}", today);
         try {
-            this.rankingService.refreshWeeklySnapshot(lastMonday, lastSunday);
-            log.info("주간 랭킹 스냅샷 완료");
+            this.rankingService.refreshDailyCumulativeSnapshot(today);
+            log.info("누적 랭킹 스냅샷 완료");
         } catch (Exception e) {
-            log.error("주간 랭킹 스냅샷 실패 — weekStart={}", lastMonday, e);
+            log.error("누적 랭킹 스냅샷 실패 — snapshotDate={}", today, e);
         }
     }
 }
