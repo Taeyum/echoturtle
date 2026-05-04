@@ -20,6 +20,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -51,6 +52,9 @@ import java.util.List;
 @EnableMethodSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
+
+    private static final String UUID_PATTERN =
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
     private final JwtAuthFilter jwtAuthFilter;
     private final GuestSessionFilter guestSessionFilter;
@@ -92,6 +96,10 @@ public class SecurityConfig {
                         ).permitAll()
                         // WebSocket 핸드셰이크 — SockJS HTTP 요청 허용 (STOMP 인증은 CONNECT 프레임에서 수행)
                         .requestMatchers("/ws/chat/**").permitAll()
+                        .requestMatchers(new RegexRequestMatcher(
+                                "^/api/v1/raids/" + UUID_PATTERN + "$",
+                                HttpMethod.GET.name()
+                        )).permitAll()
                         // 공개 GET — 조회 전용
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/raids/official",
@@ -100,11 +108,10 @@ public class SecurityConfig {
                                 "/api/v1/raids/home/idle",
                                 "/api/v1/home/active",
                                 "/api/v2/home/active",
-                                "/api/v1/raids/{raidId}",
                                 "/api/v1/raid-records/official",
                                 "/api/v1/raid-records/citizen",
                                 "/api/v1/raid-records/citizen/{raidId}",
-                                "/api/v1/rankings/cumulative",
+                                "/api/v1/rankings/weekly",
                                 "/api/v1/badges",
                                 "/api/v1/chat/raids/{raidId}/messages",
                                 "/api/v1/chat/raids/{raidId}/photos",

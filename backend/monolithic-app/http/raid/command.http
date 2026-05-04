@@ -1,0 +1,77 @@
+### =====================================================
+### Raid - 생성 / 수정 / 취소 / 완료
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@raidId = 019df194-2633-7d9c-8ad8-1f10b98cfdd4
+
+### 시민 레이드 생성 - USER 인증
+< {%
+    const now = Date.now();
+    request.variables.set("raidScheduledAt", new Date(now + 60 * 1000).toISOString());
+    request.variables.set("raidEndAt", new Date(now + 2 * 60 * 60 * 1000).toISOString());
+%}
+POST {{host}}/api/v1/raids
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "http로 만드는 긴 기간의 레이드",
+  "description": "엄청 긴 레이드에요",
+  "locationName": "광주광역시 서구 금호동",
+  "locationLat": 35.1490,
+  "locationLng": 126.9202,
+  "scheduledAt": "{{raidScheduledAt}}",
+  "endAt": "{{raidEndAt}}",
+  "capacity": 30
+}
+
+> {%
+    client.test("시민 레이드 생성 성공", function () {
+        client.assert(response.status === 201, "status must be 201");
+        client.assert(response.body.raidId !== undefined, "raidId is required");
+    });
+
+    if (response.status === 201 && response.body.raidId) {
+        client.global.set("createdRaidId", response.body.raidId);
+    }
+%}
+
+### 방금 생성한 시민 레이드 즉시 활성화 - 생성자 인증
+POST {{host}}/api/v1/raids/{{createdRaidId}}/activation
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 시민 레이드 수정 - 생성자 인증
+PATCH {{host}}/api/v1/raids/{{raidId}}
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "서구 플로깅 같이해요 v2",
+  "capacity": 40
+}
+
+### 시민 레이드 취소 요청 - 생성자 인증
+POST {{host}}/api/v1/raids/{{raidId}}/cancellation-requests
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "reason": "기상 악화"
+}
+
+### 레이드 완료 처리 - ADMIN/SUPER_ADMIN
+POST {{host}}/api/v1/raids/{{raidId}}/completion
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "completedAt": "2026-12-25T11:30:00+09:00"
+}

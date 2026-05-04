@@ -6,7 +6,7 @@
 ### =====================================================
 
 @host = http://localhost:8080
-@accessToken = REPLACE_WITH_BEARER_JWT
+@origin = http://localhost:5173
 @notificationId = 018f2c3e-7a7c-7000-8000-000000000001
 
 ### -----------------------------------------------------
@@ -58,6 +58,7 @@ Accept: application/json
 ### Status: 200 OK (idempotent)
 ### -----------------------------------------------------
 POST {{host}}/api/v1/notifications/{{notificationId}}/read
+Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 
 ###
@@ -72,6 +73,7 @@ Authorization: Bearer {{accessToken}}
 ### Status: 200 OK (idempotent)
 ### -----------------------------------------------------
 POST {{host}}/api/v1/notifications/read-all
+Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 
 ###
@@ -104,6 +106,7 @@ Accept: application/json
 ### Status: 200 OK
 ### -----------------------------------------------------
 PATCH {{host}}/api/v1/users/me/notification-preferences
+Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
@@ -117,6 +120,7 @@ Content-Type: application/json
 ### Status: 200 OK
 ### -----------------------------------------------------
 PATCH {{host}}/api/v1/users/me/notifications
+Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
@@ -180,6 +184,7 @@ Authorization: Bearer {{accessToken}}
 ### Code: NOTIF_007
 ### -----------------------------------------------------
 POST {{host}}/api/v1/notifications/read-all
+Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 
 ###

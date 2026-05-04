@@ -1,0 +1,15 @@
+### =====================================================
+### Badge - 조회
+### =====================================================
+
+@host = http://localhost:8080
+
+### 뱃지 목록 - 공개
+GET {{host}}/api/v1/badges
+Accept: application/json
+
+### 내 뱃지 - USER 인증
+GET {{host}}/api/v1/turtles/me/badges
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+

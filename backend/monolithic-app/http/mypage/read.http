@@ -1,0 +1,15 @@
+### =====================================================
+### MyPage - 내 정보 조회
+### =====================================================
+
+@host = http://localhost:8080
+
+### 본인 정보 조회
+GET {{host}}/api/v1/users/me
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Legacy alias - 본인 정보 조회
+GET {{host}}/users/me
+Authorization: Bearer {{accessToken}}
+Accept: application/json
