@@ -146,6 +146,7 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
                     new RaidActor(fixture.managerId(), Set.of("ROLE_USER"), false));
 
             // then
+            awaitNotification(fixture.participantUserId(), "RAID_END:" + fixture.raidId());
             final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
                     fixture.participantUserId(),
                     "RAID_END:" + fixture.raidId()
@@ -153,6 +154,20 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
             assertThat(exists)
                     .as("레이드 종료 후 검증 참여자에게 RAID_END 알림이 존재해야 한다")
                     .isTrue();
+        }
+    }
+
+    private void awaitNotification(final java.util.UUID userId, final String dedupKey) {
+        for (int i = 0; i < 20; i++) {
+            if (notificationTestQueries.existsByUserIdAndDedupKey(userId, dedupKey)) {
+                return;
+            }
+            try {
+                Thread.sleep(100L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
     }
 }

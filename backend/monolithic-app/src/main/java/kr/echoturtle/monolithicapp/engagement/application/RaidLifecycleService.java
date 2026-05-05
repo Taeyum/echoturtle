@@ -465,13 +465,12 @@ public class RaidLifecycleService {
 
         final List<Participation> verifiedParticipants = this.participationRepository
                 .findByRaidIdAndStatusAndActorStateAtCreation(raidId, ParticipationStatus.VERIFIED, ActorState.REGISTERED);
-        for (final Participation p : verifiedParticipants) {
-            this.notificationProducerPort.createRaidEnd(raidId, p.getUserId());
-        }
-
-        this.events.publishEvent(new RaidCompletedEvent(raidId, now));
+        final List<UUID> verifiedParticipantUserIds = verifiedParticipants.stream()
+                .map(Participation::getUserId)
+                .toList();
+        this.events.publishEvent(new RaidCompletedEvent(raidId, now, verifiedParticipantUserIds));
         log.info("레이드 완료 처리 — raidId={}, actorId={}, 알림 대상자={}",
-                raidId, actor.userId(), verifiedParticipants.size());
+                raidId, actor.userId(), verifiedParticipantUserIds.size());
     }
 
     /**

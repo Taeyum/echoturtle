@@ -1,4 +1,4 @@
-package kr.echoturtle.monolithicapp.crosscut.scheduler;
+package kr.echoturtle.monolithicapp.engagement.application.scheduler;
 
 import kr.echoturtle.monolithicapp.engagement.application.RankingService;
 import lombok.RequiredArgsConstructor;

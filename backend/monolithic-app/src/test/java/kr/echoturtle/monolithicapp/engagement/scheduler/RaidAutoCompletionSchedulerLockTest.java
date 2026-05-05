@@ -1,6 +1,6 @@
 package kr.echoturtle.monolithicapp.engagement.scheduler;
 
-import kr.echoturtle.monolithicapp.engagement.infrastructure.scheduler.RaidAutoCompletionScheduler;
+import kr.echoturtle.monolithicapp.engagement.application.scheduler.RaidAutoCompletionScheduler;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
