@@ -23,6 +23,7 @@ export interface RawRaidResponse {
   startAt?: string
   endAt?: string
   cancelledAt?: string
+  expired?: boolean
   creatorId?: string
   creatorNickname?: string | null
   participants?: Array<{
@@ -62,6 +63,7 @@ export function toRaid(raw: RawRaidResponse): Raid {
     participantCount: toSafeNumber(raw.currentParticipants),
     collectedCount: 0,
     uncollectedCount: 0,
+    expired: raw.expired,
     hostUserId: raw.creatorId ?? undefined,
     hostNickname: raw.creatorNickname ?? undefined,
   }
@@ -79,6 +81,7 @@ export function toCitizenRecordDetail(raw: RawRaidResponse): CitizenRecordDetail
     status: raw.status,
     scheduledAt: raw.scheduledAt,
     participantCount: toSafeNumber(raw.currentParticipants),
+    expired: raw.expired,
     hostUserId: raw.creatorId ?? undefined,
     hostNickname: raw.creatorNickname ?? undefined,
     participants: raw.participants ?? [],

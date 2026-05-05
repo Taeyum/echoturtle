@@ -18,6 +18,8 @@ import static org.hamcrest.Matchers.notNullValue;
  */
 class UserNotificationPreferenceControllerTest extends AbstractRestAssuredIntegrationTest {
 
+    private static final String ALLOWED_ORIGIN = "http://localhost:5173";
+
     @Autowired
     private NotificationContractTestFixtures fixtures;
 
@@ -54,6 +56,7 @@ class UserNotificationPreferenceControllerTest extends AbstractRestAssuredIntegr
 
             given()
                     .header("Authorization", "Bearer " + token)
+                    .header("Origin", ALLOWED_ORIGIN)
                     .contentType(ContentType.JSON)
                     .body("{\"raidStartEnabled\": false}")
             .when()
@@ -70,6 +73,7 @@ class UserNotificationPreferenceControllerTest extends AbstractRestAssuredIntegr
 
             given()
                     .header("Authorization", "Bearer " + token)
+                    .header("Origin", ALLOWED_ORIGIN)
                     .contentType(ContentType.JSON)
                     .body("{\"unknownKey\": true}")
             .when()
@@ -86,6 +90,7 @@ class UserNotificationPreferenceControllerTest extends AbstractRestAssuredIntegr
 
             given()
                     .header("Authorization", "Bearer " + token)
+                    .header("Origin", ALLOWED_ORIGIN)
                     .contentType(ContentType.JSON)
                     .body("{\"raidStartEnabled\": null}")
             .when()
@@ -102,6 +107,7 @@ class UserNotificationPreferenceControllerTest extends AbstractRestAssuredIntegr
 
             given()
                     .header("Authorization", "Bearer " + token)
+                    .header("Origin", ALLOWED_ORIGIN)
                     .contentType(ContentType.JSON)
                     .body("{\"raidStartEnabled\": \"yes\"}")
             .when()
@@ -118,6 +124,7 @@ class UserNotificationPreferenceControllerTest extends AbstractRestAssuredIntegr
 
             given()
                     .header("Authorization", "Bearer " + token)
+                    .header("Origin", ALLOWED_ORIGIN)
                     .contentType(ContentType.JSON)
                     .body("{}")
             .when()
@@ -138,6 +145,7 @@ class UserNotificationPreferenceControllerTest extends AbstractRestAssuredIntegr
 
             given()
                     .header("Authorization", "Bearer " + token)
+                    .header("Origin", ALLOWED_ORIGIN)
                     .contentType(ContentType.JSON)
                     .body("{\"raidStartEnabled\": true}")
             .when()

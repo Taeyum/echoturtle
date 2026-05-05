@@ -24,6 +24,10 @@ export function getStartDiffMs(scheduledAt: string, now = Date.now()) {
 }
 
 export function isRaidExpired(raid: Raid, now = Date.now()) {
+  if (raid.expired === true && raid.status !== 'COMPLETED' && raid.status !== 'CANCELLED') {
+    return true
+  }
+
   const endTime = toTime(raid.endsAt)
   return endTime !== null
     && now >= endTime

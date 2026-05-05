@@ -84,6 +84,7 @@ export interface Raid {
   participantCount: number
   collectedCount: number
   uncollectedCount: number
+  expired?: boolean
   hostUserId?: string
   hostNickname?: string
   emoji?: string
@@ -206,6 +207,7 @@ export interface CitizenRecordDetail {
   status: RaidStatus
   scheduledAt: string
   participantCount: number
+  expired?: boolean
   hostUserId?: string
   hostNickname?: string
   participants: CitizenRecordParticipant[]
