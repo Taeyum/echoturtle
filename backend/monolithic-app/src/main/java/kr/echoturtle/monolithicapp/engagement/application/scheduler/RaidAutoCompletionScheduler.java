@@ -1,4 +1,4 @@
-package kr.echoturtle.monolithicapp.engagement.infrastructure.scheduler;
+package kr.echoturtle.monolithicapp.engagement.application.scheduler;
 
 import kr.echoturtle.monolithicapp.engagement.application.RaidAutoCompletionService;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
@@ -11,7 +11,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.OffsetDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -20,6 +22,7 @@ import java.util.UUID;
 public class RaidAutoCompletionScheduler {
 
     private static final int CHUNK_SIZE = 100;
+    private static final int MAX_RAIDS_PER_RUN = 500;
 
     private final RaidRepository raidRepository;
     private final RaidAutoCompletionService raidAutoCompletionService;
@@ -35,13 +38,18 @@ public class RaidAutoCompletionScheduler {
     @Scheduled(cron = "0 * * * * *", zone = "Asia/Seoul")
     public void completeExpiredActiveRaids() {
         long totalCompleted = 0L;
+        int attempted = 0;
+        final Set<UUID> attemptedRaidIds = new HashSet<>();
 
-        while (true) {
+        while (attempted < MAX_RAIDS_PER_RUN) {
+            final int pageSize = Math.min(CHUNK_SIZE, MAX_RAIDS_PER_RUN - attempted);
             final List<UUID> expiredRaidIds = this.raidRepository.findExpiredRaidIdsByStatus(
                     RaidStatus.ACTIVE,
                     OffsetDateTime.now(),
-                    PageRequest.of(0, CHUNK_SIZE)
-            );
+                    PageRequest.of(0, pageSize)
+            ).stream()
+                    .filter(raidId -> !attemptedRaidIds.contains(raidId))
+                    .toList();
             if (expiredRaidIds.isEmpty()) {
                 if (totalCompleted > 0) {
                     log.info("만료된 ACTIVE 레이드 자동 완료 스케줄 종료: {}건 처리", totalCompleted);
@@ -50,10 +58,19 @@ public class RaidAutoCompletionScheduler {
             }
 
             for (final UUID raidId : expiredRaidIds) {
-                if (this.raidAutoCompletionService.completeExpiredActiveRaid(raidId)) {
-                    totalCompleted++;
+                attempted++;
+                attemptedRaidIds.add(raidId);
+                try {
+                    if (this.raidAutoCompletionService.completeExpiredActiveRaid(raidId)) {
+                        totalCompleted++;
+                    }
+                } catch (RuntimeException e) {
+                    log.warn("expired ACTIVE raid auto completion failed: raidId={}", raidId, e);
                 }
             }
         }
+
+        log.warn("expired ACTIVE raid auto completion run cap reached: attempted={}, completed={}",
+                attempted, totalCompleted);
     }
 }
