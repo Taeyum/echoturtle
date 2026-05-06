@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.iot.config;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -27,6 +28,20 @@ public record IotMqttProperties(
 
         @NotBlank
         String clientIdPrefix,
+
+        /**
+         * 인스턴스 별 stable suffix. k3s 환경에서는 {@code HOSTNAME} 이 주입되어
+         * hostname 기반 sticky clientId 가 보장된다. 미설정 시 {@code MqttConfig} 에서
+         * 로컬 hostname 으로 fallback 한다.
+         */
+        String clientInstanceId,
+
+        /**
+         * MQTT 5 sessionExpiryInterval 초 단위. 86400(1d) 권장.
+         * {@code cleanStart=false} 와 결합하여 persistent session 유지를 보장한다.
+         */
+        @Positive
+        int sessionExpiryIntervalSeconds,
 
         @Min(0)
         int defaultQos,
