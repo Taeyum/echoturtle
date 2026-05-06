@@ -20,6 +20,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,7 +70,7 @@ class HomeServiceTest {
                 eq(nowAtUtc),
                 any(Pageable.class)
         )).willReturn(List.of(upcomingRaid));
-        given(this.raidRepository.fetchCreatorNicknames(List.of(creatorId))).willReturn(Map.of(creatorId, "tester"));
+        given(this.raidRepository.fetchCreatorNicknames(Set.of(creatorId))).willReturn(Map.of(creatorId, "tester"));
         given(this.participationRepository.countGroupByRaidId(
                 List.of(raidId),
                 List.of(
