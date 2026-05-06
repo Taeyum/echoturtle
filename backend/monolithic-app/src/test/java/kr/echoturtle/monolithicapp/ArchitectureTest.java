@@ -8,6 +8,8 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.freeze.FreezingArchRule;
 import kr.echoturtle.monolithicapp.auth.application.RoleChangeTokenRevoker;
+import kr.echoturtle.monolithicapp.engagement.application.port.UserNicknameLookupPort;
+import kr.echoturtle.monolithicapp.user.application.EngagementUserNicknameLookupAdapter;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -78,6 +80,10 @@ class ArchitectureTest {
                             JavaClass.Predicates.equivalentTo(RoleChangeTokenRevoker.class),
                             JavaClass.Predicates.resideInAnyPackage("..user.application.port..")
                     )
+                    .ignoreDependency(
+                            JavaClass.Predicates.equivalentTo(EngagementUserNicknameLookupAdapter.class),
+                            JavaClass.Predicates.equivalentTo(UserNicknameLookupPort.class)
+                    )
     );
 
     /**
@@ -91,6 +97,10 @@ class ArchitectureTest {
             slices()
                     .matching("kr.echoturtle.monolithicapp.(*)..")
                     .should().beFreeOfCycles()
+                    .ignoreDependency(
+                            JavaClass.Predicates.equivalentTo(EngagementUserNicknameLookupAdapter.class),
+                            JavaClass.Predicates.equivalentTo(UserNicknameLookupPort.class)
+                    )
     );
 
     // =========================================================================
@@ -170,6 +180,43 @@ class ArchitectureTest {
                     "..notification.application.service.."
             )
             .as("외부 모듈은 알림 모듈의 port 만 의존한다");
+
+    // =========================================================================
+    // Engagement 사용자 조회 경계 규칙
+    // =========================================================================
+
+    /**
+     * Engagement의 home 조회는 user module 내부 구현에 직접 의존하지 않는다.
+     *
+     * <p>Creator nickname 조회는 {@code engagement.application.port}를 통해 수행한다.</p>
+     */
+    @ArchTest
+    static final ArchRule engagementHomeUsesUserNicknamePort = noClasses()
+            .that().resideInAPackage("..engagement.application..")
+            .and().haveSimpleName("HomeService")
+            .should().dependOnClassesThat().resideInAPackage("..user..")
+            .as("HomeService는 user module 대신 engagement user nickname port에 의존한다");
+
+    /**
+     * Engagement persistence layer는 user module을 직접 참조하지 않는다.
+     *
+     * <p>RaidRepository의 creator nickname native join/helper가 다시 생기지 않도록 Java-level 의존을 막는다.</p>
+     */
+    @ArchTest
+    static final ArchRule engagementPersistenceDoesNotDependOnUserModule = noClasses()
+            .that().resideInAPackage("..engagement.infrastructure.persistence..")
+            .should().dependOnClassesThat().resideInAPackage("..user..")
+            .as("engagement persistence는 user module 조회를 직접 수행하지 않는다");
+
+    /**
+     * User module은 engagement application port adapter를 제외하고 engagement application에 의존하지 않는다.
+     */
+    @ArchTest
+    static final ArchRule userModuleUsesOnlyEngagementNicknamePortAdapter = noClasses()
+            .that().resideInAPackage("..user..")
+            .and().doNotHaveSimpleName("EngagementUserNicknameLookupAdapter")
+            .should().dependOnClassesThat().resideInAPackage("..engagement.application..")
+            .as("user module의 engagement application 의존은 nickname port adapter로 한정한다");
 
     // =========================================================================
     // RoleChangeTokenRevoker 범위 scoped strict rule
