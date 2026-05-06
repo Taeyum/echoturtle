@@ -25,6 +25,8 @@ import static org.hamcrest.Matchers.is;
  */
 class NotificationConcurrencyTest extends AbstractRestAssuredIntegrationTest {
 
+    private static final String ALLOWED_ORIGIN = "http://localhost:5173";
+
     @Autowired
     private NotificationContractTestFixtures fixtures;
 
@@ -57,6 +59,7 @@ class NotificationConcurrencyTest extends AbstractRestAssuredIntegrationTest {
 
                     final boolean alreadyRead = given()
                             .header("Authorization", "Bearer " + token)
+                            .header("Origin", ALLOWED_ORIGIN)
                             .accept(ContentType.JSON)
                     .when()
                             .post("/api/v1/notifications/{id}/read", notificationId)
@@ -101,6 +104,7 @@ class NotificationConcurrencyTest extends AbstractRestAssuredIntegrationTest {
 
             given()
                     .header("Authorization", "Bearer " + token)
+                    .header("Origin", ALLOWED_ORIGIN)
                     .accept(ContentType.JSON)
             .when()
                     .post("/api/v1/notifications/read-all")
