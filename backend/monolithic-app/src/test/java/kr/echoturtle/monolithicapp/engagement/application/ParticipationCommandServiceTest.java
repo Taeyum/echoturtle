@@ -189,6 +189,7 @@ class ParticipationCommandServiceTest {
                 null,
                 "user@example.com",
                 "tester",
+                null,
                 NOW,
                 null,
                 NOW,
