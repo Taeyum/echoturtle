@@ -28,8 +28,8 @@ public interface RobotPositionJpaRepository extends JpaRepository<RobotPositionJ
     /**
      * device_id 기준 로봇 위치를 UPSERT 한다.
      *
-     * <p>존재하는 경우 x/y/z/yaw/observedAt 을 갱신하고,
-     * 없으면 새 행을 삽입한다. ON CONFLICT 를 PostgreSQL native query 로 처리한다.</p>
+     * <p>observed_at stale guard: 기존 행의 {@code observed_at} 이 신규 값보다 최신인 경우
+     * UPDATE 를 생략하여 늦게 도착한 retained 메시지로 인한 역전을 방지한다.</p>
      *
      * @param id         새 행 식별자 (UUIDv7)
      * @param deviceId   디바이스 식별자
@@ -38,21 +38,26 @@ public interface RobotPositionJpaRepository extends JpaRepository<RobotPositionJ
      * @param y          y 축 좌표
      * @param z          z 축 좌표
      * @param yaw        방향각 (nullable)
-     * @param observedAt 관측 시각
+     * @param observedAt 디바이스 관측 시각
+     * @param receivedAt backend 수신 시각
      * @since 2026-05
      */
     @Modifying
     @Query(value = """
-            INSERT INTO robot_position (id, device_id, frame_id, x, y, z, yaw, observed_at, created_at, updated_at)
-            VALUES (:id, :deviceId, :frameId, :x, :y, :z, :yaw, :observedAt, NOW(), NOW())
+            INSERT INTO robot_position
+                (id, device_id, frame_id, x, y, z, yaw, observed_at, received_at, created_at, updated_at)
+            VALUES
+                (:id, :deviceId, :frameId, :x, :y, :z, :yaw, :observedAt, :receivedAt, NOW(), NOW())
             ON CONFLICT (device_id) DO UPDATE
-            SET frame_id = EXCLUDED.frame_id,
-                x = EXCLUDED.x,
-                y = EXCLUDED.y,
-                z = EXCLUDED.z,
-                yaw = EXCLUDED.yaw,
+            SET frame_id    = EXCLUDED.frame_id,
+                x           = EXCLUDED.x,
+                y           = EXCLUDED.y,
+                z           = EXCLUDED.z,
+                yaw         = EXCLUDED.yaw,
                 observed_at = EXCLUDED.observed_at,
-                updated_at = NOW()
+                received_at = EXCLUDED.received_at,
+                updated_at  = NOW()
+            WHERE robot_position.observed_at <= EXCLUDED.observed_at
             """, nativeQuery = true)
     void upsertByDeviceId(
             @Param("id") UUID id,
@@ -62,6 +67,7 @@ public interface RobotPositionJpaRepository extends JpaRepository<RobotPositionJ
             @Param("y") double y,
             @Param("z") double z,
             @Param("yaw") Double yaw,
-            @Param("observedAt") OffsetDateTime observedAt
+            @Param("observedAt") OffsetDateTime observedAt,
+            @Param("receivedAt") OffsetDateTime receivedAt
     );
 }
