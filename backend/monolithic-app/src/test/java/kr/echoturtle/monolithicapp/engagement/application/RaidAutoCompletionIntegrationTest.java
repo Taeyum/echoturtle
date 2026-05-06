@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -36,9 +37,6 @@ import static org.mockito.Mockito.timeout;
 class RaidAutoCompletionIntegrationTest extends AbstractPostgresContainerTest {
 
     private static final OffsetDateTime NOW = OffsetDateTime.now(ZoneOffset.UTC);
-
-    @Autowired
-    private RaidAutoCompletionScheduler scheduler;
 
     @Autowired
     private RaidAutoCompletionService raidAutoCompletionService;
@@ -73,7 +71,12 @@ class RaidAutoCompletionIntegrationTest extends AbstractPostgresContainerTest {
         final Raid notExpired = saveActiveRaid("not expired raid", NOW.plusMinutes(30));
         saveVerifiedParticipation(expired.getId(), registeredParticipant.getId(), ActorState.REGISTERED);
 
-        this.scheduler.completeExpiredActiveRaids();
+        final RaidAutoCompletionScheduler schedulerRunner = new RaidAutoCompletionScheduler(
+                this.raidRepository,
+                this.raidAutoCompletionService,
+                Clock.systemUTC()
+        );
+        schedulerRunner.completeExpiredActiveRaids();
 
         final Raid completedRaid = this.raidRepository.findById(expired.getId()).orElseThrow();
         final Raid activeRaid = this.raidRepository.findById(notExpired.getId()).orElseThrow();
