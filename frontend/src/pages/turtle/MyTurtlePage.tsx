@@ -43,6 +43,28 @@ function badgeCategoryLabel(iconUrl: string | null) {
   return 'Other'
 }
 
+function rankingAvatarLabel(nickname: string) {
+  return nickname.trim().slice(0, 1).toUpperCase() || '?'
+}
+
+function RankingAvatar({ nickname, profileImageUrl }: { nickname: string; profileImageUrl: string | null }) {
+  if (profileImageUrl) {
+    return (
+      <img
+        src={profileImageUrl}
+        alt={`${nickname} 프로필`}
+        className="h-9 w-9 rounded-full object-cover ring-1 ring-slate-200/80"
+      />
+    )
+  }
+
+  return (
+    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-200 text-[11px] font-extrabold text-slate-600">
+      {rankingAvatarLabel(nickname)}
+    </div>
+  )
+}
+
 export default function MyTurtlePage() {
   const navigate = useNavigate()
 
@@ -299,6 +321,7 @@ function RankingSection({
                     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-[11px] font-extrabold text-white">
                       {entry.rank}
                     </div>
+                    <RankingAvatar nickname={entry.nickname} profileImageUrl={entry.profileImageUrl} />
                     <div>
                       <p className="text-[13px] font-bold text-slate-800">
                         {entry.nickname}
@@ -317,9 +340,17 @@ function RankingSection({
       {!isLoading && !isError && myRanking && (
         <div className="mt-3 rounded-[24px] border border-emerald-200/70 bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-3 text-white shadow-[0_18px_40px_rgba(16,185,129,0.18)]">
           <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-semibold text-white/80">내 순위</p>
-              <p className="mt-1 text-[17px] font-extrabold">{myRanking.rank}위</p>
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-[11px] font-extrabold text-white">
+                {myRanking.rank}
+              </div>
+              <RankingAvatar nickname={myRanking.nickname} profileImageUrl={myRanking.profileImageUrl} />
+              <div>
+                <p className="text-[11px] font-semibold text-white/80">내 순위</p>
+                <p className="mt-1 text-[17px] font-extrabold">
+                  {myRanking.nickname} · 나
+                </p>
+              </div>
             </div>
             <div className="text-right">
               <p className="text-[11px] font-semibold text-white/80">누적 포인트</p>

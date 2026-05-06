@@ -64,6 +64,7 @@ function toRankingEntry(entry: CumulativeRankingResponse['entries'][number]): Cu
   return {
     userId: entry.userId,
     nickname: entry.nickname,
+    profileImageUrl: entry.profileImageUrl,
     rank: entry.rank,
     points: entry.points,
   }

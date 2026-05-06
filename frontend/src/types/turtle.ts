@@ -49,6 +49,7 @@ export interface TurtleBadgeResponse {
 export interface CumulativeRankingEntryResponse {
   userId: string
   nickname: string
+  profileImageUrl: string | null
   rank: number
   points: number
 }
@@ -92,6 +93,7 @@ export interface TurtleBadge {
 export interface CumulativeRankingEntry {
   userId: string
   nickname: string
+  profileImageUrl: string | null
   rank: number
   points: number
 }

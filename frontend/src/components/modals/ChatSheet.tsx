@@ -20,6 +20,32 @@ function isPhotoMessageContent(content: string) {
   return content.includes('/chat/raids/') && content.includes('/photos/')
 }
 
+function ChatAvatar({
+  nickname,
+  profileImageUrl,
+  avatarEmoji,
+}: {
+  nickname: string
+  profileImageUrl: string | null
+  avatarEmoji: string
+}) {
+  if (profileImageUrl) {
+    return (
+      <img
+        src={profileImageUrl}
+        alt={`${nickname} 프로필`}
+        className="h-8 w-8 flex-shrink-0 rounded-full border border-primary-100 object-cover"
+      />
+    )
+  }
+
+  return (
+    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-primary-100 bg-mint-50 text-base">
+      {avatarEmoji}
+    </div>
+  )
+}
+
 interface Props {
   open: boolean
   raid: Raid
@@ -218,9 +244,11 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
                       </div>
                     ) : (
                       <div key={msg.messageId} className="flex items-start gap-2.5">
-                        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-primary-100 bg-mint-50 text-base">
-                          {msg.avatarEmoji}
-                        </div>
+                        <ChatAvatar
+                          nickname={msg.senderNickname}
+                          profileImageUrl={msg.senderProfileImageUrl}
+                          avatarEmoji={msg.avatarEmoji}
+                        />
                         <div className="max-w-[72%]">
                           <p className="mb-1 text-[10px] font-bold text-gray-400">{msg.senderNickname}</p>
                           {isPhotoMessage ? (

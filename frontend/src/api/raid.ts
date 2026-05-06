@@ -10,6 +10,7 @@ export interface ChatMessageListResponse {
     messageId: string
     senderId: string
     senderNickname: string
+    senderProfileImageUrl: string | null
     content: string
     sentAt: string
   }>
@@ -26,6 +27,7 @@ export interface ChatMessageResponse {
   raidId: string
   senderId: string
   senderNickname: string
+  senderProfileImageUrl: string | null
   content: string
   sentAt: string
 }

@@ -56,6 +56,7 @@ public class WebSocketBroadcaster {
                 event.raidId(),
                 event.senderId(),
                 event.senderNickname(),
+                event.senderProfileImageUrl(),
                 event.content(),
                 OffsetDateTime.ofInstant(event.sentAt(), ZoneOffset.UTC)
         );

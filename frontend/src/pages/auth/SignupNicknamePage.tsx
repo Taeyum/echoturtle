@@ -23,7 +23,7 @@ export default function SignupNicknamePage() {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [nickname, setNickname] = useState('')
-  const [profileImage, setProfileImage] = useState<string | null>(null)
+  const [profileImage, setProfileImage] = useState<string | null>(user?.profileImage ?? null)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -58,7 +58,11 @@ export default function SignupNicknamePage() {
 
     const reader = new FileReader()
     reader.onload = (ev) => {
-      setProfileImage(ev.target?.result as string)
+      const nextImage = ev.target?.result as string
+      setProfileImage(nextImage)
+      if (user) {
+        setUser({ ...user, profileImage: nextImage })
+      }
     }
     reader.readAsDataURL(file)
   }
@@ -68,9 +72,9 @@ export default function SignupNicknamePage() {
 
     setIsSubmitting(true)
     try {
-      const res = await userApi.updateProfile({ nickname })
+      const res = await userApi.updateProfile({ nickname, profileImageUrl: profileImage })
       if (user) {
-        setUser({ ...user, nickname: res.data.nickname })
+        setUser({ ...user, nickname: res.data.nickname, profileImage: res.data.profileImageUrl ?? profileImage })
       }
       setSignupStatus('ACTIVE')
       navigate(ROUTES.HOME, { replace: true })

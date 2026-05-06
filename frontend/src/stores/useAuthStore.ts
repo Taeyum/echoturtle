@@ -59,7 +59,7 @@ export const useAuthStore = create<AuthState>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         accessToken: state.accessToken,
-        user: state.user,
+        user: state.user ? { ...state.user, profileImage: null } : null,
       }),
       merge: (persisted, current) => ({
         ...current,

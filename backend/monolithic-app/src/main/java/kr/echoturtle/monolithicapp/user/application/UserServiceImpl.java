@@ -315,7 +315,8 @@ public class UserServiceImpl implements UserService {
         final User user = this.userRepo.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
         user.updateNickname(req.nickname());
-        return new ProfileUpdateResponse(user.getId(), user.getNickname(), user.getUpdatedAt());
+        user.updateProfileImageUrl(req.profileImageUrl());
+        return new ProfileUpdateResponse(user.getId(), user.getNickname(), user.getProfileImageUrl(), user.getUpdatedAt());
     }
 
     /**
@@ -349,6 +350,7 @@ public class UserServiceImpl implements UserService {
                 user.getGuestId(),
                 user.getEmail(),
                 user.getNickname(),
+                user.getProfileImageUrl(),
                 user.getPromotedAt(),
                 user.getAnonymizedAt(),
                 user.getLastActiveAt(),

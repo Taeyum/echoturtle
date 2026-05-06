@@ -10,6 +10,7 @@ export interface RaidChatMessage {
   raidId: string
   senderId: string
   senderNickname: string
+  senderProfileImageUrl: string | null
   avatarEmoji: string
   content: string
   sentAt: string
@@ -44,6 +45,7 @@ function normalizeMessage(message: Partial<ChatMessageResponse> & { raidId?: str
     raidId: String(message.raidId),
     senderId: String(message.senderId ?? 'unknown'),
     senderNickname: String(message.senderNickname),
+    senderProfileImageUrl: message.senderProfileImageUrl ?? null,
     avatarEmoji: buildAvatarEmoji(String(message.senderId ?? 'unknown')),
     content: String(message.content),
     sentAt: String(message.sentAt),
