@@ -216,7 +216,7 @@ class ParticipationServiceTest {
         );
         final UserResponse user = new UserResponse(
                 userId, "REGISTERED", "USER", null, "user@example.com", "tester",
-                Instant.now(), null, Instant.now(), OffsetDateTime.now()
+                null, Instant.now(), null, Instant.now(), OffsetDateTime.now()
         );
         final QrVerifyRequest request = new QrVerifyRequest("active-token");
 

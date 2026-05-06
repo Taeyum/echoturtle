@@ -109,6 +109,7 @@ class ChatMessageServiceTest {
                 null,
                 null,
                 null,
+                null,
                 OffsetDateTime.now()
         );
     }
