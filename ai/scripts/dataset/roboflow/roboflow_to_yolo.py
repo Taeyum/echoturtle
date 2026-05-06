@@ -70,7 +70,7 @@ DATASET_MAP: dict[str, dict[str, int]] = {
         # gray mask: Aluminium foil, Bottle, Lid, Metal, Other litter,
         #            Other plastic, Plastic buoy, Pop tab, Styrofoam_Buoy
     },
-    "cigarette_butts": {
+    "cigarette_butts_1130": {
         "Cigarrette-butt": 0,   # 원본 오타 그대로
         "0":               0,   # 클래스명이 숫자 문자열 — 실제론 담배 꽁초
         "snus":            0,   # 납작해진 담배 꽁초류
@@ -89,6 +89,12 @@ DATASET_MAP: dict[str, dict[str, int]] = {
     },
     "bottle_cap_2": {
         "bottle-cap": 1,
+    },
+    "cigarette_butts_2036": {
+        "CigaretteButt": 0,
+    },
+    "cigarette_butts_2361": {
+        "Cigarette_butt": 0,
     },
 }
 
@@ -178,6 +184,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true",
                         help="실제 파일 복사 없이 통계만 출력")
+    parser.add_argument("--datasets", nargs="+", metavar="NAME",
+                        help="처리할 데이터셋 폴더명 지정 (기본: 전체). 예) --datasets cigarette_butts_2036 cigarette_butts_2361")
     args = parser.parse_args()
 
     if not RAW_ROOT.exists():
@@ -188,6 +196,8 @@ def main() -> None:
         DST_LBL.mkdir(parents=True, exist_ok=True)
 
     print(f"raw 루트: {RAW_ROOT}")
+    if args.datasets:
+        print(f"대상 데이터셋: {args.datasets}")
     if args.dry_run:
         print("모드:    DRY-RUN\n")
     else:
@@ -202,6 +212,8 @@ def main() -> None:
         if not dataset_dir.is_dir():
             continue
         dataset = dataset_dir.name
+        if args.datasets and dataset not in args.datasets:
+            continue
         yaml_path = dataset_dir / "data.yaml"
         if not yaml_path.exists():
             continue
