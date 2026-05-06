@@ -8,6 +8,7 @@
 4. [Docker backend host RTABMapViz](22_Jetson_Docker_Backend_Host_RTABMapViz_Guide.md)
 5. [D435i ROS2 토픽 파이프라인](29_D435i_ROS2_Topic_Pipeline_Guide.md)
 6. [Mari URDF/RViz](28_Jetson_Trashbot_URDF_RViz_Guide.md)
+7. [Jetson GPS ROS2 bring-up](35_Jetson_GPS_ROS2_Bringup_Guide.md)
 
 ## 기동
 
@@ -49,6 +50,10 @@
 - [25 All-in-one viewer](25_Jetson_BNO08x_All_In_One_Viewer_Guide.md)
 - [26 Motion trace viewer](26_Jetson_BNO08x_Motion_Trace_Viewer_Guide.md)
 - [27 Calibration](27_Jetson_BNO08x_Calibration_Guide.md)
+
+## GPS
+
+- [35 GPS ROS2 bring-up](35_Jetson_GPS_ROS2_Bringup_Guide.md)
 
 ## 모델링과 벤치마크
 
