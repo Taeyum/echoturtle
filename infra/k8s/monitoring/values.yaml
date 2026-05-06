@@ -1,48 +1,96 @@
+# kube-prometheus-stack 실 서버 values (#180)
+# - Prometheus + Grafana + Alertmanager + kube-state-metrics를 Node-C(role: cache)에 배치
+# - node-exporter는 DaemonSet (모든 노드 1개씩) — nodeSelector 안 박음
+# - Grafana adminPassword는 chart 자동 생성 (#60 secret 정책 준수)
+
 prometheus:
   prometheusSpec:
+    nodeSelector:
+      role: cache
+    retention: 7d
     resources:
       requests:
-        memory: "128Mi"
-      limits:
         memory: "256Mi"
-    retention: 7d
-    storageSpec: {}
-    # nodeSelector:
-    #   role: cache
+      limits:
+        memory: "512Mi"
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
 
 grafana:
-  adminPassword: "turtle-admin-1234"
+  nodeSelector:
+    role: cache
+  # PVC ReadWriteOnce + 같은 노드 두 pod 공존 회피 — 옛 pod 먼저 모두 종료 후 새 pod 시작
+  # type: Recreate는 chart의 rollingUpdate default와 충돌해서 RollingUpdate + 100% 패턴으로 우회
+  deploymentStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 100%
+  # init-chown-data 비활성화 + fsGroup으로 PVC mount 시 자동 group 변경
+  # (Grafana 사용자 uid/gid 472 — chart 표준)
+  initChownData:
+    enabled: false
+  securityContext:
+    runAsUser: 472
+    runAsGroup: 472
+    fsGroup: 472
   service:
     type: NodePort
+    nodePort: 30090
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClassName: local-path
+  # 30개 default 대시보드 + plugin + sidecar(dashboard·datasource) 로딩 시 ~350Mi 사용 → limit 512Mi
   resources:
     requests:
-      memory: "64Mi"
+      memory: "256Mi"
     limits:
-      memory: "200Mi"
-  # nodeSelector:
-  #   role: cache
+      memory: "512Mi"
 
 alertmanager:
   alertmanagerSpec:
+    nodeSelector:
+      role: cache
     resources:
       requests:
-        memory: "32Mi"
+        memory: "64Mi"
       limits:
-        memory: "100Mi"
-    # nodeSelector:
-    #   role: cache
+        memory: "128Mi"
 
-# minikube에서 리소스 절약
 kubeStateMetrics:
+  nodeSelector:
+    role: cache
+
+kube-state-metrics:
+  nodeSelector:
+    role: cache
   resources:
     requests:
       memory: "32Mi"
     limits:
       memory: "64Mi"
 
+# nodeExporter는 DaemonSet — nodeSelector 안 박음 (모든 노드 1개씩 필요)
+# hostNetwork: false → pod IP(10.42.x.x overlay)로 scrape.
+# Cross-VPC(Node-A SSAFY ↔ Node-B/C 개인) flannel VXLAN은 퍼블릭 IP로 outer-encap →
+# 각 EC2 SG에 상호 퍼블릭 IP UDP 8472 인바운드 규칙이 있어야 동작.
+# (regional 메모: final_infra/sg-vxlan-rules.md)
 nodeExporter:
+  hostNetwork: false
   resources:
     requests:
       memory: "32Mi"
     limits:
       memory: "64Mi"
+
+prometheus-node-exporter:
+  hostNetwork: false
+  service:
+    portName: http-metrics
