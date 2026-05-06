@@ -14,6 +14,7 @@ import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.BadgeRe
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.TurtleRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.UserBadgeRepository;
 import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,7 +22,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +34,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
@@ -59,8 +64,17 @@ class TurtleExperienceServiceTest {
     @Mock
     private NotificationProducerPort notificationProducerPort;
 
+    @Mock
+    private Clock systemClock;
+
     @InjectMocks
     private TurtleExperienceService turtleExperienceService;
+
+    @BeforeEach
+    void setUpClock() {
+        lenient().when(this.systemClock.instant()).thenReturn(Instant.parse("2026-05-06T00:00:00Z"));
+        lenient().when(this.systemClock.getZone()).thenReturn(ZoneOffset.UTC);
+    }
 
     @Test
     @DisplayName("참여 신청 경험치 지급 시 포인트 적립 알림을 생성한다")

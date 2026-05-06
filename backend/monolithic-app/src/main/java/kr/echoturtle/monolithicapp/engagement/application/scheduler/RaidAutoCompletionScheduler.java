@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -26,6 +27,7 @@ public class RaidAutoCompletionScheduler {
 
     private final RaidRepository raidRepository;
     private final RaidAutoCompletionService raidAutoCompletionService;
+    private final Clock systemClock;
 
     /**
      * 만료된 ACTIVE 레이드를 자동 완료 처리한다 — 매 분 0초.
@@ -45,7 +47,7 @@ public class RaidAutoCompletionScheduler {
             final int pageSize = Math.min(CHUNK_SIZE, MAX_RAIDS_PER_RUN - attempted);
             final List<UUID> expiredRaidIds = this.raidRepository.findExpiredRaidIdsByStatus(
                     RaidStatus.ACTIVE,
-                    OffsetDateTime.now(),
+                    OffsetDateTime.now(this.systemClock),
                     PageRequest.of(0, pageSize)
             ).stream()
                     .filter(raidId -> !attemptedRaidIds.contains(raidId))

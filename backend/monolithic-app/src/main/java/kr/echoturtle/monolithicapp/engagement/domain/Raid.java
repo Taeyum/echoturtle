@@ -203,9 +203,11 @@ public class Raid {
     /**
      * ACTIVE 상태의 현재 QR 토큰을 발급하거나 교체한다.
      *
-     * @param token    새 QR 토큰
-     * @param issuedAt 발급 시각
+     * @param tokenHash 새 QR 토큰 hash
+     * @param issuedAt  발급 시각
+     * @param expiresAt 만료 시각
      * @throws IllegalStateException 현재 상태가 ACTIVE가 아닌 경우 (ENG_009)
+     * @throws IllegalArgumentException 토큰 hash가 비었거나 만료 시각이 발급 시각 이후가 아닌 경우
      * @since 2026-04-29
      */
     public void issueActiveQrTokenHash(
@@ -238,10 +240,10 @@ public class Raid {
     }
 
     /**
-     * 현재 활성 QR 토큰과 일치하는지 확인한다.
+     * 현재 사용할 수 있는 활성 QR 세션인지 확인한다.
      *
-     * @param token 비교할 토큰
-     * @return 일치 여부
+     * @param now 검증 기준 시각
+     * @return ACTIVE 상태이고 QR hash와 만료 시각이 존재하며 아직 만료되지 않았으면 true
      * @since 2026-04-29
      */
     public boolean hasUsableActiveQrSessionAt(final OffsetDateTime now) {
@@ -252,18 +254,46 @@ public class Raid {
                 && now.isBefore(this.activeQrExpiresAt);
     }
 
+    /**
+     * 지정 시각에 레이드를 시작할 수 있는지 확인한다.
+     *
+     * @param now 검증 기준 시각
+     * @return 예정 시각 30분 전 이후이면 true
+     * @since 2026-05-06
+     */
     public boolean canActivateAt(final OffsetDateTime now) {
         return !now.isBefore(this.scheduledAt.minusMinutes(30));
     }
 
+    /**
+     * 지정 시각에 레이드 참여 또는 레이드 자체를 취소할 수 있는지 확인한다.
+     *
+     * @param now 검증 기준 시각
+     * @return 예정 시각 3시간 전이면 true
+     * @since 2026-05-06
+     */
     public boolean canCancelAt(final OffsetDateTime now) {
         return now.isBefore(this.scheduledAt.minusHours(3));
     }
 
+    /**
+     * 예정 시각이 지났지만 아직 시작되지 않은 레이드인지 확인한다.
+     *
+     * @param now 검증 기준 시각
+     * @return SCHEDULED 상태이고 예정 시각이 지났으면 true
+     * @since 2026-05-06
+     */
     public boolean isDelayedAt(final OffsetDateTime now) {
         return this.status == RaidStatus.SCHEDULED && now.isAfter(this.scheduledAt);
     }
 
+    /**
+     * 종료 시각이 지난 미완료 레이드인지 확인한다.
+     *
+     * @param now 검증 기준 시각
+     * @return 종료 시각이 지났고 COMPLETED/CANCELLED 가 아니면 true
+     * @since 2026-05-06
+     */
     public boolean isExpiredAt(final OffsetDateTime now) {
         return this.endAt != null
                 && !now.isBefore(this.endAt)
