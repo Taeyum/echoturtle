@@ -72,6 +72,7 @@ public class MqttIotInboundAdapter {
                 log.warn("알 수 없는 IoT topic — 라우팅 불가: topic={}", topic);
             }
         } catch (Exception e) {
+            // baseline 단계 catch-all silently drop — 후속 transport hardening 단계에서 메트릭 카운터 + 분류된 예외 처리로 교체 예정
             log.warn("IoT 메시지 처리 실패 — silently drop: topic={}, error={}", topic, e.getMessage(), e);
         }
     }

@@ -34,7 +34,8 @@ public class TrashDetectionJpaEntity extends BaseEntity {
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    @Column(name = "trash_id", nullable = false, unique = true, length = 64)
+    // V27 의 (device_id, trash_id) composite UNIQUE 와 schema validation 충돌 회피 — entity 단일 unique 제거
+    @Column(name = "trash_id", nullable = false, length = 64)
     private String trashId;
 
     @Column(name = "device_id", nullable = false, length = 32)

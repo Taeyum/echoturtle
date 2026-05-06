@@ -64,6 +64,12 @@ dependencies {
     implementation "net.javacrumbs.shedlock:shedlock-spring:5.16.0"
     implementation "net.javacrumbs.shedlock:shedlock-provider-jdbc-template:5.16.0"
 
+    // ===== IoT / MQTT =====
+    implementation 'org.springframework.integration:spring-integration-mqtt'
+    // Paho MQTTv5 클라이언트 (EMQX 5.6.x MQTT 5.0 연동)
+    // spring-integration-mqtt 6.5.x 는 내부적으로 Paho v3/v5 모두 지원하므로 아래 명시 추가
+    implementation 'org.eclipse.paho:org.eclipse.paho.mqttv5.client:1.2.5'
+
     // ===== Util =====
     implementation "com.fasterxml.uuid:java-uuid-generator:${javaUuidGeneratorVersion}"  // UUIDv7
     runtimeOnly   'io.micrometer:micrometer-registry-prometheus'
