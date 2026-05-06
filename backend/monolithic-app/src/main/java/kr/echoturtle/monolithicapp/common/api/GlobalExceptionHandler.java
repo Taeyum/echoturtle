@@ -25,6 +25,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -37,6 +38,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  *   <li>{@link MethodArgumentNotValidException} → 400 + {@link FieldError} 배열</li>
  *   <li>{@link ConstraintViolationException} → 400 + 제약 위반 메시지</li>
  *   <li>{@link HttpMessageNotReadableException} → 400 + JSON 파싱 실패 메시지</li>
+ *   <li>{@link MethodArgumentTypeMismatchException} → 400 + 파라미터명·입력값 포함 detail</li>
  *   <li>{@link AuthenticationException} → 401 + loginContext (Filter 미처리 fallback)</li>
  *   <li>{@link AccessDeniedException} → 403 + loginContext (GuestPrincipal 여부로 코드 분기)</li>
  *   <li>{@link NoHandlerFoundException} → 404 (매핑되지 않은 URL)</li>
@@ -145,6 +147,34 @@ public class GlobalExceptionHandler {
         final ErrorCode ec = CommonErrorCode.MALFORMED_JSON;
         final ProblemDetail body = this.problemDetailFactory.of(ec, ec.message(), req);
         log.warn("HttpMessageNotReadableException: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+    }
+
+    /**
+     * PathVariable·RequestParam 타입 변환 실패를 400 ProblemDetail로 변환한다.
+     *
+     * <p>UUID 형식이 아닌 문자열이 UUID PathVariable로 전달되는 등의 타입 불일치 상황을
+     * catch-all 500 으로 마스킹하지 않고 클라이언트가 즉시 인지할 수 있는 400으로 응답한다.
+     * detail 메시지에 파라미터명과 입력값을 포함하여 디버깅을 돕는다.</p>
+     *
+     * @param ex  타입 변환 실패 예외
+     * @param req 요청
+     * @return 400 ProblemDetail 응답
+     * @since 2026-05-07
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ProblemDetail> handleTypeMismatch(
+            final MethodArgumentTypeMismatchException ex, final HttpServletRequest req) {
+        final String paramName = ex.getName();
+        final Object paramValue = ex.getValue();
+        final String detail = String.format(
+                "요청 파라미터 '%s' 의 형식이 잘못되었습니다: '%s'", paramName, paramValue);
+        final ProblemDetail body = this.problemDetailFactory.of(
+                HttpStatus.BAD_REQUEST, "COMMON_004", detail, req);
+        body.setProperty("parameter", paramName);
+        body.setProperty("requiredType",
+                ex.getRequiredType() != null ? ex.getRequiredType().getSimpleName() : null);
+        log.warn("MethodArgumentTypeMismatchException [param={}] value={}", paramName, paramValue);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
