@@ -1,0 +1,71 @@
+package kr.echoturtle.monolithicapp.iot.application.service;
+
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotPosePayload;
+import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.mongo.IotEventRawDocument;
+import kr.echoturtle.monolithicapp.iot.application.event.RobotPoseReceivedEvent;
+import kr.echoturtle.monolithicapp.iot.application.port.in.ReceiveRobotPoseUseCase;
+import kr.echoturtle.monolithicapp.iot.application.port.out.IotEventRawRepository;
+import kr.echoturtle.monolithicapp.iot.application.port.out.RobotPositionRepository;
+import kr.echoturtle.monolithicapp.iot.domain.RobotPosition;
+import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 로봇 위치 이벤트 수신 애플리케이션 서비스.
+ *
+ * <p>pose 토픽은 QoS 0 — 손실 허용. 다음 frame 이 1초 후 갱신한다.</p>
+ * <p>device_id 기준 UPSERT 로 PostgreSQL 최신 1행을 유지한다.</p>
+ *
+ * @since 2026-05
+ */
+@Slf4j
+@Service
+@Transactional(readOnly = true)
+@RequiredArgsConstructor
+public class ReceiveRobotPoseService implements ReceiveRobotPoseUseCase {
+
+    private final RobotPositionRepository robotPositionRepository;
+    private final IotEventRawRepository iotEventRawRepository;
+    private final UuidV7Generator uuidV7Generator;
+
+    /**
+     * 로봇 위치 이벤트를 처리하여 최신 위치 상태를 갱신한다.
+     *
+     * @param event 수신된 로봇 위치 Spring 이벤트
+     * @since 2026-05
+     */
+    @Override
+    @Async("iotWorkerExecutor")
+    @EventListener
+    @Transactional
+    public void handle(final RobotPoseReceivedEvent event) {
+        final RobotPosePayload payload = event.payload();
+        final String deviceId = event.deviceId();
+
+        // 이벤트 원본 MongoDB 저장 (best-effort)
+        try {
+            this.iotEventRawRepository.save(
+                    IotEventRawDocument.ofPose(this.uuidV7Generator.next(), deviceId, payload));
+        } catch (Exception e) {
+            log.warn("IoT pose 이벤트 원본 MongoDB 저장 실패: deviceId={}, error={}", deviceId, e.getMessage());
+        }
+
+        // 도메인 상태 UPSERT
+        final RobotPosition domain = new RobotPosition(
+                this.uuidV7Generator.next(),
+                deviceId,
+                payload.frameId(),
+                payload.x(),
+                payload.y(),
+                payload.z(),
+                payload.yaw(),
+                payload.observedAt()
+        );
+        this.robotPositionRepository.upsert(domain);
+    }
+}
