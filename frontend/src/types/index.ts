@@ -4,6 +4,7 @@ export type UserRole = 'USER' | 'ADMIN' | 'SUPER_ADMIN'
 export interface User {
   userId: string
   nickname: string
+  profileImage?: string | null
   socialProvider?: 'kakao' | 'google'
   socialEmail?: string
   createdAt: string
@@ -24,6 +25,7 @@ export interface UserProfileResponse {
   guestId?: string
   email?: string
   nickname?: string
+  profileImageUrl?: string | null
   promotedAt?: string
   anonymizedAt?: string
   lastActiveAt?: string
@@ -33,6 +35,7 @@ export interface UserProfileResponse {
 export interface UserProfileUpdateResponse {
   id: string
   nickname: string
+  profileImageUrl?: string | null
   updatedAt: string
 }
 

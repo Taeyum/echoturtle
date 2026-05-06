@@ -10,6 +10,7 @@ export function toAuthSession(res: AuthSessionResponse): AuthSession {
     user: {
       userId: res.userId,
       nickname,
+      profileImage: res.user?.profileImageUrl ?? null,
       socialProvider: provider || 'google',
       socialEmail: res.user?.email ?? '',
       createdAt: new Date().toISOString(),

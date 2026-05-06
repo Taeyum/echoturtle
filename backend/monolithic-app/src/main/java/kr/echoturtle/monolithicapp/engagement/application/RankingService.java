@@ -7,6 +7,7 @@ import kr.echoturtle.monolithicapp.engagement.dto.CumulativeRankingResponse;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.CumulativeRankingSnapshotRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.TurtleRepository;
 import kr.echoturtle.monolithicapp.user.application.UserService;
+import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -19,7 +20,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * 누적 랭킹 조회 서비스.
@@ -69,21 +69,19 @@ public class RankingService {
                 .map(CumulativeRankingSnapshot::getUserId)
                 .distinct()
                 .toList();
-        final Map<UUID, String> nicknamesByUserId = this.userService.findByIdIn(userIds)
-                .entrySet()
-                .stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().nickname()));
+        final Map<UUID, UserResponse> usersById = this.userService.findByIdIn(userIds);
 
         List<CumulativeRankingResponse.Entry> entries = rows.stream()
                 .map(snapshot -> new CumulativeRankingResponse.Entry(
                         snapshot.getUserId(),
-                        nicknamesByUserId.get(snapshot.getUserId()),
+                        usersById.get(snapshot.getUserId()) != null ? usersById.get(snapshot.getUserId()).nickname() : null,
+                        usersById.get(snapshot.getUserId()) != null ? usersById.get(snapshot.getUserId()).profileImageUrl() : null,
                         snapshot.getRank(),
                         snapshot.getPoints()
                 ))
                 .toList();
 
-        CumulativeRankingResponse.Entry myEntry = resolveMyEntry(resolvedSnapshotDate, viewerId, nicknamesByUserId);
+        CumulativeRankingResponse.Entry myEntry = resolveMyEntry(resolvedSnapshotDate, viewerId, usersById);
 
         return new CumulativeRankingResponse(resolvedSnapshotDate, entries, myEntry);
     }
@@ -91,21 +89,25 @@ public class RankingService {
     private CumulativeRankingResponse.Entry resolveMyEntry(
             final LocalDate snapshotDate,
             final UUID viewerId,
-            final Map<UUID, String> nicknamesByUserId) {
+            final Map<UUID, UserResponse> usersById) {
         if (viewerId == null) {
             return null;
         }
 
         return this.rankingRepository.findById(new CumulativeRankingSnapshotId(snapshotDate, viewerId))
-                .map(snapshot -> new CumulativeRankingResponse.Entry(
-                        snapshot.getUserId(),
-                        nicknamesByUserId.computeIfAbsent(
-                                snapshot.getUserId(),
-                                userId -> this.userService.findById(userId).nickname()
-                        ),
-                        snapshot.getRank(),
-                        snapshot.getPoints()
-                ))
+                .map(snapshot -> {
+                    final UserResponse user = usersById.computeIfAbsent(
+                            snapshot.getUserId(),
+                            this.userService::findById
+                    );
+                    return new CumulativeRankingResponse.Entry(
+                            snapshot.getUserId(),
+                            user.nickname(),
+                            user.profileImageUrl(),
+                            snapshot.getRank(),
+                            snapshot.getPoints()
+                    );
+                })
                 .orElse(null);
     }
 

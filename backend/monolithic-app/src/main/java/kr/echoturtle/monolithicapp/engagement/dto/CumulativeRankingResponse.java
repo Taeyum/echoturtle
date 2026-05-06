@@ -25,10 +25,11 @@ public record CumulativeRankingResponse(
      *
      * @param userId   사용자 ID
      * @param nickname 닉네임
+     * @param profileImageUrl 프로필 이미지 URL 또는 data URL
      * @param rank     순위
      * @param points   포인트
      * @since 2026-04-23
      */
-    public record Entry(UUID userId, String nickname, Integer rank, Integer points) {
+    public record Entry(UUID userId, String nickname, String profileImageUrl, Integer rank, Integer points) {
     }
 }

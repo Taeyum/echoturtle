@@ -98,11 +98,16 @@ export default function MyInfoPage() {
   const [roleUpdateMessage, setRoleUpdateMessage] = useState('')
   const [searchedUser, setSearchedUser] = useState<AdminUserSearchResponse | null>(null)
   const [selectedRole, setSelectedRole] = useState<UserRole | ''>('')
+  const [profileImageError, setProfileImageError] = useState('')
 
   const { data: userInfo } = useQuery<UserProfileResponse>({
     queryKey: ['user', 'me'],
     queryFn: () => userApi.getMe().then((r) => r.data),
   })
+
+  useEffect(() => {
+    setProfileImage(user?.profileImage ?? null)
+  }, [user?.profileImage])
 
   const preferenceQuery = useQuery({
     queryKey: ['notification-preferences'],
@@ -121,6 +126,7 @@ export default function MyInfoPage() {
     setUser({
       userId: userInfo.id,
       nickname: userInfo.nickname ?? '',
+      profileImage: userInfo.profileImageUrl ?? user?.profileImage ?? null,
       socialProvider: user?.socialProvider,
       socialEmail: userInfo.email ?? user?.socialEmail ?? '',
       createdAt: userInfo.createdAt,
@@ -138,7 +144,7 @@ export default function MyInfoPage() {
   const nicknameMutation = useMutation({
     mutationFn: (name: string) => userApi.updateProfile({ nickname: name }),
     onSuccess: (res) => {
-      if (user) setUser({ ...user, nickname: res.data.nickname })
+      if (user) setUser({ ...user, nickname: res.data.nickname, profileImage: res.data.profileImageUrl ?? user.profileImage ?? null })
       setNickname(res.data.nickname)
       setNicknameEditing(false)
       setNicknameError('')
@@ -155,6 +161,22 @@ export default function MyInfoPage() {
     mutationFn: (patch: NotificationPreferencePatchRequest) => notificationApi.patchPreference(patch),
     onSuccess: (data) => {
       queryClient.setQueryData<NotificationPreferenceResponse>(['notification-preferences'], data)
+    },
+  })
+
+  const profileImageMutation = useMutation({
+    mutationFn: (nextImage: string | null) => userApi.updateProfile({ profileImageUrl: nextImage }),
+    onSuccess: (res) => {
+      if (user) {
+        setUser({ ...user, profileImage: res.data.profileImageUrl ?? null })
+      }
+      setProfileImage(res.data.profileImageUrl ?? null)
+      setProfileImageError('')
+      void queryClient.invalidateQueries({ queryKey: ['user', 'me'] })
+      void queryClient.invalidateQueries({ queryKey: ['rankings', 'cumulative'] })
+    },
+    onError: () => {
+      setProfileImageError('프로필 사진을 저장하지 못했어요.')
     },
   })
 
@@ -234,7 +256,12 @@ export default function MyInfoPage() {
     const file = e.target.files?.[0]
     if (!file || file.size > 5 * 1024 * 1024) return
     const reader = new FileReader()
-    reader.onload = (ev) => setProfileImage(ev.target?.result as string)
+    reader.onload = (ev) => {
+      const nextImage = ev.target?.result as string
+      setProfileImage(nextImage)
+      setProfileImageError('')
+      profileImageMutation.mutate(nextImage)
+    }
     reader.readAsDataURL(file)
   }
 
@@ -338,6 +365,9 @@ export default function MyInfoPage() {
               </div>
             </button>
             <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
+            {profileImageError && (
+              <p className="mt-2 text-[11px] font-semibold text-red-400">{profileImageError}</p>
+            )}
 
             <p className="text-[24px] font-black tracking-[-0.03em] text-slate-900">{userInfo?.nickname ?? '...'}</p>
             {turtle && (
