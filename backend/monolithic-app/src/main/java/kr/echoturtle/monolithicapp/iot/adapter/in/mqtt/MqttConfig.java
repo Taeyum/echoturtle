@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.iot.adapter.in.mqtt;
 
 import kr.echoturtle.monolithicapp.iot.config.IotMqttProperties;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -10,8 +11,10 @@ import org.springframework.integration.channel.DirectChannel;
 import org.springframework.integration.mqtt.core.Mqttv5ClientManager;
 import org.springframework.integration.mqtt.inbound.Mqttv5PahoMessageDrivenChannelAdapter;
 import org.springframework.messaging.MessageChannel;
+import org.springframework.util.Assert;
 
-import java.util.UUID;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 
 /**
  * Spring Integration MQTT 연결 및 Inbound Channel Adapter 설정.
@@ -22,9 +25,12 @@ import java.util.UUID;
  * <p>수신 4토픽 구독 — {@code turtle/+/sensor/in}, {@code turtle/+/pose/in},
  * {@code turtle/+/status/in}, {@code turtle/+/ack/in}.</p>
  * <p>per-topic QoS — sensor=1, pose=0, status=1, ack=1.</p>
+ * <p>재기동 후 동일 clientId 로 broker 의 persistent session 을 재사용하여
+ * QoS 1 pending 메시지 유실을 방지한다.</p>
  *
  * @since 2026-05
  */
+@Slf4j
 @Configuration
 @EnableConfigurationProperties(IotMqttProperties.class)
 @RequiredArgsConstructor
@@ -57,8 +63,11 @@ public class MqttConfig {
     /**
      * MQTT 5.0 연결 옵션을 생성한다.
      *
-     * <p>cleanStart=false(persistent session), keepAliveInterval,
-     * automaticReconnect 를 적용하여 broker 재기동 시 자동 재연결 및 QoS 1 pending 메시지를 회수한다.</p>
+     * <p>cleanStart=false(persistent session), sessionExpiryInterval,
+     * keepAliveInterval, automaticReconnect 를 적용하여 broker 재기동 시
+     * 자동 재연결 및 QoS 1 pending 메시지를 회수한다.</p>
+     * <p>sessionExpiryInterval 을 명시하지 않으면 broker default 가 0(즉시 만료)이므로
+     * persistent session 이 무효화된다.</p>
      *
      * @return 설정이 적용된 MqttConnectionOptions
      * @since 2026-05
@@ -71,6 +80,7 @@ public class MqttConfig {
         options.setPassword(this.properties.password().getBytes());
         options.setKeepAliveInterval(this.properties.keepAliveIntervalSeconds());
         options.setCleanStart(this.properties.cleanStart());
+        options.setSessionExpiryInterval((long) this.properties.sessionExpiryIntervalSeconds());
         options.setAutomaticReconnect(this.properties.automaticReconnect());
         options.setConnectionTimeout(this.properties.connectionTimeoutSeconds());
         return options;
@@ -79,7 +89,9 @@ public class MqttConfig {
     /**
      * MQTT v5 클라이언트 매니저를 생성한다.
      *
-     * <p>clientId 에 UUID suffix 를 붙여 동일 broker 에 다중 인스턴스 배포 시 충돌을 방지한다.</p>
+     * <p>stable clientId({@code prefix-instanceId}) 를 사용하여 재기동 시 broker 의
+     * persistent session 을 재사용한다. {@code clientInstanceId} 가 비어 있으면
+     * 로컬 hostname 으로 fallback 한다.</p>
      *
      * @param connectionOptions MQTT 연결 옵션
      * @return Mqttv5ClientManager
@@ -87,8 +99,36 @@ public class MqttConfig {
      */
     @Bean
     public Mqttv5ClientManager mqttv5ClientManager(final MqttConnectionOptions connectionOptions) {
-        final String clientId = this.properties.clientIdPrefix() + "-" + UUID.randomUUID();
+        final String clientId = this.properties.clientIdPrefix() + "-" + resolveInstanceId();
+        Assert.hasText(clientId, "MQTT clientId 를 결정할 수 없습니다.");
+        log.info("iot.mqtt.connect clientId={} sessionExpirySec={}",
+                clientId, this.properties.sessionExpiryIntervalSeconds());
         return new Mqttv5ClientManager(connectionOptions, clientId);
+    }
+
+    /**
+     * instanceId 를 결정한다.
+     *
+     * <p>{@code clientInstanceId} 설정이 존재하면 그 값을 사용하고,
+     * 없으면 로컬 hostname 으로 fallback 한다.</p>
+     *
+     * @return 결정된 instanceId 문자열
+     * @since 2026-05
+     */
+    static String resolveInstanceId(final String clientInstanceId) {
+        if (clientInstanceId != null && !clientInstanceId.isBlank()) {
+            return clientInstanceId;
+        }
+        try {
+            return InetAddress.getLocalHost().getHostName();
+        } catch (UnknownHostException e) {
+            log.warn("hostname 조회 실패 — 'local-dev' 로 fallback", e);
+            return "local-dev";
+        }
+    }
+
+    private String resolveInstanceId() {
+        return resolveInstanceId(this.properties.clientInstanceId());
     }
 
     /**

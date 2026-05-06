@@ -113,15 +113,18 @@ iot:
     broker-uri: ${IOT_MQTT_BROKER_URI:tcp://localhost:1883}
     username: ${IOT_MQTT_USERNAME:iot-server}
     password: ${IOT_MQTT_PASSWORD:iot-server-secret}
-    # 동일 broker 에 여러 인스턴스 배포 시 clientId 충돌 방지 — UUID suffix 붙임
+    # 재기동 시 동일 clientId 로 persistent session 재사용
     client-id-prefix: ${IOT_MQTT_CLIENT_ID_PREFIX:monolithic-app}
+    # k3s 환경에서는 HOSTNAME(pod name) 자동 주입. 미설정 시 로컬 hostname 으로 fallback
+    client-instance-id: ${IOT_MQTT_CLIENT_INSTANCE_ID:}
+    # MQTT 5 sessionExpiryInterval (초). cleanStart=false 와 함께 사용
+    session-expiry-interval-seconds: ${IOT_MQTT_SESSION_EXPIRY:86400}
     # 기본 QoS 1 (per-topic 재정의는 MqttConfig 에서 직접 설정)
     default-qos: 1
     keep-alive-interval-seconds: 30
     # persistent session — cleanStart=false 로 QoS 1 pending 메시지 재수신
     clean-start: false
     automatic-reconnect: true
-    # 후속 멀티모듈 단계에서 Outbox 전환 준비
     connection-timeout-seconds: 30
 
 # ===== S3 / 기타 도메인별 설정은 application-{dev,prod}.yml에서 프로파일별 override =====
