@@ -5,7 +5,6 @@ import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoBinaryServic
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -15,7 +14,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import java.io.InputStream;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -38,7 +39,7 @@ public class ChatPhotoBinaryController {
     private final PhotoBinaryService photoBinaryService;
 
     @GetMapping
-    public ResponseEntity<InputStreamResource> fetchBinary(
+    public ResponseEntity<StreamingResponseBody> fetchBinary(
             @PathVariable final UUID raidId,
             @PathVariable final UUID photoId,
             @AuthenticationPrincipal final Object rawPrincipal
@@ -54,9 +55,16 @@ public class ChatPhotoBinaryController {
 
         log.debug("사진 binary relay 응답 - photoId={}, raidId={}", photoId, raidId);
 
+        final StreamingResponseBody responseBody = outputStream -> {
+            try (InputStream inputStream = binary.stream()) {
+                inputStream.transferTo(outputStream);
+                outputStream.flush();
+            }
+        };
+
         return ResponseEntity.ok()
                 .headers(headers)
                 .contentType(MediaType.parseMediaType(binary.contentType()))
-                .body(new InputStreamResource(binary.stream()));
+                .body(responseBody);
     }
 }

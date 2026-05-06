@@ -5,6 +5,7 @@ const HOUR_MS = 60 * MINUTE_MS
 
 export const CANCEL_CUTOFF_HOURS = 3
 export const HOST_START_WINDOW_MINUTES = 30
+export const CHAT_GRACE_HOURS = 6
 
 function toTime(value: string | null | undefined) {
   return value ? new Date(value).getTime() : null
@@ -46,6 +47,20 @@ export function canHostStartRaid(raid: Raid, now = Date.now()) {
 
 export function canCancelBeforeStart(raid: Raid, now = Date.now()) {
   return raid.status === 'SCHEDULED' && getStartDiffMs(raid.scheduledAt, now) > CANCEL_CUTOFF_HOURS * HOUR_MS
+}
+
+export function isRaidChatClosed(raid: Raid, now = Date.now()) {
+  if (raid.status === 'SCHEDULED' || raid.status === 'ACTIVE') {
+    return false
+  }
+
+  if (raid.status === 'COMPLETED') {
+    const endTime = toTime(raid.endsAt)
+    if (endTime === null) return true
+    return now > endTime + CHAT_GRACE_HOURS * HOUR_MS
+  }
+
+  return true
 }
 
 export function getStartCountdownLabel(scheduledAt: string, now = Date.now()) {

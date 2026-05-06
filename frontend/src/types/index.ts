@@ -223,6 +223,7 @@ export interface CitizenRecordDetail {
   lng: number
   status: RaidStatus
   scheduledAt: string
+  endsAt: string | null
   participantCount: number
   expired?: boolean
   hostUserId?: string

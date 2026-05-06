@@ -193,7 +193,7 @@ public class RaidController {
             @PathVariable final UUID raidId,
             final Authentication authentication,
             @Valid @RequestBody final UpdateRaidRequest req) {
-        return this.raidLifecycleService.updateCitizenRaid(raidId, this.raidActorResolver.resolve(authentication), req);
+        return this.raidLifecycleService.updateRaid(raidId, this.raidActorResolver.resolve(authentication), req);
     }
 
     /**
