@@ -1,7 +1,10 @@
 import { apiClient } from './client'
 import type {
+  AdminUserRoleChangeResponse,
+  AdminUserSearchResponse,
   UserProfileResponse,
   UserProfileUpdateResponse,
+  UserRole,
 } from '@/types'
 
 export const userApi = {
@@ -10,6 +13,14 @@ export const userApi = {
 
   updateProfile: (patch: { nickname?: string }) =>
     apiClient.patch<UserProfileUpdateResponse>('/users/me', patch),
+
+  searchUserByEmail: (email: string) =>
+    apiClient.get<AdminUserSearchResponse>('/admin/users/search', {
+      params: { email },
+    }),
+
+  changeUserRole: (userId: string, newRole: UserRole) =>
+    apiClient.patch<AdminUserRoleChangeResponse>(`/admin/users/${userId}/role`, { newRole }),
 
   deleteAccount: () =>
     apiClient.delete('/users/me'),

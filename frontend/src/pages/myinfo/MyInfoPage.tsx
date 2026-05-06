@@ -14,13 +14,20 @@ import { WebPushToggle } from '@/components/notification/WebPushToggle'
 import { featureFlags } from '@/config/featureFlags'
 import { ROUTES } from '@/constants/routes'
 import { useAuthStore } from '@/stores/useAuthStore'
-import type { UserProfileResponse } from '@/types'
+import type { AdminUserSearchResponse, UserProfileResponse, UserRole } from '@/types'
 import type {
   NotificationPreferencePatchRequest,
   NotificationPreferenceResponse,
 } from '@/types/notification'
 import { registerPushSubscription, unregisterPushSubscription } from '@/utils/pushSubscription'
 import backgroundPng from '@/assets/background.png'
+
+const ALL_USER_ROLES: UserRole[] = ['USER', 'ADMIN', 'SUPER_ADMIN']
+const ROLE_LABELS: Record<UserRole, string> = {
+  USER: '일반 사용자',
+  ADMIN: '관리자',
+  SUPER_ADMIN: '슈퍼관리자',
+}
 
 function DeleteModal({
   open,
@@ -86,6 +93,11 @@ export default function MyInfoPage() {
   const [pushError, setPushError] = useState('')
   const [pushSyncing, setPushSyncing] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [searchEmail, setSearchEmail] = useState('')
+  const [searchError, setSearchError] = useState('')
+  const [roleUpdateMessage, setRoleUpdateMessage] = useState('')
+  const [searchedUser, setSearchedUser] = useState<AdminUserSearchResponse | null>(null)
+  const [selectedRole, setSelectedRole] = useState<UserRole | ''>('')
 
   const { data: userInfo } = useQuery<UserProfileResponse>({
     queryKey: ['user', 'me'],
@@ -143,6 +155,49 @@ export default function MyInfoPage() {
     mutationFn: (patch: NotificationPreferencePatchRequest) => notificationApi.patchPreference(patch),
     onSuccess: (data) => {
       queryClient.setQueryData<NotificationPreferenceResponse>(['notification-preferences'], data)
+    },
+  })
+
+  const userSearchMutation = useMutation({
+    mutationFn: (email: string) => userApi.searchUserByEmail(email).then((r) => r.data),
+    onSuccess: (data) => {
+      setSearchError('')
+      setRoleUpdateMessage('')
+      setSearchedUser(data)
+      setSelectedRole(data.availableRoles[0] ?? '')
+    },
+    onError: () => {
+      setSearchedUser(null)
+      setSelectedRole('')
+      setRoleUpdateMessage('')
+      setSearchError('사용자를 찾지 못했어요. 이메일을 다시 확인해 주세요.')
+    },
+  })
+
+  const roleChangeMutation = useMutation({
+    mutationFn: ({ userId, newRole }: { userId: string; newRole: UserRole }) =>
+      userApi.changeUserRole(userId, newRole).then((r) => r.data),
+    onSuccess: (data) => {
+      const nextCurrentRole = data.newRole
+      setSearchError('')
+      setRoleUpdateMessage(`권한을 ${ROLE_LABELS[nextCurrentRole]}로 변경했어요.`)
+      setSearchedUser((prev) => prev ? {
+        ...prev,
+        currentRole: nextCurrentRole,
+        availableRoles: ALL_USER_ROLES.filter((role) => role !== nextCurrentRole),
+      } : prev)
+      setSelectedRole(ALL_USER_ROLES.find((role) => role !== nextCurrentRole) ?? '')
+      if (user?.id === data.id || user?.userId === data.id) {
+        setUser({
+          ...user,
+          role: nextCurrentRole,
+        })
+      }
+      void queryClient.invalidateQueries({ queryKey: ['user', 'me'] })
+    },
+    onError: () => {
+      setRoleUpdateMessage('')
+      setSearchError('권한을 변경하지 못했어요. 잠시 후 다시 시도해 주세요.')
     },
   })
 
@@ -221,6 +276,25 @@ export default function MyInfoPage() {
   const socialLabel = provider === 'kakao' ? '카카오 계정' : provider === 'google' ? 'Google 계정' : '연결된 계정'
   const socialEmail = userInfo?.email ?? user?.socialEmail ?? ''
   const notificationDisabled = preferencePatchMutation.isPending || pushSyncing || preferenceQuery.isLoading
+  const effectiveRole = userInfo?.role ?? user?.role ?? null
+  const isSuperAdmin = effectiveRole === 'SUPER_ADMIN'
+
+  function handleUserSearch() {
+    const trimmedEmail = searchEmail.trim()
+    if (!trimmedEmail) {
+      setSearchError('이메일을 입력해 주세요.')
+      return
+    }
+    userSearchMutation.mutate(trimmedEmail)
+  }
+
+  function handleRoleChange() {
+    if (!searchedUser || !selectedRole) {
+      setSearchError('변경할 권한을 선택해 주세요.')
+      return
+    }
+    roleChangeMutation.mutate({ userId: searchedUser.id, newRole: selectedRole })
+  }
 
   return (
     <div
@@ -378,6 +452,87 @@ export default function MyInfoPage() {
               </p>
             )}
           </section>
+
+          {isSuperAdmin && (
+            <section className="rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+              <div className="mb-3 flex items-center justify-between px-1">
+                <h3 className="inline-flex items-center rounded-full border border-violet-200/80 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-violet-700 shadow-[0_8px_18px_rgba(124,58,237,0.08)]">
+                  사용자 권한 관리
+                </h3>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex gap-2">
+                  <input
+                    type="email"
+                    value={searchEmail}
+                    onChange={(e) => {
+                      setSearchEmail(e.target.value)
+                      setSearchError('')
+                      setRoleUpdateMessage('')
+                    }}
+                    placeholder="권한을 변경할 사용자 이메일"
+                    className="flex-1 rounded-2xl border border-white/45 bg-white/75 px-3.5 py-3 text-[13px] font-semibold text-slate-900 outline-none transition-colors focus:border-violet-300"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleUserSearch}
+                    disabled={userSearchMutation.isPending}
+                    className="whitespace-nowrap rounded-2xl bg-slate-900 px-4 py-3 text-[13px] font-bold text-white disabled:opacity-50"
+                  >
+                    검색
+                  </button>
+                </div>
+
+                {searchedUser && (
+                  <div className="rounded-[22px] border border-violet-100 bg-white/78 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-bold text-slate-900">{searchedUser.email}</p>
+                        <p className="mt-1 text-[11px] font-semibold text-slate-500">
+                          현재 권한: {ROLE_LABELS[searchedUser.currentRole]}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-violet-50 px-2.5 py-1 text-[10px] font-bold text-violet-700">
+                        {ROLE_LABELS[searchedUser.currentRole]}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 flex gap-2">
+                      <select
+                        value={selectedRole}
+                        onChange={(e) => setSelectedRole(e.target.value as UserRole)}
+                        className="flex-1 rounded-2xl border border-white/45 bg-white px-3.5 py-3 text-[13px] font-semibold text-slate-900 outline-none transition-colors focus:border-violet-300"
+                      >
+                        <option value="" disabled>변경할 권한 선택</option>
+                        {searchedUser.availableRoles.map((role) => (
+                          <option key={role} value={role}>{ROLE_LABELS[role]}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={handleRoleChange}
+                        disabled={!selectedRole || roleChangeMutation.isPending}
+                        className="whitespace-nowrap rounded-2xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-3 text-[13px] font-bold text-white disabled:opacity-50"
+                      >
+                        권한 변경
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {searchError ? (
+                  <p className="text-[11px] font-semibold text-red-400">{searchError}</p>
+                ) : roleUpdateMessage ? (
+                  <p className="text-[11px] font-semibold text-emerald-600">{roleUpdateMessage}</p>
+                ) : (
+                  <p className="text-[11px] font-semibold text-slate-400">
+                    슈퍼관리자는 등록된 사용자의 권한을 이메일로 검색해 변경할 수 있어요.
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
 
           <section className="rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
             <div className="grid gap-3">

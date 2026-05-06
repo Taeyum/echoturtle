@@ -1,4 +1,6 @@
 // ===== Auth =====
+export type UserRole = 'USER' | 'ADMIN' | 'SUPER_ADMIN'
+
 export interface User {
   userId: string
   nickname: string
@@ -7,7 +9,7 @@ export interface User {
   createdAt: string
   id?: string
   accountState?: 'GUEST' | 'REGISTERED'
-  role?: string | null
+  role?: UserRole | null
   guestId?: string | null
   email?: string | null
   promotedAt?: string | null
@@ -18,7 +20,7 @@ export interface User {
 export interface UserProfileResponse {
   id: string
   accountState: 'GUEST' | 'REGISTERED'
-  role?: string
+  role?: UserRole
   guestId?: string
   email?: string
   nickname?: string
@@ -32,6 +34,21 @@ export interface UserProfileUpdateResponse {
   id: string
   nickname: string
   updatedAt: string
+}
+
+export interface AdminUserSearchResponse {
+  id: string
+  email: string
+  currentRole: UserRole
+  availableRoles: UserRole[]
+}
+
+export interface AdminUserRoleChangeResponse {
+  id: string
+  email: string
+  previousRole: UserRole
+  newRole: UserRole
+  refreshTokenRevocationRequested: boolean
 }
 
 export interface AuthTokens {
