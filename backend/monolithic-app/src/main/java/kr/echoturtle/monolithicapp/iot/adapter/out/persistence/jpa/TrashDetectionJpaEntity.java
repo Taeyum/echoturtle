@@ -20,7 +20,7 @@ import static lombok.AccessLevel.PROTECTED;
  * 쓰레기 검출 JPA Entity — PostgreSQL {@code trash_detection} 테이블에 매핑된다.
  *
  * <p>도메인 엔티티({@link TrashDetection})와 분리된 영속성 전용 객체.</p>
- * <p>coding-standards: @Data/@Setter/@AllArgsConstructor 금지, @Builder/@NoArgsConstructor(PROTECTED) 사용.</p>
+ * <p>{@code receivedAt} 은 backend 가 MQTT broker 로부터 메시지를 수신한 시각이다.</p>
  *
  * @since 2026-05
  */
@@ -34,7 +34,6 @@ public class TrashDetectionJpaEntity extends BaseEntity {
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    // V27 의 (device_id, trash_id) composite UNIQUE 와 schema validation 충돌 회피 — entity 단일 unique 제거
     @Column(name = "trash_id", nullable = false, length = 64)
     private String trashId;
 
@@ -80,6 +79,9 @@ public class TrashDetectionJpaEntity extends BaseEntity {
     @Column(name = "observed_at", nullable = false)
     private OffsetDateTime observedAt;
 
+    @Column(name = "received_at", nullable = false)
+    private OffsetDateTime receivedAt;
+
     @Builder
     private TrashDetectionJpaEntity(
             final UUID id,
@@ -97,7 +99,8 @@ public class TrashDetectionJpaEntity extends BaseEntity {
             final BigDecimal confidence,
             final String detectionStatus,
             final String assignedRobot,
-            final OffsetDateTime observedAt
+            final OffsetDateTime observedAt,
+            final OffsetDateTime receivedAt
     ) {
         this.id = id;
         this.trashId = trashId;
@@ -115,10 +118,13 @@ public class TrashDetectionJpaEntity extends BaseEntity {
         this.detectionStatus = detectionStatus;
         this.assignedRobot = assignedRobot;
         this.observedAt = observedAt;
+        this.receivedAt = receivedAt;
     }
 
     /**
      * 도메인 엔티티로부터 JPA Entity 를 생성한다.
+     *
+     * <p>{@code receivedAt} 은 호출 시점의 현재 시각을 사용한다.</p>
      *
      * @param domain 변환 대상 도메인 엔티티
      * @return JPA Entity
@@ -143,6 +149,7 @@ public class TrashDetectionJpaEntity extends BaseEntity {
                 .detectionStatus(domain.getStatus().name())
                 .assignedRobot(domain.getAssignedRobot())
                 .observedAt(domain.getObservedAt())
+                .receivedAt(OffsetDateTime.now())
                 .build();
     }
 }

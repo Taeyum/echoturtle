@@ -27,6 +27,7 @@ CREATE TABLE trash_detection (
     detection_status    VARCHAR(32)  NOT NULL,
     assigned_robot      VARCHAR(32),
     observed_at         TIMESTAMPTZ  NOT NULL,
+    received_at         TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
 
@@ -62,6 +63,7 @@ CREATE TABLE robot_position (
     z           DOUBLE PRECISION NOT NULL,
     yaw         DOUBLE PRECISION,
     observed_at TIMESTAMPTZ  NOT NULL,
+    received_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
@@ -78,13 +80,16 @@ CREATE INDEX idx_robot_position_device_observed
 -- =====================================================
 
 CREATE TABLE robot_status (
-    id            UUID         PRIMARY KEY,
-    device_id     VARCHAR(32)  NOT NULL,
-    robot_state   VARCHAR(32)  NOT NULL,
-    battery_pct   INT,
-    observed_at   TIMESTAMPTZ  NOT NULL,
-    created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
-    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    id                UUID         PRIMARY KEY,
+    device_id         VARCHAR(32)  NOT NULL,
+    robot_state       VARCHAR(32)  NOT NULL,
+    battery_pct       INT,
+    reason            TEXT,
+    observed_at       TIMESTAMPTZ  NOT NULL,
+    received_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    status_ordered_at TIMESTAMPTZ  NOT NULL,
+    created_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
 
     -- RobotStatus state enum (LWT 포함)
     CONSTRAINT robot_status_state_chk

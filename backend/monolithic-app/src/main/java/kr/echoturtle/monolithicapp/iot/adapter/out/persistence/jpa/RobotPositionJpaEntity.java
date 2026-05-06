@@ -19,6 +19,7 @@ import static lombok.AccessLevel.PROTECTED;
  * 로봇 위치 JPA Entity — PostgreSQL {@code robot_position} 테이블에 매핑된다.
  *
  * <p>device_id 기준 UPSERT 로 최신 1행만 유지한다.</p>
+ * <p>{@code receivedAt} 은 backend 가 MQTT broker 로부터 메시지를 수신한 시각이다.</p>
  *
  * @since 2026-05
  */
@@ -53,6 +54,9 @@ public class RobotPositionJpaEntity extends BaseEntity {
     @Column(name = "observed_at", nullable = false)
     private OffsetDateTime observedAt;
 
+    @Column(name = "received_at", nullable = false)
+    private OffsetDateTime receivedAt;
+
     @Builder
     private RobotPositionJpaEntity(
             final UUID id,
@@ -62,7 +66,8 @@ public class RobotPositionJpaEntity extends BaseEntity {
             final double y,
             final double z,
             final Double yaw,
-            final OffsetDateTime observedAt
+            final OffsetDateTime observedAt,
+            final OffsetDateTime receivedAt
     ) {
         this.id = id;
         this.deviceId = deviceId;
@@ -72,10 +77,13 @@ public class RobotPositionJpaEntity extends BaseEntity {
         this.z = z;
         this.yaw = yaw;
         this.observedAt = observedAt;
+        this.receivedAt = receivedAt;
     }
 
     /**
      * 도메인 엔티티로부터 JPA Entity 를 생성한다.
+     *
+     * <p>{@code receivedAt} 은 호출 시점의 현재 시각을 사용한다.</p>
      *
      * @param domain 변환 대상 도메인 엔티티
      * @return JPA Entity
@@ -91,6 +99,7 @@ public class RobotPositionJpaEntity extends BaseEntity {
                 .z(domain.getZ())
                 .yaw(domain.getYaw())
                 .observedAt(domain.getObservedAt())
+                .receivedAt(OffsetDateTime.now())
                 .build();
     }
 }
