@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
@@ -31,6 +32,15 @@ function formatTimeAgo(dateStr: string) {
 
 function badgeFallbackLabel(code: string) {
   return code.slice(0, 1).toUpperCase()
+}
+
+function badgeCategoryLabel(iconUrl: string | null) {
+  if (!iconUrl) return 'Other'
+  if (iconUrl.includes('/action/')) return 'Action'
+  if (iconUrl.includes('/consistency/')) return 'Consistency'
+  if (iconUrl.includes('/contribution/')) return 'Contribution'
+  if (iconUrl.includes('/host/')) return 'Host'
+  return 'Other'
 }
 
 export default function MyTurtlePage() {
@@ -124,7 +134,7 @@ export default function MyTurtlePage() {
               transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
             >
               <div className="absolute inset-0 rounded-full bg-white/55 blur-2xl" />
-              <TurtleIcon size={88} className="relative drop-shadow-[0_18px_28px_rgba(15,118,110,0.18)]" />
+              <TurtleIcon level={turtle.level} size={88} className="relative drop-shadow-[0_18px_28px_rgba(15,118,110,0.18)]" />
             </motion.div>
 
             <div className="min-w-0 flex-1">
@@ -331,6 +341,16 @@ function BadgeSection({
   isLoading: boolean
   isError: boolean
 }) {
+  const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null)
+  const groupedBadges = badges.reduce<Record<string, TurtleBadge[]>>((acc, badge) => {
+    const category = badgeCategoryLabel(badge.iconUrl)
+    acc[category] ??= []
+    acc[category].push(badge)
+    return acc
+  }, {})
+  const orderedCategories = ['Action', 'Consistency', 'Contribution', 'Host', 'Other']
+    .filter((category) => groupedBadges[category]?.length)
+
   return (
     <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={2}>
       <div className="mb-2 flex items-center justify-between px-1">
@@ -338,28 +358,46 @@ function BadgeSection({
           획득 뱃지
         </h3>
       </div>
-      <div className="grid grid-cols-2 gap-3 rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
-        {isLoading && <p className="col-span-2 py-6 text-center text-[12px] font-medium text-slate-300">뱃지를 불러오는 중이에요.</p>}
-        {isError && <p className="col-span-2 py-6 text-center text-[12px] font-medium text-red-400">뱃지를 불러오지 못했어요.</p>}
+      <div className="overflow-visible rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+        {isLoading && <p className="py-6 text-center text-[12px] font-medium text-slate-300">뱃지를 불러오는 중이에요.</p>}
+        {isError && <p className="py-6 text-center text-[12px] font-medium text-red-400">뱃지를 불러오지 못했어요.</p>}
         {!isLoading && !isError && badges.length === 0 && (
-          <p className="col-span-2 py-6 text-center text-[12px] font-medium text-slate-300">아직 표시할 뱃지가 없어요.</p>
+          <p className="py-6 text-center text-[12px] font-medium text-slate-300">아직 표시할 뱃지가 없어요.</p>
         )}
-        {!isLoading && !isError && badges.map((badge) => (
-          <div key={badge.badgeId} className={`rounded-[20px] bg-white/72 p-3 ${badge.earned ? '' : 'opacity-45 grayscale'}`}>
-            <div className="mb-2 flex items-center gap-2">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-emerald-100 bg-emerald-50 text-[13px] font-extrabold text-emerald-700">
-                {badge.iconUrl ? (
-                  <img src={badge.iconUrl} alt="" className="h-full w-full object-cover" />
-                ) : (
-                  badgeFallbackLabel(badge.code)
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-[12px] font-extrabold text-slate-800">{badge.title}</p>
-                <p className="text-[10px] font-semibold text-slate-400">{badge.pointThreshold.toLocaleString()}P</p>
-              </div>
+        {!isLoading && !isError && orderedCategories.map((category) => (
+          <div key={category} className="mt-3 first:mt-0">
+            <p className="mb-2 px-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-slate-400">{category}</p>
+            <div className="grid grid-cols-3 gap-2.5">
+              {groupedBadges[category].map((badge) => {
+                const isSelected = selectedBadgeId === badge.badgeId
+
+                return (
+                  <button
+                    key={badge.badgeId}
+                    type="button"
+                    onClick={() => setSelectedBadgeId(isSelected ? null : badge.badgeId)}
+                    className={`relative overflow-visible rounded-[20px] bg-white/72 px-2 py-3 text-center transition ${
+                      badge.earned ? '' : 'opacity-45 grayscale'
+                    } ${isSelected ? 'ring-2 ring-emerald-200/80 bg-emerald-50/70' : ''}`}
+                  >
+                    {isSelected && (
+                      <div className="absolute -right-2 -top-2 z-20 max-w-[140px] rounded-[14px] bg-slate-900 px-3 py-2 text-left shadow-[0_14px_28px_rgba(15,23,42,0.24)]">
+                        <p className="text-[10px] font-medium leading-relaxed text-white">{badge.description}</p>
+                        <div className="absolute -bottom-1.5 right-4 h-3 w-3 rotate-45 bg-slate-900" />
+                      </div>
+                    )}
+                    <div className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border border-emerald-100 bg-emerald-50 text-[16px] font-extrabold text-emerald-700">
+                      {badge.iconUrl ? (
+                        <img src={badge.iconUrl} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        badgeFallbackLabel(badge.code)
+                      )}
+                    </div>
+                    <p className="mt-2 line-clamp-2 text-[11px] font-extrabold leading-tight text-slate-800">{badge.title}</p>
+                  </button>
+                )
+              })}
             </div>
-            <p className="line-clamp-2 text-[10px] font-medium leading-relaxed text-slate-500">{badge.description}</p>
           </div>
         ))}
       </div>

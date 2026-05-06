@@ -129,7 +129,7 @@ export interface Upload {
 }
 
 // ===== My Turtle (성장) =====
-export type TurtleStage = 'egg' | 'baby' | 'adult' | 'legend'
+export type TurtleStage = 'lv1' | 'lv2' | 'lv3' | 'lv4' | 'lv5' | 'lv6' | 'lv7'
 
 // ===== Heatmap =====
 export interface HeatmapPoint {
