@@ -33,3 +33,19 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
+  # chart의 randAlphaNum이 매 렌더마다 새로운 adminPassword를 생성 → 영구 OutOfSync 회피
+  # Secret data 와 그 파생인 Deployment checksum annotation을 diff 비교 대상에서 제외 (#198)
+  # 실제 비번은 cluster의 기존 값 그대로 유지 (#60 secret 정책 — git에 평문 X)
+  ignoreDifferences:
+    - group: ""
+      kind: Secret
+      name: monitoring-grafana
+      namespace: monitoring
+      jsonPointers:
+        - /data/admin-password
+    - group: apps
+      kind: Deployment
+      name: monitoring-grafana
+      namespace: monitoring
+      jsonPointers:
+        - /spec/template/metadata/annotations/checksum~1secret
