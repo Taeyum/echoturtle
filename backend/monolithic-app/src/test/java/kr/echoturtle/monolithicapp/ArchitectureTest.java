@@ -84,6 +84,16 @@ class ArchitectureTest {
                             JavaClass.Predicates.equivalentTo(EngagementUserNicknameLookupAdapter.class),
                             JavaClass.Predicates.equivalentTo(UserNicknameLookupPort.class)
                     )
+                    // IoT 는 hexagonal adapter 패키지를 사용한다.
+                    // adapter.in 은 application event 를 발행하고, adapter.out 은 application port 구현 및 domain 변환을 담당한다.
+                    .ignoreDependency(
+                            JavaClass.Predicates.resideInAnyPackage("..iot.adapter.in.."),
+                            JavaClass.Predicates.resideInAnyPackage("..iot.application.event..")
+                    )
+                    .ignoreDependency(
+                            JavaClass.Predicates.resideInAnyPackage("..iot.adapter.out.."),
+                            JavaClass.Predicates.resideInAnyPackage("..iot.application.port.out..", "..iot.domain..")
+                    )
     );
 
     /**
