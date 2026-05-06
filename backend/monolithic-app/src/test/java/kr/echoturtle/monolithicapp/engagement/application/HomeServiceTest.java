@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.engagement.application;
 
+import kr.echoturtle.monolithicapp.engagement.application.port.UserNicknameLookupPort;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
@@ -39,6 +40,9 @@ class HomeServiceTest {
     private ParticipationRepository participationRepository;
 
     @Mock
+    private UserNicknameLookupPort userNicknameLookupPort;
+
+    @Mock
     private Clock clock;
 
     @InjectMocks
@@ -70,7 +74,7 @@ class HomeServiceTest {
                 eq(nowAtUtc),
                 any(Pageable.class)
         )).willReturn(List.of(upcomingRaid));
-        given(this.raidRepository.fetchCreatorNicknames(Set.of(creatorId))).willReturn(Map.of(creatorId, "tester"));
+        given(this.userNicknameLookupPort.findNicknamesByUserIds(Set.of(creatorId))).willReturn(Map.of(creatorId, "tester"));
         given(this.participationRepository.countGroupByRaidId(
                 List.of(raidId),
                 List.of(

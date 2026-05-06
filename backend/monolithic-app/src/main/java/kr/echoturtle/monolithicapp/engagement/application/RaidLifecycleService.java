@@ -2,12 +2,13 @@ package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
+import kr.echoturtle.monolithicapp.engagement.application.port.UserNicknameLookupPort;
 import kr.echoturtle.monolithicapp.engagement.domain.ActorState;
 import kr.echoturtle.monolithicapp.engagement.domain.Participation;
+import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
-import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import kr.echoturtle.monolithicapp.engagement.dto.CreateRaidRequest;
 import kr.echoturtle.monolithicapp.engagement.dto.CitizenRecordDetailResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionMetaResponse;
@@ -38,7 +39,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -68,6 +68,7 @@ public class RaidLifecycleService {
     private final ApplicationEventPublisher events;
     private final NotificationProducerPort notificationProducerPort;
     private final UserService userService;
+    private final UserNicknameLookupPort userNicknameLookupPort;
     private final QrTokenHasher qrTokenHasher;
     private final Clock systemClock;
     private final RaidAuthorization raidAuthorization;
@@ -573,7 +574,7 @@ public class RaidLifecycleService {
     /** 단건 레이드의 creator 닉네임을 조회한다. */
     private String resolveNickname(final UUID creatorId) {
         if (creatorId == null) return null;
-        return this.raidRepository.fetchCreatorNicknames(Set.of(creatorId)).get(creatorId);
+        return this.userNicknameLookupPort.findNicknamesByUserIds(List.of(creatorId)).get(creatorId);
     }
 
     /** 페이지 내 모든 레이드의 creator 닉네임을 배치 조회한다. */
@@ -583,6 +584,6 @@ public class RaidLifecycleService {
                 .map(Raid::getCreatorId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return this.raidRepository.fetchCreatorNicknames(creatorIds);
+        return this.userNicknameLookupPort.findNicknamesByUserIds(creatorIds);
     }
 }

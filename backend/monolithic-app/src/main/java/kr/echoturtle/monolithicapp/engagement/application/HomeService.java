@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.engagement.application;
 
+import kr.echoturtle.monolithicapp.engagement.application.port.UserNicknameLookupPort;
 import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
@@ -18,7 +19,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -40,6 +40,7 @@ public class HomeService {
 
     private final RaidRepository raidRepository;
     private final ParticipationRepository participationRepository;
+    private final UserNicknameLookupPort userNicknameLookupPort;
     private final Clock clock;
 
     /**
@@ -94,7 +95,7 @@ public class HomeService {
                 .map(Raid::getCreatorId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return this.raidRepository.fetchCreatorNicknames(creatorIds);
+        return this.userNicknameLookupPort.findNicknamesByUserIds(creatorIds);
     }
 
     private Map<UUID, Long> countParticipants(final List<Raid> raids) {
