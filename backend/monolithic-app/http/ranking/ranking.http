@@ -1,0 +1,9 @@
+### =====================================================
+### Ranking - 조회
+### =====================================================
+
+@host = http://localhost:8080
+
+### 누적 랭킹 - 공개
+GET {{host}}/api/v1/rankings/cumulative?snapshotDate=2026-04-20&size=20
+Accept: application/json

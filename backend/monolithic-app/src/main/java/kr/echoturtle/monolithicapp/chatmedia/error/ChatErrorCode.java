@@ -30,8 +30,8 @@ public enum ChatErrorCode implements ErrorCode {
     /** 게스트 사용자의 메시지 전송 비허용. */
     CHAT_GUEST_NOT_ALLOWED(HttpStatus.FORBIDDEN, "CHAT_006", "게스트 사용자는 메시지를 전송할 수 없습니다"),
 
-    /** 진행 중이 아닌 레이드의 채팅 전송 비허용. */
-    CHAT_RAID_NOT_ACTIVE(HttpStatus.CONFLICT, "CHAT_015", "진행 중인 레이드에서만 채팅을 보낼 수 있습니다"),
+    /** 대기 또는 진행 중이 아닌 레이드의 채팅 전송 비허용. */
+    CHAT_RAID_NOT_ACTIVE(HttpStatus.CONFLICT, "CHAT_015", "대기 또는 진행 중인 레이드에서만 채팅을 보낼 수 있습니다"),
 
     /** 사진 업로드 실패. */
     PHOTO_UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "CHAT_007", "사진 업로드 중 오류가 발생했습니다"),

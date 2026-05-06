@@ -1,13 +1,14 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Settings } from 'lucide-react'
 import { turtleApi } from '@/api/turtle'
-import { toMyTurtle, toTurtleActivities, toTurtleBadges, toWeeklyRanking } from '@/api/mappers/turtleMapper'
+import { toCumulativeRanking, toMyTurtle, toTurtleActivities, toTurtleBadges } from '@/api/mappers/turtleMapper'
 import { POINTS, TURTLE_STAGES } from '@/constants/turtle'
 import { ROUTES } from '@/constants/routes'
 import TurtleIcon from '@/components/common/TurtleIcon'
-import type { TurtleActivity, TurtleBadge, TurtleStage, WeeklyRankingEntry } from '@/types/turtle'
+import type { CumulativeRanking, TurtleActivity, TurtleBadge, TurtleStage } from '@/types/turtle'
 import backgroundPng from '@/assets/background.png'
 
 const fadeUp = {
@@ -33,13 +34,35 @@ function badgeFallbackLabel(code: string) {
   return code.slice(0, 1).toUpperCase()
 }
 
-function getCurrentWeekStart() {
-  const now = new Date()
-  const day = now.getDay()
-  const diff = day === 0 ? -6 : 1 - day
-  const monday = new Date(now)
-  monday.setDate(now.getDate() + diff)
-  return monday.toISOString().slice(0, 10)
+function badgeCategoryLabel(iconUrl: string | null) {
+  if (!iconUrl) return 'Other'
+  if (iconUrl.includes('/action/')) return 'Action'
+  if (iconUrl.includes('/consistency/')) return 'Consistency'
+  if (iconUrl.includes('/contribution/')) return 'Contribution'
+  if (iconUrl.includes('/host/')) return 'Host'
+  return 'Other'
+}
+
+function rankingAvatarLabel(nickname: string) {
+  return nickname.trim().slice(0, 1).toUpperCase() || '?'
+}
+
+function RankingAvatar({ nickname, profileImageUrl }: { nickname: string; profileImageUrl: string | null }) {
+  if (profileImageUrl) {
+    return (
+      <img
+        src={profileImageUrl}
+        alt={`${nickname} 프로필`}
+        className="h-9 w-9 rounded-full object-cover ring-1 ring-slate-200/80"
+      />
+    )
+  }
+
+  return (
+    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-200 text-[11px] font-extrabold text-slate-600">
+      {rankingAvatarLabel(nickname)}
+    </div>
+  )
 }
 
 export default function MyTurtlePage() {
@@ -61,11 +84,8 @@ export default function MyTurtlePage() {
   })
 
   const rankingQuery = useQuery({
-    queryKey: ['rankings', 'weekly', getCurrentWeekStart()],
-    queryFn: () =>
-      turtleApi
-        .getWeeklyRanking({ weekStart: getCurrentWeekStart(), size: 20 })
-        .then((r) => toWeeklyRanking(r.data)),
+    queryKey: ['rankings', 'cumulative'],
+    queryFn: () => turtleApi.getCumulativeRanking({ size: 5 }).then((r) => toCumulativeRanking(r.data)),
   })
 
   if (turtleQuery.isLoading) return <TurtleSkeleton />
@@ -136,7 +156,7 @@ export default function MyTurtlePage() {
               transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
             >
               <div className="absolute inset-0 rounded-full bg-white/55 blur-2xl" />
-              <TurtleIcon size={88} className="relative drop-shadow-[0_18px_28px_rgba(15,118,110,0.18)]" />
+              <TurtleIcon level={turtle.level} size={88} className="relative drop-shadow-[0_18px_28px_rgba(15,118,110,0.18)]" />
             </motion.div>
 
             <div className="min-w-0 flex-1">
@@ -217,7 +237,7 @@ export default function MyTurtlePage() {
 
         <div className="mt-4 space-y-4">
           <RankingSection
-            rankings={rankingQuery.data ?? []}
+            ranking={rankingQuery.data ?? null}
             turtleUserId={turtle.turtleId}
             isLoading={rankingQuery.isLoading}
             isError={rankingQuery.isError}
@@ -258,32 +278,32 @@ export default function MyTurtlePage() {
 }
 
 function RankingSection({
-  rankings,
+  ranking,
   turtleUserId,
   isLoading,
   isError,
 }: {
-  rankings: WeeklyRankingEntry[]
+  ranking: CumulativeRanking | null
   turtleUserId: string
   isLoading: boolean
   isError: boolean
 }) {
-  const topRankings = rankings.slice(0, 3)
-  const myRanking = rankings.find((entry) => entry.userId === turtleUserId) ?? null
+  const topRankings = ranking?.entries ?? []
+  const myRanking = ranking?.myEntry ?? topRankings.find((entry) => entry.userId === turtleUserId) ?? null
 
   return (
     <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={2}>
       <div className="mb-2 flex items-center justify-between px-1">
         <h3 className="inline-flex items-center rounded-full border border-amber-200/80 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-amber-700 shadow-[0_8px_18px_rgba(245,158,11,0.08)]">
-          주간 랭킹
+          누적 랭킹
         </h3>
-        {myRanking && <span className="text-[11px] font-bold text-slate-500">내 순위 {myRanking.rank}위</span>}
+        <span className="text-[11px] font-bold text-slate-500">매일 00시에 갱신돼요</span>
       </div>
       <div className="rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
         {isLoading && <p className="py-6 text-center text-[12px] font-medium text-slate-300">랭킹을 불러오는 중이에요.</p>}
         {isError && <p className="py-6 text-center text-[12px] font-medium text-red-400">랭킹을 불러오지 못했어요.</p>}
         {!isLoading && !isError && topRankings.length === 0 && (
-          <p className="py-6 text-center text-[12px] font-medium text-slate-300">아직 집계된 랭킹이 없어요.</p>
+          <p className="py-6 text-center text-[12px] font-medium text-slate-300">집계된 랭킹이 아직 없어요.</p>
         )}
         {!isLoading && !isError && topRankings.length > 0 && (
           <div className="space-y-3">
@@ -301,12 +321,13 @@ function RankingSection({
                     <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-[11px] font-extrabold text-white">
                       {entry.rank}
                     </div>
+                    <RankingAvatar nickname={entry.nickname} profileImageUrl={entry.profileImageUrl} />
                     <div>
                       <p className="text-[13px] font-bold text-slate-800">
                         {entry.nickname}
                         {isMe ? ' · 나' : ''}
                       </p>
-                      <p className="text-[10px] font-semibold text-slate-400">이번 주 누적 포인트</p>
+                      <p className="text-[10px] font-semibold text-slate-400">누적 포인트</p>
                     </div>
                   </div>
                   <span className="text-[13px] font-extrabold text-emerald-600">{entry.points.toLocaleString()}P</span>
@@ -316,6 +337,28 @@ function RankingSection({
           </div>
         )}
       </div>
+      {!isLoading && !isError && myRanking && (
+        <div className="mt-3 rounded-[24px] border border-emerald-200/70 bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-3 text-white shadow-[0_18px_40px_rgba(16,185,129,0.18)]">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-[11px] font-extrabold text-white">
+                {myRanking.rank}
+              </div>
+              <RankingAvatar nickname={myRanking.nickname} profileImageUrl={myRanking.profileImageUrl} />
+              <div>
+                <p className="text-[11px] font-semibold text-white/80">내 순위</p>
+                <p className="mt-1 text-[17px] font-extrabold">
+                  {myRanking.nickname} · 나
+                </p>
+              </div>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] font-semibold text-white/80">누적 포인트</p>
+              <p className="mt-1 text-[17px] font-extrabold">{myRanking.points.toLocaleString()}P</p>
+            </div>
+          </div>
+        </div>
+      )}
     </motion.section>
   )
 }
@@ -329,6 +372,16 @@ function BadgeSection({
   isLoading: boolean
   isError: boolean
 }) {
+  const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null)
+  const groupedBadges = badges.reduce<Record<string, TurtleBadge[]>>((acc, badge) => {
+    const category = badgeCategoryLabel(badge.iconUrl)
+    acc[category] ??= []
+    acc[category].push(badge)
+    return acc
+  }, {})
+  const orderedCategories = ['Action', 'Consistency', 'Contribution', 'Host', 'Other']
+    .filter((category) => groupedBadges[category]?.length)
+
   return (
     <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={2}>
       <div className="mb-2 flex items-center justify-between px-1">
@@ -336,28 +389,46 @@ function BadgeSection({
           획득 뱃지
         </h3>
       </div>
-      <div className="grid grid-cols-2 gap-3 rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
-        {isLoading && <p className="col-span-2 py-6 text-center text-[12px] font-medium text-slate-300">뱃지를 불러오는 중이에요.</p>}
-        {isError && <p className="col-span-2 py-6 text-center text-[12px] font-medium text-red-400">뱃지를 불러오지 못했어요.</p>}
+      <div className="overflow-visible rounded-[26px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
+        {isLoading && <p className="py-6 text-center text-[12px] font-medium text-slate-300">뱃지를 불러오는 중이에요.</p>}
+        {isError && <p className="py-6 text-center text-[12px] font-medium text-red-400">뱃지를 불러오지 못했어요.</p>}
         {!isLoading && !isError && badges.length === 0 && (
-          <p className="col-span-2 py-6 text-center text-[12px] font-medium text-slate-300">아직 표시할 뱃지가 없어요.</p>
+          <p className="py-6 text-center text-[12px] font-medium text-slate-300">아직 표시할 뱃지가 없어요.</p>
         )}
-        {!isLoading && !isError && badges.map((badge) => (
-          <div key={badge.badgeId} className={`rounded-[20px] bg-white/72 p-3 ${badge.earned ? '' : 'opacity-45 grayscale'}`}>
-            <div className="mb-2 flex items-center gap-2">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-emerald-100 bg-emerald-50 text-[13px] font-extrabold text-emerald-700">
-                {badge.iconUrl ? (
-                  <img src={badge.iconUrl} alt="" className="h-full w-full object-cover" />
-                ) : (
-                  badgeFallbackLabel(badge.code)
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-[12px] font-extrabold text-slate-800">{badge.title}</p>
-                <p className="text-[10px] font-semibold text-slate-400">{badge.pointThreshold.toLocaleString()}P</p>
-              </div>
+        {!isLoading && !isError && orderedCategories.map((category) => (
+          <div key={category} className="mt-3 first:mt-0">
+            <p className="mb-2 px-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-slate-400">{category}</p>
+            <div className="grid grid-cols-3 gap-2.5">
+              {groupedBadges[category].map((badge) => {
+                const isSelected = selectedBadgeId === badge.badgeId
+
+                return (
+                  <button
+                    key={badge.badgeId}
+                    type="button"
+                    onClick={() => setSelectedBadgeId(isSelected ? null : badge.badgeId)}
+                    className={`relative overflow-visible rounded-[20px] bg-white/72 px-2 py-3 text-center transition ${
+                      badge.earned ? '' : 'opacity-45 grayscale'
+                    } ${isSelected ? 'ring-2 ring-emerald-200/80 bg-emerald-50/70' : ''}`}
+                  >
+                    {isSelected && (
+                      <div className="absolute -right-2 -top-2 z-20 max-w-[140px] rounded-[14px] bg-slate-900 px-3 py-2 text-left shadow-[0_14px_28px_rgba(15,23,42,0.24)]">
+                        <p className="text-[10px] font-medium leading-relaxed text-white">{badge.description}</p>
+                        <div className="absolute -bottom-1.5 right-4 h-3 w-3 rotate-45 bg-slate-900" />
+                      </div>
+                    )}
+                    <div className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border border-emerald-100 bg-emerald-50 text-[16px] font-extrabold text-emerald-700">
+                      {badge.iconUrl ? (
+                        <img src={badge.iconUrl} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        badgeFallbackLabel(badge.code)
+                      )}
+                    </div>
+                    <p className="mt-2 line-clamp-2 text-[11px] font-extrabold leading-tight text-slate-800">{badge.title}</p>
+                  </button>
+                )
+              })}
             </div>
-            <p className="line-clamp-2 text-[10px] font-medium leading-relaxed text-slate-500">{badge.description}</p>
           </div>
         ))}
       </div>

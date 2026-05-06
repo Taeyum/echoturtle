@@ -48,4 +48,8 @@ public interface ActivityLogRepository extends JpaRepository<ActivityLog, UUID> 
             List<UUID> refIds,
             List<ActivityType> activityTypes
     );
+
+    long countByUserIdAndActivityType(UUID userId, ActivityType activityType);
+
+    List<ActivityLog> findByUserIdAndActivityTypeOrderByOccurredAtDesc(UUID userId, ActivityType activityType);
 }

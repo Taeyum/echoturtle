@@ -138,6 +138,23 @@ class FetchMetadataCsrfFilterTest {
             assertThat(res.getStatus()).isEqualTo(200);
             assertThat(csrfRejectedCount()).isEqualTo(0.0);
         }
+
+        @Test
+        @DisplayName("POST /test/auth/token without Origin passes")
+        void testAuthToken_originMissing_passes() throws Exception {
+            // Given
+            final MockHttpServletRequest req = new MockHttpServletRequest("POST", "/test/auth/token");
+            final MockHttpServletResponse res = new MockHttpServletResponse();
+            final MockFilterChain chain = new MockFilterChain();
+
+            // When
+            filter.doFilterInternal(req, res, chain);
+
+            // Then
+            assertThat(chain.getRequest()).isNotNull();
+            assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(csrfRejectedCount()).isEqualTo(0.0);
+        }
     }
 
     // =========================================================================

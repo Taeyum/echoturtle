@@ -10,6 +10,7 @@ export interface ChatMessageListResponse {
     messageId: string
     senderId: string
     senderNickname: string
+    senderProfileImageUrl: string | null
     content: string
     sentAt: string
   }>
@@ -26,6 +27,7 @@ export interface ChatMessageResponse {
   raidId: string
   senderId: string
   senderNickname: string
+  senderProfileImageUrl: string | null
   content: string
   sentAt: string
 }
@@ -62,16 +64,18 @@ export interface ChatPhotoListResponse {
 export interface RawHostQrSessionResponse {
   raidId: string
   status: Raid['status']
-  qrToken: string
+  qrToken?: string | null
   issuedAt: string
+  expiresAt?: string | null
 }
 
 function toHostQrSession(raw: RawHostQrSessionResponse): HostQrSession {
   return {
     raidId: raw.raidId,
     status: raw.status,
-    qrToken: raw.qrToken,
+    qrToken: raw.qrToken ?? null,
     issuedAt: raw.issuedAt,
+    expiresAt: raw.expiresAt ?? null,
   }
 }
 
@@ -145,7 +149,7 @@ export const raidApi = {
     capacity: number
   }) => apiClient.post<RawRaidResponse>('/raids/official', body).then((r) => ({ ...r, data: toRaid(r.data) })),
 
-  updateCitizenRaid: (raidId: string, body: {
+  updateRaid: (raidId: string, body: {
     title: string
     description: string
     locationName: string

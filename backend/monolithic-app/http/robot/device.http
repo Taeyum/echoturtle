@@ -1,0 +1,14 @@
+### =====================================================
+### Robot Device - 로봇 위치
+### =====================================================
+
+@host = http://localhost:8080
+@raidId = 6a59f8e2-681e-4d95-a3bd-7192d7470ffd
+
+### 전체 활성 로봇 위치 - 공개
+GET {{host}}/api/v1/robot-devices/active-positions
+Accept: application/json
+
+### raidId로 활성 로봇 위치 필터 - 공개
+GET {{host}}/api/v1/robot-devices/active-positions?raidId={{raidId}}
+Accept: application/json

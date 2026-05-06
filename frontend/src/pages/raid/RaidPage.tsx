@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Info, MapPin, Plus } from 'lucide-react'
 import { participationApi } from '@/api/participation'
+import { userApi } from '@/api/user'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROUTES, buildRoute } from '@/constants/routes'
 import BottomSheet from '@/components/common/BottomSheet'
@@ -17,6 +18,7 @@ import { useLiveNow } from '@/hooks/useLiveNow'
 import backgroundPng from '@/assets/background.png'
 import turtleDefaultImage from '@/assets/turtle_default.png'
 import { raidApi } from '@/api/raid'
+import type { UserProfileResponse } from '@/types'
 
 function dDay(d: string) {
   const diff = getCalendarDayDiff(d)
@@ -55,6 +57,7 @@ function buildFallbackRaid(item: ParticipationHistoryItem): Raid {
     participantCount: 0,
     collectedCount: 0,
     uncollectedCount: 0,
+    expired: false,
   }
 }
 
@@ -326,8 +329,15 @@ export default function RaidPage() {
   const queryClient = useQueryClient()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
   const currentUserId = useAuthStore((s) => s.user?.userId)
-  const userRole = useAuthStore((s) => s.user?.role)
-  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' || userRole === 'RAID_MANAGER'
+  const storedUserRole = useAuthStore((s) => s.user?.role)
+  const { data: currentUserProfile } = useQuery<UserProfileResponse>({
+    queryKey: ['user', 'me'],
+    queryFn: () => userApi.getMe().then((r) => r.data),
+    enabled: isLoggedIn,
+    staleTime: 30_000,
+  })
+  const effectiveUserRole = currentUserProfile?.role ?? storedUserRole ?? null
+  const isAdmin = effectiveUserRole === 'ADMIN' || effectiveUserRole === 'SUPER_ADMIN'
 
   const [tab, setTab] = useState<'official' | 'user' | 'mine'>('official')
   const [mineTypeFilter, setMineTypeFilter] = useState<{ OFFICIAL: boolean; CITIZEN: boolean }>({
@@ -457,7 +467,7 @@ export default function RaidPage() {
   const upcomingMyRaids = allMyItems
     .filter((item) => item.hasResolvedRaid)
     .filter(({ raid }) => mineTypeFilter[raid.raidType])
-    .filter(({ raid }) => !isRaidExpired(raid, now))
+    .filter(({ raid }) => !isRaidExpired(raid))
     .filter(({ raid, participationStatus }) =>
       (raid.status === 'ACTIVE' || raid.status === 'SCHEDULED')
       && participationStatus !== 'CANCELLED'
@@ -471,8 +481,8 @@ export default function RaidPage() {
     .filter(({ raid }) => mineTypeFilter[raid.raidType])
     .filter(({ raid, participationStatus }) => raid.status === 'COMPLETED' || participationStatus === 'COMPLETED')
 
-  const visibleOfficialRaids = officialRaids.filter((r) => !isRaidExpired(r, now))
-  const visibleUserRaids = userRaids.filter((r) => !isRaidExpired(r, now))
+  const visibleOfficialRaids = officialRaids.filter((r) => !isRaidExpired(r))
+  const visibleUserRaids = userRaids.filter((r) => !isRaidExpired(r))
   const activeOfficial = visibleOfficialRaids.filter((r) => r.status === 'ACTIVE')
   const delayedOfficial = visibleOfficialRaids.filter((r) => r.status === 'SCHEDULED' && isRaidDelayed(r, now))
   const scheduledOfficial = visibleOfficialRaids.filter((r) => r.status === 'SCHEDULED' && !isRaidDelayed(r, now))
@@ -818,7 +828,7 @@ export default function RaidPage() {
                         initial="hidden"
                         animate="visible"
                         custom={i}
-                        onClick={() => navigate(buildCompletedRecordRoute(raid))}
+                        onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
                         className={`mb-2.5 cursor-pointer rounded-[24px] border p-4 backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98] ${
                           raid.status === 'ACTIVE'
                             ? 'border-white/50 bg-white/64 shadow-[0_20px_42px_rgba(245,158,11,0.12)]'
@@ -984,7 +994,7 @@ export default function RaidPage() {
                         initial="hidden"
                         animate="visible"
                         custom={i}
-                        onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onClick={() => navigate(buildCompletedRecordRoute(raid))}
                         className="mb-2.5 cursor-pointer rounded-[24px] border border-white/45 bg-white/56 p-4 opacity-90 shadow-[0_18px_40px_rgba(15,23,42,0.08)] backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98]"
                       >
                         <div className="mb-1.5 flex items-center gap-2">

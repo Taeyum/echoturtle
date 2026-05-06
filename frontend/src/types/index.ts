@@ -1,13 +1,16 @@
 // ===== Auth =====
+export type UserRole = 'USER' | 'ADMIN' | 'SUPER_ADMIN'
+
 export interface User {
   userId: string
   nickname: string
+  profileImage?: string | null
   socialProvider?: 'kakao' | 'google'
   socialEmail?: string
   createdAt: string
   id?: string
   accountState?: 'GUEST' | 'REGISTERED'
-  role?: string | null
+  role?: UserRole | null
   guestId?: string | null
   email?: string | null
   promotedAt?: string | null
@@ -18,10 +21,11 @@ export interface User {
 export interface UserProfileResponse {
   id: string
   accountState: 'GUEST' | 'REGISTERED'
-  role?: string
+  role?: UserRole
   guestId?: string
   email?: string
   nickname?: string
+  profileImageUrl?: string | null
   promotedAt?: string
   anonymizedAt?: string
   lastActiveAt?: string
@@ -31,7 +35,23 @@ export interface UserProfileResponse {
 export interface UserProfileUpdateResponse {
   id: string
   nickname: string
+  profileImageUrl?: string | null
   updatedAt: string
+}
+
+export interface AdminUserSearchResponse {
+  id: string
+  email: string
+  currentRole: UserRole
+  availableRoles: UserRole[]
+}
+
+export interface AdminUserRoleChangeResponse {
+  id: string
+  email: string
+  previousRole: UserRole
+  newRole: UserRole
+  refreshTokenRevocationRequested: boolean
 }
 
 export interface AuthTokens {
@@ -84,6 +104,7 @@ export interface Raid {
   participantCount: number
   collectedCount: number
   uncollectedCount: number
+  expired: boolean
   hostUserId?: string
   hostNickname?: string
   emoji?: string
@@ -100,8 +121,9 @@ export interface RaidParticipant {
 export interface HostQrSession {
   raidId: string
   status: RaidStatus
-  qrToken: string
+  qrToken: string | null
   issuedAt: string
+  expiresAt: string | null
 }
 
 export type ParticipationStatus = 'APPLIED' | 'VERIFIED' | 'CANCELLED' | 'COMPLETED'
@@ -127,7 +149,7 @@ export interface Upload {
 }
 
 // ===== My Turtle (성장) =====
-export type TurtleStage = 'egg' | 'baby' | 'adult' | 'legend'
+export type TurtleStage = 'lv1' | 'lv2' | 'lv3' | 'lv4' | 'lv5' | 'lv6' | 'lv7'
 
 // ===== Heatmap =====
 export interface HeatmapPoint {
@@ -204,7 +226,9 @@ export interface CitizenRecordDetail {
   lng: number
   status: RaidStatus
   scheduledAt: string
+  endsAt: string | null
   participantCount: number
+  expired: boolean
   hostUserId?: string
   hostNickname?: string
   participants: CitizenRecordParticipant[]

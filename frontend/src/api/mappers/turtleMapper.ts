@@ -1,5 +1,8 @@
 import { TURTLE_STAGES } from '@/constants/turtle'
 import type {
+  CumulativeRanking,
+  CumulativeRankingEntry,
+  CumulativeRankingResponse,
   MyTurtle,
   TurtleActivity,
   TurtleActivityCursorResponse,
@@ -7,15 +10,16 @@ import type {
   TurtleBadgeResponse,
   TurtleStage,
   TurtleStatsResponse,
-  WeeklyRankingEntry,
-  WeeklyRankingResponse,
 } from '@/types/turtle'
 
 function resolveStage(level: number): TurtleStage {
-  if (level >= 7) return 'legend'
-  if (level >= 3) return 'adult'
-  if (level >= 2) return 'baby'
-  return 'egg'
+  if (level >= 7) return 'lv7'
+  if (level === 6) return 'lv6'
+  if (level === 5) return 'lv5'
+  if (level === 4) return 'lv4'
+  if (level === 3) return 'lv3'
+  if (level === 2) return 'lv2'
+  return 'lv1'
 }
 
 export function toMyTurtle(res: TurtleStatsResponse): MyTurtle {
@@ -56,11 +60,20 @@ export function toTurtleBadges(res: TurtleBadgeResponse[]): TurtleBadge[] {
   }))
 }
 
-export function toWeeklyRanking(res: WeeklyRankingResponse): WeeklyRankingEntry[] {
-  return res.entries.map((entry) => ({
+function toRankingEntry(entry: CumulativeRankingResponse['entries'][number]): CumulativeRankingEntry {
+  return {
     userId: entry.userId,
     nickname: entry.nickname,
+    profileImageUrl: entry.profileImageUrl,
     rank: entry.rank,
     points: entry.points,
-  }))
+  }
+}
+
+export function toCumulativeRanking(res: CumulativeRankingResponse): CumulativeRanking {
+  return {
+    snapshotDate: res.snapshotDate,
+    entries: res.entries.map(toRankingEntry),
+    myEntry: res.myEntry ? toRankingEntry(res.myEntry) : null,
+  }
 }

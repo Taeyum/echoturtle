@@ -50,6 +50,7 @@ public class FetchMetadataCsrfFilter extends OncePerRequestFilter {
     private static final String VALUE_SAME_SITE = "same-site";
     private static final String OAUTH_CALLBACK_PATH_PREFIX = "/api/v1/auth/oauth/";
     private static final String OAUTH_CALLBACK_PATH_SUFFIX = "/callback";
+    private static final String TEST_AUTH_TOKEN_PATH = "/test/auth/token";
 
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
 
@@ -100,7 +101,7 @@ public class FetchMetadataCsrfFilter extends OncePerRequestFilter {
     protected void doFilterInternal(final HttpServletRequest request,
                                     final HttpServletResponse response,
                                     final FilterChain chain) throws ServletException, IOException {
-        if (isOAuthCallback(request)) {
+        if (isOAuthCallback(request) || isTestAuthToken(request)) {
             chain.doFilter(request, response);
             return;
         }
@@ -156,6 +157,11 @@ public class FetchMetadataCsrfFilter extends OncePerRequestFilter {
         return "POST".equals(request.getMethod())
                 && uri.startsWith(OAUTH_CALLBACK_PATH_PREFIX)
                 && uri.endsWith(OAUTH_CALLBACK_PATH_SUFFIX);
+    }
+
+    private static boolean isTestAuthToken(final HttpServletRequest request) {
+        return "POST".equals(request.getMethod())
+                && TEST_AUTH_TOKEN_PATH.equals(request.getRequestURI());
     }
 
     /**

@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.notification.integration;
 
 import kr.echoturtle.monolithicapp._support.AbstractIntegrationTest;
 import kr.echoturtle.monolithicapp.engagement.application.ParticipationService;
+import kr.echoturtle.monolithicapp.engagement.application.RaidActor;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
 import kr.echoturtle.monolithicapp.engagement.application.RaidStartReminderService;
 import kr.echoturtle.monolithicapp.engagement.dto.QrVerifyRequest;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.OffsetDateTime;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,7 +53,8 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
             final RaidWithParticipantFixture fixture =
                     fixtures.createScheduledRaidWithAppliedRegisteredParticipant(OffsetDateTime.now().plusMinutes(10));
 
-            raidLifecycleService.activateRaid(fixture.raidId(), fixture.managerId());
+            raidLifecycleService.activateRaid(fixture.raidId(),
+                    new RaidActor(fixture.managerId(), Set.of("ROLE_USER"), false));
 
             final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
                     fixture.participantUserId(),
@@ -92,7 +95,8 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
             final RaidWithParticipantFixture fixture =
                     fixtures.createCancellableScheduledRaidWithVerifiedRegisteredParticipant();
 
-            raidLifecycleService.cancelRaid(fixture.raidId(), fixture.managerId());
+            raidLifecycleService.cancelRaid(fixture.raidId(),
+                    new RaidActor(fixture.managerId(), Set.of("ROLE_USER"), false));
 
             final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
                     fixture.participantUserId(),
@@ -114,10 +118,8 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
 
             participationService.verify(
                     fixture.participation().getId(),
-                    new QrVerifyRequest(
-                            fixture.activeQrToken(),
-                            fixture.participation().getCreatedAt().plusMinutes(5)
-                    )
+                    new QrVerifyRequest(fixture.activeQrToken()),
+                    fixture.participantUserId()
             );
 
             final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
@@ -140,9 +142,11 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
                     fixtures.createActiveRaidWithVerifiedRegisteredParticipant();
 
             // when
-            raidLifecycleService.completeRaid(fixture.raidId(), fixture.managerId());
+            raidLifecycleService.completeRaid(fixture.raidId(),
+                    new RaidActor(fixture.managerId(), Set.of("ROLE_USER"), false));
 
             // then
+            awaitNotification(fixture.participantUserId(), "RAID_END:" + fixture.raidId());
             final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
                     fixture.participantUserId(),
                     "RAID_END:" + fixture.raidId()
@@ -150,6 +154,20 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
             assertThat(exists)
                     .as("레이드 종료 후 검증 참여자에게 RAID_END 알림이 존재해야 한다")
                     .isTrue();
+        }
+    }
+
+    private void awaitNotification(final java.util.UUID userId, final String dedupKey) {
+        for (int i = 0; i < 20; i++) {
+            if (notificationTestQueries.existsByUserIdAndDedupKey(userId, dedupKey)) {
+                return;
+            }
+            try {
+                Thread.sleep(100L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
         }
     }
 }

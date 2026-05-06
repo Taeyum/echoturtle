@@ -1,0 +1,80 @@
+### =====================================================
+### Chat & Media - 채팅 / 사진
+### Base: /api/v1/chat
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@raidId = 019df194-2633-7d9c-8ad8-1f10b98cfdd4
+@photoId = 0d8d5d75-c2df-4f7f-b7cd-c08b1176ed30
+@cursor = REPLACE_WITH_OPAQUE_BASE64_CURSOR
+
+### 채팅 메시지 목록 - 공개
+GET {{host}}/api/v1/chat/raids/{{raidId}}/messages?limit=50
+Accept: application/json
+
+### 채팅 메시지 이전 페이지 - 공개
+GET {{host}}/api/v1/chat/raids/{{raidId}}/messages?before={{cursor}}&limit=50
+Accept: application/json
+
+### 채팅 메시지 전송 - USER 인증
+POST {{host}}/api/v1/chat/raids/{{raidId}}/messages
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "content": "HTTP Client 채팅 테스트"
+}
+
+### 사진 업로드 presigned URL 발급 - USER 인증
+### visibility: PUBLIC / RAID_ONLY
+POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/presigned
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "contentType": "image/jpeg",
+  "visibility": "PUBLIC"
+}
+
+> {%
+    client.test("사진 presigned URL 발급 성공", function () {
+        client.assert(response.status === 201, "status must be 201");
+        client.assert(response.body.photoId !== undefined, "photoId is required");
+        client.assert(response.body.objectKey !== undefined, "objectKey is required");
+    });
+
+    if (response.status === 201 && response.body.photoId) {
+        client.global.set("photoId", response.body.photoId);
+        client.global.set("photoObjectKey", response.body.objectKey);
+    }
+%}
+
+### 사진 업로드 확정 - USER 인증
+### 실제 파일 PUT 후 presigned 응답의 objectKey로 호출한다.
+POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/confirm
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "objectKey": "{{photoObjectKey}}"
+}
+
+### 사진 갤러리 조회 - 공개
+GET {{host}}/api/v1/chat/raids/{{raidId}}/photos
+Accept: application/json
+
+### 사진 binary relay - USER 인증
+GET {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/binary
+Authorization: Bearer {{accessToken}}
+Accept: image/*
+
+### WebSocket/STOMP 참고
+### 실제 검증은 별도 STOMP client 권장.
+### CONNECT: ws://localhost:8080/ws/chat
+### Header: Authorization: Bearer {{accessToken}}
+### SUBSCRIBE: /topic/raids/{raidId}
+### SEND: /app/raids/{raidId}/messages

@@ -186,6 +186,8 @@ def main() -> None:
                         help="세션당 최대 이미지 수 (0=제한 없음). AI Hub 5뷰 → N 장만")
     parser.add_argument("--max-per-class", type=int, default=0,
                         help="train 클래스당 최대 이미지 수 (0=제한 없음). val/test 미적용")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="분포만 출력하고 실제 파일은 작성하지 않음")
     args = parser.parse_args()
 
     ratios = (args.train, args.val, args.test)
@@ -247,8 +249,11 @@ def main() -> None:
     print("매니페스트:")
     for split, items in splits.items():
         out = PROCESSED / f"{split}.txt"
-        write_manifest(out, items, PROCESSED)
+        if not args.dry_run:
+            write_manifest(out, items, PROCESSED)
         print(f"  {out.name:<10} {len(items):>7,} 장")
+    if args.dry_run:
+        print("\n  ※ dry-run 모드: 파일 작성 없음")
 
     # 6. 클래스 분포 (검증용)
     print("\n클래스 분포:")

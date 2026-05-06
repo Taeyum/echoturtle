@@ -3,7 +3,7 @@ project(trashbot_description)
 
 find_package(ament_cmake REQUIRED)
 
-install(DIRECTORY launch meshes rviz scripts urdf worlds
+install(DIRECTORY config launch meshes rviz scripts urdf worlds
   DESTINATION share/${PROJECT_NAME}
 )
 

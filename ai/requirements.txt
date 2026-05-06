@@ -1,0 +1,6 @@
+ultralytics
+wandb
+pyrealsense2
+opencv-python
+
+# PyTorch는 CUDA 버전에 따라 설치 명령이 다름 → ai/docs/gpu_server_setup.md 참조

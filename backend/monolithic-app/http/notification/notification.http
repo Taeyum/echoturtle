@@ -1,0 +1,199 @@
+### =====================================================
+### Echo Turtle Monolithic — Notification
+### Spec: docdoc/04_api/design/800_notification-service-design-v1.md
+### Local status: http/notification-status.md
+### Base: /api/v1
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@notificationId = 018f2c3e-7a7c-7000-8000-000000000001
+
+### -----------------------------------------------------
+### 1. GET /api/v1/notifications — 알림 inbox 첫 페이지 조회
+### Status: 200 OK
+### -----------------------------------------------------
+GET {{host}}/api/v1/notifications?size=20&filter=ALL
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+### 예상 응답:
+### {
+###   "items": [],
+###   "nextCursor": null,
+###   "hasMore": false
+### }
+
+### -----------------------------------------------------
+### 2. GET /api/v1/notifications — 다음 페이지 (cursor 사용)
+### Status: 200 OK
+### -----------------------------------------------------
+GET {{host}}/api/v1/notifications?size=20&filter=ALL&cursor=eyJjcmVhdGVkQXQiOiIyMDI2LTA0LTI3VDAzOjE0OjE1WiIsImlkIjoiMDE4ZjRjNWQtN2E3Yy03MDAwLTgwMDAtMDAwMDAwMDAwMDk5In0
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### -----------------------------------------------------
+### 3. GET /api/v1/notifications — 읽지 않은 알림만 조회
+### Status: 200 OK
+### -----------------------------------------------------
+GET {{host}}/api/v1/notifications?size=20&filter=UNREAD
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### -----------------------------------------------------
+### 4. GET /api/v1/notifications/unread-count — 읽지 않은 알림 수 조회
+### Status: 200 OK
+### -----------------------------------------------------
+GET {{host}}/api/v1/notifications/unread-count
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+### 예상 응답:
+### { "count": 12 }
+
+### -----------------------------------------------------
+### 5. POST /api/v1/notifications/{id}/read — 단건 읽음 처리
+### Status: 200 OK (idempotent)
+### -----------------------------------------------------
+POST {{host}}/api/v1/notifications/{{notificationId}}/read
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+
+###
+### 예상 응답 (최초 읽음):
+### { "notificationId": "018f2c3e-...", "alreadyRead": false }
+###
+### 예상 응답 (이미 읽음):
+### { "notificationId": "018f2c3e-...", "alreadyRead": true }
+
+### -----------------------------------------------------
+### 6. POST /api/v1/notifications/read-all — 전체 읽음 처리
+### Status: 200 OK (idempotent)
+### -----------------------------------------------------
+POST {{host}}/api/v1/notifications/read-all
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+
+###
+### 예상 응답:
+### { "updated": 12 }
+###
+### 이미 모두 읽은 경우:
+### { "updated": 0 }
+
+### -----------------------------------------------------
+### 7. GET /api/v1/users/me/notification-preferences — 알림 토글 설정 조회
+### Status: 200 OK
+### -----------------------------------------------------
+GET {{host}}/api/v1/users/me/notification-preferences
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+###
+### 예상 응답:
+### {
+###   "raidStartEnabled": true,
+###   "pointsEarnedEnabled": true,
+###   "raidEndEnabled": true,
+###   "webPushEnabled": false,
+###   "updatedAt": "2026-04-28T00:00:00Z"
+### }
+
+### -----------------------------------------------------
+### 8. PATCH /api/v1/users/me/notification-preferences — 알림 토글 설정 부분 갱신
+### Status: 200 OK
+### -----------------------------------------------------
+PATCH {{host}}/api/v1/users/me/notification-preferences
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "webPushEnabled": true
+}
+
+### -----------------------------------------------------
+### 9. PATCH /api/v1/users/me/notifications — deprecated alias (sunset 2026-05-11)
+### 응답에 Deprecation/Sunset/Link 헤더 포함
+### Status: 200 OK
+### -----------------------------------------------------
+PATCH {{host}}/api/v1/users/me/notifications
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "raidEndEnabled": false
+}
+
+###
+### 예상 응답 헤더:
+### Deprecation: true
+### Sunset: Sun, 11 May 2026 00:00:00 GMT
+### Link: </api/v1/users/me/notification-preferences>; rel="successor-version"
+
+### =====================================================
+### Invalid 케이스 — 400 NOTIF_002
+### =====================================================
+
+### -----------------------------------------------------
+### 10. filter=archived — 허용되지 않는 filter 값
+### Status: 400 Bad Request
+### Code: NOTIF_002
+### -----------------------------------------------------
+GET {{host}}/api/v1/notifications?filter=archived
+Authorization: Bearer {{accessToken}}
+
+###
+### 예상 응답:
+### {
+###   "type": "https://echoturtle.kr/errors/NOTIF_002",
+###   "title": "잘못된 알림 조회 파라미터입니다",
+###   "status": 400,
+###   "detail": "허용되지 않는 filter 값입니다: archived (허용값: ALL, UNREAD)",
+###   "instance": "/api/v1/notifications",
+###   "code": "NOTIF_002"
+### }
+
+### -----------------------------------------------------
+### 11. size=0 — 허용 범위 초과
+### Status: 400 Bad Request
+### Code: NOTIF_002
+### -----------------------------------------------------
+GET {{host}}/api/v1/notifications?size=0
+Authorization: Bearer {{accessToken}}
+
+###
+### 예상 응답:
+### {
+###   "type": "https://echoturtle.kr/errors/NOTIF_002",
+###   "status": 400,
+###   "code": "NOTIF_002",
+###   "detail": "size는 1~100 사이여야 합니다"
+### }
+
+### =====================================================
+### Rate Limit 케이스 — 429 NOTIF_007 (Wave 4b 이후 실제 동작)
+### =====================================================
+
+### -----------------------------------------------------
+### 12. POST /api/v1/notifications/read-all 5회 초과 시 rate limit
+### Status: 429 Too Many Requests (Wave 4b 머지 후 실제 검증 가능)
+### Code: NOTIF_007
+### -----------------------------------------------------
+POST {{host}}/api/v1/notifications/read-all
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+
+###
+### 5회 초과 시 예상 응답:
+### {
+###   "type": "https://echoturtle.kr/errors/NOTIF_007",
+###   "title": "요청 한도를 초과했습니다",
+###   "status": 429,
+###   "detail": "read-all 요청 한도 초과 (5 req/min)",
+###   "instance": "/api/v1/notifications/read-all",
+###   "code": "NOTIF_007"
+### }

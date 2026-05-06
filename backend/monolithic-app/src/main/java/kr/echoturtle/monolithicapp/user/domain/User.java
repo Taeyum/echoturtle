@@ -65,6 +65,9 @@ public class User extends BaseEntity {
     @Column(name = "nickname", length = 50)
     private String nickname;
 
+    @Column(name = "profile_image_url", columnDefinition = "text")
+    private String profileImageUrl;
+
     @Column(name = "promoted_at")
     private Instant promotedAt;
 
@@ -93,7 +96,7 @@ public class User extends BaseEntity {
      */
     @Builder(access = AccessLevel.PRIVATE)
     private User(final UUID id, final AccountState accountState, final UserRole role,
-                 final UUID guestId, final String email, final String nickname,
+                 final UUID guestId, final String email, final String nickname, final String profileImageUrl,
                  final Instant promotedAt, final Instant anonymizedAt, final Instant lastActiveAt,
                  final Instant claimedAt) {
         this.id = id;
@@ -102,6 +105,7 @@ public class User extends BaseEntity {
         this.guestId = guestId;
         this.email = email;
         this.nickname = nickname;
+        this.profileImageUrl = profileImageUrl;
         this.promotedAt = promotedAt;
         this.anonymizedAt = anonymizedAt;
         this.lastActiveAt = lastActiveAt;
@@ -125,6 +129,7 @@ public class User extends BaseEntity {
                 .guestId(guestId)
                 .email(null)
                 .nickname(null)
+                .profileImageUrl(null)
                 .promotedAt(null)
                 .anonymizedAt(null)
                 .lastActiveAt(Instant.now())
@@ -151,6 +156,7 @@ public class User extends BaseEntity {
                 .guestId(null)
                 .email(email)
                 .nickname(nickname)
+                .profileImageUrl(null)
                 .promotedAt(now)
                 .anonymizedAt(null)
                 .lastActiveAt(now)
@@ -177,6 +183,7 @@ public class User extends BaseEntity {
         this.role = UserRole.USER;
         this.email = email;
         this.nickname = nickname;
+        this.profileImageUrl = null;
         this.promotedAt = now;
         this.lastActiveAt = now;
     }
@@ -203,7 +210,22 @@ public class User extends BaseEntity {
      * @param name 새 닉네임 (null이면 기존 값 유지)
      */
     public void updateNickname(final String name) {
+        if (name == null) {
+            return;
+        }
         this.nickname = name;
+    }
+
+    /**
+     * 프로필 이미지를 변경한다.
+     *
+     * @param profileImageUrl 새 프로필 이미지 URL 또는 data URL (null이면 기존 값 유지)
+     */
+    public void updateProfileImageUrl(final String profileImageUrl) {
+        if (profileImageUrl == null) {
+            return;
+        }
+        this.profileImageUrl = profileImageUrl;
     }
 
     /**
@@ -248,6 +270,7 @@ public class User extends BaseEntity {
     public void anonymize() {
         this.email = null;
         this.nickname = null;
+        this.profileImageUrl = null;
         this.guestId = null;
         this.anonymizedAt = Instant.now();
     }

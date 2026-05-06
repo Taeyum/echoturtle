@@ -1,0 +1,17 @@
+### =====================================================
+### Common - 공통 공개 API
+### =====================================================
+
+@host = http://localhost:8080
+
+### Actuator health - 공개
+GET {{host}}/actuator/health
+Accept: application/json
+
+### Actuator info - 공개
+GET {{host}}/actuator/info
+Accept: application/json
+
+### JWKS - 공개
+GET {{host}}/.well-known/jwks.json
+Accept: application/json
