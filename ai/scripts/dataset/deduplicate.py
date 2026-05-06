@@ -32,14 +32,13 @@ IMG_EXTS = {".jpg", ".jpeg", ".png"}
 DEFAULT_THRESHOLD = 10
 
 
-def compute_hashes(img_dir: Path) -> dict[Path, imagehash.ImageHash]:
-    images = sorted(p for p in img_dir.iterdir() if p.suffix.lower() in IMG_EXTS)
+def compute_hashes_list(images: list[Path]) -> dict[Path, imagehash.ImageHash]:
     hashes: dict[Path, imagehash.ImageHash] = {}
     failed: list[Path] = []
     for p in tqdm(images, desc="pHash 계산"):
         try:
             hashes[p] = imagehash.phash(Image.open(p).convert("RGB"))
-        except Exception as e:
+        except Exception:
             failed.append(p)
     if failed:
         print(f"\n[경고] pHash 계산 실패 {len(failed)}개:")
@@ -81,6 +80,8 @@ def main() -> None:
                         help="_staging 하위 폴더명 (기본: roboflow)")
     parser.add_argument("--threshold", type=int, default=DEFAULT_THRESHOLD,
                         help=f"pHash 해밍 거리 임계값 (기본: {DEFAULT_THRESHOLD})")
+    parser.add_argument("--datasets", nargs="+", metavar="NAME",
+                        help="대상 데이터셋 지정 (기본: 전체). 예) --datasets cigarette_butts_1130 cigarette_butts_2036")
     parser.add_argument("--dry-run", action="store_true",
                         help="실제 삭제 없이 통계만 출력")
     args = parser.parse_args()
@@ -92,11 +93,16 @@ def main() -> None:
     if not img_dir.exists():
         raise SystemExit(f"images/ 없음: {img_dir}")
 
+    all_imgs = sorted(p for p in img_dir.iterdir() if p.suffix.lower() in IMG_EXTS)
+    if args.datasets:
+        all_imgs = [p for p in all_imgs if dataset_name(p) in args.datasets]
+        print(f"대상 데이터셋: {args.datasets}")
+
     print(f"대상:      {stage}")
     print(f"threshold: {args.threshold}")
-    print(f"총 이미지: {sum(1 for p in img_dir.iterdir() if p.suffix.lower() in IMG_EXTS):,}개\n")
+    print(f"총 이미지: {len(all_imgs):,}개\n")
 
-    hashes = compute_hashes(img_dir)
+    hashes = compute_hashes_list(all_imgs)
     to_delete = find_duplicates(hashes, args.threshold)
 
     # 데이터셋별 삭제 통계
