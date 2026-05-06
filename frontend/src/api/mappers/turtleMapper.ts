@@ -13,10 +13,13 @@ import type {
 } from '@/types/turtle'
 
 function resolveStage(level: number): TurtleStage {
-  if (level >= 7) return 'legend'
-  if (level >= 3) return 'adult'
-  if (level >= 2) return 'baby'
-  return 'egg'
+  if (level >= 7) return 'lv7'
+  if (level === 6) return 'lv6'
+  if (level === 5) return 'lv5'
+  if (level === 4) return 'lv4'
+  if (level === 3) return 'lv3'
+  if (level === 2) return 'lv2'
+  return 'lv1'
 }
 
 export function toMyTurtle(res: TurtleStatsResponse): MyTurtle {

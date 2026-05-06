@@ -2,8 +2,10 @@ package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.engagement.application.policy.BadgePolicy;
+import kr.echoturtle.monolithicapp.engagement.application.policy.BadgeProgressSnapshot;
 import kr.echoturtle.monolithicapp.engagement.application.policy.PointPolicy;
 import kr.echoturtle.monolithicapp.engagement.domain.ActorState;
+import kr.echoturtle.monolithicapp.engagement.domain.Badge;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.domain.Turtle;
@@ -24,9 +26,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class TurtleExperienceServiceTest {
@@ -69,7 +73,11 @@ class TurtleExperienceServiceTest {
         given(this.pointPolicy.participationApplyReward()).willReturn(5);
         given(this.uuidV7Generator.next()).willReturn(UUID.randomUUID());
         given(this.turtleRepository.findById(userId)).willReturn(Optional.of(turtle));
-        given(this.badgePolicy.evaluateBadgesToAward(any(Integer.class))).willReturn(List.of());
+        given(this.activityLogRepository.countByUserIdAndActivityType(userId, kr.echoturtle.monolithicapp.engagement.domain.ActivityType.PARTICIPATION_APPLIED))
+                .willReturn(1L);
+        given(this.activityLogRepository.countByUserIdAndActivityType(userId, kr.echoturtle.monolithicapp.engagement.domain.ActivityType.PARTICIPATION_VERIFIED))
+                .willReturn(0L);
+        given(this.badgePolicy.evaluateBadgesToAward(any(BadgeProgressSnapshot.class))).willReturn(List.of());
 
         this.turtleExperienceService.awardParticipationApplied(participationId, raidId, userId, ActorState.REGISTERED);
 
@@ -92,7 +100,11 @@ class TurtleExperienceServiceTest {
         given(this.pointPolicy.participationVerifyReward()).willReturn(20);
         given(this.uuidV7Generator.next()).willReturn(UUID.randomUUID());
         given(this.turtleRepository.findById(userId)).willReturn(Optional.of(turtle));
-        given(this.badgePolicy.evaluateBadgesToAward(any(Integer.class))).willReturn(List.of());
+        given(this.activityLogRepository.countByUserIdAndActivityType(userId, kr.echoturtle.monolithicapp.engagement.domain.ActivityType.PARTICIPATION_APPLIED))
+                .willReturn(1L);
+        given(this.activityLogRepository.countByUserIdAndActivityType(userId, kr.echoturtle.monolithicapp.engagement.domain.ActivityType.PARTICIPATION_VERIFIED))
+                .willReturn(1L);
+        given(this.badgePolicy.evaluateBadgesToAward(any(BadgeProgressSnapshot.class))).willReturn(List.of());
 
         this.turtleExperienceService.awardParticipationVerified(participationId, raidId, userId, ActorState.REGISTERED);
 
@@ -121,7 +133,11 @@ class TurtleExperienceServiceTest {
         given(this.pointPolicy.calculateCitizenHostBonus(12)).willReturn(32);
         given(this.uuidV7Generator.next()).willReturn(UUID.randomUUID());
         given(this.turtleRepository.findById(hostUserId)).willReturn(Optional.of(turtle));
-        given(this.badgePolicy.evaluateBadgesToAward(any(Integer.class))).willReturn(List.of());
+        given(this.activityLogRepository.countByUserIdAndActivityType(hostUserId, kr.echoturtle.monolithicapp.engagement.domain.ActivityType.PARTICIPATION_APPLIED))
+                .willReturn(0L);
+        given(this.activityLogRepository.countByUserIdAndActivityType(hostUserId, kr.echoturtle.monolithicapp.engagement.domain.ActivityType.PARTICIPATION_VERIFIED))
+                .willReturn(0L);
+        given(this.badgePolicy.evaluateBadgesToAward(any(BadgeProgressSnapshot.class))).willReturn(List.of());
 
         this.turtleExperienceService.awardCitizenHostBonus(raid, 12);
 
@@ -131,5 +147,53 @@ class TurtleExperienceServiceTest {
                 32,
                 "HOST_BONUS_AWARDED"
         );
+    }
+
+    @Test
+    @DisplayName("첫 레이드 신청 시 첫 참여 배지를 수여한다")
+    void awardParticipationApplied_awardsFirstParticipationBadge() {
+        final UUID participationId = UUID.randomUUID();
+        final UUID raidId = UUID.randomUUID();
+        final UUID userId = UUID.randomUUID();
+        final UUID badgeId = UUID.randomUUID();
+        final Turtle turtle = Turtle.builder().userId(userId).build();
+        final Badge badge = Badge.builder()
+                .id(badgeId)
+                .code("FIRST_PARTICIPATION")
+                .title("첫 참여")
+                .description("첫 레이드 신청을 완료했어요.")
+                .iconUrl("/badges/action/first-cleanup.png")
+                .pointThreshold(1)
+                .build();
+
+        given(this.pointPolicy.participationApplyReward()).willReturn(5);
+        given(this.uuidV7Generator.next()).willReturn(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        given(this.turtleRepository.findById(userId)).willReturn(Optional.of(turtle));
+        given(this.activityLogRepository.countByUserIdAndActivityType(userId, kr.echoturtle.monolithicapp.engagement.domain.ActivityType.PARTICIPATION_APPLIED))
+                .willReturn(1L);
+        given(this.activityLogRepository.countByUserIdAndActivityType(userId, kr.echoturtle.monolithicapp.engagement.domain.ActivityType.PARTICIPATION_VERIFIED))
+                .willReturn(0L);
+        given(this.badgePolicy.evaluateBadgesToAward(any(BadgeProgressSnapshot.class)))
+                .willReturn(List.of("FIRST_PARTICIPATION"));
+        given(this.badgeRepository.findByCode("FIRST_PARTICIPATION")).willReturn(Optional.of(badge));
+        given(this.userBadgeRepository.existsByUserIdAndBadgeId(userId, badgeId)).willReturn(false);
+
+        this.turtleExperienceService.awardParticipationApplied(participationId, raidId, userId, ActorState.REGISTERED);
+
+        then(this.userBadgeRepository).should().save(any());
+    }
+
+    @Test
+    @DisplayName("게스트 참여는 배지와 포인트를 지급하지 않는다")
+    void awardParticipationApplied_skipsGuestActor() {
+        final UUID participationId = UUID.randomUUID();
+        final UUID raidId = UUID.randomUUID();
+        final UUID userId = UUID.randomUUID();
+
+        this.turtleExperienceService.awardParticipationApplied(participationId, raidId, userId, ActorState.GUEST);
+
+        then(this.pointPolicy).should(never()).participationApplyReward();
+        then(this.userBadgeRepository).shouldHaveNoInteractions();
+        then(this.notificationProducerPort).shouldHaveNoInteractions();
     }
 }

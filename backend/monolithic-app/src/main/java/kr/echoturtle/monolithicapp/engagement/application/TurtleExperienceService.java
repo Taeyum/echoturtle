@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.engagement.application.policy.BadgePolicy;
+import kr.echoturtle.monolithicapp.engagement.application.policy.BadgeProgressSnapshot;
 import kr.echoturtle.monolithicapp.engagement.application.policy.PointPolicy;
 import kr.echoturtle.monolithicapp.engagement.domain.ActivityLog;
 import kr.echoturtle.monolithicapp.engagement.domain.ActivityType;
@@ -22,14 +23,19 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class TurtleExperienceService {
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final TurtleRepository turtleRepository;
     private final ActivityLogRepository activityLogRepository;
@@ -146,7 +152,14 @@ public class TurtleExperienceService {
     }
 
     private void awardBadgesIfEligible(final UUID userId, final int totalPoints) {
-        final List<String> eligibleCodes = this.badgePolicy.evaluateBadgesToAward(totalPoints);
+        final BadgeProgressSnapshot snapshot = new BadgeProgressSnapshot(
+                totalPoints,
+                this.activityLogRepository.countByUserIdAndActivityType(userId, ActivityType.PARTICIPATION_APPLIED),
+                this.activityLogRepository.countByUserIdAndActivityType(userId, ActivityType.PARTICIPATION_VERIFIED),
+                this.calculateMaxVerifiedStreakDays(userId),
+                this.activityLogRepository.countByUserIdAndActivityType(userId, ActivityType.HOST_BONUS_AWARDED)
+        );
+        final List<String> eligibleCodes = this.badgePolicy.evaluateBadgesToAward(snapshot);
         if (eligibleCodes.isEmpty()) {
             return;
         }
@@ -179,5 +192,36 @@ public class TurtleExperienceService {
                 .occurredAt(OffsetDateTime.now())
                 .build();
         this.activityLogRepository.save(badgeLog);
+    }
+
+    private int calculateMaxVerifiedStreakDays(final UUID userId) {
+        final List<ActivityLog> verifiedLogs = this.activityLogRepository
+                .findByUserIdAndActivityTypeOrderByOccurredAtDesc(userId, ActivityType.PARTICIPATION_VERIFIED);
+        if (verifiedLogs.isEmpty()) {
+            return 0;
+        }
+
+        final Set<LocalDate> uniqueDates = new HashSet<>();
+        int bestStreak = 0;
+        int currentStreak = 0;
+        LocalDate previousDate = null;
+
+        for (final ActivityLog log : verifiedLogs) {
+            final LocalDate currentDate = log.getOccurredAt().atZoneSameInstant(KST).toLocalDate();
+            if (!uniqueDates.add(currentDate)) {
+                continue;
+            }
+            if (previousDate == null) {
+                currentStreak = 1;
+            } else if (currentDate.plusDays(1).equals(previousDate)) {
+                currentStreak += 1;
+            } else {
+                currentStreak = 1;
+            }
+            bestStreak = Math.max(bestStreak, currentStreak);
+            previousDate = currentDate;
+        }
+
+        return bestStreak;
     }
 }

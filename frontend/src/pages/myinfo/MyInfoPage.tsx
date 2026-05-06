@@ -256,7 +256,7 @@ export default function MyInfoPage() {
                 <img src={profileImage} alt="프로필" className="h-full w-full rounded-full border-[3px] border-emerald-400 object-cover" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center rounded-full border-[3px] border-emerald-400 bg-white/72">
-                  <TurtleIcon size={42} />
+                  <TurtleIcon level={turtle?.level ?? 1} size={42} />
                 </div>
               )}
               <div className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-r from-emerald-500 to-sky-500 shadow-[0_8px_18px_rgba(16,185,129,0.2)]">
