@@ -47,7 +47,7 @@ management:
       application: ${spring.application.name}
   tracing:
     sampling:
-      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}  # bridge 만 활성화, exporter 미설정 (Phase 4 Collector 도입 시 OTLP 추가)
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}  # bridge 만 활성화, exporter 미설정 (후속 MSA 분리 단계에서 OTLP Collector 도입 시 추가)
 
 # ===== 공통 도메인별 설정 =====
 
@@ -105,5 +105,23 @@ app:
   photo:
     # 사진 binary 릴레이 엔드포인트 base URL — 운영 환경은 APP_PHOTO_BASE_URL 환경변수로 주입
     base-url: ${APP_PHOTO_BASE_URL:http://localhost:8080}
+
+# ===== IoT / MQTT (EMQX 5.6.x, Spring Integration MQTT) =====
+iot:
+  mqtt:
+    # 단일 노드 구성. 운영은 ssl://emqx-svc:8883 으로 교체
+    broker-uri: ${IOT_MQTT_BROKER_URI:tcp://localhost:1883}
+    username: ${IOT_MQTT_USERNAME:iot-server}
+    password: ${IOT_MQTT_PASSWORD:iot-server-secret}
+    # 동일 broker 에 여러 인스턴스 배포 시 clientId 충돌 방지 — UUID suffix 붙임
+    client-id-prefix: ${IOT_MQTT_CLIENT_ID_PREFIX:monolithic-app}
+    # 기본 QoS 1 (per-topic 재정의는 MqttConfig 에서 직접 설정)
+    default-qos: 1
+    keep-alive-interval-seconds: 30
+    # persistent session — cleanStart=false 로 QoS 1 pending 메시지 재수신
+    clean-start: false
+    automatic-reconnect: true
+    # 후속 멀티모듈 단계에서 Outbox 전환 준비
+    connection-timeout-seconds: 30
 
 # ===== S3 / 기타 도메인별 설정은 application-{dev,prod}.yml에서 프로파일별 override =====
