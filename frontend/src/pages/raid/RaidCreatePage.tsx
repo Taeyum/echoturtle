@@ -11,7 +11,7 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { fromLocalDateTimeInputValue, toLocalDateTimeInputValue } from '@/utils/format'
 import { isKakaoKeySet, loadKakaoMapSDK } from '@/utils/kakaoMap'
 import backgroundPng from '@/assets/background.png'
-import type { UserProfileResponse } from '@/types'
+import type { PagedResponse, Raid, UserProfileResponse } from '@/types'
 
 const fadeUp = {
   hidden: { opacity: 0, y: 20 },
@@ -34,6 +34,25 @@ interface SelectedPlace {
   name: string
   lat: number
   lng: number
+}
+
+function prependRaidToPage(
+  current: PagedResponse<Raid> | undefined,
+  nextRaid: Raid,
+): PagedResponse<Raid> | undefined {
+  if (!current) return current
+
+  const items = [nextRaid, ...current.items.filter((item) => item.raidId !== nextRaid.raidId)]
+  const trimmedItems = items.slice(0, current.size)
+  const totalCount = current.items.some((item) => item.raidId === nextRaid.raidId)
+    ? current.totalCount
+    : current.totalCount + 1
+
+  return {
+    ...current,
+    items: trimmedItems,
+    totalCount,
+  }
 }
 
 interface DraggableMap {
@@ -327,12 +346,37 @@ export default function RaidCreatePage() {
       return isOfficial ? raidApi.createOfficialRaid(body) : raidApi.createUserRaid(body)
     },
     onSuccess: (response) => {
+      const createdRaid = response.data
+
+      const refreshRaidLists = () => {
+        if (createdRaid.raidType === 'OFFICIAL') {
+          queryClient.setQueryData<PagedResponse<Raid> | undefined>(
+            ['raids', 'all'],
+            (current) => prependRaidToPage(current, createdRaid),
+          )
+        } else {
+          queryClient.setQueryData<PagedResponse<Raid> | undefined>(
+            ['user-raids', 'all'],
+            (current) => prependRaidToPage(current, createdRaid),
+          )
+          queryClient.setQueryData<PagedResponse<Raid> | undefined>(
+            ['me', 'created-raids'],
+            (current) => prependRaidToPage(current, createdRaid),
+          )
+        }
+
+        void queryClient.invalidateQueries({ queryKey: ['raids'] })
+        void queryClient.invalidateQueries({ queryKey: ['user-raids'] })
+        void queryClient.invalidateQueries({ queryKey: ['me', 'created-raids'] })
+        void queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
+        void queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
+      }
+
+      refreshRaidLists()
+
       if (isEditMode) {
-        queryClient.invalidateQueries({ queryKey: ['raid', id] })
-        queryClient.invalidateQueries({ queryKey: ['raids'] })
-        queryClient.invalidateQueries({ queryKey: ['user-raids'] })
-        queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
-        navigate(buildRoute.raidDetail(response.data.raidId))
+        void queryClient.invalidateQueries({ queryKey: ['raid', id] })
+        navigate(buildRoute.raidDetail(createdRaid.raidId))
         return
       }
       setShowSuccess(true)
