@@ -258,7 +258,7 @@ export default function RaidCreatePage() {
   const [target, setTarget] = useState<number | null>(null)
   const [description, setDescription] = useState<string | null>(null)
   const [showSuccess, setShowSuccess] = useState(false)
-  const [showDateError, setShowDateError] = useState(false)
+  const [dateError, setDateError] = useState('')
 
   const { data: editingRaid } = useQuery({
     queryKey: ['raid', id, 'edit'],
@@ -293,7 +293,7 @@ export default function RaidCreatePage() {
   const resolvedTarget = target ?? editingRaid?.targetCount ?? 20
   const resolvedDescription = description ?? editingRaid?.description ?? ''
 
-  const isValid = resolvedTitle.trim() && resolvedStartAt && resolvedEndAt && resolvedSelectedPlace && resolvedDescription.trim()
+  const canSubmit = Boolean(resolvedTitle.trim() && resolvedSelectedPlace && resolvedDescription.trim())
 
   const createMutation = useMutation({
     mutationFn: () => {
@@ -440,15 +440,34 @@ export default function RaidCreatePage() {
   }
 
   function handleSubmit() {
-    if (!isValid || createMutation.isPending) return
-    if (!isEditMode && new Date(resolvedStartAt) <= new Date()) {
-      setShowDateError(true)
+    if (!canSubmit || createMutation.isPending) return
+
+    if (!resolvedStartAt) {
+      setDateError('시작 시간을 입력해 주세요.')
       return
     }
-    if (new Date(resolvedEndAt) <= new Date(resolvedStartAt)) {
-      setShowDateError(true)
+    if (!resolvedEndAt) {
+      setDateError('종료 시간을 입력해 주세요.')
       return
     }
+
+    const startDate = new Date(resolvedStartAt)
+    const endDate = new Date(resolvedEndAt)
+
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      setDateError('시작 시간과 종료 시간을 다시 확인해 주세요.')
+      return
+    }
+    if (!isEditMode && startDate <= new Date()) {
+      setDateError('현재 시점보다 이후 일정으로만 클린업을 만들 수 있어요.')
+      return
+    }
+    if (endDate <= startDate) {
+      setDateError('종료 시간은 시작 시간보다 늦어야 합니다.')
+      return
+    }
+
+    setDateError('')
     createMutation.mutate()
   }
 
@@ -518,7 +537,10 @@ export default function RaidCreatePage() {
                 name="startAt"
                 type="datetime-local"
                 value={resolvedStartAt}
-                onChange={(e) => setStartAt(e.target.value)}
+                onChange={(e) => {
+                  setStartAt(e.target.value)
+                  setDateError('')
+                }}
                 className="w-full min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2.5 text-[11px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
               />
             </div>
@@ -529,11 +551,17 @@ export default function RaidCreatePage() {
                 name="endAt"
                 type="datetime-local"
                 value={resolvedEndAt}
-                onChange={(e) => setEndAt(e.target.value)}
+                onChange={(e) => {
+                  setEndAt(e.target.value)
+                  setDateError('')
+                }}
                 className="w-full min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2.5 text-[11px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
               />
             </div>
           </div>
+          {dateError && (
+            <p className="mt-2 text-[11px] font-bold text-red-400">{dateError}</p>
+          )}
         </motion.div>
 
         {/* 섹션 3 — 장소 */}
@@ -615,11 +643,11 @@ export default function RaidCreatePage() {
           initial="hidden"
           animate="visible"
           custom={6}
-          whileTap={isValid ? { scale: 0.97 } : {}}
+          whileTap={canSubmit ? { scale: 0.97 } : {}}
           onClick={handleSubmit}
-          disabled={!isValid || createMutation.isPending}
+          disabled={!canSubmit || createMutation.isPending}
           className={`w-full py-4 rounded-2xl text-[15px] font-extrabold transition-all ${
-            isValid
+            canSubmit
               ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)]'
               : 'bg-gray-100 text-gray-300 cursor-not-allowed'
           }`}
@@ -627,41 +655,6 @@ export default function RaidCreatePage() {
           {createMutation.isPending ? (isEditMode ? '수정 중...' : '생성 중...') : isEditMode ? '클린업 수정하기 🐢' : isOfficial ? '거북이 클린업 만들기 🐢' : '클린업 만들기 🐢'}
         </motion.button>
       </div>
-
-      <AnimatePresence>
-        {showDateError && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/40 z-50"
-              onClick={() => setShowDateError(false)}
-            />
-            <div className="fixed inset-0 z-50 flex items-center justify-center px-5">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                className="w-full max-w-[320px] rounded-2xl bg-white p-6 text-center shadow-float"
-              >
-                <div className="text-4xl mb-3">⏰</div>
-                <h3 className="text-[17px] font-extrabold text-gray-900 mb-2">일정을 확인해 주세요</h3>
-                <p className="text-[13px] font-medium text-gray-400 mb-5 leading-relaxed">
-                  현재 시점보다 과거 일정으로는<br />클린업 생성이 불가합니다
-                </p>
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => setShowDateError(false)}
-                  className="w-full py-3.5 rounded-xl bg-primary-500 text-white text-[14px] font-bold"
-                >
-                  확인
-                </motion.button>
-              </motion.div>
-            </div>
-          </>
-        )}
-      </AnimatePresence>
 
       <AnimatePresence>
         {showSuccess && (

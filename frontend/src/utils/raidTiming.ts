@@ -16,6 +16,13 @@ function formatDurationMs(ms: number) {
   return `${minutes}분`
 }
 
+function toTime(value?: string | null) {
+  if (!value) return null
+
+  const time = new Date(value).getTime()
+  return Number.isNaN(time) ? null : time
+}
+
 export function getStartDiffMs(scheduledAt: string, now = Date.now()) {
   return new Date(scheduledAt).getTime() - now
 }
