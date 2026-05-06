@@ -86,6 +86,7 @@ class ChatMessageServiceTest {
     }
 
     private static Raid raid(final RaidStatus status) {
+        final OffsetDateTime now = OffsetDateTime.now();
         return Raid.builder()
                 .id(UUID.randomUUID())
                 .raidType(RaidType.CITIZEN)
@@ -93,8 +94,8 @@ class ChatMessageServiceTest {
                 .status(status)
                 .title("테스트 레이드")
                 .capacity(30)
-                .scheduledAt(OffsetDateTime.now().plusMinutes(10))
-                .endAt(OffsetDateTime.now().plusHours(2))
+                .scheduledAt(now.plusMinutes(10))
+                .endAt(status == RaidStatus.COMPLETED ? now.minusHours(7) : now.plusHours(2))
                 .build();
     }
 
