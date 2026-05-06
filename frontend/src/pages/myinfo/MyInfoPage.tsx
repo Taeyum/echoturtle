@@ -11,7 +11,7 @@ import { userApi } from '@/api/user'
 import TurtleIcon from '@/components/common/TurtleIcon'
 import { EventToggleGroup } from '@/components/notification/EventToggleGroup'
 import { WebPushToggle } from '@/components/notification/WebPushToggle'
-import { featureFlags } from '@/config/featureFlags'
+import { FEATURES } from '@/config/features'
 import { ROUTES } from '@/constants/routes'
 import { useAuthStore } from '@/stores/useAuthStore'
 import type { AdminUserSearchResponse, UserProfileResponse, UserRole } from '@/types'
@@ -271,7 +271,7 @@ export default function MyInfoPage() {
   }
 
   async function handleWebPushToggle(nextValue: boolean) {
-    if (!featureFlags.webPush) return
+    if (!FEATURES.webPush) return
 
     setPushError('')
     setPushSyncing(true)
@@ -469,7 +469,7 @@ export default function MyInfoPage() {
                 <WebPushToggle
                   checked={preference.webPushEnabled}
                   disabled={notificationDisabled}
-                  available={featureFlags.webPush}
+                  available={FEATURES.webPush}
                   error={pushError}
                   onChange={(value) => {
                     void handleWebPushToggle(value)

@@ -1,12 +1,11 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@/styles/globals.css'
+import { FEATURES } from '@/config/features'
 import App from './App'
 
 async function enableMocking() {
-  const shouldMock =
-    import.meta.env.DEV &&
-    (import.meta.env.VITE_ENABLE_PUSH === 'true' || import.meta.env.VITE_ENABLE_NOTIFICATIONS === 'true')
+  const shouldMock = import.meta.env.DEV && (FEATURES.pushSubscriptionApi || FEATURES.notifications)
 
   if (shouldMock) {
     const { worker } = await import('@/mocks/browser')
