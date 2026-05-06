@@ -1,9 +1,8 @@
 import { apiClient } from './client'
-import { uploadApi } from './upload'
 import { toPagedResponse, type PageResponse } from './mappers/pageMapper'
 import { toRaid, type RawRaidResponse } from './mappers/raidMapper'
 import { fromApiVisibility } from './mappers/visibilityMapper'
-import type { HostQrSession, Raid, HeatmapPoint, PagedResponse } from '@/types'
+import type { HostQrSession, Raid, PagedResponse } from '@/types'
 
 export interface ChatMessageListResponse {
   messages: Array<{
@@ -112,17 +111,8 @@ export const raidApi = {
 
   cancelRaid: (raidId: string) => apiClient.post<void>(`/raids/${raidId}/cancellation-requests`),
 
-  getHeatmap: (raidId: string, category = 'all') =>
-    apiClient.get<HeatmapPoint[]>(`/heatmaps/${raidId}`, { params: { category } }),
-
   getPhotos: (raidId: string) =>
     apiClient.get<ChatPhotoListResponse>(`/chat/raids/${raidId}/photos`),
-
-  uploadPhoto: (raidId: string, formData: FormData) => {
-    formData.append('raidId', raidId)
-    formData.append('raidType', 'OFFICIAL')
-    return uploadApi.upload(formData)
-  },
 
   getUserRaidDetail: (raidId: string) =>
     apiClient.get<RawRaidResponse>(`/raids/${raidId}`).then((r) => ({ ...r, data: toRaid(r.data) })),
@@ -162,12 +152,6 @@ export const raidApi = {
 
   getUserRaidPhotos: (raidId: string) =>
     apiClient.get<ChatPhotoListResponse>(`/chat/raids/${raidId}/photos`),
-
-  uploadUserRaidPhoto: (raidId: string, formData: FormData) => {
-    formData.append('raidId', raidId)
-    formData.append('raidType', 'CITIZEN')
-    return uploadApi.upload(formData)
-  },
 
   getMyRaids: (params?: { type?: 'all' | 'OFFICIAL' | 'CITIZEN'; status?: 'upcoming' | 'completed'; page?: number }): Promise<PagedResponse<Raid>> =>
     apiClient
