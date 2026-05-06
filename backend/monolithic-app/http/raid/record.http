@@ -1,0 +1,18 @@
+### =====================================================
+### Raid - 기록 / 히스토리
+### =====================================================
+
+@host = http://localhost:8080
+@raidId = 6a59f8e2-681e-4d95-a3bd-7192d7470ffd
+
+### 공식 레이드 기록 목록 - 공개
+GET {{host}}/api/v1/raid-records/official?page=0&size=20
+Accept: application/json
+
+### 시민 레이드 기록 목록 - 공개
+GET {{host}}/api/v1/raid-records/citizen?page=0&size=20
+Accept: application/json
+
+### 시민 레이드 기록 상세 - 공개
+GET {{host}}/api/v1/raid-records/citizen/{{raidId}}
+Accept: application/json

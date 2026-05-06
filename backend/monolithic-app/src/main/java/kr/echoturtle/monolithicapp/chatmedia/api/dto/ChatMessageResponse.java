@@ -13,6 +13,7 @@ import java.util.UUID;
  * @param raidId         레이드 ID
  * @param senderId       발신자 사용자 ID
  * @param senderNickname 발신자 닉네임
+ * @param senderProfileImageUrl 발신자 프로필 이미지 URL 또는 data URL
  * @param content        메시지 본문
  * @param sentAt         전송 일시
  * @since 2026-04-23
@@ -22,6 +23,7 @@ public record ChatMessageResponse(
         UUID raidId,
         UUID senderId,
         String senderNickname,
+        String senderProfileImageUrl,
         String content,
         OffsetDateTime sentAt
 ) {
@@ -33,12 +35,13 @@ public record ChatMessageResponse(
      * @return 응답 DTO
      * @since 2026-04-23
      */
-    public static ChatMessageResponse from(final ChatMessage message) {
+    public static ChatMessageResponse from(final ChatMessage message, final String senderProfileImageUrl) {
         return new ChatMessageResponse(
                 message.getId(),
                 message.getRaidId(),
                 message.getSenderId(),
                 message.getSenderNickname(),
+                senderProfileImageUrl,
                 message.getContent(),
                 OffsetDateTime.ofInstant(message.getSentAt(), ZoneOffset.UTC)
         );

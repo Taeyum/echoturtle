@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ChevronLeft, ChevronRight, Plus, Check, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Check, X, MessageCircle } from 'lucide-react'
 import { recordApi } from '@/api/record'
 import { useAuthStore } from '@/stores/useAuthStore'
 import TurtleIcon from '@/components/common/TurtleIcon'
+import ChatSheet from '@/components/modals/ChatSheet'
 import UploadSheet from '@/components/modals/UploadSheet'
 import { ApiError } from '@/types/error'
-import type { ChatPhotoResponse, CitizenRecordDetail, CitizenRecordParticipant } from '@/types'
+import type { ChatPhotoResponse, CitizenRecordDetail, CitizenRecordParticipant, Raid } from '@/types'
+import { isRaidChatClosed } from '@/utils/raidTiming'
 
 const BANNER_GRADIENTS = [
   'linear-gradient(135deg, #0F6E56 0%, #1D9E75 50%, #5DCAA5 100%)',
@@ -35,6 +37,7 @@ export default function UserRecordDetailPage() {
   const navigate = useNavigate()
   const currentUserId = useAuthStore((s) => s.user?.id ?? s.user?.userId ?? null)
   const [showUpload, setShowUpload] = useState(false)
+  const [showChat, setShowChat] = useState(false)
   const [uploadDoneToast, setUploadDoneToast] = useState(false)
   const [photoSrcMap, setPhotoSrcMap] = useState<Record<string, string>>({})
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null)
@@ -111,6 +114,27 @@ export default function UserRecordDetailPage() {
     selectedPhotoIndex !== null && selectedPhotoIndex >= 0 && selectedPhotoIndex < photos.length
       ? photos[selectedPhotoIndex]
       : null
+  const chatRaid: Raid = {
+    raidId: raid.raidId,
+    raidType: raid.raidType,
+    title: raid.title,
+    description: raid.description,
+    location: raid.location,
+    lat: raid.lat,
+    lng: raid.lng,
+    status: raid.status,
+    scheduledAt: raid.scheduledAt,
+    startedAt: null,
+    endsAt: raid.endsAt,
+    targetCount: 0,
+    participantCount: raid.participantCount,
+    collectedCount: 0,
+    uncollectedCount: 0,
+    expired: raid.expired,
+    hostUserId: raid.hostUserId,
+    hostNickname: raid.hostNickname,
+  }
+  const canOpenChat = !isRaidChatClosed(chatRaid)
 
   const openPhotoViewer = (photoIndex: number) => {
     setSelectedPhotoIndex(photoIndex)
@@ -157,6 +181,32 @@ export default function UserRecordDetailPage() {
       </header>
 
       <div className="flex-1 overflow-y-auto pb-24">
+        {canOpenChat && (
+          <motion.div
+            variants={fadeUp}
+            initial="hidden"
+            animate="visible"
+            custom={0}
+            className="px-4 pt-4"
+          >
+            <button
+              type="button"
+              onClick={() => setShowChat(true)}
+              className="flex w-full items-center justify-between rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-left shadow-card"
+            >
+              <div>
+                <p className="text-[14px] font-extrabold text-emerald-700">종료 후에도 채팅할 수 있어요</p>
+                <p className="mt-1 text-[12px] font-semibold text-emerald-600">
+                  클린업 종료 후 6시간 동안 대화를 이어갈 수 있어요.
+                </p>
+              </div>
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-emerald-600">
+                <MessageCircle size={18} />
+              </span>
+            </button>
+          </motion.div>
+        )}
+
         <motion.div
           variants={fadeUp}
           initial="hidden"
@@ -335,6 +385,7 @@ export default function UserRecordDetailPage() {
         open={showUpload}
         raidId={id!}
         allowParticipantOnly={canUpload}
+        showVisibilitySettings
         onClose={() => setShowUpload(false)}
         onSuccess={() => {
           setShowUpload(false)
@@ -342,6 +393,8 @@ export default function UserRecordDetailPage() {
           setTimeout(() => setUploadDoneToast(false), 3000)
         }}
       />
+
+      <ChatSheet open={showChat} raid={chatRaid} onClose={() => setShowChat(false)} />
 
       <AnimatePresence>
         {selectedPhoto && (

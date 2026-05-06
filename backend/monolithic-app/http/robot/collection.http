@@ -1,0 +1,23 @@
+### =====================================================
+### Robot Collection - 수거 통계 / 히트맵
+### =====================================================
+
+@host = http://localhost:8080
+@raidId = 6a59f8e2-681e-4d95-a3bd-7192d7470ffd
+
+### 오늘 수거 통계 - 공개
+GET {{host}}/api/v1/robot-collections/today-stats
+Accept: application/json
+
+### 레이드 히트맵 - 공개
+GET {{host}}/api/v1/heatmaps/{{raidId}}
+Accept: application/json
+
+### 레이드 히트맵 - bbox + date 필터
+GET {{host}}/api/v1/heatmaps/{{raidId}}?bbox=126.91,35.14,126.93,35.16&date=2026-04-25
+Accept: application/json
+
+### 레이드 히트맵 - trashType 필터
+### trashType: PLASTIC / METAL / PAPER / GLASS / ORGANIC / OTHER
+GET {{host}}/api/v1/heatmaps/{{raidId}}?trashType=PLASTIC
+Accept: application/json

@@ -64,11 +64,22 @@ cookie:
   secure: ${COOKIE_SECURE:false}
   guest-session-ttl-seconds: ${GUEST_SESSION_TTL_SECONDS:2592000}
 
+qr:
+  session:
+    ttl-minutes: ${QR_SESSION_TTL_MINUTES:30}
+    host-qr-meta-response-enabled: ${QR_HOST_QR_META_RESPONSE_ENABLED:false}
+
 # -----------------------------------------------------------------
 # app.security.* — JwtKeyProperties / KakaoOAuthProperties / GoogleOAuthProperties prefix 일치
 # (기존 최상위 `jwt.*`, `oauth.*` 구조에서 2026-04-24 Issue #28에서 정규화)
 # -----------------------------------------------------------------
 app:
+  test:
+    auth:
+      enabled: ${APP_TEST_AUTH_ENABLED:false}
+      key: ${APP_TEST_AUTH_KEY:}
+      allowed-roles: ${APP_TEST_AUTH_ALLOWED_ROLES:USER,ADMIN,SUPER_ADMIN}
+
   security:
     jwt:
       issuer: ${JWT_ISSUER:http://localhost:8080/auth}

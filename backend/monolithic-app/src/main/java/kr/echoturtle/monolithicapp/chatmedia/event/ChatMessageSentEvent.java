@@ -13,6 +13,7 @@ import java.util.UUID;
  * @param raidId         메시지가 속한 레이드 ID
  * @param senderId       발신자 사용자 ID
  * @param senderNickname 발신자 닉네임
+ * @param senderProfileImageUrl 발신자 프로필 이미지 URL 또는 data URL
  * @param content        메시지 본문
  * @param sentAt         메시지 전송 일시
  * @since 2026-04-23
@@ -22,6 +23,7 @@ public record ChatMessageSentEvent(
         UUID raidId,
         UUID senderId,
         String senderNickname,
+        String senderProfileImageUrl,
         String content,
         Instant sentAt
 ) {

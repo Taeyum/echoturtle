@@ -1,0 +1,16 @@
+### =====================================================
+### MyPage - 회원 탈퇴 / 비활성화
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+
+### 회원 탈퇴 - canonical
+DELETE {{host}}/api/v1/users/me
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+
+### 회원 탈퇴 - legacy alias
+DELETE {{host}}/users/me
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}

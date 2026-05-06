@@ -8,13 +8,14 @@ import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.event.RaidCompletedEvent;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
-import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -27,7 +28,8 @@ public class RaidAutoCompletionService {
     private final RaidRepository raidRepository;
     private final ParticipationRepository participationRepository;
     private final ApplicationEventPublisher events;
-    private final NotificationProducerPort notificationProducerPort;
+    private final MeterRegistry meterRegistry;
+    private final Clock systemClock;
 
     /**
      * @return 실제로 완료 처리됐으면 {@code true}, 이미 완료됐거나 조건 미충족이면 {@code false}
@@ -43,7 +45,7 @@ public class RaidAutoCompletionService {
         }
 
         final OffsetDateTime effectiveEndAt = raid.getEndAt();
-        if (effectiveEndAt == null || OffsetDateTime.now().isBefore(effectiveEndAt)) {
+        if (effectiveEndAt == null || OffsetDateTime.now(this.systemClock).isBefore(effectiveEndAt)) {
             return false;
         }
 
@@ -56,13 +58,13 @@ public class RaidAutoCompletionService {
                         ParticipationStatus.VERIFIED,
                         ActorState.REGISTERED
                 );
-        for (final Participation participation : verifiedParticipants) {
-            this.notificationProducerPort.createRaidEnd(raidId, participation.getUserId());
-        }
-
-        this.events.publishEvent(new RaidCompletedEvent(raidId, effectiveEndAt));
+        final List<UUID> verifiedParticipantUserIds = verifiedParticipants.stream()
+                .map(Participation::getUserId)
+                .toList();
+        this.events.publishEvent(new RaidCompletedEvent(raidId, effectiveEndAt, verifiedParticipantUserIds));
+        this.meterRegistry.counter("engagement.raid.auto_completion.service.completed").increment();
         log.info("만료된 ACTIVE 레이드 자동 완료 — raidId={}, notifiedParticipants={}",
-                raidId, verifiedParticipants.size());
+                raidId, verifiedParticipantUserIds.size());
         return true;
     }
 }

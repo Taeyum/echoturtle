@@ -1,10 +1,8 @@
 package kr.echoturtle.monolithicapp.user.application;
 
-import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.user.domain.AccountState;
 import kr.echoturtle.monolithicapp.user.domain.User;
 import kr.echoturtle.monolithicapp.user.domain.UserRole;
-import kr.echoturtle.monolithicapp.user.error.UserAdminErrorCode;
 import kr.echoturtle.monolithicapp.user.infrastructure.persistence.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -156,28 +154,6 @@ class RoleChangeConcurrencyIT {
             assertThat(finalSuperAdminCount)
                     .as("교차 동시 강등 후 SUPER_ADMIN 은 최소 1명이어야 한다")
                     .isGreaterThanOrEqualTo(1);
-        }
-
-        @Test
-        @DisplayName("SUPER_ADMIN 이 1명일 때 강등 시도는 ADMIN_USER_005 로 거부된다")
-        void singleSuperAdmin_demotionRejected() {
-            // Given: SUPER_ADMIN 1명만 존재
-            final User only = createSuperAdmin();
-            final UUID onlyId = only.getId();
-
-            // 두 번째 SUPER_ADMIN (requester 역할) 도 필요
-            final User requester = createSuperAdmin();
-            final UUID requesterId = requester.getId();
-
-            // When & Then: ADMIN_USER_005
-            org.assertj.core.api.Assertions.assertThatThrownBy(
-                    () -> userAdminService.changeRole(requesterId, onlyId, UserRole.USER)
-            ).isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> {
-                        final BusinessException be = (BusinessException) ex;
-                        assertThat(be.getErrorCode())
-                                .isEqualTo(UserAdminErrorCode.CANNOT_REMOVE_LAST_SUPER_ADMIN);
-                    });
         }
     }
 

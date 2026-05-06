@@ -1,0 +1,70 @@
+### =====================================================
+### Auth - OAuth, refresh, logout, guest claim
+### Base: /api/v1/auth
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@refreshToken = REPLACE_WITH_REFRESH_TOKEN
+@guestSession = REPLACE_WITH_OPAQUE_GUEST_COOKIE
+@oauthProvider = google
+@googleClientId = 674533475095-jco98tkn59337nklji0hhm7br7fvnd83.apps.googleusercontent.com
+@googleRedirectUri = http://localhost:8080/login/oauth2/code/google
+@googleRedirectUriEncoded = http%3A%2F%2Flocalhost%3A8080%2Flogin%2Foauth2%2Fcode%2Fgoogle
+@googleAuthorizationCode = REPLACE_WITH_GOOGLE_AUTH_CODE
+
+### Google authorization code 요청 URL
+### 브라우저에서 열고 로그인한 뒤, redirect 주소의 code 값을 googleAuthorizationCode에 넣는다.
+GET https://accounts.google.com/o/oauth2/v2/auth?client_id={{googleClientId}}&redirect_uri={{googleRedirectUriEncoded}}&response_type=code&scope=openid%20email%20profile&prompt=consent
+Accept: text/html
+
+### OAuth callback - provider 변수 사용
+POST {{host}}/api/v1/auth/oauth/{{oauthProvider}}/callback
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "authorizationCode": "REPLACE_WITH_AUTHORIZATION_CODE",
+  "redirectUri": "http://localhost:3000/oauth/google/callback",
+  "deviceId": "web-chrome-1"
+}
+
+### OAuth callback - Google
+POST {{host}}/api/v1/auth/oauth/google/callback
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "authorizationCode": "{{googleAuthorizationCode}}",
+  "redirectUri": "{{googleRedirectUri}}",
+  "deviceId": "web-chrome-1"
+}
+
+### OAuth callback - Naver
+POST {{host}}/api/v1/auth/oauth/naver/callback
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "authorizationCode": "REPLACE_WITH_NAVER_AUTHORIZATION_CODE",
+  "redirectUri": "http://localhost:3000/oauth/naver/callback",
+  "deviceId": "web-chrome-1"
+}
+
+### Access token refresh - refresh token은 body가 아니라 REFRESH_TOKEN cookie로 전달
+POST {{host}}/api/v1/auth/token/refresh
+Origin: {{origin}}
+Cookie: REFRESH_TOKEN={{refreshToken}}
+Accept: application/json
+
+### Logout - canonical refresh token 삭제
+DELETE {{host}}/api/v1/auth/token/refresh
+Origin: {{origin}}
+Cookie: REFRESH_TOKEN={{refreshToken}}
+
+### Guest claim - 로그인 사용자에게 guest 활동 이관
+POST {{host}}/api/v1/auth/guest/claim
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Cookie: GUEST_SESSION={{guestSession}}
+Accept: application/json

@@ -10,6 +10,7 @@ import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import kr.echoturtle.monolithicapp.engagement.dto.CreateRaidRequest;
 import kr.echoturtle.monolithicapp.engagement.dto.CitizenRecordDetailResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionMetaResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.RaidResponse;
@@ -23,12 +24,14 @@ import kr.echoturtle.monolithicapp.user.application.UserService;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.HashMap;
@@ -64,28 +67,35 @@ public class RaidLifecycleService {
     private final UuidV7Generator uuidV7Generator;
     private final ApplicationEventPublisher events;
     private final NotificationProducerPort notificationProducerPort;
-    private final RaidAutoCompletionService raidAutoCompletionService;
     private final UserService userService;
+    private final QrTokenHasher qrTokenHasher;
+    private final Clock systemClock;
+    private final RaidAuthorization raidAuthorization;
+
+    @Value("${qr.session.ttl-minutes:30}")
+    private long qrSessionTtlMinutes;
+
+    @Value("${qr.session.host-qr-meta-response-enabled:false}")
+    private boolean hostQrMetaResponseEnabled;
 
     /**
      * 레이드 ID로 단건을 조회한다.
      *
      * @param raidId 레이드 ID
-     * @return 레이드 응답 DTO (현재 참여자 수 포함)
-     * @throws BusinessException 레이드를 찾을 수 없는 경우 (ENG_001)
+     * @return 레이드 응답 DTO (현재 참여자 수 및 만료 여부 포함)
+     * @throws BusinessException 레이드를 찾을 수 없는 경우 (ENG_001), 만료된 레이드인 경우 (ENG_015)
      * @since 2026-04-23
      */
-    @Transactional
     public RaidResponse findById(final UUID raidId) {
         Objects.requireNonNull(raidId, "raidId must not be null");
-        this.raidAutoCompletionService.completeExpiredActiveRaid(raidId);
         final Raid raid = this.raidRepository.findById(raidId)
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
-        if (raid.isExpiredAt(OffsetDateTime.now())) {
-            throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (raid.isExpiredAt(now)) {
+            throw new BusinessException(EngagementErrorCode.RAID_EXPIRED);
         }
         final long count = this.singleCount(raidId);
-        return RaidResponse.from(raid, (int) count, this.resolveNickname(raid.getCreatorId()));
+        return RaidResponse.from(raid, (int) count, this.resolveNickname(raid.getCreatorId()), now);
     }
 
     /**
@@ -137,17 +147,13 @@ public class RaidLifecycleService {
      * @return 레이드 페이지 응답
      * @since 2026-04-23
      */
-    @Transactional
     public PageResponse<RaidResponse> findByType(final RaidType type, final Pageable pageable) {
         Objects.requireNonNull(type, "type must not be null");
-        Page<Raid> page = this.raidRepository.findByRaidType(type, pageable);
-        page.getContent().stream()
-                .map(Raid::getId)
-                .forEach(this.raidAutoCompletionService::completeExpiredActiveRaid);
-        page = this.raidRepository.findByRaidType(type, pageable);
+        final Page<Raid> page = this.raidRepository.findByRaidType(type, pageable);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         final Map<UUID, Long> counts = this.batchCount(page);
         final Map<UUID, String> nicknames = this.resolveNicknames(page);
-        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId())));
+        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId()), now));
     }
 
     /**
@@ -163,9 +169,10 @@ public class RaidLifecycleService {
     public PageResponse<RaidResponse> findCompletedByType(final RaidType type, final Pageable pageable) {
         Objects.requireNonNull(type, "type must not be null");
         final Page<Raid> page = this.raidRepository.findByRaidTypeAndStatus(type, RaidStatus.COMPLETED, pageable);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         final Map<UUID, Long> counts = this.batchCount(page);
         final Map<UUID, String> nicknames = this.resolveNicknames(page);
-        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId())));
+        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId()), now));
     }
 
     /**
@@ -178,38 +185,42 @@ public class RaidLifecycleService {
      * @return 시민 레이드 페이지 응답
      * @since 2026-04-23
      */
-    @Transactional
     public PageResponse<RaidResponse> findMyRaids(final UUID creatorId, final Pageable pageable) {
         Objects.requireNonNull(creatorId, "creatorId must not be null");
-        Page<Raid> page = this.raidRepository.findByCreatorIdAndRaidType(creatorId, RaidType.CITIZEN, pageable);
-        page.getContent().stream()
-                .map(Raid::getId)
-                .forEach(this.raidAutoCompletionService::completeExpiredActiveRaid);
-        page = this.raidRepository.findByCreatorIdAndRaidType(creatorId, RaidType.CITIZEN, pageable);
+        final Page<Raid> page = this.raidRepository.findByCreatorIdAndRaidType(creatorId, RaidType.CITIZEN, pageable);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         final Map<UUID, Long> counts = this.batchCount(page);
         final Map<UUID, String> nicknames = this.resolveNicknames(page);
-        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId())));
+        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId()), now));
     }
 
     /**
-     * Host가 현재 활성 QR 세션을 조회한다.
+     * 호스트가 현재 활성 QR 세션 메타데이터를 조회한다.
      *
-     * @param raidId  raid id
-     * @param actorId host user id
-     * @return host QR session response
-     * @since 2026-04-29
+     * <p>권한 검증은 {@link RaidAuthorization}이 정책 단일 진입점으로 평가한다.
+     * raid 미존재 → 404, 정책 위반 → 403 으로 자연 분리된다.</p>
+     *
+     * @param raidId 레이드 ID
+     * @param actor  controller adapter 에서 변환한 RaidActor
+     * @return host QR 세션 메타데이터 응답
+     * @throws BusinessException 미존재(ENG_001), 권한 없음(ENG_003),
+     *                            QR 세션 없음(ENG_016)
+     * @since 2026-04-30
      */
     @Transactional
-    public HostQrSessionResponse getHostQrSession(final UUID raidId, final UUID actorId) {
+    public HostQrSessionMetaResponse getHostQrSession(final UUID raidId, final RaidActor actor) {
         Objects.requireNonNull(raidId, "raidId must not be null");
-        Objects.requireNonNull(actorId, "actorId must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
 
-        this.raidAutoCompletionService.completeExpiredActiveRaid(raidId);
-        final Raid raid = this.requireManagedRaid(raidId, actorId);
-        if (raid.getStatus() != RaidStatus.ACTIVE || raid.getActiveQrToken() == null) {
+        final Raid raid = this.requireManagedRaid(raidId, actor);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (raid.getStatus() != RaidStatus.ACTIVE) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_ACTIVE_FOR_QR);
         }
-        return HostQrSessionResponse.from(raid);
+        if (!raid.hasUsableActiveQrSessionAt(now) || !this.hostQrMetaResponseEnabled) {
+            throw new BusinessException(EngagementErrorCode.HOST_QR_RELOAD_REQUIRED);
+        }
+        return this.toHostQrSessionMetaResponse(raid);
     }
 
     /**
@@ -242,7 +253,7 @@ public class RaidLifecycleService {
                 .build();
         this.raidRepository.save(raid);
         log.info("시민 레이드 생성 — raidId={}, creatorId={}", raid.getId(), creatorId);
-        return RaidResponse.from(raid, 0, this.resolveNickname(creatorId));
+        return RaidResponse.from(raid, 0, this.resolveNickname(creatorId), OffsetDateTime.now(this.systemClock));
     }
 
     /**
@@ -275,66 +286,68 @@ public class RaidLifecycleService {
                 .build();
         this.raidRepository.save(raid);
         log.info("공식 레이드 생성 — raidId={}, creatorId={}", raid.getId(), creatorId);
-        return RaidResponse.from(raid, 0, this.resolveNickname(creatorId));
+        return RaidResponse.from(raid, 0, this.resolveNickname(creatorId), OffsetDateTime.now(this.systemClock));
     }
 
     /**
      * 시민 레이드 정보를 수정한다 — creator 본인만 가능하다.
      *
-     * @param raidId  레이드 ID
-     * @param actorId 수정 요청자 ID
-     * @param req     수정 요청 DTO (null 필드는 변경 없음)
+     * <p>권한 검증은 {@link RaidAuthorization}이 정책 단일 진입점으로 평가한다.
+     * CITIZEN 레이드 유형 제약은 권한 검증 통과 후 도메인 의미로 추가 확인한다.</p>
+     *
+     * @param raidId 레이드 ID
+     * @param actor  controller adapter 에서 변환한 RaidActor
+     * @param req    수정 요청 DTO (null 필드는 변경 없음)
      * @return 수정된 레이드 응답 DTO
      * @throws BusinessException 레이드 미존재 (ENG_001) 또는 권한 없음 (ENG_003)
      * @since 2026-04-23
      */
     @Transactional
-    public RaidResponse updateCitizenRaid(final UUID raidId, final UUID actorId, final UpdateRaidRequest req) {
+    public RaidResponse updateRaid(final UUID raidId, final RaidActor actor, final UpdateRaidRequest req) {
         Objects.requireNonNull(raidId, "raidId must not be null");
-        Objects.requireNonNull(actorId, "actorId must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
         Objects.requireNonNull(req, "req must not be null");
 
-        final Raid raid = this.raidRepository.findById(raidId)
-                .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
-        if (!actorId.equals(raid.getCreatorId())) {
-            throw new BusinessException(EngagementErrorCode.FORBIDDEN);
-        }
-        if (raid.getRaidType() != RaidType.CITIZEN) {
-            throw new BusinessException(EngagementErrorCode.FORBIDDEN);
-        }
+        final Raid raid = this.requireManagedRaid(raidId, actor);
         validateScheduleWindow(req.scheduledAt(), req.endAt());
         raid.updateCitizenInfo(
                 req.title(), req.description(), req.locationName(),
                 req.locationLat(), req.locationLng(), req.capacity(), req.scheduledAt(), req.endAt());
-        log.info("시민 레이드 수정 — raidId={}, actorId={}", raidId, actorId);
+        log.info("레이드 수정 — raidId={}, actorId={}, raidType={}", raidId, actor.userId(), raid.getRaidType());
         final long count = this.singleCount(raidId);
-        return RaidResponse.from(raid, (int) count, this.resolveNickname(raid.getCreatorId()));
+        return RaidResponse.from(raid, (int) count, this.resolveNickname(raid.getCreatorId()), OffsetDateTime.now(this.systemClock));
     }
 
     /**
-     * Host가 cleanup을 시작하고 첫 QR 토큰을 발급한다.
+     * 호스트가 cleanup 을 시작하고 첫 active QR 토큰을 발급한다.
      *
-     * @param raidId  raid id
-     * @param actorId host user id
-     * @return active QR session response
-     * @since 2026-04-29
+     * <p>권한 검증은 {@link RaidAuthorization}이 정책 단일 진입점으로 평가한다.</p>
+     *
+     * @param raidId 레이드 ID
+     * @param actor  controller adapter 에서 변환한 RaidActor
+     * @return 발급된 active QR 세션 응답 (raw token 포함)
+     * @throws BusinessException 미존재(ENG_001), 권한 없음(ENG_003),
+     *                            활성화 시점 아님(ENG_013), 상태 전이 불가(ENG_002)
+     * @since 2026-04-30
      */
     @Transactional
-    public HostQrSessionResponse activateRaid(final UUID raidId, final UUID actorId) {
+    public HostQrSessionResponse activateRaid(final UUID raidId, final RaidActor actor) {
         Objects.requireNonNull(raidId, "raidId must not be null");
-        Objects.requireNonNull(actorId, "actorId must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
 
-        final Raid raid = this.requireManagedRaidForUpdate(raidId, actorId);
-        final OffsetDateTime now = OffsetDateTime.now();
+        final Raid raid = this.requireManagedRaidForUpdate(raidId, actor);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         if (raid.isExpiredAt(now)) {
-            throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
+            throw new BusinessException(EngagementErrorCode.RAID_EXPIRED);
         }
         if (!raid.canActivateAt(now)) {
             throw new BusinessException(EngagementErrorCode.ACTIVATION_NOT_READY);
         }
+        final String rawToken = this.qrTokenHasher.generateRawToken();
+        final OffsetDateTime expiresAt = now.plusMinutes(this.qrSessionTtlMinutes);
         try {
             raid.activate(now);
-            raid.issueActiveQrToken(this.uuidV7Generator.next().toString(), now);
+            raid.issueActiveQrTokenHash(this.qrTokenHasher.hash(rawToken), now, expiresAt);
         } catch (IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
@@ -352,55 +365,58 @@ public class RaidLifecycleService {
         }
 
         log.info("raid activated and start notifications created: raidId={}, actorId={}, notifiedParticipants={}",
-                raidId, actorId, notifiedParticipants);
-        return HostQrSessionResponse.from(raid);
+                raidId, actor.userId(), notifiedParticipants);
+        return this.toHostQrSessionResponse(raid, rawToken);
     }
 
     /**
-     * Host가 진행 중 cleanup의 QR 토큰을 재발급한다.
+     * 호스트가 진행 중 cleanup 의 QR 토큰을 재발급한다.
      *
-     * @param raidId  raid id
-     * @param actorId host user id
-     * @return refreshed QR session response
-     * @since 2026-04-29
+     * <p>권한 검증은 {@link RaidAuthorization}이 정책 단일 진입점으로 평가한다.</p>
+     *
+     * @param raidId 레이드 ID
+     * @param actor  controller adapter 에서 변환한 RaidActor
+     * @return 재발급된 active QR 세션 응답 (raw token 포함)
+     * @throws BusinessException 미존재(ENG_001), 권한 없음(ENG_003), ACTIVE 상태 아님(ENG_009)
+     * @since 2026-04-30
      */
     @Transactional
-    public HostQrSessionResponse reissueActiveQrToken(final UUID raidId, final UUID actorId) {
+    public HostQrSessionResponse reissueActiveQrToken(final UUID raidId, final RaidActor actor) {
         Objects.requireNonNull(raidId, "raidId must not be null");
-        Objects.requireNonNull(actorId, "actorId must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
 
-        final Raid raid = this.requireManagedRaidForUpdate(raidId, actorId);
-        final OffsetDateTime now = OffsetDateTime.now();
+        final Raid raid = this.requireManagedRaidForUpdate(raidId, actor);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        final String rawToken = this.qrTokenHasher.generateRawToken();
+        final OffsetDateTime expiresAt = now.plusMinutes(this.qrSessionTtlMinutes);
         try {
-            raid.issueActiveQrToken(this.uuidV7Generator.next().toString(), now);
+            raid.issueActiveQrTokenHash(this.qrTokenHasher.hash(rawToken), now, expiresAt);
         } catch (IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_ACTIVE_FOR_QR, e);
         }
-        return HostQrSessionResponse.from(raid);
+        return this.toHostQrSessionResponse(raid, rawToken);
     }
 
     /**
-     * 레이드를 취소한다.
+     * 레이드를 취소한다 — CITIZEN 은 creator, OFFICIAL 은 creator 또는 RAID_MANAGER 만 가능하다.
      *
-     * <p>CITIZEN 레이드는 creator 본인만 취소할 수 있다.
-     * OFFICIAL 레이드의 권한 검증은 Controller 레이어의 {@code @PreAuthorize}에서 수행한다.</p>
+     * <p>권한 검증은 {@link RaidAuthorization}이 정책 단일 진입점으로 평가한다.
+     * 컨트롤러 {@code @PreAuthorize}는 인증 + Guest 차단까지만 책임지고, raid type 별
+     * 정책은 본 service 가 helper 빈으로 위임한다.</p>
      *
-     * @param raidId  레이드 ID
-     * @param actorId 취소 요청자 ID
-     * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003), 상태 전이 불가 (ENG_002)
-     * @since 2026-04-23
+     * @param raidId 레이드 ID
+     * @param actor  controller adapter 에서 변환한 RaidActor
+     * @throws BusinessException 미존재(ENG_001), 권한 없음(ENG_003),
+     *                            취소 마감 경과(ENG_014)
+     * @since 2026-04-30
      */
     @Transactional
-    public void cancelRaid(final UUID raidId, final UUID actorId) {
+    public void cancelRaid(final UUID raidId, final RaidActor actor) {
         Objects.requireNonNull(raidId, "raidId must not be null");
-        Objects.requireNonNull(actorId, "actorId must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
 
-        final Raid raid = this.raidRepository.findById(raidId)
-                .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
-        if (!actorId.equals(raid.getCreatorId())) {
-            throw new BusinessException(EngagementErrorCode.FORBIDDEN);
-        }
-        final OffsetDateTime now = OffsetDateTime.now();
+        final Raid raid = this.requireManagedRaid(raidId, actor);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         if (!raid.canCancelAt(now)) {
             throw new BusinessException(EngagementErrorCode.CANCELLATION_DEADLINE_PASSED);
         }
@@ -416,27 +432,27 @@ public class RaidLifecycleService {
         for (final Participation participation : participantsToNotify) {
             this.notificationProducerPort.createRaidCancelled(raidId, participation.getUserId());
         }
-        log.info("레이드 취소 — raidId={}, actorId={}", raidId, actorId);
+        log.info("레이드 취소 — raidId={}, actorId={}", raidId, actor.userId());
     }
 
     /**
      * 레이드를 완료 처리하고 {@link RaidCompletedEvent}를 발행한다.
      *
-     * <p>레이드 종료 시점에 검증 참여자에게 알림을 보낸다.
-     * 알림 생성은 현재 트랜잭션 안에서 수행되므로 트랜잭션 rollback 시 알림 row도 함께 rollback된다.</p>
+     * <p>권한 검증은 {@link RaidAuthorization}이 정책 단일 진입점으로 평가한다.
+     * 알림 생성은 현재 트랜잭션 안에서 수행되므로 트랜잭션 rollback 시 알림 row 도 함께 rollback 된다.</p>
      *
-     * @param raidId  레이드 ID
-     * @param actorId 완료 요청자 ID
-     * @throws BusinessException 레이드 미존재 (ENG_001) 또는 상태 전이 불가 (ENG_002)
-     * @since 2026-04-23
+     * @param raidId 레이드 ID
+     * @param actor  controller adapter 에서 변환한 RaidActor
+     * @throws BusinessException 미존재(ENG_001), 권한 없음(ENG_003), 상태 전이 불가(ENG_002)
+     * @since 2026-04-30
      */
     @Transactional
-    public void completeRaid(final UUID raidId, final UUID actorId) {
+    public void completeRaid(final UUID raidId, final RaidActor actor) {
         Objects.requireNonNull(raidId, "raidId must not be null");
-        Objects.requireNonNull(actorId, "actorId must not be null");
+        Objects.requireNonNull(actor, "actor must not be null");
 
-        final Raid raid = this.requireManagedRaidForUpdate(raidId, actorId);
-        final OffsetDateTime now = OffsetDateTime.now();
+        final Raid raid = this.requireManagedRaidForUpdate(raidId, actor);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         try {
             raid.complete(now);
             raid.clearActiveQrToken();
@@ -446,13 +462,12 @@ public class RaidLifecycleService {
 
         final List<Participation> verifiedParticipants = this.participationRepository
                 .findByRaidIdAndStatusAndActorStateAtCreation(raidId, ParticipationStatus.VERIFIED, ActorState.REGISTERED);
-        for (final Participation p : verifiedParticipants) {
-            this.notificationProducerPort.createRaidEnd(raidId, p.getUserId());
-        }
-
-        this.events.publishEvent(new RaidCompletedEvent(raidId, now));
+        final List<UUID> verifiedParticipantUserIds = verifiedParticipants.stream()
+                .map(Participation::getUserId)
+                .toList();
+        this.events.publishEvent(new RaidCompletedEvent(raidId, now, verifiedParticipantUserIds));
         log.info("레이드 완료 처리 — raidId={}, actorId={}, 알림 대상자={}",
-                raidId, actorId, verifiedParticipants.size());
+                raidId, actor.userId(), verifiedParticipantUserIds.size());
     }
 
     /**
@@ -492,22 +507,61 @@ public class RaidLifecycleService {
         return this.participationRepository.countByRaidIdAndStatusIn(raidId, ACTIVE_STATUSES);
     }
 
-    private Raid requireManagedRaid(final UUID raidId, final UUID actorId) {
+    /**
+     * 호스트 관리 행위를 위한 raid 를 조회하고 권한을 검증한다 (read-only).
+     *
+     * <p>raid 미존재 → {@code RAID_NOT_FOUND}(404), 정책 위반 → {@code FORBIDDEN}(403).
+     * OFFICIAL 레이드의 RAID_MANAGER 분기는 {@link RaidAuthorization}이 캡슐화한다.</p>
+     *
+     * @param raidId 레이드 ID
+     * @param actor  controller adapter 에서 변환한 RaidActor
+     * @return 권한 검증을 통과한 레이드
+     * @throws BusinessException 미존재(ENG_001) / 권한 없음(ENG_003)
+     * @since 2026-04-30
+     */
+    private Raid requireManagedRaid(final UUID raidId, final RaidActor actor) {
         final Raid raid = this.raidRepository.findById(raidId)
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
-        if (!actorId.equals(raid.getCreatorId())) {
-            throw new BusinessException(EngagementErrorCode.FORBIDDEN);
-        }
+        this.raidAuthorization.requireManage(raid, actor);
         return raid;
     }
 
-    private Raid requireManagedRaidForUpdate(final UUID raidId, final UUID actorId) {
+    /**
+     * 호스트 관리 행위를 위한 raid 를 비관락(FOR UPDATE)으로 조회하고 권한을 검증한다.
+     *
+     * <p>lock 획득 순서는 ID 오름차순(deadlock 방지).
+     * raid 미존재 → {@code RAID_NOT_FOUND}(404), 정책 위반 → {@code FORBIDDEN}(403).</p>
+     *
+     * @param raidId 레이드 ID
+     * @param actor  controller adapter 에서 변환한 RaidActor
+     * @return 권한 검증을 통과한 레이드 (FOR UPDATE 락 획득 상태)
+     * @throws BusinessException 미존재(ENG_001) / 권한 없음(ENG_003)
+     * @since 2026-04-30
+     */
+    private Raid requireManagedRaidForUpdate(final UUID raidId, final RaidActor actor) {
         final Raid raid = this.raidRepository.findByIdForUpdate(raidId)
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
-        if (!actorId.equals(raid.getCreatorId())) {
-            throw new BusinessException(EngagementErrorCode.FORBIDDEN);
-        }
+        this.raidAuthorization.requireManage(raid, actor);
         return raid;
+    }
+
+    private HostQrSessionResponse toHostQrSessionResponse(final Raid raid, final String rawToken) {
+        return new HostQrSessionResponse(
+                raid.getId(),
+                raid.getStatus().name(),
+                rawToken,
+                raid.getActiveQrIssuedAt(),
+                raid.getActiveQrExpiresAt()
+        );
+    }
+
+    private HostQrSessionMetaResponse toHostQrSessionMetaResponse(final Raid raid) {
+        return new HostQrSessionMetaResponse(
+                raid.getId(),
+                raid.getStatus().name(),
+                raid.getActiveQrIssuedAt(),
+                raid.getActiveQrExpiresAt()
+        );
     }
 
     private void validateScheduleWindow(final OffsetDateTime scheduledAt, final OffsetDateTime endAt) {

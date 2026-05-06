@@ -22,6 +22,8 @@ import static org.hamcrest.Matchers.nullValue;
  */
 class NotificationControllerTest extends AbstractRestAssuredIntegrationTest {
 
+    private static final String ALLOWED_ORIGIN = "http://localhost:5173";
+
     @Autowired
     private NotificationContractTestFixtures fixtures;
 
@@ -171,6 +173,7 @@ class NotificationControllerTest extends AbstractRestAssuredIntegrationTest {
 
             given()
                     .header("Authorization", "Bearer " + token)
+                    .header("Origin", ALLOWED_ORIGIN)
                     .accept(ContentType.JSON)
             .when()
                     .post("/api/v1/notifications/{id}/read", notificationId)
@@ -188,6 +191,7 @@ class NotificationControllerTest extends AbstractRestAssuredIntegrationTest {
 
             given()
                     .header("Authorization", "Bearer " + token)
+                    .header("Origin", ALLOWED_ORIGIN)
             .when()
                     .post("/api/v1/notifications/{id}/read", notificationId)
             .then()
@@ -195,6 +199,7 @@ class NotificationControllerTest extends AbstractRestAssuredIntegrationTest {
 
             given()
                     .header("Authorization", "Bearer " + token)
+                    .header("Origin", ALLOWED_ORIGIN)
                     .accept(ContentType.JSON)
             .when()
                     .post("/api/v1/notifications/{id}/read", notificationId)
@@ -215,6 +220,7 @@ class NotificationControllerTest extends AbstractRestAssuredIntegrationTest {
 
             given()
                     .header("Authorization", "Bearer " + token)
+                    .header("Origin", ALLOWED_ORIGIN)
                     .accept(ContentType.JSON)
             .when()
                     .post("/api/v1/notifications/read-all")

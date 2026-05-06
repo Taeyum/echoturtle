@@ -1,10 +1,13 @@
 import type { TurtleStage } from '@/types'
 
 export const TURTLE_STAGES: Record<TurtleStage, { label: string; emoji: string; minLevel: number }> = {
-  egg: { label: '알', emoji: 'egg', minLevel: 1 },
-  baby: { label: '새끼 거북이', emoji: 'turtle', minLevel: 2 },
-  adult: { label: '바다 수호자', emoji: 'turtle', minLevel: 3 },
-  legend: { label: '전설의 거북이', emoji: 'turtle', minLevel: 7 },
+  lv1: { label: '알', emoji: 'egg', minLevel: 1 },
+  lv2: { label: '새끼 거북이', emoji: 'turtle', minLevel: 2 },
+  lv3: { label: '바다 수호자', emoji: 'turtle', minLevel: 3 },
+  lv4: { label: '바다 수호자', emoji: 'turtle', minLevel: 4 },
+  lv5: { label: '바다의 영웅', emoji: 'turtle', minLevel: 5 },
+  lv6: { label: '바다의 영웅', emoji: 'turtle', minLevel: 6 },
+  lv7: { label: '전설의 거북이', emoji: 'turtle', minLevel: 7 },
 }
 
 export const LEVEL_NAMES: Record<number, string> = {

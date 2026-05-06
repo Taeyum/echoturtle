@@ -1,0 +1,75 @@
+### =====================================================
+### Admin - 사용자 관리 API
+### Base: /api/v1/admin/users
+###
+### 준비:
+### 1. auth/auth-test.local.http 또는 auth/auth-test.example.http에서 USER 토큰을 발급한다.
+###    - 응답 핸들러가 userAccessToken 또는 accessToken을 저장한다.
+### 2. 같은 파일에서 SUPER_ADMIN 토큰을 발급한다.
+###    - 응답 핸들러가 superAdminAccessToken을 저장한다.
+###
+### 로컬 mock SUPER_ADMIN:
+### 00000000-0000-7000-8000-000000000104 / test.superadmin@example.com
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@targetEmail = test.member@example.com
+@targetUserId = 00000000-0000-7000-8000-000000000105
+
+### 사용자 검색 - SUPER_ADMIN 성공
+GET {{host}}/api/v1/admin/users/search?email={{targetEmail}}
+Authorization: Bearer {{superAdminAccessToken}}
+Accept: application/json
+
+> {%
+    client.test("SUPER_ADMIN can search user by email", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.id !== undefined, "id is required");
+        client.assert(response.body.email !== undefined, "email is required");
+        client.assert(response.body.role !== undefined, "role is required");
+        client.assert(Array.isArray(response.body.availableRoles), "availableRoles must be an array");
+    });
+%}
+
+### 사용자 검색 - USER 권한 거부
+GET {{host}}/api/v1/admin/users/search?email={{targetEmail}}
+Authorization: Bearer {{userAccessToken}}
+Accept: application/json
+
+> {%
+    client.test("USER cannot search admin user API", function () {
+        client.assert(response.status === 403, "Expected status 403");
+    });
+%}
+
+### 사용자 검색 - 토큰 없음
+GET {{host}}/api/v1/admin/users/search?email={{targetEmail}}
+Accept: application/json
+
+> {%
+    client.test("Missing token cannot search admin user API", function () {
+        client.assert(response.status === 401, "Expected status 401");
+    });
+%}
+
+### 사용자 role 변경 - SUPER_ADMIN 전용
+### 주의: 실제 사용자 권한이 변경된다. 테스트용 사용자에만 실행한다.
+PATCH {{host}}/api/v1/admin/users/{{targetUserId}}/role
+Origin: {{origin}}
+Authorization: Bearer {{superAdminAccessToken}}
+Content-Type: application/json
+
+{
+  "newRole": "ADMIN"
+}
+
+### 사용자 role 원복 - SUPER_ADMIN 전용
+PATCH {{host}}/api/v1/admin/users/{{targetUserId}}/role
+Origin: {{origin}}
+Authorization: Bearer {{superAdminAccessToken}}
+Content-Type: application/json
+
+{
+  "newRole": "USER"
+}

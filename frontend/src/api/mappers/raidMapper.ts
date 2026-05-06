@@ -23,6 +23,7 @@ export interface RawRaidResponse {
   startAt?: string
   endAt?: string
   cancelledAt?: string
+  expired: boolean
   creatorId?: string
   creatorNickname?: string | null
   participants?: Array<{
@@ -62,6 +63,7 @@ export function toRaid(raw: RawRaidResponse): Raid {
     participantCount: toSafeNumber(raw.currentParticipants),
     collectedCount: 0,
     uncollectedCount: 0,
+    expired: raw.expired,
     hostUserId: raw.creatorId ?? undefined,
     hostNickname: raw.creatorNickname ?? undefined,
   }
@@ -78,7 +80,9 @@ export function toCitizenRecordDetail(raw: RawRaidResponse): CitizenRecordDetail
     lng: raw.locationLng ?? 0,
     status: raw.status,
     scheduledAt: raw.scheduledAt,
+    endsAt: raw.endAt ?? null,
     participantCount: toSafeNumber(raw.currentParticipants),
+    expired: raw.expired,
     hostUserId: raw.creatorId ?? undefined,
     hostNickname: raw.creatorNickname ?? undefined,
     participants: raw.participants ?? [],
@@ -104,6 +108,8 @@ export function toCurrentRaid(raw: HomeActiveResponse['activeRaid']): Raid | nul
     participantCount: toSafeNumber(raw.verifiedParticipants),
     collectedCount: 0,
     uncollectedCount: 0,
+    // HomeActiveResponse 는 활성 raid 만 반환하므로 server SoT 상 expired=false
+    expired: false,
   }
 }
 

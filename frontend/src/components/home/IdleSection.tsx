@@ -1,4 +1,4 @@
-import TurtleIcon from '@/components/common/TurtleIcon'
+import turtleDefaultImage from '@/assets/turtle_default.png'
 
 export default function IdleSection() {
   return (
@@ -6,7 +6,7 @@ export default function IdleSection() {
       <div className="mb-4 flex animate-float items-center justify-center gap-1">
         <div className="rounded-[24px] border border-white/45 bg-white/55 px-4 py-3 shadow-[0_12px_28px_rgba(14,165,233,0.12)]">
           <div className="flex items-center gap-1">
-            <TurtleIcon size={56} />
+            <img src={turtleDefaultImage} alt="거북이" className="h-[56px] w-[56px] object-contain" />
             <span className="text-4xl">💤</span>
           </div>
         </div>

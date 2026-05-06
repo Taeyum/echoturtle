@@ -19,6 +19,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -68,10 +69,11 @@ public class ChatMessageService {
         Objects.requireNonNull(senderId, "senderId는 필수입니다");
         Objects.requireNonNull(content, "content는 필수입니다");
 
-        validateRaidIsActive(raidId);
+        validateRaidAllowsChat(raidId);
 
         final UserResponse sender = this.userService.findById(senderId);
         final String nickname = resolveNickname(sender);
+        final String profileImageUrl = sender.profileImageUrl();
 
         final String messageId = this.uuidV7Generator.next().toString();
         final ChatMessage message = ChatMessage.create(messageId, raidId, senderId, nickname, content);
@@ -82,12 +84,13 @@ public class ChatMessageService {
                 saved.getRaidId(),
                 saved.getSenderId(),
                 saved.getSenderNickname(),
+                profileImageUrl,
                 saved.getContent(),
                 saved.getSentAt()
         ));
 
         log.debug("채팅 메시지 전송 완료 — messageId={}, raidId={}, senderId={}", saved.getId(), raidId, senderId);
-        return ChatMessageResponse.from(saved);
+        return ChatMessageResponse.from(saved, profileImageUrl);
     }
 
     /**
@@ -121,7 +124,10 @@ public class ChatMessageService {
         }
 
         final List<ChatMessageResponse> responses = rawMessages.stream()
-                .map(ChatMessageResponse::from)
+                .map(message -> ChatMessageResponse.from(
+                        message,
+                        this.userService.findById(message.getSenderId()).profileImageUrl()
+                ))
                 .toList();
 
         return ChatMessageCursorResponse.of(responses, pageSize);
@@ -142,10 +148,10 @@ public class ChatMessageService {
         }
     }
 
-    private void validateRaidIsActive(final UUID raidId) {
+    private void validateRaidAllowsChat(final UUID raidId) {
         final Raid raid = this.raidQueryService.findById(raidId)
                 .orElseThrow(() -> new BusinessException(ChatErrorCode.CHAT_RAID_NOT_FOUND));
-        if (raid.getStatus() != RaidStatus.ACTIVE) {
+        if (!raid.canChatAt(OffsetDateTime.now())) {
             throw new BusinessException(ChatErrorCode.CHAT_RAID_NOT_ACTIVE);
         }
     }

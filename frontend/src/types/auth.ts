@@ -8,6 +8,7 @@ export interface AuthUserResponse {
   guestId: string | null
   promotedAt: string | null
   nickname: string | null
+  profileImageUrl?: string | null
 }
 
 /** 백엔드 인증/세션 응답 (raw) — Auth Service API v5 */

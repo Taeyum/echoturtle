@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  # Multi-source: 외부 helm chart + 우리 repo의 values.yaml 결합
+  # - chart는 prometheus-community 공식 차트, 84.5.0 핀 (helm install로 깔린 현재 버전과 동일)
+  # - skipCrds: true → CRD는 ArgoCD가 안 건드림 (helm install 시 이미 들어갔고 prune 위험 회피)
+  # - ServerSideApply=true → kube-prometheus-stack의 큰 CRD spec 적용에 필요
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 84.5.0
+      helm:
+        releaseName: monitoring
+        skipCrds: true
+        valueFiles:
+          - $values/infra/k8s/monitoring/values.yaml
+    - repoURL: https://lab.ssafy.com/s14-final/S14P31C205.git
+      targetRevision: release
+      ref: values
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

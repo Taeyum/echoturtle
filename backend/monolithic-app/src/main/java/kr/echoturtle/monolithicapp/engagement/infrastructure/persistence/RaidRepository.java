@@ -11,12 +11,12 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.time.OffsetDateTime;
 import java.util.stream.Collectors;
 
 /**
@@ -112,7 +112,18 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
      * @return 예정 일시 오름차순 정렬된 레이드 목록 (최대 5건)
      * @since 2026-04-23
      */
-    List<Raid> findFirst5ByStatusInOrderByScheduledAtAsc(List<RaidStatus> statuses);
+    @Query("""
+            select r
+            from Raid r
+            where r.status in :statuses
+              and (r.endAt is null or r.endAt > :now)
+            order by r.scheduledAt asc
+            """)
+    List<Raid> findFirst5VisibleByStatusInOrderByScheduledAtAsc(
+            @Param("statuses") List<RaidStatus> statuses,
+            @Param("now") OffsetDateTime now,
+            Pageable pageable
+    );
 
     /**
      * 특정 상태인 레이드 수를 반환한다.
@@ -133,6 +144,19 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
             """)
     List<UUID> findExpiredRaidIdsByStatus(@Param("status") RaidStatus status, @Param("now") OffsetDateTime now, Pageable pageable);
 
+    /**
+     * 지정한 시간 구간에 시작 예정인 레이드를 조회한다.
+     *
+     * <p>시작 알림 스케줄러가 중복 발송을 피하기 위해 닫힌-열린 구간
+     * {@code [from, to)} 기준으로 후보 레이드 ID만 가져온다.</p>
+     *
+     * @param status 조회할 레이드 상태
+     * @param from   조회 시작 시각(포함)
+     * @param to     조회 종료 시각(미포함)
+     * @param pageable 조회 상한
+     * @return 시작 알림 후보 레이드 ID 목록
+     * @since 2026-05-06
+     */
     @Query("""
             select r.id
             from Raid r
@@ -163,6 +187,13 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
     )
     List<Object[]> findNicknamesByCreatorIds(@Param("creatorIds") String[] creatorIds);
 
+    /**
+     * 생성자 ID 목록으로 닉네임 map을 조회한다.
+     *
+     * @param creatorIds 생성자 ID 목록
+     * @return 생성자 ID별 닉네임 map
+     * @since 2026-05-06
+     */
     default Map<UUID, String> fetchCreatorNicknames(Collection<UUID> creatorIds) {
         if (creatorIds == null || creatorIds.isEmpty()) return Map.of();
         String[] ids = creatorIds.stream().map(UUID::toString).toArray(String[]::new);

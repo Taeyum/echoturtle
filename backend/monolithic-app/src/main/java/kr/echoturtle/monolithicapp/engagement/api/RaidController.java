@@ -7,6 +7,7 @@ import kr.echoturtle.monolithicapp.engagement.application.HomeService;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.dto.CreateRaidRequest;
+import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionMetaResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.RaidResponse;
@@ -15,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -40,6 +42,7 @@ public class RaidController {
 
     private final RaidLifecycleService raidLifecycleService;
     private final HomeService homeService;
+    private final RaidActorResolver raidActorResolver;
 
     /**
      * 공식 레이드 목록을 페이지 조회한다.
@@ -114,11 +117,24 @@ public class RaidController {
         return this.raidLifecycleService.findById(raidId);
     }
 
+    /**
+     * 호스트 활성 QR 세션 메타데이터를 조회한다 — CITIZEN 은 creator, OFFICIAL 은 creator 또는 RAID_MANAGER 만 가능하다.
+     *
+     * <p>인증/Guest 차단은 컨트롤러 {@code @PreAuthorize}에서, resource-level 권한은
+     * {@link RaidLifecycleService}가 {@code RaidAuthorization} 빈으로 평가한다.</p>
+     *
+     * @param raidId         대상 레이드 ID
+     * @param authentication SecurityContext 의 Authentication
+     * @return host QR 세션 메타데이터
+     * @throws BusinessException 레이드 미존재(ENG_001, 404), 권한 없음(ENG_003, 403)
+     * @since 2026-04-30
+     */
     @GetMapping("/{raidId}/host-qr")
-    public HostQrSessionResponse getHostQr(
+    @PreAuthorize("@raidActorResolver.isAuthenticatedNonGuest(authentication)")
+    public HostQrSessionMetaResponse getHostQr(
             @PathVariable final UUID raidId,
-            @AuthenticationPrincipal final UserPrincipal principal) {
-        return this.raidLifecycleService.getHostQrSession(raidId, principal.userId());
+            final Authentication authentication) {
+        return this.raidLifecycleService.getHostQrSession(raidId, this.raidActorResolver.resolve(authentication));
     }
 
     /**
@@ -160,67 +176,97 @@ public class RaidController {
     }
 
     /**
-     * 시민 레이드 정보를 수정한다 — creator 본인만 가능하다.
+     * 시민 레이드 정보를 수정한다 — creator 본인 또는 OFFICIAL 레이드는 RAID_MANAGER 가능하다.
      *
-     * @param raidId    수정할 레이드 ID
-     * @param principal JWT에서 추출된 사용자 principal
-     * @param req       수정 요청 DTO (null 필드는 변경 없음)
+     * <p>인증/Guest 차단은 {@code @PreAuthorize}에서, resource-level 정책은
+     * {@link RaidLifecycleService}가 {@code RaidAuthorization} 빈으로 위임 평가한다.</p>
+     *
+     * @param raidId         수정할 레이드 ID
+     * @param authentication SecurityContext 의 Authentication
+     * @param req            수정 요청 DTO (null 필드는 변경 없음)
      * @return 200 OK + 수정된 레이드 응답
      * @since 2026-04-23
      */
     @PatchMapping("/{raidId}")
+    @PreAuthorize("@raidActorResolver.isAuthenticatedNonGuest(authentication)")
     public RaidResponse update(
             @PathVariable final UUID raidId,
-            @AuthenticationPrincipal final UserPrincipal principal,
+            final Authentication authentication,
             @Valid @RequestBody final UpdateRaidRequest req) {
-        return this.raidLifecycleService.updateCitizenRaid(raidId, principal.userId(), req);
+        return this.raidLifecycleService.updateRaid(raidId, this.raidActorResolver.resolve(authentication), req);
     }
 
     /**
-     * 레이드 취소를 요청한다.
+     * 레이드 취소를 요청한다 — CITIZEN 은 creator, OFFICIAL 은 creator 또는 RAID_MANAGER 만 가능하다.
      *
-     * <p>CITIZEN 레이드는 creator 본인만 취소할 수 있다.</p>
-     *
-     * @param raidId    취소할 레이드 ID
-     * @param principal JWT에서 추출된 사용자 principal
+     * @param raidId         취소할 레이드 ID
+     * @param authentication SecurityContext 의 Authentication
      * @return 204 No Content
-     * @since 2026-04-23
+     * @throws BusinessException 레이드 미존재(ENG_001, 404), 권한 없음(ENG_003, 403),
+     *                            취소 마감 경과(ENG_014)
+     * @since 2026-04-30
      */
     @PostMapping("/{raidId}/cancellation-requests")
+    @PreAuthorize("@raidActorResolver.isAuthenticatedNonGuest(authentication)")
     public ResponseEntity<Void> cancel(
             @PathVariable final UUID raidId,
-            @AuthenticationPrincipal final UserPrincipal principal) {
-        this.raidLifecycleService.cancelRaid(raidId, principal.userId());
+            final Authentication authentication) {
+        this.raidLifecycleService.cancelRaid(raidId, this.raidActorResolver.resolve(authentication));
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * 호스트가 cleanup 을 시작하고 첫 active QR 토큰을 발급한다 — CITIZEN 은 creator, OFFICIAL 은 creator 또는 RAID_MANAGER 만 가능하다.
+     *
+     * @param raidId         대상 레이드 ID
+     * @param authentication SecurityContext 의 Authentication
+     * @return 발급된 active QR 세션 응답 (raw token 포함, 응답 1회 노출)
+     * @throws BusinessException 레이드 미존재(ENG_001, 404), 권한 없음(ENG_003, 403),
+     *                            활성화 시점 아님(ENG_013), 상태 전이 불가(ENG_002)
+     * @since 2026-04-30
+     */
     @PostMapping("/{raidId}/activation")
+    @PreAuthorize("@raidActorResolver.isAuthenticatedNonGuest(authentication)")
     public HostQrSessionResponse activate(
             @PathVariable final UUID raidId,
-            @AuthenticationPrincipal final UserPrincipal principal) {
-        return this.raidLifecycleService.activateRaid(raidId, principal.userId());
-    }
-
-    @PostMapping("/{raidId}/host-qr/reissue")
-    public HostQrSessionResponse reissueHostQr(
-            @PathVariable final UUID raidId,
-            @AuthenticationPrincipal final UserPrincipal principal) {
-        return this.raidLifecycleService.reissueActiveQrToken(raidId, principal.userId());
+            final Authentication authentication) {
+        return this.raidLifecycleService.activateRaid(raidId, this.raidActorResolver.resolve(authentication));
     }
 
     /**
-     * 레이드를 완료 처리한다.
+     * 호스트가 활성 QR 토큰을 재발급한다 — CITIZEN 은 creator, OFFICIAL 은 creator 또는 RAID_MANAGER 만 가능하다.
      *
-     * @param raidId    완료할 레이드 ID
-     * @param principal JWT에서 추출된 사용자 principal
-     * @throws BusinessException 레이드 미존재(ENG_001), 상태 전이 불가(ENG_002)
-     * @since 2026-04-23
+     * @param raidId         대상 레이드 ID
+     * @param authentication SecurityContext 의 Authentication
+     * @return 새 active QR 세션 응답 (raw token 포함, 응답 1회 노출)
+     * @throws BusinessException 레이드 미존재(ENG_001, 404), 권한 없음(ENG_003, 403),
+     *                            ACTIVE 상태 아님(ENG_009)
+     * @since 2026-04-30
+     */
+    @PostMapping("/{raidId}/host-qr/reissue")
+    @PreAuthorize("@raidActorResolver.isAuthenticatedNonGuest(authentication)")
+    public HostQrSessionResponse reissueHostQr(
+            @PathVariable final UUID raidId,
+            final Authentication authentication) {
+        return this.raidLifecycleService.reissueActiveQrToken(raidId, this.raidActorResolver.resolve(authentication));
+    }
+
+    /**
+     * 레이드를 완료 처리한다 — CITIZEN 은 creator, OFFICIAL 은 creator 또는 RAID_MANAGER 만 가능하다.
+     *
+     * @param raidId         완료할 레이드 ID
+     * @param authentication SecurityContext 의 Authentication
+     * @return 204 No Content
+     * @throws BusinessException 레이드 미존재(ENG_001, 404), 권한 없음(ENG_003, 403),
+     *                            상태 전이 불가(ENG_002)
+     * @since 2026-04-30
      */
     @PostMapping("/{raidId}/completion")
+    @PreAuthorize("@raidActorResolver.isAuthenticatedNonGuest(authentication)")
     public ResponseEntity<Void> complete(
             @PathVariable final UUID raidId,
-            @AuthenticationPrincipal final UserPrincipal principal) {
-        this.raidLifecycleService.completeRaid(raidId, principal.userId());
+            final Authentication authentication) {
+        this.raidLifecycleService.completeRaid(raidId, this.raidActorResolver.resolve(authentication));
         return ResponseEntity.noContent().build();
     }
 }

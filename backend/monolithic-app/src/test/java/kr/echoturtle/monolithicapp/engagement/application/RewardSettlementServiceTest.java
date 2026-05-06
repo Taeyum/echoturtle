@@ -49,7 +49,7 @@ class RewardSettlementServiceTest {
                 .title("시민 클린업")
                 .scheduledAt(OffsetDateTime.now().minusHours(2))
                 .build();
-        final RaidCompletedEvent event = new RaidCompletedEvent(raidId, OffsetDateTime.now());
+        final RaidCompletedEvent event = new RaidCompletedEvent(raidId, OffsetDateTime.now(), java.util.List.of());
 
         given(this.raidRepository.findById(raidId)).willReturn(Optional.of(raid));
         given(this.participationRepository.countByRaidIdAndStatusIn(any(), any())).willReturn(12L);

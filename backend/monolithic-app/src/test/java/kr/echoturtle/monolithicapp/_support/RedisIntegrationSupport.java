@@ -3,7 +3,6 @@ package kr.echoturtle.monolithicapp._support;
 import com.redis.testcontainers.RedisContainer;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.utility.DockerImageName;
 
 /**
@@ -17,10 +16,12 @@ import org.testcontainers.utility.DockerImageName;
  */
 public abstract class RedisIntegrationSupport extends AbstractIntegrationTest {
 
-    @Container
     protected static final RedisContainer redis =
-            new RedisContainer(DockerImageName.parse("redis:7-alpine"))
-                    .withReuse(true);
+            new RedisContainer(DockerImageName.parse("redis:7-alpine"));
+
+    static {
+        redis.start();
+    }
 
     /**
      * Testcontainers가 할당한 Redis 접속 정보를 Spring 프로퍼티로 주입한다.

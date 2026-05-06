@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.engagement.event;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -16,6 +17,10 @@ import java.util.UUID;
  */
 public record RaidCompletedEvent(
         UUID raidId,
-        OffsetDateTime endAt
+        OffsetDateTime endAt,
+        List<UUID> verifiedParticipantUserIds
 ) {
+    public RaidCompletedEvent {
+        verifiedParticipantUserIds = List.copyOf(verifiedParticipantUserIds);
+    }
 }

@@ -100,7 +100,7 @@ export default function RaidDetailPage() {
         throw error
       }
     },
-    enabled: !!id && !!raid && isHost && raid.status === 'ACTIVE',
+    enabled: false,
     retry: false,
   })
 
@@ -145,7 +145,7 @@ export default function RaidDetailPage() {
     },
   })
 
-  const isExpired = raid ? isRaidExpired(raid, now) : false
+  const isExpired = raid ? isRaidExpired(raid) : false
 
   useEffect(() => {
     if (isExpired) navigate(ROUTES.RAID, { replace: true })
@@ -184,7 +184,6 @@ export default function RaidDetailPage() {
 
   const isActive = raid.status === 'ACTIVE'
   const isScheduled = raid.status === 'SCHEDULED'
-  const isCitizenRaid = raid.raidType === 'CITIZEN'
   const isDelayed = isRaidDelayed(raid, now)
   const canHostStart = canHostStartRaid(raid, now)
   const canCancelScheduled = canCancelBeforeStart(raid, now)
@@ -460,7 +459,7 @@ export default function RaidDetailPage() {
               >
                 채팅
               </motion.button>
-              {isCitizenRaid && (
+              {isHost && (
                 <motion.button
                   whileTap={{ scale: 0.97 }}
                   onClick={() => navigate(buildRoute.raidEdit(raid.raidId))}
@@ -493,10 +492,17 @@ export default function RaidDetailPage() {
                   ? cancelRaidMutation.isPending ? '취소 중...' : '클린업 취소'
                   : '취소 마감'}
               </motion.button>
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setShowChat(true)}
+                className="flex-1 rounded-[22px] border border-white/45 bg-white/62 py-3.5 text-[13px] font-bold text-slate-600 backdrop-blur-lg"
+              >
+                채팅
+              </motion.button>
             </>
           )}
 
-          {isHost && isCitizenRaid && isScheduled && !canHostStart && (
+          {isHost && isScheduled && !canHostStart && (
             <motion.button
               whileTap={{ scale: 0.97 }}
               onClick={() => navigate(buildRoute.raidEdit(raid.raidId))}
@@ -511,25 +517,32 @@ export default function RaidDetailPage() {
               <motion.button
                 whileTap={{ scale: 0.97 }}
                 onClick={() => {
-                  if (hostSession) {
+                  if (hostSession?.qrToken) {
                     setShowHostQr(true)
                     return
                   }
                   reissueMutation.mutate()
                 }}
-                disabled={hostQrQuery.isLoading || reissueMutation.isPending}
+                disabled={reissueMutation.isPending}
                 className="flex-[2] rounded-[22px] bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3.5 text-[14px] font-bold text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)] disabled:opacity-60"
               >
                 <span className="flex items-center justify-center gap-2">
                   <QrCode size={16} />
-                  {hostQrQuery.isLoading
-                    ? 'QR 확인 중...'
-                    : hostSession
-                      ? '현재 QR 보기'
-                      : reissueMutation.isPending
-                        ? 'QR 발급 중...'
+                  {hostSession?.qrToken
+                    ? '현재 QR 보기'
+                    : reissueMutation.isPending
+                      ? 'QR 발급 중...'
+                      : hostSession
+                        ? 'QR 코드 재발급'
                         : 'QR 코드 발급'}
                 </span>
+              </motion.button>
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setShowChat(true)}
+                className="flex-1 rounded-[22px] border border-white/45 bg-white/62 py-3.5 text-[13px] font-bold text-slate-600 backdrop-blur-lg"
+              >
+                채팅
               </motion.button>
               <motion.button
                 whileTap={{ scale: 0.97 }}
