@@ -28,8 +28,10 @@ class IotMqttSecretValidatorTest {
                 username,
                 password,
                 "iot-client",
+                null,
                 1,
                 60,
+                86400,
                 false,
                 true,
                 30
