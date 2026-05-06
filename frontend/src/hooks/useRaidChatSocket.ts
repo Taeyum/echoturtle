@@ -64,6 +64,8 @@ export function useRaidChatSocket({ raidId, enabled }: { raidId: string; enabled
 
   const [messages, setMessages] = useState<RaidChatMessage[]>([])
   const [connected, setConnected] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [sendError, setSendError] = useState<string | null>(null)
 
   const clientRef = useRef<Client | null>(null)
@@ -83,11 +85,15 @@ export function useRaidChatSocket({ raidId, enabled }: { raidId: string; enabled
   useEffect(() => {
     if (!enabled || !raidId) {
       setMessages([])
+      setIsLoading(false)
+      setLoadError(null)
       seenIdsRef.current.clear()
       return
     }
 
     let cancelled = false
+    setIsLoading(true)
+    setLoadError(null)
 
     raidApi.getChatMessages(raidId, { limit: 50 })
       .then((res) => {
@@ -100,10 +106,19 @@ export function useRaidChatSocket({ raidId, enabled }: { raidId: string; enabled
         seenIdsRef.current.clear()
         next.forEach((message) => seenIdsRef.current.add(message.messageId))
         setMessages(next)
+        setIsLoading(false)
+        setLoadError(null)
         setSendError(null)
       })
-      .catch(() => {
-        if (!cancelled) setMessages([])
+      .catch((error) => {
+        if (cancelled) return
+        setMessages([])
+        setIsLoading(false)
+        if (error instanceof ApiError) {
+          setLoadError(error.message)
+        } else {
+          setLoadError('채팅 내역을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')
+        }
       })
 
     return () => {
@@ -112,11 +127,14 @@ export function useRaidChatSocket({ raidId, enabled }: { raidId: string; enabled
   }, [enabled, raidId])
 
   useEffect(() => {
-    if (!enabled || !raidId) return
+    if (!enabled || !raidId || !accessToken) {
+      setConnected(false)
+      return
+    }
 
     const client = new Client({
       webSocketFactory: () => new SockJS(resolveChatWsUrl()),
-      connectHeaders: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      connectHeaders: { Authorization: `Bearer ${accessToken}` },
       reconnectDelay: 5000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
@@ -151,7 +169,8 @@ export function useRaidChatSocket({ raidId, enabled }: { raidId: string; enabled
     }
   }, [accessToken, appendMessage, enabled, raidId])
 
-  const canSend = enabled && connected
+  // Message sending uses REST, so websocket availability should not block input/send.
+  const canSend = enabled
 
   const sendMessage = useCallback(async (payload: { text: string }) => {
     const text = payload.text.trim()
@@ -173,5 +192,5 @@ export function useRaidChatSocket({ raidId, enabled }: { raidId: string; enabled
     }
   }, [appendMessage, raidId])
 
-  return { messages, connected, canSend, sendMessage, sendError, clearSendError }
+  return { messages, connected, isLoading, loadError, canSend, sendMessage, sendError, clearSendError }
 }

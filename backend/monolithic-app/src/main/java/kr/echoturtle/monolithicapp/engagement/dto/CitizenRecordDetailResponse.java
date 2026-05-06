@@ -23,6 +23,7 @@ public record CitizenRecordDetailResponse(
         Double locationLng,
         Integer currentParticipants,
         OffsetDateTime scheduledAt,
+        OffsetDateTime endAt,
         UUID creatorId,
         String creatorNickname,
         List<ParticipantItem> participants
@@ -45,6 +46,7 @@ public record CitizenRecordDetailResponse(
                 raid.getLocationLng(),
                 currentParticipants,
                 raid.getScheduledAt(),
+                raid.getEndAt(),
                 raid.getCreatorId(),
                 creatorNickname,
                 participants

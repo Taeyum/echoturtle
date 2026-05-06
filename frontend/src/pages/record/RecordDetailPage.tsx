@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { ChevronLeft, MapPin } from 'lucide-react'
+import { ChevronLeft, MapPin, MessageCircle } from 'lucide-react'
 import { recordApi } from '@/api/record'
 import { raidApi } from '@/api/raid'
+import ChatSheet from '@/components/modals/ChatSheet'
 import { TRASH_CATEGORIES } from '@/constants/turtle'
 import HeatmapSection from '@/components/record/HeatmapSection'
 import type { HeatmapPoint, Raid, TrashCategory } from '@/types'
+import { isRaidChatClosed } from '@/utils/raidTiming'
 
 const CATEGORY_STYLES: Record<string, { emoji: string; bg: string; bar: string }> = {
   cigarette: { emoji: '🚬', bg: 'bg-amber-50', bar: 'bg-amber-400' },
@@ -39,6 +41,7 @@ export default function RecordDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [category, setCategory] = useState('all')
+  const [showChat, setShowChat] = useState(false)
 
   const { data: raid } = useQuery<Raid>({
     queryKey: ['raid', id],
@@ -70,6 +73,7 @@ export default function RecordDetailPage() {
 
   const formatDate = (d: string) =>
     new Date(d).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })
+  const canOpenChat = !isRaidChatClosed(raid)
 
   const heatmapPoints: HeatmapPoint[] = (heatmapDetail?.tiles ?? []).map((tile) => ({
     lat: tile.latitude,
@@ -98,6 +102,29 @@ export default function RecordDetailPage() {
       </header>
 
       <div className="flex-1 overflow-y-auto pb-24">
+        {canOpenChat && (
+          <motion.div
+            variants={fadeUp} initial="hidden" animate="visible" custom={0}
+            className="px-4 pt-4"
+          >
+            <button
+              type="button"
+              onClick={() => setShowChat(true)}
+              className="flex w-full items-center justify-between rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-left shadow-card"
+            >
+              <div>
+                <p className="text-[14px] font-extrabold text-emerald-700">종료 후에도 채팅할 수 있어요</p>
+                <p className="mt-1 text-[12px] font-semibold text-emerald-600">
+                  클린업 종료 후 6시간 동안 대화를 이어갈 수 있어요.
+                </p>
+              </div>
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-emerald-600">
+                <MessageCircle size={18} />
+              </span>
+            </button>
+          </motion.div>
+        )}
+
         <HeatmapSection center={{ lat: raid.lat, lng: raid.lng }} points={heatmapPoints} />
 
         <motion.div
@@ -185,6 +212,8 @@ export default function RecordDetailPage() {
           </p>
         </motion.div>
       </div>
+
+      <ChatSheet open={showChat} raid={raid} onClose={() => setShowChat(false)} />
     </div>
   )
 }

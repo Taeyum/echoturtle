@@ -147,7 +147,7 @@ export const raidApi = {
     capacity: number
   }) => apiClient.post<RawRaidResponse>('/raids/official', body).then((r) => ({ ...r, data: toRaid(r.data) })),
 
-  updateCitizenRaid: (raidId: string, body: {
+  updateRaid: (raidId: string, body: {
     title: string
     description: string
     locationName: string

@@ -39,7 +39,13 @@ import java.util.UUID;
 public class PhotoPresignService {
 
     private static final Duration PRESIGN_TTL = Duration.ofMinutes(5);
-    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
+    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/heic",
+            "image/heif"
+    );
 
     private final PhotoRepository photoRepository;
     private final RaidRepository raidRepository;
@@ -99,7 +105,7 @@ public class PhotoPresignService {
      * MIME 타입에서 파일 확장자를 추출한다.
      *
      * @param contentType MIME 타입 문자열
-     * @return 파일 확장자 (jpg, png, webp)
+     * @return 파일 확장자 (jpg, png, webp, heic, heif)
      * @since 2026-04-23
      */
     private void validateUploadPermission(final Raid raid, final UUID uploaderId) {
@@ -116,6 +122,8 @@ public class PhotoPresignService {
             case "image/jpeg" -> "jpg";
             case "image/png" -> "png";
             case "image/webp" -> "webp";
+            case "image/heic" -> "heic";
+            case "image/heif" -> "heif";
             default -> throw new BusinessException(ChatErrorCode.PHOTO_UNSUPPORTED_TYPE);
         };
     }

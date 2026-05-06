@@ -80,6 +80,7 @@ export function toCitizenRecordDetail(raw: RawRaidResponse): CitizenRecordDetail
     lng: raw.locationLng ?? 0,
     status: raw.status,
     scheduledAt: raw.scheduledAt,
+    endsAt: raw.endAt ?? null,
     participantCount: toSafeNumber(raw.currentParticipants),
     expired: raw.expired,
     hostUserId: raw.creatorId ?? undefined,

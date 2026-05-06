@@ -44,6 +44,8 @@ import java.util.UUID;
 @NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
 public class Raid {
 
+    private static final long CHAT_GRACE_HOURS_AFTER_COMPLETION = 6L;
+
     @Id
     @JdbcTypeCode(SqlTypes.UUID)
     @Column(columnDefinition = "uuid")
@@ -267,6 +269,18 @@ public class Raid {
                 && !now.isBefore(this.endAt)
                 && this.status != RaidStatus.COMPLETED
                 && this.status != RaidStatus.CANCELLED;
+    }
+
+    public boolean canChatAt(final OffsetDateTime now) {
+        if (now == null) {
+            return false;
+        }
+        if (this.status == RaidStatus.SCHEDULED || this.status == RaidStatus.ACTIVE) {
+            return true;
+        }
+        return this.status == RaidStatus.COMPLETED
+                && this.endAt != null
+                && !now.isAfter(this.endAt.plusHours(CHAT_GRACE_HOURS_AFTER_COMPLETION));
     }
 
     /**

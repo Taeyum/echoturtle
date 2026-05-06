@@ -303,20 +303,17 @@ public class RaidLifecycleService {
      * @since 2026-04-23
      */
     @Transactional
-    public RaidResponse updateCitizenRaid(final UUID raidId, final RaidActor actor, final UpdateRaidRequest req) {
+    public RaidResponse updateRaid(final UUID raidId, final RaidActor actor, final UpdateRaidRequest req) {
         Objects.requireNonNull(raidId, "raidId must not be null");
         Objects.requireNonNull(actor, "actor must not be null");
         Objects.requireNonNull(req, "req must not be null");
 
         final Raid raid = this.requireManagedRaid(raidId, actor);
-        if (raid.getRaidType() != RaidType.CITIZEN) {
-            throw new BusinessException(EngagementErrorCode.FORBIDDEN);
-        }
         validateScheduleWindow(req.scheduledAt(), req.endAt());
         raid.updateCitizenInfo(
                 req.title(), req.description(), req.locationName(),
                 req.locationLat(), req.locationLng(), req.capacity(), req.scheduledAt(), req.endAt());
-        log.info("시민 레이드 수정 — raidId={}, actorId={}", raidId, actor.userId());
+        log.info("레이드 수정 — raidId={}, actorId={}, raidType={}", raidId, actor.userId(), raid.getRaidType());
         final long count = this.singleCount(raidId);
         return RaidResponse.from(raid, (int) count, this.resolveNickname(raid.getCreatorId()), OffsetDateTime.now(this.systemClock));
     }

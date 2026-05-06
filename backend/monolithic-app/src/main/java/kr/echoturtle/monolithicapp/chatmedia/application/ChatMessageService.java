@@ -19,6 +19,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -145,7 +146,7 @@ public class ChatMessageService {
     private void validateRaidAllowsChat(final UUID raidId) {
         final Raid raid = this.raidQueryService.findById(raidId)
                 .orElseThrow(() -> new BusinessException(ChatErrorCode.CHAT_RAID_NOT_FOUND));
-        if (raid.getStatus() != RaidStatus.SCHEDULED && raid.getStatus() != RaidStatus.ACTIVE) {
+        if (!raid.canChatAt(OffsetDateTime.now())) {
             throw new BusinessException(ChatErrorCode.CHAT_RAID_NOT_ACTIVE);
         }
     }

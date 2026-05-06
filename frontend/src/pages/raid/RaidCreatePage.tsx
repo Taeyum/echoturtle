@@ -230,6 +230,7 @@ export default function RaidCreatePage() {
   })
   const effectiveUserRole = currentUserProfile?.role ?? storedUserRole ?? null
   const canCreateOfficial = effectiveUserRole === 'ADMIN' || effectiveUserRole === 'SUPER_ADMIN'
+  const currentUserId = currentUserProfile?.id ?? null
 
   const [title, setTitle] = useState<string | null>(null)
   const [startAt, setStartAt] = useState<string | null>(null)
@@ -247,11 +248,11 @@ export default function RaidCreatePage() {
   })
 
   useEffect(() => {
-    if (!isEditMode || !editingRaid) return
-    if (editingRaid.raidType !== 'CITIZEN') {
+    if (!isEditMode || !editingRaid || !currentUserId) return
+    if (editingRaid.hostUserId !== currentUserId) {
       navigate(buildRoute.raidDetail(editingRaid.raidId), { replace: true })
     }
-  }, [editingRaid, isEditMode, navigate])
+  }, [currentUserId, editingRaid, isEditMode, navigate])
 
   useEffect(() => {
     if (!isOfficial || canCreateOfficial) return
@@ -278,9 +279,6 @@ export default function RaidCreatePage() {
   const createMutation = useMutation({
     mutationFn: () => {
       if (!resolvedSelectedPlace) throw new Error('place required')
-      if (isEditMode && editingRaid?.raidType !== 'CITIZEN') {
-        throw new Error('official raid editing is not supported')
-      }
       const baseBody = {
         title: resolvedTitle.trim(),
         description: resolvedDescription.trim(),
@@ -309,7 +307,7 @@ export default function RaidCreatePage() {
         if (endAt !== null) {
           body.endAt = fromLocalDateTimeInputValue(resolvedEndAt)
         }
-        return raidApi.updateCitizenRaid(id!, body)
+        return raidApi.updateRaid(id!, body)
       }
 
       const body: {
