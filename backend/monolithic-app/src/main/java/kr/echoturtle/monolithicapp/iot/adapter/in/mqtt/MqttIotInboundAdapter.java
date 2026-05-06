@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.iot.adapter.in.mqtt;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.decoder.InvalidMqttPayloadException;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.decoder.MqttPayloadDecoder;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.CommandAckPayload;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotPosePayload;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotStatusPayload;
@@ -9,6 +10,9 @@ import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.handler.CommandAckMessage
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.handler.RobotPoseMessageHandler;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.handler.RobotStatusMessageHandler;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.handler.TrashDetectionMessageHandler;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.MqttTopicParser;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.ParsedIotTopic;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.UnsupportedMqttTopicException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.integration.annotation.MessageEndpoint;
@@ -16,11 +20,12 @@ import org.springframework.integration.annotation.ServiceActivator;
 import org.springframework.messaging.Message;
 
 /**
- * MQTT Inbound Channel Adapter — 수신 메시지를 topic 으로 라우팅하여 각 핸들러에 위임한다.
+ * MQTT Inbound Channel Adapter — 수신 메시지를 topic 파싱 → payload 디코딩 → 핸들러 위임 순으로 처리한다.
  *
  * <p>{@code @ServiceActivator(inputChannel = "iotInboundChannel")} 로 broker EventLoop
  * 와 분리된 Spring Integration 채널에서 동작한다.</p>
- * <p>topic suffix 로 4종을 구분한다 — sensor/pose/status/ack.</p>
+ * <p>topic 위반과 payload 위반을 분류된 예외로 구분하여 catch 하며, catch-all silently drop 을 제거한다.
+ * 각 위반 사유는 구조화 로그로 기록된다.</p>
  *
  * @since 2026-05
  */
@@ -29,17 +34,18 @@ import org.springframework.messaging.Message;
 @RequiredArgsConstructor
 public class MqttIotInboundAdapter {
 
-    private final ObjectMapper objectMapper;
+    private final MqttTopicParser topicParser;
+    private final MqttPayloadDecoder payloadDecoder;
     private final TrashDetectionMessageHandler trashDetectionHandler;
     private final RobotPoseMessageHandler robotPoseHandler;
     private final RobotStatusMessageHandler robotStatusHandler;
     private final CommandAckMessageHandler commandAckHandler;
 
     /**
-     * MQTT 수신 메시지를 topic suffix 에 따라 적절한 핸들러에 라우팅한다.
+     * MQTT 수신 메시지를 topic 파싱 → payload 디코딩 → purpose 별 핸들러 위임 순으로 처리한다.
      *
-     * <p>역직렬화 실패 또는 알 수 없는 topic 은 경고 로그만 남기고 silently drop 한다.
-     * MQTT QoS 1 재전송과 협동하여 과도한 예외 전파를 방지한다.</p>
+     * <p>topic 위반({@link UnsupportedMqttTopicException}) 과 payload 위반({@link InvalidMqttPayloadException}) 을
+     * 각각 별도 catch 블록으로 처리하여 사유를 구조화 로그로 남긴다.</p>
      *
      * @param message Spring Integration Message (헤더: mqtt_receivedTopic, 페이로드: byte[])
      * @since 2026-05
@@ -48,50 +54,52 @@ public class MqttIotInboundAdapter {
     public void route(final Message<byte[]> message) {
         final String topic = (String) message.getHeaders().get("mqtt_receivedTopic");
         if (topic == null) {
-            log.warn("IoT 수신 메시지에 mqtt_receivedTopic 헤더가 없습니다. 메시지를 버립니다.");
+            log.warn("iot.drop reason=no-topic-header");
             return;
         }
 
-        final String deviceId = extractDeviceId(topic);
-        final byte[] payloadBytes = message.getPayload();
-
+        final ParsedIotTopic parsedTopic;
         try {
-            if (topic.endsWith("/sensor/in")) {
-                final TrashDetectionPayload payload = this.objectMapper.readValue(payloadBytes, TrashDetectionPayload.class);
-                this.trashDetectionHandler.handle(deviceId, payload);
-            } else if (topic.endsWith("/pose/in")) {
-                final RobotPosePayload payload = this.objectMapper.readValue(payloadBytes, RobotPosePayload.class);
-                this.robotPoseHandler.handle(deviceId, payload);
-            } else if (topic.endsWith("/status/in")) {
-                final RobotStatusPayload payload = this.objectMapper.readValue(payloadBytes, RobotStatusPayload.class);
-                this.robotStatusHandler.handle(deviceId, payload);
-            } else if (topic.endsWith("/ack/in")) {
-                final CommandAckPayload payload = this.objectMapper.readValue(payloadBytes, CommandAckPayload.class);
-                this.commandAckHandler.handle(deviceId, payload);
-            } else {
-                log.warn("알 수 없는 IoT topic — 라우팅 불가: topic={}", topic);
-            }
-        } catch (Exception e) {
-            // baseline 단계 catch-all silently drop — 후속 transport hardening 단계에서 메트릭 카운터 + 분류된 예외 처리로 교체 예정
-            log.warn("IoT 메시지 처리 실패 — silently drop: topic={}, error={}", topic, e.getMessage(), e);
+            parsedTopic = this.topicParser.parse(topic);
+        } catch (UnsupportedMqttTopicException ex) {
+            log.info("iot.topic.drop topic={} detail={}", topic, ex.getMessage());
+            return;
+        }
+
+        final byte[] payloadBytes = message.getPayload();
+        try {
+            dispatch(parsedTopic, payloadBytes);
+        } catch (InvalidMqttPayloadException ex) {
+            log.warn("iot.payload.drop topic={} reason={} detail={}",
+                    topic, ex.getReason(), ex.getMessage());
         }
     }
 
     /**
-     * MQTT topic 에서 deviceId segment 를 추출한다.
+     * 파싱된 topic 의 purpose 에 따라 적절한 핸들러에 디코딩 + 위임한다.
      *
-     * <p>topic 패턴: {@code turtle/{deviceId}/{purpose}/in}</p>
-     *
-     * @param topic MQTT topic 문자열
-     * @return 추출된 deviceId, 추출 실패 시 "unknown"
-     * @since 2026-05
+     * @param parsedTopic 파싱 완료된 topic 정보
+     * @param payloadBytes raw payload 바이트
+     * @throws InvalidMqttPayloadException payload 디코딩 또는 검증 실패 시
      */
-    static String extractDeviceId(final String topic) {
-        // turtle/{deviceId}/{purpose}/in → segments[1]
-        final String[] segments = topic.split("/", -1);
-        if (segments.length >= 2) {
-            return segments[1];
+    private void dispatch(final ParsedIotTopic parsedTopic, final byte[] payloadBytes) {
+        switch (parsedTopic.purpose()) {
+            case SENSOR -> {
+                final TrashDetectionPayload payload = this.payloadDecoder.decode(payloadBytes, TrashDetectionPayload.class);
+                this.trashDetectionHandler.handle(parsedTopic, payload);
+            }
+            case POSE -> {
+                final RobotPosePayload payload = this.payloadDecoder.decode(payloadBytes, RobotPosePayload.class);
+                this.robotPoseHandler.handle(parsedTopic, payload);
+            }
+            case STATUS -> {
+                final RobotStatusPayload payload = this.payloadDecoder.decode(payloadBytes, RobotStatusPayload.class);
+                this.robotStatusHandler.handle(parsedTopic, payload);
+            }
+            case ACK -> {
+                final CommandAckPayload payload = this.payloadDecoder.decode(payloadBytes, CommandAckPayload.class);
+                this.commandAckHandler.handle(parsedTopic, payload);
+            }
         }
-        return "unknown";
     }
 }
