@@ -57,6 +57,7 @@ function buildFallbackRaid(item: ParticipationHistoryItem): Raid {
     participantCount: 0,
     collectedCount: 0,
     uncollectedCount: 0,
+    expired: false,
   }
 }
 
@@ -466,7 +467,7 @@ export default function RaidPage() {
   const upcomingMyRaids = allMyItems
     .filter((item) => item.hasResolvedRaid)
     .filter(({ raid }) => mineTypeFilter[raid.raidType])
-    .filter(({ raid }) => !isRaidExpired(raid, now))
+    .filter(({ raid }) => !isRaidExpired(raid))
     .filter(({ raid, participationStatus }) =>
       (raid.status === 'ACTIVE' || raid.status === 'SCHEDULED')
       && participationStatus !== 'CANCELLED'
@@ -480,8 +481,8 @@ export default function RaidPage() {
     .filter(({ raid }) => mineTypeFilter[raid.raidType])
     .filter(({ raid, participationStatus }) => raid.status === 'COMPLETED' || participationStatus === 'COMPLETED')
 
-  const visibleOfficialRaids = officialRaids.filter((r) => !isRaidExpired(r, now))
-  const visibleUserRaids = userRaids.filter((r) => !isRaidExpired(r, now))
+  const visibleOfficialRaids = officialRaids.filter((r) => !isRaidExpired(r))
+  const visibleUserRaids = userRaids.filter((r) => !isRaidExpired(r))
   const activeOfficial = visibleOfficialRaids.filter((r) => r.status === 'ACTIVE')
   const delayedOfficial = visibleOfficialRaids.filter((r) => r.status === 'SCHEDULED' && isRaidDelayed(r, now))
   const scheduledOfficial = visibleOfficialRaids.filter((r) => r.status === 'SCHEDULED' && !isRaidDelayed(r, now))

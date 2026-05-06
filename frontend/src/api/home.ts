@@ -20,6 +20,7 @@ export const homeApi = {
 
     return toHomeStatus(data, {
       upcomingRaid,
+      // ACTIVE 상태이며 server expired=false 인 citizen raid 만 home 활성 카드 — ACTIVE 중 endAt 경과 transition 윈도우 raid 는 제외
       activeUserRaids: citizenRaids.items.filter((raid) => raid.status === 'ACTIVE' && !isRaidExpired(raid)),
     })
   },

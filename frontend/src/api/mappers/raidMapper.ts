@@ -23,7 +23,7 @@ export interface RawRaidResponse {
   startAt?: string
   endAt?: string
   cancelledAt?: string
-  expired?: boolean
+  expired: boolean
   creatorId?: string
   creatorNickname?: string | null
   participants?: Array<{
@@ -108,6 +108,8 @@ export function toCurrentRaid(raw: HomeActiveResponse['activeRaid']): Raid | nul
     participantCount: toSafeNumber(raw.verifiedParticipants),
     collectedCount: 0,
     uncollectedCount: 0,
+    // HomeActiveResponse 는 활성 raid 만 반환하므로 server SoT 상 expired=false
+    expired: false,
   }
 }
 
