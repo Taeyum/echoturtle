@@ -145,7 +145,7 @@ export default function RaidDetailPage() {
     },
   })
 
-  const isExpired = raid ? isRaidExpired(raid, now) : false
+  const isExpired = raid ? isRaidExpired(raid) : false
 
   useEffect(() => {
     if (isExpired) navigate(ROUTES.RAID, { replace: true })
