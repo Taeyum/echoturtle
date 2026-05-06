@@ -167,11 +167,12 @@ public class ParticipationService {
         }
         final Raid raid = this.raidRepository.findById(participation.getRaidId())
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
-        if (!raid.canCancelAt(OffsetDateTime.now())) {
+        final OffsetDateTime cancelledAt = OffsetDateTime.now(this.systemClock);
+        if (!raid.canCancelAt(cancelledAt)) {
             throw new BusinessException(EngagementErrorCode.CANCELLATION_DEADLINE_PASSED);
         }
         try {
-            participation.cancel(OffsetDateTime.now());
+            participation.cancel(cancelledAt);
         } catch (IllegalStateException e) {
             // COMPLETED/CANCELLED 상태에서의 cancel() 호출은 ENG_010로 매핑
             throw new BusinessException(EngagementErrorCode.PARTICIPATION_ALREADY_COMPLETED, e);

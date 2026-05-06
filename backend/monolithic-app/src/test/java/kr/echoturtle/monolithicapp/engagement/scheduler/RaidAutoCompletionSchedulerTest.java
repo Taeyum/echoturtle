@@ -10,7 +10,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,10 +32,12 @@ class RaidAutoCompletionSchedulerTest {
     @Mock
     private RaidAutoCompletionService raidAutoCompletionService;
 
+    private final Clock systemClock = Clock.fixed(Instant.parse("2026-05-06T00:00:00Z"), ZoneOffset.UTC);
+
     @Test
     void completeExpiredActiveRaids_continuesWhenSingleRaidFails() {
         final RaidAutoCompletionScheduler scheduler =
-                new RaidAutoCompletionScheduler(this.raidRepository, this.raidAutoCompletionService);
+                new RaidAutoCompletionScheduler(this.raidRepository, this.raidAutoCompletionService, this.systemClock);
         final UUID failedRaidId = UUID.randomUUID();
         final UUID completedRaidId = UUID.randomUUID();
         given(this.raidRepository.findExpiredRaidIdsByStatus(
@@ -54,7 +59,7 @@ class RaidAutoCompletionSchedulerTest {
     @Test
     void completeExpiredActiveRaids_doesNotRetrySameFailedRaidInSingleRun() {
         final RaidAutoCompletionScheduler scheduler =
-                new RaidAutoCompletionScheduler(this.raidRepository, this.raidAutoCompletionService);
+                new RaidAutoCompletionScheduler(this.raidRepository, this.raidAutoCompletionService, this.systemClock);
         final UUID failedRaidId = UUID.randomUUID();
         given(this.raidRepository.findExpiredRaidIdsByStatus(
                 eq(RaidStatus.ACTIVE),

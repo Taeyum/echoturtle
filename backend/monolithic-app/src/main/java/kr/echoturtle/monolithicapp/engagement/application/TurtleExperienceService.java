@@ -23,6 +23,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -45,6 +46,7 @@ public class TurtleExperienceService {
     private final PointPolicy pointPolicy;
     private final BadgePolicy badgePolicy;
     private final NotificationProducerPort notificationProducerPort;
+    private final Clock systemClock;
 
     @Transactional(timeout = 30)
     public void awardParticipationApplied(
@@ -133,7 +135,7 @@ public class TurtleExperienceService {
                 .pointPolicyVersion(PointPolicy.VERSION)
                 .description(description)
                 .dedupKey(dedupKey)
-                .occurredAt(OffsetDateTime.now())
+                .occurredAt(OffsetDateTime.now(this.systemClock))
                 .build();
 
         try {
@@ -189,7 +191,7 @@ public class TurtleExperienceService {
                 .earnedPoints(0)
                 .pointPolicyVersion(PointPolicy.VERSION)
                 .description("뱃지 수여: " + badge.getCode())
-                .occurredAt(OffsetDateTime.now())
+                .occurredAt(OffsetDateTime.now(this.systemClock))
                 .build();
         this.activityLogRepository.save(badgeLog);
     }
