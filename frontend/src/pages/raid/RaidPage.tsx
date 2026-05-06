@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Info, MapPin, Plus } from 'lucide-react'
 import { participationApi } from '@/api/participation'
+import { userApi } from '@/api/user'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROUTES, buildRoute } from '@/constants/routes'
 import BottomSheet from '@/components/common/BottomSheet'
@@ -17,6 +18,7 @@ import { useLiveNow } from '@/hooks/useLiveNow'
 import backgroundPng from '@/assets/background.png'
 import turtleDefaultImage from '@/assets/turtle_default.png'
 import { raidApi } from '@/api/raid'
+import type { UserProfileResponse } from '@/types'
 
 function dDay(d: string) {
   const diff = getCalendarDayDiff(d)
@@ -326,8 +328,15 @@ export default function RaidPage() {
   const queryClient = useQueryClient()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
   const currentUserId = useAuthStore((s) => s.user?.userId)
-  const userRole = useAuthStore((s) => s.user?.role)
-  const isAdmin = userRole === 'ADMIN' || userRole === 'SUPER_ADMIN' || userRole === 'RAID_MANAGER'
+  const storedUserRole = useAuthStore((s) => s.user?.role)
+  const { data: currentUserProfile } = useQuery<UserProfileResponse>({
+    queryKey: ['user', 'me'],
+    queryFn: () => userApi.getMe().then((r) => r.data),
+    enabled: isLoggedIn,
+    staleTime: 30_000,
+  })
+  const effectiveUserRole = currentUserProfile?.role ?? storedUserRole ?? null
+  const isAdmin = effectiveUserRole === 'ADMIN' || effectiveUserRole === 'SUPER_ADMIN'
 
   const [tab, setTab] = useState<'official' | 'user' | 'mine'>('official')
   const [mineTypeFilter, setMineTypeFilter] = useState<{ OFFICIAL: boolean; CITIZEN: boolean }>({

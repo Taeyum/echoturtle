@@ -4,11 +4,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronLeft, MapPin } from 'lucide-react'
 import { raidApi } from '@/api/raid'
+import { userApi } from '@/api/user'
 import { ROUTES, buildRoute } from '@/constants/routes'
 import TurtleIcon from '@/components/common/TurtleIcon'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { fromLocalDateTimeInputValue, toLocalDateTimeInputValue } from '@/utils/format'
 import { isKakaoKeySet, loadKakaoMapSDK } from '@/utils/kakaoMap'
 import backgroundPng from '@/assets/background.png'
+import type { UserProfileResponse } from '@/types'
 
 const fadeUp = {
   hidden: { opacity: 0, y: 20 },
@@ -217,6 +220,16 @@ export default function RaidCreatePage() {
   const [searchParams] = useSearchParams()
   const isOfficial = searchParams.get('type') === 'OFFICIAL'
   const isEditMode = !!id
+  const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
+  const storedUserRole = useAuthStore((s) => s.user?.role)
+  const { data: currentUserProfile } = useQuery<UserProfileResponse>({
+    queryKey: ['user', 'me'],
+    queryFn: () => userApi.getMe().then((r) => r.data),
+    enabled: isLoggedIn,
+    staleTime: 30_000,
+  })
+  const effectiveUserRole = currentUserProfile?.role ?? storedUserRole ?? null
+  const canCreateOfficial = effectiveUserRole === 'ADMIN' || effectiveUserRole === 'SUPER_ADMIN'
 
   const [title, setTitle] = useState<string | null>(null)
   const [startAt, setStartAt] = useState<string | null>(null)
@@ -239,6 +252,11 @@ export default function RaidCreatePage() {
       navigate(buildRoute.raidDetail(editingRaid.raidId), { replace: true })
     }
   }, [editingRaid, isEditMode, navigate])
+
+  useEffect(() => {
+    if (!isOfficial || canCreateOfficial) return
+    navigate(ROUTES.RAID, { replace: true })
+  }, [canCreateOfficial, isOfficial, navigate])
 
   const resolvedTitle = title ?? editingRaid?.title ?? ''
   const resolvedStartAt = startAt ?? (editingRaid?.scheduledAt ? toLocalDateTimeInputValue(editingRaid.scheduledAt) : '')
@@ -339,6 +357,41 @@ export default function RaidCreatePage() {
           <div className="h-24 rounded-[20px] bg-white/55" />
           <div className="h-16 rounded-[20px] bg-white/55" />
           <div className="h-32 rounded-[20px] bg-white/55" />
+        </div>
+      </div>
+    )
+  }
+
+  if (isOfficial && !canCreateOfficial) {
+    return (
+      <div
+        className="flex min-h-full flex-col bg-[#eef9f5]"
+        style={{
+          backgroundImage: `linear-gradient(180deg, rgba(244,255,251,0.96) 0%, rgba(237,249,255,0.96) 30%, rgba(248,250,252,0.98) 100%), url(${backgroundPng})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center top',
+        }}
+      >
+        <header className="relative z-10 flex h-14 items-center border-b border-white/35 bg-white/70 px-4 backdrop-blur-xl shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+          <button onClick={() => navigate(-1)} className="mr-3">
+            <ChevronLeft size={22} className="text-gray-600" />
+          </button>
+          <h1 className="text-[15px] font-extrabold text-gray-900">거북이 클린업 만들기</h1>
+        </header>
+        <div className="flex flex-1 items-center justify-center px-4">
+          <div className="w-full max-w-[360px] rounded-[28px] border border-white/45 bg-white/72 p-6 text-center shadow-[0_24px_60px_rgba(15,23,42,0.08)] backdrop-blur-xl">
+            <p className="text-[16px] font-extrabold text-slate-900">관리자 권한이 필요해요</p>
+            <p className="mt-2 text-[13px] font-medium leading-relaxed text-slate-500">
+              거북이 클린업 생성은 관리자 이상 계정만 사용할 수 있어요.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate(ROUTES.RAID, { replace: true })}
+              className="mt-5 w-full rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3 text-[13px] font-bold text-white shadow-[0_12px_28px_rgba(16,185,129,0.2)]"
+            >
+              클린업 목록으로 돌아가기
+            </button>
+          </div>
         </div>
       </div>
     )
