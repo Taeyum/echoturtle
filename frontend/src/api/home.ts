@@ -16,7 +16,7 @@ export const homeApi = {
 
     const upcomingRaid = idleRaids
       .map((raid) => toRaid(raid))
-      .find((raid) => !isRaidExpired(raid)) ?? null
+      .find((raid) => raid.raidType === 'OFFICIAL' && !isRaidExpired(raid)) ?? null
 
     return toHomeStatus(data, {
       upcomingRaid,

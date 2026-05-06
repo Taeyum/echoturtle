@@ -112,7 +112,18 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
      * @return 예정 일시 오름차순 정렬된 레이드 목록 (최대 5건)
      * @since 2026-04-23
      */
-    List<Raid> findFirst5ByStatusInOrderByScheduledAtAsc(List<RaidStatus> statuses);
+    @Query("""
+            select r
+            from Raid r
+            where r.status in :statuses
+              and (r.endAt is null or r.endAt > :now)
+            order by r.scheduledAt asc
+            """)
+    List<Raid> findFirst5VisibleByStatusInOrderByScheduledAtAsc(
+            @Param("statuses") List<RaidStatus> statuses,
+            @Param("now") OffsetDateTime now,
+            Pageable pageable
+    );
 
     /**
      * 특정 상태인 레이드 수를 반환한다.

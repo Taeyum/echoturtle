@@ -9,6 +9,7 @@ import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRep
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -75,12 +76,14 @@ public class HomeService {
     public List<RaidResponse> getIdle() {
         final OffsetDateTime now = OffsetDateTime.now(this.clock);
         final List<Raid> raids =
-                this.raidRepository.findFirst5ByStatusInOrderByScheduledAtAsc(List.of(RaidStatus.SCHEDULED));
-        final List<Raid> visible =
-                raids.stream().filter(r -> !r.isExpiredAt(now)).toList();
-        final Map<UUID, Long> participantCounts = this.countParticipants(visible);
-        final Map<UUID, String> nicknames = this.resolveNicknames(visible);
-        return visible.stream()
+                this.raidRepository.findFirst5VisibleByStatusInOrderByScheduledAtAsc(
+                        List.of(RaidStatus.SCHEDULED),
+                        now,
+                        PageRequest.of(0, 5)
+                );
+        final Map<UUID, Long> participantCounts = this.countParticipants(raids);
+        final Map<UUID, String> nicknames = this.resolveNicknames(raids);
+        return raids.stream()
                 .map(r -> RaidResponse.from(r, participantCounts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId()), now))
                 .toList();
     }
