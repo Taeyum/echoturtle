@@ -119,6 +119,7 @@ public class RaidLifecycleService {
         if (raid.getStatus() != RaidStatus.COMPLETED || raid.getRaidType() != type) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
         }
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         final long count = this.singleCount(raidId);
         final List<Participation> participations = this.participationRepository.findByRaidIdAndStatusIn(raidId, ACTIVE_STATUSES);
         final Map<UUID, UserResponse> usersById = this.userService.findByIdIn(
@@ -134,6 +135,7 @@ public class RaidLifecycleService {
                 raid,
                 (int) count,
                 this.resolveNickname(raid.getCreatorId()),
+                now,
                 participants
         );
     }
