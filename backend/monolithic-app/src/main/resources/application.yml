@@ -106,6 +106,27 @@ app:
     # 사진 binary 릴레이 엔드포인트 base URL — 운영 환경은 APP_PHOTO_BASE_URL 환경변수로 주입
     base-url: ${APP_PHOTO_BASE_URL:http://localhost:8080}
 
+# ===== Web Push (VAPID + RFC 8030/8291/8292) =====
+# dev/test profile 기본값: enabled=false → VAPID key 없이 기동 가능
+# staging/prod: 환경변수로 enabled=true + VAPID key 주입
+notification:
+  web-push:
+    enabled: ${NOTIFICATION_WEB_PUSH_ENABLED:false}
+    vapid:
+      public-key:  ${VAPID_PUBLIC_KEY:}
+      private-key: ${VAPID_PRIVATE_KEY:}
+      subject:     ${VAPID_SUBJECT:mailto:ops@echoturtle.kr}
+    sender:
+      ttl-seconds:       86400
+      retry:
+        max-attempts:    3
+        initial-backoff: 500ms
+        max-backoff:     5s
+      failure-threshold: 5
+      cleanup:
+        cron:          "0 30 3 * * *"
+        lock-at-most:  30m
+
 # ===== IoT / MQTT (EMQX 5.6.x, Spring Integration MQTT) =====
 iot:
   mqtt:
