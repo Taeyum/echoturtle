@@ -7,7 +7,7 @@ filter_bypass = ["Merge branch", "Merge pull request", "WIP"]
 [tool.commitizen.customize]
 message_template = "{{change_type}}({{scope}}): {{message}}"
 
-schema_pattern = "(?s)(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\\(\\S+\\))?!?:( [^\\n\\r]+)+((?:\\n(?:[ \\t]*\\n)*|\\n)+(?:[ \\t]*\\n)*[a-zA-Z\\s]+)*$"
+schema_pattern = "(?s)(S14P31C205-\\d+ )?(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\\(\\S+\\))?!?:( [^\\n\\r]+)+((?:\\n(?:[ \\t]*\\n)*|\\n)+(?:[ \\t]*\\n)*[a-zA-Z\\s]+)*$"
 
 scopes = [
   "fe",

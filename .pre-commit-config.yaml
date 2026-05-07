@@ -9,7 +9,7 @@ repos:
     hooks:
       - id: check-branch-naming
         name: Check Branch Naming Strategy
-        entry: python scripts/check_branch_naming.py
+        entry: python3 scripts/check_branch_naming.py
         language: system
         pass_filenames: false
         stages: [pre-commit]

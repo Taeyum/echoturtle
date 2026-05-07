@@ -151,3 +151,5 @@ reuse 종료 후 최종 DB: 119M
 ## 다음 단계
 
 이 절차가 안정화되면 다음 작업에서 복수 세션 기반 map merge를 검증한다.
+
+- [37 Jetson RTAB-Map Multi-Session Map Merge Guide](37_Jetson_RTABMap_MultiSession_Map_Merge_Guide.md)

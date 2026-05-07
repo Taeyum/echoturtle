@@ -9,6 +9,7 @@
 5. [D435i ROS2 토픽 파이프라인](29_D435i_ROS2_Topic_Pipeline_Guide.md)
 6. [Mari URDF/RViz](28_Jetson_Trashbot_URDF_RViz_Guide.md)
 7. [RTAB-Map Multi-Session DB 재사용](36_Jetson_RTABMap_MultiSession_DB_Reuse_Guide.md)
+8. [RTAB-Map Multi-Session map merge 검증](37_Jetson_RTABMap_MultiSession_Map_Merge_Guide.md)
 
 ## 기동
 
@@ -39,6 +40,7 @@
 ## RTAB-Map 멀티세션
 
 - [36 DB 저장과 재사용](36_Jetson_RTABMap_MultiSession_DB_Reuse_Guide.md)
+- [37 복수 세션 map merge 검증](37_Jetson_RTABMap_MultiSession_Map_Merge_Guide.md)
 
 ## BNO08x
 

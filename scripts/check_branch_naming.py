@@ -8,7 +8,7 @@ ALLOWED_BRANCH_PATTERN = re.compile(
     r"main"
     r"|dev"
     r"|release/[a-z0-9.\-]+"
-    r"|\d+-(feat|fix|refactor|hotfix)-[a-z0-9\-]+"
+    r"|(?:S14P31C205-)?\d+-(feat|fix|refactor|hotfix)-[a-z0-9\-]+"
     r")$"
 )
 
@@ -46,6 +46,7 @@ def main() -> int:
         "  - dev\n"
         "  - release/<version>                (e.g. release/v1.0.0)\n"
         "  - <issue>-<type>-<slug>            (e.g. 42-feat-trash-detection-model)\n"
+        "  - S14P31C205-<issue>-<type>-<slug> (e.g. S14P31C205-680-feat-rtabmap-map-merge)\n"
         "      type: feat | fix | refactor | hotfix\n"
         "      slug: lowercase letters, digits, hyphens\n"
         f"Current branch: {branch}",

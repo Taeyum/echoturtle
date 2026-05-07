@@ -3,7 +3,7 @@
 커밋 시 아래 규칙을 자동 검사한다.
 
 - 커밋 메시지 형식: Conventional Commits
-- 브랜치 이름 형식: `{이슈번호}-{type}-{간단설명}` (노션 Git 브랜치 전략 기준)
+- 브랜치 이름 형식: `{JiraKey}-{type}-{간단설명}` (GitLab/Jira 연동 기준)
 
 ---
 
@@ -34,7 +34,7 @@ repos:
     hooks:
       - id: check-branch-naming
         name: Check Branch Naming Strategy
-        entry: python scripts/check_branch_naming.py
+        entry: python3 scripts/check_branch_naming.py
         language: system
         pass_filenames: false
         stages: [pre-commit]
@@ -90,11 +90,12 @@ main
 dev
 release/<version>
 <이슈번호>-<type>-<간단설명>
+S14P31C205-<이슈번호>-<type>-<간단설명>
 ```
 
 - `type` ∈ `feat`, `fix`, `refactor`, `hotfix`
 - 간단설명은 kebab-case(소문자 + 숫자 + 하이픈)
-- 이슈 번호가 앞에 오면 GitLab 이슈 ↔ 브랜치 자동 연결 + 번호순 정렬로 추적이 쉬움
+- Jira 키 또는 이슈 번호가 앞에 오면 GitLab 이슈 ↔ 브랜치 자동 연결 + 번호순 정렬로 추적이 쉬움
 
 예시:
 
@@ -106,6 +107,7 @@ release/v1.0.0
 58-fix-motor-calibration
 71-refactor-api-response-structure
 99-hotfix-sensor-timeout
+S14P31C205-680-feat-rtabmap-map-merge
 ```
 
 ---
@@ -115,7 +117,7 @@ release/v1.0.0
 형식:
 
 ```
-<type>(<scope>): <subject>
+S14P31C205-<번호> <type>(<scope>): <subject>
 ```
 
 scope 목록:
@@ -135,6 +137,7 @@ feat(fe): add dashboard page
 feat(be): add login API
 feat(ai): add prediction logic
 feat(em): add device interface
+S14P31C205-680 feat(em): add rtabmap map merge verification
 
 fix(fe): resolve layout issue
 fix(be): handle token expiration
