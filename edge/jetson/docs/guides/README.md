@@ -8,6 +8,7 @@
 4. [Docker backend host RTABMapViz](22_Jetson_Docker_Backend_Host_RTABMapViz_Guide.md)
 5. [D435i ROS2 토픽 파이프라인](29_D435i_ROS2_Topic_Pipeline_Guide.md)
 6. [Mari URDF/RViz](28_Jetson_Trashbot_URDF_RViz_Guide.md)
+7. [RTAB-Map Multi-Session DB 재사용](36_Jetson_RTABMap_MultiSession_DB_Reuse_Guide.md)
 
 ## 기동
 
@@ -34,6 +35,10 @@
 - [31 IMU 축 해석](31_D435i_IMU_Axis_Interpretation_Guide.md)
 - [32 Odometry 정확도 비교](32_D435i_Odometry_Accuracy_Comparison_Guide.md)
 - [33 RTAB-Map VSLAM 매뉴얼](33_D435i_RTABMap_VSLAM_Manual.md)
+
+## RTAB-Map 멀티세션
+
+- [36 DB 저장과 재사용](36_Jetson_RTABMap_MultiSession_DB_Reuse_Guide.md)
 
 ## BNO08x
 
