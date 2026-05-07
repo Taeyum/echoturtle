@@ -1,21 +1,20 @@
-import turtleDefaultImage from '@/assets/turtle_default.png'
+import sleepingTurtleImage from '@/assets/sleeping_turtle.png'
 
 export default function IdleSection() {
   return (
-    <div className="mx-4 rounded-[28px] border border-white/45 bg-white/50 px-4 py-10 text-center backdrop-blur-xl shadow-[0_20px_48px_rgba(15,118,110,0.1)]">
-      <div className="mb-4 flex animate-float items-center justify-center gap-1">
-        <div className="rounded-[24px] border border-white/45 bg-white/55 px-4 py-3 shadow-[0_12px_28px_rgba(14,165,233,0.12)]">
-          <div className="flex items-center gap-1">
-            <img src={turtleDefaultImage} alt="거북이" className="h-[56px] w-[56px] object-contain" />
-            <span className="text-4xl">💤</span>
-          </div>
-        </div>
+    <div className="mx-5 rounded-[28px] border border-white/70 bg-white/82 px-5 py-8 text-center shadow-[0_14px_34px_rgba(15,118,110,0.08)] backdrop-blur-xl">
+      <div className="-my-16 overflow-hidden">
+        <img
+          src={sleepingTurtleImage}
+          alt="쉬고 있는 거북이"
+          className="mx-auto h-[340px] w-full max-w-[430px] object-cover object-center"
+        />
       </div>
-      <p className="mb-1 text-base font-extrabold text-slate-800">
+      <p className="mb-1 text-[17px] font-extrabold tracking-[-0.02em] text-gray-950">
         거북이들이 쉬고 있어요
       </p>
-      <p className="text-xs font-semibold text-slate-500">
-        다음 클린업을 기다려 주세요!
+      <p className="text-[13px] font-semibold text-gray-500">
+        다음 클린업이 열리면 홈에서 바로 확인할 수 있어요.
       </p>
     </div>
   )

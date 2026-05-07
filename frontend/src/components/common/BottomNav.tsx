@@ -12,26 +12,25 @@ const NAV_ITEMS: { to: string; label: string; Icon: LucideIcon }[] = [
 
 export default function BottomNav() {
   return (
-    <nav className="safe-bottom fixed bottom-0 left-1/2 z-30 w-full max-w-[430px] -translate-x-1/2 border-t border-white/40 bg-white/76 backdrop-blur-xl shadow-[0_-10px_28px_rgba(15,23,42,0.08)]">
-      <ul className="flex">
+    <nav className="safe-bottom fixed bottom-0 left-1/2 z-30 w-full max-w-[430px] -translate-x-1/2 border-t border-white/55 bg-white/82 shadow-[0_-14px_34px_rgba(15,23,42,0.12)] backdrop-blur-2xl">
+      <ul className="flex px-2 py-1.5">
         {NAV_ITEMS.map(({ to, label, Icon }) => (
           <li key={to} className="flex-1">
             <NavLink
               to={to}
               end={to === ROUTES.HOME}
               className={({ isActive }) =>
-                `flex flex-col items-center py-2 gap-0.5 transition-colors ${
-                  isActive ? 'text-primary-600' : 'text-slate-400'
+                `mx-1 flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-2xl transition-all duration-200 ${
+                  isActive
+                    ? 'bg-gradient-to-br from-primary-50 to-ocean-50 text-primary-700 shadow-[0_8px_18px_rgba(15,118,110,0.12)]'
+                    : 'text-slate-500 active:bg-slate-100/70'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
-                  <Icon size={22} strokeWidth={isActive ? 2.5 : 1.8} />
-                  <span className="text-[10px] font-medium">{label}</span>
-                  {isActive && (
-                    <span className="w-1 h-1 rounded-full bg-primary-500 mt-0.5" />
-                  )}
+                  <Icon size={isActive ? 27 : 25} strokeWidth={isActive ? 2.8 : 2.1} />
+                  <span className={`text-[10px] ${isActive ? 'font-extrabold' : 'font-bold'}`}>{label}</span>
                 </>
               )}
             </NavLink>

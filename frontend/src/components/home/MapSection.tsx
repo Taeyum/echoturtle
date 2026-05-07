@@ -1,54 +1,89 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { Crosshair, RefreshCw } from 'lucide-react'
 import { loadKakaoMapSDK, isKakaoKeySet } from '@/utils/kakaoMap'
 import type { TurtleRobot } from '@/types'
 
 function turtleOverlayHtml(t: TurtleRobot, index: number) {
   const isMom = index === 0
-  const color = isMom ? '#0F6E56' : '#0EA5E9'
-  const emoji = isMom ? '🐢' : '🐣'
+  const color = isMom ? '#059669' : '#0284C7'
+  const shell = isMom
+    ? 'linear-gradient(135deg,#86EFAC,#15803D)'
+    : 'linear-gradient(135deg,#7DD3FC,#0284C7)'
   return `
-    <div style="display:flex;flex-direction:column;align-items:center;gap:3px;transform:translateX(-50%)">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;transform:translateX(-50%)">
       <div style="
-        width:40px;height:40px;border-radius:50%;
-        background:${color}22;border:2.5px solid ${color};
-        display:flex;align-items:center;justify-content:center;
-        font-size:18px;box-shadow:0 2px 8px ${color}55;
-      ">${emoji}</div>
+        position:relative;width:38px;height:30px;border-radius:55% 55% 48% 48%;
+        background:${shell};border:2px solid #fff;
+        box-shadow:0 0 0 7px ${color}22,0 10px 24px ${color}44;
+      ">
+        <div style="
+          position:absolute;left:7px;top:6px;width:24px;height:13px;
+          border-top:2px solid rgba(255,255,255,.62);
+          border-bottom:2px solid rgba(15,23,42,.12);
+          border-radius:999px;opacity:.9;
+        "></div>
+        <div style="
+          position:absolute;left:50%;top:2px;width:2px;height:25px;
+          background:rgba(255,255,255,.38);transform:translateX(-50%) rotate(-14deg);
+          border-radius:999px;
+        "></div>
+      </div>
       <div style="
-        background:${color};color:#fff;
-        font-size:10px;font-weight:700;
-        padding:2px 8px;border-radius:99px;
-        white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.18);
+        background:rgba(17,24,39,.84);color:#fff;
+        font-size:9px;font-weight:800;
+        padding:2px 7px;border-radius:99px;
+        white-space:nowrap;box-shadow:0 4px 12px rgba(15,23,42,.16);
       ">${t.name}</div>
     </div>
   `
 }
 
 const MY_LOCATION_HTML = `
-  <div style="display:flex;flex-direction:column;align-items:center;gap:3px;transform:translateX(-50%)">
+  <div style="position:relative;width:28px;height:28px">
     <div style="
+      position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
       width:14px;height:14px;border-radius:50%;
-      background:#3B82F6;border:2.5px solid #fff;
-      box-shadow:0 0 0 6px #3B82F622,0 2px 8px #3B82F688;
+      background:#2563EB;border:2.5px solid #fff;
+      box-shadow:0 0 0 6px #2563EB22,0 2px 8px #2563EB88;
     "></div>
+  </div>
+`
+
+const CLEANUP_LOCATION_HTML = `
+  <div style="position:relative;width:28px;height:34px">
     <div style="
-      background:#3B82F6;color:#fff;
-      font-size:9px;font-weight:700;
-      padding:1px 6px;border-radius:99px;
-    ">내 위치</div>
+      position:absolute;left:50%;bottom:2px;
+      width:24px;height:24px;border-radius:50% 50% 50% 0;
+      background:linear-gradient(135deg,#EF4444,#991B1B);
+      transform:translateX(-50%) rotate(-45deg);
+      transform-origin:center;
+      border:2px solid #fff;
+      box-shadow:0 8px 18px rgba(153,27,27,.28);
+    ">
+      <div style="
+        position:absolute;left:50%;top:50%;
+        width:7px;height:7px;border-radius:50%;
+        background:#fff;transform:translate(-50%,-50%);
+      "></div>
+    </div>
   </div>
 `
 
 interface Props {
   turtles: TurtleRobot[]
+  cleanupLocation?: {
+    lat: number
+    lng: number
+    name?: string
+  } | null
 }
 
-export default function MapSection({ turtles }: Props) {
+export default function MapSection({ turtles, cleanupLocation }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<any>(null)
   const overlaysRef = useRef<any[]>([])
   const myOverlayRef = useRef<any>(null)
+  const cleanupOverlayRef = useRef<any>(null)
 
   const [mapReady, setMapReady] = useState(false)
   const [loadError, setLoadError] = useState(false)
@@ -92,6 +127,26 @@ export default function MapSection({ turtles }: Props) {
     })
   }, [mapReady, turtles])
 
+  // 클린업 시작 위치 마커 갱신
+  useEffect(() => {
+    if (!mapReady || !mapRef.current) return
+
+    if (cleanupOverlayRef.current) {
+      cleanupOverlayRef.current.setMap(null)
+      cleanupOverlayRef.current = null
+    }
+
+    if (!cleanupLocation || cleanupLocation.lat === 0 || cleanupLocation.lng === 0) return
+
+    cleanupOverlayRef.current = new window.kakao.maps.CustomOverlay({
+      position: new window.kakao.maps.LatLng(cleanupLocation.lat, cleanupLocation.lng),
+      content: CLEANUP_LOCATION_HTML,
+      xAnchor: 0.5,
+      yAnchor: 1,
+    })
+    cleanupOverlayRef.current.setMap(mapRef.current)
+  }, [cleanupLocation, mapReady])
+
   const handleMyLocation = useCallback(() => {
     if (!navigator.geolocation || !mapRef.current) return
     setLocLoading(true)
@@ -104,7 +159,8 @@ export default function MapSection({ turtles }: Props) {
           myOverlayRef.current = new window.kakao.maps.CustomOverlay({
             position: latlng,
             content: MY_LOCATION_HTML,
-            yAnchor: 1,
+            xAnchor: 0.5,
+            yAnchor: 0.5,
           })
           myOverlayRef.current.setMap(mapRef.current)
         }
@@ -116,36 +172,53 @@ export default function MapSection({ turtles }: Props) {
     )
   }, [])
 
+  const handleCleanupLocation = useCallback(() => {
+    if (!mapRef.current || !cleanupLocation || cleanupLocation.lat === 0 || cleanupLocation.lng === 0) return
+    const latlng = new window.kakao.maps.LatLng(cleanupLocation.lat, cleanupLocation.lng)
+    mapRef.current.setCenter(latlng)
+    mapRef.current.setLevel(4)
+  }, [cleanupLocation])
+
   if (loadError) {
     return (
-      <div className="mx-4 relative h-[236px] rounded-[28px] border border-white/45 bg-gradient-to-br from-mint-50/95 via-white/65 to-ocean-50/95 backdrop-blur-md shadow-[0_20px_50px_rgba(15,118,110,0.12)] flex items-center justify-center flex-shrink-0 overflow-hidden">
-        <p className="text-[12px] font-semibold text-gray-400">
-          지도를 불러올 수 없어요 (.env에 VITE_KAKAO_MAP_KEY 확인)
+      <div className="mx-5 relative flex h-[202px] flex-shrink-0 items-center justify-center overflow-hidden rounded-[28px] border border-white/70 bg-white/84 shadow-[0_16px_40px_rgba(15,118,110,0.09)] backdrop-blur-xl">
+        <p className="px-6 text-center text-[12px] font-semibold text-gray-400">
+          지도를 불러올 수 없어요. .env에 VITE_KAKAO_MAP_KEY를 확인해주세요.
         </p>
       </div>
     )
   }
 
   return (
-    <div className="mx-4 relative h-[236px] flex-shrink-0 overflow-hidden rounded-[28px] border border-white/45 bg-white/50 backdrop-blur-md shadow-[0_24px_60px_rgba(14,165,233,0.12)]">
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-16 bg-gradient-to-b from-white/28 to-transparent" />
-      <div ref={containerRef} className="w-full h-full" />
+    <div className="mx-5 relative h-[202px] flex-shrink-0 overflow-hidden rounded-[28px] border border-white/70 bg-white/84 shadow-[0_16px_40px_rgba(15,118,110,0.09)] backdrop-blur-xl">
+      <div ref={containerRef} className="h-full w-full" />
+      <div className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(circle_at_20%_18%,rgba(34,197,94,0.16),transparent_34%),linear-gradient(180deg,rgba(255,255,255,0.48)_0%,rgba(240,253,250,0.12)_34%,rgba(14,165,233,0.10)_100%)]" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-16 bg-[repeating-radial-gradient(ellipse_at_bottom,rgba(255,255,255,0.34)_0_1px,transparent_1px_12px)] opacity-45" />
 
       {/* 내 위치 버튼 */}
       <button
         onClick={handleMyLocation}
         disabled={locLoading || !mapReady}
-        className="absolute bottom-3 left-3 flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/55 bg-white/82 backdrop-blur-md text-[11px] font-bold text-gray-700 shadow-[0_10px_24px_rgba(15,23,42,0.12)] hover:bg-white active:scale-95 transition-all disabled:opacity-50 z-10"
+        className="absolute bottom-3 left-3 z-10 flex items-center gap-1.5 rounded-full border border-gray-100 bg-white px-3 py-1.5 text-[11px] font-bold text-gray-700 shadow-[0_8px_18px_rgba(15,23,42,0.12)] transition-all active:scale-95 disabled:opacity-50"
       >
         <RefreshCw size={13} className={locLoading ? 'animate-spin' : ''} />
         내 위치
       </button>
 
+      <button
+        onClick={handleCleanupLocation}
+        disabled={!mapReady || !cleanupLocation || cleanupLocation.lat === 0 || cleanupLocation.lng === 0}
+        className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5 rounded-full border border-red-100 bg-white px-3 py-1.5 text-[11px] font-bold text-red-600 shadow-[0_8px_18px_rgba(153,27,27,0.12)] transition-all active:scale-95 disabled:opacity-45"
+      >
+        <Crosshair size={13} />
+        클린업 위치
+      </button>
+
       {/* 로딩 오버레이 */}
       {!mapReady && !loadError && (
-        <div className="absolute inset-0 bg-white/55 backdrop-blur-sm flex items-center justify-center">
-          <div className="flex flex-col items-center gap-2">
-            <span className="text-[32px] animate-bounce">🐢</span>
+        <div className="absolute inset-0 flex items-center justify-center bg-white/75 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-3">
+            <span className="h-8 w-8 animate-pulse rounded-full border-4 border-gray-100 border-t-emerald-500" />
             <p className="text-[11px] font-semibold text-gray-400">지도 불러오는 중...</p>
           </div>
         </div>
