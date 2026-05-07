@@ -270,24 +270,49 @@ export default function MyInfoPage() {
     preferencePatchMutation.mutate(patch)
   }
 
+  function getErrorCode(err: unknown): string | undefined {
+    return (err as { code?: string })?.code
+      ?? (err as { message?: string })?.message
+  }
+
+  function getHttpStatus(err: unknown): number | undefined {
+    return (err as { status?: number })?.status
+      ?? (err as { response?: { status?: number } })?.response?.status
+  }
+
   async function handleWebPushToggle(nextValue: boolean) {
     if (!FEATURES.webPush) return
 
     setPushError('')
     setPushSyncing(true)
+    let registered = false
     try {
       if (nextValue) {
         await registerPushSubscription()
+        registered = true
       } else {
         await unregisterPushSubscription()
       }
-      const updated = await preferencePatchMutation.mutateAsync({ webPushEnabled: nextValue })
-      queryClient.setQueryData<NotificationPreferenceResponse>(['notification-preferences'], updated)
+
+      try {
+        const updated = await preferencePatchMutation.mutateAsync({ webPushEnabled: nextValue })
+        queryClient.setQueryData<NotificationPreferenceResponse>(['notification-preferences'], updated)
+      } catch {
+        setPushError(
+          registered
+            ? '푸시는 등록됐지만 알림 설정 동기화에 실패했습니다. 다시 시도해 주세요.'
+            : '푸시는 해제됐지만 알림 설정 동기화에 실패했습니다. 다시 시도해 주세요.',
+        )
+      }
     } catch (err: unknown) {
-      const code = (err as { message?: string })?.message
+      const code = getErrorCode(err)
+      const status = getHttpStatus(err)
       if (code === 'NOTIFICATION_PERMISSION_DENIED') setPushError('브라우저 알림 권한이 거부되어 푸시를 켤 수 없어요.')
       else if (code === 'VAPID_KEY_NOT_SET') setPushError('푸시 알림 설정이 아직 준비되지 않았어요.')
       else if (code === 'PUSH_NOT_SUPPORTED' || code === 'SERVICE_WORKER_NOT_SUPPORTED') setPushError('현재 브라우저에서는 웹 푸시를 지원하지 않아요.')
+      else if (code === 'PUSH_FEATURE_DISABLED') setPushError('푸시 기능이 현재 비활성화되어 있어요.')
+      else if (code === 'PUSH_SUBSCRIPTION_ID_EMPTY') setPushError('푸시 등록 응답이 올바르지 않아요. 잠시 후 다시 시도해 주세요.')
+      else if (status === 404) setPushError('푸시 구독 정보를 서버에서 찾을 수 없어요. 다시 시도해 주세요.')
       else setPushError('웹 푸시 설정을 변경하지 못했습니다.')
     } finally {
       setPushSyncing(false)
