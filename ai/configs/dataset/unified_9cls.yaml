@@ -8,9 +8,9 @@
 #   path: /data/turtle/dataset_gpu/
 
 path: data/processed
-train: train.txt
-val: val.txt
-test: test.txt
+train: _manifests/exp2/train.txt
+val: _manifests/exp2/val.txt
+test: _manifests/exp2/test.txt
 
 nc: 9
 names:

@@ -186,6 +186,8 @@ def main() -> None:
                         help="세션당 최대 이미지 수 (0=제한 없음). AI Hub 5뷰 → N 장만")
     parser.add_argument("--max-per-class", type=int, default=0,
                         help="train 클래스당 최대 이미지 수 (0=제한 없음). val/test 미적용")
+    parser.add_argument("--out-dir", type=str, default=None,
+                        help="매니페스트 출력 경로 (기본: data/processed/). 예) _manifests/exp2")
     parser.add_argument("--dry-run", action="store_true",
                         help="분포만 출력하고 실제 파일은 작성하지 않음")
     args = parser.parse_args()
@@ -244,16 +246,19 @@ def main() -> None:
         print(f"train per-class={args.max_per_class:,} 적용: {before:,} → {len(train_pairs):,}\n")
 
     # 5. 매니페스트 작성
-    PROCESSED.mkdir(parents=True, exist_ok=True)
+    out_dir = (PROCESSED / args.out_dir) if args.out_dir else PROCESSED
+    out_dir.mkdir(parents=True, exist_ok=True)
     splits = {"train": train_pairs, "val": val_pairs, "test": test_pairs}
     print("매니페스트:")
     for split, items in splits.items():
-        out = PROCESSED / f"{split}.txt"
+        out = out_dir / f"{split}.txt"
         if not args.dry_run:
             write_manifest(out, items, PROCESSED)
         print(f"  {out.name:<10} {len(items):>7,} 장")
     if args.dry_run:
         print("\n  ※ dry-run 모드: 파일 작성 없음")
+    else:
+        print(f"  출력 경로: {out_dir}")
 
     # 6. 클래스 분포 (검증용)
     print("\n클래스 분포:")
@@ -261,10 +266,8 @@ def main() -> None:
     print_dist("val  ", class_distribution(val_pairs))
     print_dist("test ", class_distribution(test_pairs))
 
-    print(f"\n완료. 출력: {PROCESSED}")
-    print("다음 단계:")
-    print("  1. ai/configs/dataset/unified_10cls.yaml 작성")
-    print("  2. python ai/scripts/dataset/package_for_gpu.py")
+    print("\n다음 단계:")
+    print("  python ai/scripts/dataset/package_for_gpu.py")
 
 
 if __name__ == "__main__":

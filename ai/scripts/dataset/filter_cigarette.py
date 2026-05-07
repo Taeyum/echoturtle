@@ -138,13 +138,15 @@ def main() -> None:
                         help=f"스튜디오 필터: 배경 표준편차 (default: {_BRIGHT_STD})")
     parser.add_argument("--dark-mean", type=float, default=_DARK_MEAN,
                         help=f"저조도 필터: 전체 이미지 평균 밝기 임계값 (default: {_DARK_MEAN})")
+    parser.add_argument("--out-dir", type=str, default="_filtered_cigarette",
+                        help="필터링된 파일 이동 대상 폴더명 (default: _filtered_cigarette)")
     parser.add_argument("--dry-run", action="store_true",
                         help="이동 없이 필터링 대상 목록만 출력")
     args = parser.parse_args()
 
-    dest_small = STAGING / "_filtered_cigarette" / "small"
-    dest_studio = STAGING / "_filtered_cigarette" / "studio"
-    dest_dark = STAGING / "_filtered_cigarette" / "dark"
+    dest_small = STAGING / args.out_dir / "small"
+    dest_studio = STAGING / args.out_dir / "studio"
+    dest_dark = STAGING / args.out_dir / "dark"
 
     counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     removed_paths: set[str] = set()
