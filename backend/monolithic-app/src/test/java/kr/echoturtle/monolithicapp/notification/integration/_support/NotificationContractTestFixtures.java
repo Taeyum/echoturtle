@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.notification.integration._support;
 
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.user.domain.User;
+import kr.echoturtle.monolithicapp.user.domain.UserRole;
 import kr.echoturtle.monolithicapp.user.infrastructure.persistence.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,13 +42,27 @@ public class NotificationContractTestFixtures {
      * @return 생성된 사용자 ID
      */
     public UUID createRegisteredUser() {
+        return createRegisteredUserWithRole(UserRole.USER);
+    }
+
+    /**
+     * REGISTERED 상태의 사용자를 지정 role로 생성하고 ID를 반환한다.
+     *
+     * @param role 생성할 사용자 role
+     * @return 생성된 사용자 ID
+     */
+    public UUID createRegisteredUserWithRole(final UserRole role) {
         return this.transactionTemplate.execute(status -> {
             final UUID userId = this.uuidV7Generator.next();
-            this.userRepository.save(User.newRegistered(
+            final User user = User.newRegistered(
                     userId,
                     "contract-" + userId + "@test.local",
                     "테스트유저-" + userId
-            ));
+            );
+            if (role != UserRole.USER) {
+                user.changeRole(role);
+            }
+            this.userRepository.save(user);
             return userId;
         });
     }
