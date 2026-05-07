@@ -2,7 +2,7 @@ package kr.echoturtle.monolithicapp.iot.application.service;
 
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotStatusPayload;
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.mongo.IotEventRawDocument;
-import kr.echoturtle.monolithicapp.iot.application.event.RobotStatusReceivedEvent;
+import kr.echoturtle.monolithicapp.iot.application.event.recorded.RobotStatusRecordedEvent;
 import kr.echoturtle.monolithicapp.iot.application.port.in.ReceiveRobotStatusUseCase;
 import kr.echoturtle.monolithicapp.iot.application.port.out.IotEventRawRepository;
 import kr.echoturtle.monolithicapp.iot.application.port.out.RobotStatusRepository;
@@ -11,17 +11,19 @@ import kr.echoturtle.monolithicapp.iot.domain.vo.RobotState;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
 
 /**
  * 로봇 상태 이벤트 수신 애플리케이션 서비스.
  *
- * <p>status 토픽은 retained + LWT.
- * DISCONNECTED 상태는 broker 가 keepalive 만료 시 자동 발행한다.</p>
+ * <p>status 토픽은 retained + LWT. DISCONNECTED 상태는 broker 가 keepalive 만료 시 자동 발행한다.</p>
  * <p>device_id 기준 UPSERT 로 PostgreSQL 최신 1행을 유지한다.</p>
+ * <p>정상 status 는 {@code statusOrderedAt = observedAt},
+ * DISCONNECTED/LWT 는 {@code statusOrderedAt = receivedAt} 으로 설정한다.</p>
  *
  * @since 2026-05
  */
@@ -33,22 +35,22 @@ public class ReceiveRobotStatusService implements ReceiveRobotStatusUseCase {
 
     private final RobotStatusRepository robotStatusRepository;
     private final IotEventRawRepository iotEventRawRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final UuidV7Generator uuidV7Generator;
 
     /**
-     * 로봇 상태 이벤트를 처리하여 최신 로봇 운영 상태를 갱신한다.
+     * 로봇 상태 payload 를 동기 처리하여 최신 운영 상태를 갱신하고 recorded 이벤트를 발행한다.
      *
-     * @param event 수신된 로봇 상태 Spring 이벤트
+     * <p>DISCONNECTED/LWT 수신 시 {@code statusOrderedAt = receivedAt} 으로 설정하여
+     * broker 자동 발행 메시지의 stale guard 를 정확히 적용한다.</p>
+     *
+     * @param deviceId topic 에서 추출한 디바이스 식별자
+     * @param payload  역직렬화 및 검증 완료된 IoT JSON payload
      * @since 2026-05
      */
     @Override
-    @Async("iotWorkerExecutor")
-    @EventListener
     @Transactional
-    public void handle(final RobotStatusReceivedEvent event) {
-        final RobotStatusPayload payload = event.payload();
-        final String deviceId = event.deviceId();
-
+    public void handle(final String deviceId, final RobotStatusPayload payload) {
         // 이벤트 원본 MongoDB 저장 (best-effort)
         try {
             this.iotEventRawRepository.save(
@@ -57,19 +59,39 @@ public class ReceiveRobotStatusService implements ReceiveRobotStatusUseCase {
             log.warn("IoT status 이벤트 원본 MongoDB 저장 실패: deviceId={}, error={}", deviceId, e.getMessage());
         }
 
-        // 도메인 상태 UPSERT
         final RobotState state = RobotState.from(payload.state());
+        final OffsetDateTime receivedAt = OffsetDateTime.now();
+
+        // LWT/DISCONNECTED: statusOrderedAt = receivedAt (broker 자동 발행 시각 기준)
+        // 정상 status: statusOrderedAt = observedAt (디바이스 실제 관측 시각 기준)
+        final OffsetDateTime statusOrderedAt = (state == RobotState.DISCONNECTED)
+                ? receivedAt
+                : payload.observedAt();
+
         final RobotStatus domain = new RobotStatus(
                 this.uuidV7Generator.next(),
                 deviceId,
                 state,
                 payload.batteryPct(),
-                payload.observedAt()
+                payload.observedAt(),
+                receivedAt,
+                statusOrderedAt
         );
         this.robotStatusRepository.upsert(domain);
 
         if (state == RobotState.DISCONNECTED) {
-            log.warn("로봇 비정상 단절 감지 (LWT): deviceId={}, observedAt={}", deviceId, payload.observedAt());
+            log.warn("로봇 비정상 단절 감지 (LWT): deviceId={}, receivedAt={}", deviceId, receivedAt);
         }
+
+        // PG commit 후 recorded 이벤트 발행 (downstream consumer 용)
+        this.eventPublisher.publishEvent(
+                new RobotStatusRecordedEvent(
+                        deviceId,
+                        state.name(),
+                        payload.batteryPct(),
+                        payload.observedAt(),
+                        receivedAt,
+                        statusOrderedAt
+                ));
     }
 }

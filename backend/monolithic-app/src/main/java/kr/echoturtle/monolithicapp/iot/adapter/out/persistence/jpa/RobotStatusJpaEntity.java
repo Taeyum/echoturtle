@@ -79,17 +79,15 @@ public class RobotStatusJpaEntity extends BaseEntity {
     /**
      * 도메인 엔티티로부터 JPA Entity 를 생성한다.
      *
-     * <p>{@code receivedAt} 은 호출 시점의 현재 시각을 사용한다.
-     * {@code statusOrderedAt} 은 {@code observedAt} 과 동일하게 초기화된다.
+     * <p>도메인 객체가 보유한 {@code receivedAt}, {@code statusOrderedAt} 을 그대로 사용한다.
      * LWT/DISCONNECTED 시나리오의 {@code statusOrderedAt = receivedAt} 분기는
-     * 상위 서비스 계층에서 처리한다.</p>
+     * 서비스 계층에서 도메인 객체 생성 시 결정한다.</p>
      *
      * @param domain 변환 대상 도메인 엔티티
      * @return JPA Entity
      * @since 2026-05
      */
     public static RobotStatusJpaEntity from(final RobotStatus domain) {
-        final OffsetDateTime now = OffsetDateTime.now();
         return RobotStatusJpaEntity.builder()
                 .id(domain.getId())
                 .deviceId(domain.getDeviceId())
@@ -97,8 +95,8 @@ public class RobotStatusJpaEntity extends BaseEntity {
                 .batteryPct(domain.getBatteryPct())
                 .reason(null)
                 .observedAt(domain.getObservedAt())
-                .receivedAt(now)
-                .statusOrderedAt(domain.getObservedAt())
+                .receivedAt(domain.getReceivedAt())
+                .statusOrderedAt(domain.getStatusOrderedAt())
                 .build();
     }
 }

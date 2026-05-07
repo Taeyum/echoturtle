@@ -2,10 +2,11 @@ package kr.echoturtle.monolithicapp.iot.application.service;
 
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.TrashDetectionPayload;
-import kr.echoturtle.monolithicapp.iot.application.event.TrashDetectedEvent;
+import kr.echoturtle.monolithicapp.iot.application.event.recorded.TrashDetectionRecordedEvent;
 import kr.echoturtle.monolithicapp.iot.application.port.out.IotEventRawRepository;
 import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
 import kr.echoturtle.monolithicapp.iot.domain.TrashDetection;
+import kr.echoturtle.monolithicapp.iot.observability.IotMetrics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -15,6 +16,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.OffsetDateTime;
@@ -41,6 +43,12 @@ class ReceiveTrashDetectionServiceTest {
 
     @Mock
     private IotEventRawRepository iotEventRawRepository;
+
+    @Mock
+    private IotMetrics iotMetrics;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private UuidV7Generator uuidV7Generator;
@@ -79,12 +87,12 @@ class ReceiveTrashDetectionServiceTest {
         @DisplayName("정상 payload 를 수신하면 MongoDB 와 PostgreSQL 에 각각 저장한다")
         void handle_normalPayload_savesBothStores() {
             // given
-            final TrashDetectedEvent event = new TrashDetectedEvent(DEVICE_ID, buildPayload("trash_20260506_0001"));
+            final TrashDetectionPayload payload = buildPayload("trash_20260506_0001");
             doNothing().when(iotEventRawRepository).save(any());
             doNothing().when(trashDetectionRepository).save(any());
 
             // when
-            sut.handle(event);
+            sut.handle(DEVICE_ID, payload);
 
             // then
             verify(iotEventRawRepository, times(1)).save(any());
@@ -92,15 +100,33 @@ class ReceiveTrashDetectionServiceTest {
         }
 
         @Test
+        @DisplayName("저장 성공 후 TrashDetectionRecordedEvent 를 발행한다")
+        void handle_normalPayload_publishesRecordedEvent() {
+            // given
+            final String trashId = "trash_20260506_0001";
+            final TrashDetectionPayload payload = buildPayload(trashId);
+            final ArgumentCaptor<TrashDetectionRecordedEvent> captor =
+                    ArgumentCaptor.forClass(TrashDetectionRecordedEvent.class);
+
+            // when
+            sut.handle(DEVICE_ID, payload);
+
+            // then
+            verify(eventPublisher, times(1)).publishEvent(captor.capture());
+            assertThat(captor.getValue().trashId()).isEqualTo(trashId);
+            assertThat(captor.getValue().deviceId()).isEqualTo(DEVICE_ID);
+        }
+
+        @Test
         @DisplayName("도메인 엔티티의 trashId 가 payload 와 일치한다")
         void handle_normalPayload_domainEntityHasCorrectTrashId() {
             // given
             final String expectedTrashId = "trash_20260506_0001";
-            final TrashDetectedEvent event = new TrashDetectedEvent(DEVICE_ID, buildPayload(expectedTrashId));
+            final TrashDetectionPayload payload = buildPayload(expectedTrashId);
             final ArgumentCaptor<TrashDetection> captor = ArgumentCaptor.forClass(TrashDetection.class);
 
             // when
-            sut.handle(event);
+            sut.handle(DEVICE_ID, payload);
 
             // then
             verify(trashDetectionRepository).save(captor.capture());
@@ -129,11 +155,10 @@ class ReceiveTrashDetectionServiceTest {
                     null,
                     0.75
             );
-            final TrashDetectedEvent event = new TrashDetectedEvent(DEVICE_ID, payloadWithNullSize);
             final ArgumentCaptor<TrashDetection> captor = ArgumentCaptor.forClass(TrashDetection.class);
 
             // when
-            sut.handle(event);
+            sut.handle(DEVICE_ID, payloadWithNullSize);
 
             // then
             verify(trashDetectionRepository).save(captor.capture());
@@ -149,35 +174,40 @@ class ReceiveTrashDetectionServiceTest {
         @DisplayName("MongoDB 저장 실패 시에도 PostgreSQL 도메인 저장은 수행한다 (best-effort)")
         void handle_mongoFails_stillSavesDomain() {
             // given
-            final TrashDetectedEvent event = new TrashDetectedEvent(DEVICE_ID, buildPayload("trash_20260506_0003"));
+            final TrashDetectionPayload payload = buildPayload("trash_20260506_0003");
             doThrow(new RuntimeException("Mongo connection failed")).when(iotEventRawRepository).save(any());
 
             // when
-            sut.handle(event);
+            sut.handle(DEVICE_ID, payload);
 
             // then
             verify(trashDetectionRepository, times(1)).save(any());
         }
 
         @Test
-        @DisplayName("trash_id 중복(DataIntegrityViolationException) 시 dedup 로 무시하고 예외를 전파하지 않는다")
-        void handle_duplicateTrashId_silentlyDedup() {
+        @DisplayName("trash_id 중복(DataIntegrityViolationException) 시 dedup 로 무시하고 recorded 이벤트를 발행하지 않는다")
+        void handle_duplicateTrashId_silentlyDedupAndNoRecordedEvent() {
             // given
-            final TrashDetectedEvent event = new TrashDetectedEvent(DEVICE_ID, buildPayload("trash_20260506_0001"));
-            doThrow(new DataIntegrityViolationException("duplicate trash_id")).when(trashDetectionRepository).save(any());
+            final TrashDetectionPayload payload = buildPayload("trash_20260506_0001");
+            doThrow(new DataIntegrityViolationException("duplicate trash_id"))
+                    .when(trashDetectionRepository).save(any());
 
-            // when / then — 예외가 전파되지 않아야 함
-            org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> sut.handle(event));
+            // when — 예외가 전파되지 않아야 함
+            org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> sut.handle(DEVICE_ID, payload));
+
+            // then — dedup 시 recorded 이벤트 미발행
+            verify(eventPublisher, never()).publishEvent(any(TrashDetectionRecordedEvent.class));
+            verify(iotMetrics, times(1)).incDedup("sensor");
         }
 
         @Test
         @DisplayName("FIXED_UUID 를 두 번 발급하여 MongoDB doc 과 도메인 엔티티에 각각 할당한다")
         void handle_uuidGeneratorCalledTwice() {
             // given
-            final TrashDetectedEvent event = new TrashDetectedEvent(DEVICE_ID, buildPayload("trash_20260506_0004"));
+            final TrashDetectionPayload payload = buildPayload("trash_20260506_0004");
 
             // when
-            sut.handle(event);
+            sut.handle(DEVICE_ID, payload);
 
             // then — mongo 용 1회 + 도메인 용 1회 = 2회
             verify(uuidV7Generator, times(2)).next();
