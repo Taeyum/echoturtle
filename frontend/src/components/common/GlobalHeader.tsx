@@ -4,7 +4,7 @@ import { Bell } from 'lucide-react'
 import { notificationApi } from '@/api/notification'
 import { ROUTES } from '@/constants/routes'
 import { useAuthStore } from '@/stores/useAuthStore'
-import TurtleIcon from './TurtleIcon'
+import turtleDefaultImage from '@/assets/turtle_default.png'
 
 export default function GlobalHeader() {
   const navigate = useNavigate()
@@ -21,11 +21,18 @@ export default function GlobalHeader() {
   return (
     <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-white/35 bg-white/70 px-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)] backdrop-blur-xl">
       <h1
-        className="flex cursor-pointer items-center gap-1.5 text-lg font-extrabold text-gray-900"
+        className="flex cursor-pointer items-center gap-1.5 text-[23px] font-black tracking-[-0.075em] text-gray-950"
         onClick={() => navigate(ROUTES.HOME)}
       >
-        Echo<span className="text-primary-500">Turtle</span>
-        <TurtleIcon size={22} />
+        <span className="drop-shadow-[0_1px_0_rgba(15,23,42,0.16)]">Echo</span>
+        <span className="bg-gradient-to-r from-primary-600 via-mint-500 to-ocean-600 bg-clip-text text-transparent drop-shadow-[0_1px_0_rgba(15,118,110,0.18)]">
+          Turtle
+        </span>
+        <img
+          src={turtleDefaultImage}
+          alt="EchoTurtle"
+          className="h-8 w-10 object-contain"
+        />
       </h1>
 
       <div className="flex items-center gap-2">
