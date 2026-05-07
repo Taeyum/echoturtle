@@ -4,6 +4,11 @@ import { toPushSubscriptionRequest } from '@/api/mappers/notificationMapper'
 const PUSH_SUBSCRIPTION_ID_KEY = 'push_subscription_id'
 const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
 
+function getHttpStatus(err: unknown): number | undefined {
+  return (err as { status?: number })?.status
+    ?? (err as { response?: { status?: number } })?.response?.status
+}
+
 function toUint8Array(base64String: string) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
@@ -50,8 +55,13 @@ export async function registerPushSubscription() {
 
   const body = toPushSubscriptionRequest(subscription)
   const { data } = await pushApi.upsertSubscription(body)
-  localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, data.subscriptionId)
-  return data.subscriptionId
+  const subscriptionId = data.subscriptionId?.trim()
+  if (!subscriptionId) {
+    throw new Error('PUSH_SUBSCRIPTION_ID_EMPTY')
+  }
+
+  localStorage.setItem(PUSH_SUBSCRIPTION_ID_KEY, subscriptionId)
+  return subscriptionId
 }
 
 export async function unregisterPushSubscription() {
@@ -59,8 +69,13 @@ export async function unregisterPushSubscription() {
   if (subscriptionId) {
     try {
       await pushApi.deleteSubscription(subscriptionId)
-    } finally {
       localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY)
+    } catch (err: unknown) {
+      if (getHttpStatus(err) === 404) {
+        localStorage.removeItem(PUSH_SUBSCRIPTION_ID_KEY)
+      } else {
+        throw err
+      }
     }
   }
 

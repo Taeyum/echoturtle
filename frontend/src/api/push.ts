@@ -2,22 +2,23 @@ import { apiClient } from './client'
 import { FEATURES } from '@/config/features'
 import type { PushSubscriptionRequest, PushSubscriptionResponse } from '@/types/notification'
 
-const noopUpsertResponse = {
-  data: { subscriptionId: '', message: '' } as PushSubscriptionResponse,
-}
-
-const noopDeleteResponse = {
-  data: { message: '' } as { message: string },
+export function assertPushEnabled() {
+  if (!FEATURES.pushSubscriptionApi) {
+    throw new Error('PUSH_FEATURE_DISABLED')
+  }
 }
 
 export const pushApi = {
-  upsertSubscription: (body: PushSubscriptionRequest) =>
-    FEATURES.pushSubscriptionApi
-      ? apiClient.post<PushSubscriptionResponse>('/push-subscriptions', body)
-      : Promise.resolve(noopUpsertResponse),
+  upsertSubscription: (body: PushSubscriptionRequest) => {
+    assertPushEnabled()
+    return apiClient.post<PushSubscriptionResponse>('/push-subscriptions', body)
+  },
 
-  deleteSubscription: (subscriptionId: string) =>
-    FEATURES.pushSubscriptionApi
-      ? apiClient.delete<{ message: string }>(`/push-subscriptions/${subscriptionId}`)
-      : Promise.resolve(noopDeleteResponse),
+  deleteSubscription: (subscriptionId: string) => {
+    assertPushEnabled()
+    if (!subscriptionId.trim()) {
+      throw new Error('PUSH_SUBSCRIPTION_ID_EMPTY')
+    }
+    return apiClient.delete<{ message: string }>(`/push-subscriptions/${subscriptionId}`)
+  },
 }
