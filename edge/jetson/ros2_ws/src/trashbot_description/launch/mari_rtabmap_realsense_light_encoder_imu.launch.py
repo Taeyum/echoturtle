@@ -12,6 +12,7 @@ def generate_launch_description():
     queue_size = LaunchConfiguration("queue_size")
     approx_sync_max_interval = LaunchConfiguration("approx_sync_max_interval")
     database_path = LaunchConfiguration("database_path")
+    delete_db_on_start = LaunchConfiguration("delete_db_on_start")
     ekf_config = LaunchConfiguration("ekf_config")
 
     default_ekf_config = PathJoinSubstitution(
@@ -41,6 +42,7 @@ def generate_launch_description():
             "queue_size": queue_size,
             "approx_sync_max_interval": approx_sync_max_interval,
             "database_path": database_path,
+            "delete_db_on_start": delete_db_on_start,
         }.items(),
     )
 
@@ -75,6 +77,14 @@ def generate_launch_description():
                 "database_path",
                 default_value="~/.ros/mari_gazebo_rtabmap_realsense_light_encoder_imu_tuned.db",
                 description="RTAB-Map database path for tuned encoder+IMU local odom run.",
+            ),
+            DeclareLaunchArgument(
+                "delete_db_on_start",
+                default_value="true",
+                description=(
+                    "Delete database before startup. Set false to reuse an existing "
+                    "RTAB-Map DB for multi-session tests."
+                ),
             ),
             DeclareLaunchArgument(
                 "ekf_config",

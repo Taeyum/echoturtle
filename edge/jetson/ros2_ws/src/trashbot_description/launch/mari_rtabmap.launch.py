@@ -1,7 +1,7 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.substitutions import FindPackageShare
 
 
@@ -29,7 +29,11 @@ def generate_launch_description():
     rviz = LaunchConfiguration("rviz")
     namespace = LaunchConfiguration("namespace")
     database_path = LaunchConfiguration("database_path")
+    delete_db_on_start = LaunchConfiguration("delete_db_on_start")
     wait_for_transform = LaunchConfiguration("wait_for_transform")
+    delete_db_arg = PythonExpression(
+        ["'--delete_db_on_start ' if '", delete_db_on_start, "' == 'true' else ''"]
+    )
 
     rtabmap_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -59,7 +63,8 @@ def generate_launch_description():
             "database_path": database_path,
             "wait_for_transform": wait_for_transform,
             "rtabmap_args": [
-                "--delete_db_on_start --Rtabmap/DetectionRate ",
+                delete_db_arg,
+                "--Rtabmap/DetectionRate ",
                 detection_rate,
                 " --Optimizer/Strategy ",
                 optimizer_strategy,
@@ -206,6 +211,14 @@ def generate_launch_description():
                 "database_path",
                 default_value="~/.ros/mari_gazebo_rtabmap.db",
                 description="RTAB-Map database path.",
+            ),
+            DeclareLaunchArgument(
+                "delete_db_on_start",
+                default_value="true",
+                description=(
+                    "Delete database before startup. Set false to reuse an existing "
+                    "RTAB-Map DB for multi-session tests."
+                ),
             ),
             DeclareLaunchArgument(
                 "wait_for_transform",
