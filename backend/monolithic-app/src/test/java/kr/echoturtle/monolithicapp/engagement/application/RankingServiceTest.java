@@ -58,7 +58,7 @@ class RankingServiceTest {
         given(this.userService.findByIdIn(List.of(userId))).willReturn(Map.of(
                 userId,
                 new UserResponse(userId, "REGISTERED", "USER", null, "u@example.com",
-                        "랭커", null, null, null, null)  // nickname = "랭커"
+                        "랭커", null, null, null, null, null)  // nickname = "랭커"
         ));
 
         final CumulativeRankingResponse response = this.rankingService.getCumulative(snapshotDate, 100, null);

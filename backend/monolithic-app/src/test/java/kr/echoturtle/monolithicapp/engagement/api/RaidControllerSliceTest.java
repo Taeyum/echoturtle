@@ -158,7 +158,7 @@ class RaidControllerSliceTest {
             case "POST completion" ->
                     willDoNothing().given(raidLifecycleService).completeRaid(eq(RAID_ID), any());
             case "PATCH update" ->
-                    given(raidLifecycleService.updateCitizenRaid(eq(RAID_ID), any(), any()))
+                    given(raidLifecycleService.updateRaid(eq(RAID_ID), any(), any()))
                             .willReturn(new RaidResponse(
                                     RAID_ID, RaidType.CITIZEN, RaidStatus.SCHEDULED,
                                     "title", "desc", "loc", 37.0, 127.0, 10, 0,
@@ -182,7 +182,7 @@ class RaidControllerSliceTest {
             case "POST completion" ->
                     willThrow(forbidden).given(raidLifecycleService).completeRaid(eq(RAID_ID), any());
             case "PATCH update" ->
-                    given(raidLifecycleService.updateCitizenRaid(eq(RAID_ID), any(), any())).willThrow(forbidden);
+                    given(raidLifecycleService.updateRaid(eq(RAID_ID), any(), any())).willThrow(forbidden);
             default -> throw new IllegalArgumentException("Unknown endpoint: " + spec.name());
         }
     }
@@ -202,7 +202,7 @@ class RaidControllerSliceTest {
             case "POST completion" ->
                     willThrow(notFound).given(raidLifecycleService).completeRaid(eq(RAID_ID), any());
             case "PATCH update" ->
-                    given(raidLifecycleService.updateCitizenRaid(eq(RAID_ID), any(), any())).willThrow(notFound);
+                    given(raidLifecycleService.updateRaid(eq(RAID_ID), any(), any())).willThrow(notFound);
             default -> throw new IllegalArgumentException("Unknown endpoint: " + spec.name());
         }
     }

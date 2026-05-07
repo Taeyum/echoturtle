@@ -1,0 +1,22 @@
+{
+  "trashId": "trash_20260507_0001",
+  "classId": 1,
+  "className": "can",
+  "position": {
+    "frameId": "map",
+    "x": 1.50,
+    "y": 2.30,
+    "z": 0.00,
+    "unit": "m"
+  },
+  "size": {
+    "dx": 0.08,
+    "dy": 0.08,
+    "dz": 0.12
+  },
+  "status": "detected",
+  "assignedRobot": null,
+  "observedAt": "2026-05-07T12:00:00.000Z",
+  "ttlExpiresAt": null,
+  "confidence": 0.91
+}

@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { featureFlags } from '@/config/featureFlags'
+import { FEATURES } from '@/config/features'
 import type { NotificationPreferencePatchRequest, NotificationPreferenceResponse } from '@/types/notification'
 
 function Toggle({
@@ -71,7 +71,7 @@ export function EventToggleGroup({ preference, disabled = false, onPatch }: Even
     },
   ]
 
-  if (featureFlags.raidStartNotification) {
+  if (FEATURES.raidStartNotification) {
     items.unshift({
       key: 'raidStartEnabled',
       label: '레이드 시작 알림',

@@ -21,6 +21,9 @@ public enum NotificationErrorCode implements ErrorCode {
     /** 알림을 찾을 수 없음. */
     NOTIF_003(HttpStatus.NOT_FOUND, "NOTIF_003", "알림을 찾을 수 없습니다"),
 
+    /** 푸시 구독 요청 검증 실패. */
+    NOTIF_004(HttpStatus.BAD_REQUEST, "NOTIF_004", "푸시 구독 요청이 유효하지 않습니다"),
+
     /** 요청 한도 초과. */
     NOTIF_007(HttpStatus.TOO_MANY_REQUESTS, "NOTIF_007", "요청 한도를 초과했습니다");
 

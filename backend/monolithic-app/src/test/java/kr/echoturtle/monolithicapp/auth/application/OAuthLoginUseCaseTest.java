@@ -105,6 +105,7 @@ class OAuthLoginUseCaseTest {
                 null,
                 EMAIL,
                 NICKNAME,
+                null,
                 promotedAt,
                 null,
                 Instant.now(),

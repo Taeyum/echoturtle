@@ -1,0 +1,293 @@
+### =====================================================
+### Echo Turtle Monolithic — Web Push 백엔드 단독 회귀 테스트
+### Spec   : docdoc/04_api/design/800_notification-service-design-v1.md
+### DDL    : monolithic-app/src/main/resources/db/migration/V29__create_notification_push_subscriptions.sql
+### Code   : kr.echoturtle.monolithicapp.notification.api.PushSubscriptionController
+### Base   : /api/v1
+### Order  : 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9
+###
+### 사전 준비
+### 1) 백엔드 부팅
+###      cd monolithic-app && ./gradlew bootRun
+### 2) 로그인 후 access token 확보 — http/auth/auth.http 참조
+### 3) 본 파일 상단 변수 @accessToken 갱신
+### 4) @origin 은 SecurityConfig 의 CORS allowed origin 과 일치해야 함 (CSRF 차단 회피)
+###    — 미설정 시 모든 요청이 403 AUTH_CSRF_REJECTED 로 거부됨
+###
+### sender wiring 검증 (§§ 7~9) 추가 사전 준비
+### 4) export NOTIFICATION_WEB_PUSH_ENABLED=true
+### 5) export VAPID_PUBLIC_KEY=<로컬 P-256 public 65B base64url>
+### 6) export VAPID_PRIVATE_KEY=<로컬 P-256 private 32B base64url>
+###    (생성 절차: docdoc/08_handoff/web-push-infra-handoff-2026-05-07.md §2.1)
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@accessToken = REPLACE_WITH_ACCESS_TOKEN
+
+### 시나리오용 mock subscription — 두 가지 endpoint 패턴
+@endpointA       = https://fcm.googleapis.com/fcm/send/test-http-A-018f5d3c-7a7c-7000-8000-aaaaaaaaaaaa
+@endpointB       = https://updates.push.services.mozilla.com/wpush/v2/test-http-B-018f5d3c-7a7c-7000-8000-bbbbbbbbbbbb
+@endpointFakeBad = https://fcm.googleapis.com/fcm/send/this-id-does-not-exist-and-will-fail-018f5d3c-fake
+
+### P-256 uncompressed public key (65 bytes), base64url. 형식 검증 통과용 mock.
+@p256dh = BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAk1qkGw1OqEU3pV_M
+### 인증 시크릿 (16 bytes), base64url
+@auth   = tBHItJI5svbpez7KI4CCXg
+
+
+### =====================================================
+### § 1. POST /api/v1/push-subscriptions — 정상 등록 (endpointA)
+### Status: 200 OK
+### Body  : { subscriptionId: <uuid>, message: <string> }
+### -----------------------------------------------------
+### 응답의 subscriptionId 를 § 3 에서 재사용 (IntelliJ HTTP Client `> {%` 후처리로 변수 자동 캡처)
+### =====================================================
+POST {{host}}/api/v1/push-subscriptions
+Authorization: Bearer {{accessToken}}
+Origin: {{origin}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "endpoint": "{{endpointA}}",
+  "expirationTime": null,
+  "keys": {
+    "p256dh": "{{p256dh}}",
+    "auth":   "{{auth}}"
+  }
+}
+
+> {%
+client.global.set("subscriptionIdA", response.body.subscriptionId);
+client.test("§1 status 200", () => client.assert(response.status === 200, "expected 200, got " + response.status));
+client.test("§1 subscriptionId is uuid", () => client.assert(/^[0-9a-f-]{36}$/i.test(response.body.subscriptionId), "subscriptionId is not uuid"));
+%}
+
+### -----------------------------------------------------
+### § 1 검증 (psql)
+###   SELECT id, user_id, endpoint, expires_at, failure_count, disabled_at
+###     FROM notification_push_subscriptions
+###    WHERE endpoint = '<endpointA>';
+###
+### 기대: 1 row, disabled_at IS NULL, failure_count = 0
+### -----------------------------------------------------
+
+
+### =====================================================
+### § 2. POST /api/v1/push-subscriptions — 멱등 upsert
+### 같은 endpoint 재요청 → 같은 subscriptionId 응답 (V29 partial unique index)
+### Status: 200 OK
+### =====================================================
+POST {{host}}/api/v1/push-subscriptions
+Authorization: Bearer {{accessToken}}
+Origin: {{origin}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "endpoint": "{{endpointA}}",
+  "expirationTime": null,
+  "keys": {
+    "p256dh": "{{p256dh}}",
+    "auth":   "{{auth}}"
+  }
+}
+
+> {%
+client.test("§2 same subscriptionId as §1", () => {
+  const stored = client.global.get("subscriptionIdA");
+  client.assert(response.body.subscriptionId === stored,
+    "expected " + stored + ", got " + response.body.subscriptionId);
+});
+%}
+
+### -----------------------------------------------------
+### § 2 검증 (psql)
+###   SELECT count(*) FROM notification_push_subscriptions WHERE endpoint = '<endpointA>';
+###
+### 기대: count = 1 (중복 row 없음)
+### -----------------------------------------------------
+
+
+### =====================================================
+### § 3. DELETE /api/v1/push-subscriptions/{id} — 해제
+### Status: 204 No Content
+### -----------------------------------------------------
+DELETE {{host}}/api/v1/push-subscriptions/{{subscriptionIdA}}
+Authorization: Bearer {{accessToken}}
+Origin: {{origin}}
+Accept: application/json
+
+> {%
+client.test("§3 status 204", () => client.assert(response.status === 204, "expected 204, got " + response.status));
+%}
+
+### -----------------------------------------------------
+### § 3 검증 (psql)
+###   SELECT id, disabled_at FROM notification_push_subscriptions
+###    WHERE id = '<subscriptionIdA from §1>';
+###
+### 기대: row 존재 (hard delete X), disabled_at IS NOT NULL (soft delete)
+### -----------------------------------------------------
+
+
+### =====================================================
+### § 4. DELETE 같은 ID 반복 — 멱등 응답 (이미 disable)
+### Status: 204 No Content (DELETE 가 idempotent — 이미 disable 된 ID 도 204 반환)
+### -----------------------------------------------------
+### 2026-05-07 BE 단독 회귀 검증 결과:
+###   BE 가 이미 disable 된 subscription 에도 일관되게 204 를 반환 (404 아님).
+###
+### Frontend (MR !192) `unregisterPushSubscription` 의 404 catch 분기 정책:
+###   현 BE 동작 (항상 204) 기준으로는 FE 404 분기는 dead path 이지만,
+###   defense-in-depth 로 유지하는 것이 안전 (BE 재계약 / 미머지 환경 / proxy 장애 대비).
+###   FE 측 검토 코멘트는 MR !192 review 채널에서 별도 처리.
+### =====================================================
+DELETE {{host}}/api/v1/push-subscriptions/{{subscriptionIdA}}
+Authorization: Bearer {{accessToken}}
+Origin: {{origin}}
+Accept: application/json
+
+> {%
+client.test("§4 status 204 (idempotent)", () => client.assert(response.status === 204, "expected 204, got " + response.status));
+%}
+
+
+### =====================================================
+### § 5. GET /api/v1/users/me/notification-preferences — preference 조회
+### Status: 200 OK
+### -----------------------------------------------------
+GET {{host}}/api/v1/users/me/notification-preferences
+Authorization: Bearer {{accessToken}}
+Origin: {{origin}}
+Accept: application/json
+
+> {%
+client.global.set("prevWebPushEnabled", response.body.webPushEnabled);
+client.test("§5 status 200", () => client.assert(response.status === 200));
+%}
+
+
+### =====================================================
+### § 6. PATCH /api/v1/users/me/notification-preferences — webPushEnabled 토글
+### Status: 200 OK
+### -----------------------------------------------------
+PATCH {{host}}/api/v1/users/me/notification-preferences
+Authorization: Bearer {{accessToken}}
+Origin: {{origin}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "webPushEnabled": false
+}
+
+> {%
+client.test("§6 webPushEnabled toggled to false",
+  () => client.assert(response.body.webPushEnabled === false));
+%}
+
+### -----------------------------------------------------
+### 다시 true 로 원복 (다음 sender wiring 검증을 위해)
+### -----------------------------------------------------
+PATCH {{host}}/api/v1/users/me/notification-preferences
+Authorization: Bearer {{accessToken}}
+Origin: {{origin}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "webPushEnabled": true
+}
+
+> {%
+client.test("§6.2 webPushEnabled restored to true",
+  () => client.assert(response.body.webPushEnabled === true));
+%}
+
+
+### =====================================================
+### § 7. Sender wiring 관찰 — 사전 단계: fake endpoint 로 신규 등록
+### Status: 200 OK
+### -----------------------------------------------------
+### endpointFakeBad 는 fcm 패턴이지만 실 구독 ID 가 아니므로 push provider 가 404/410 응답.
+### 발송 시도가 실패 → failure_count 증가 → 임계치 (default 5) 도달 시 자동 disable.
+###
+### **선결 조건**: backend NOTIFICATION_WEB_PUSH_ENABLED=true + VAPID_* 환경변수 모두 주입
+###                미주입 시 sender 빈 자체 미등록 (§§ 7~9 무의미)
+### =====================================================
+POST {{host}}/api/v1/push-subscriptions
+Authorization: Bearer {{accessToken}}
+Origin: {{origin}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "endpoint": "{{endpointFakeBad}}",
+  "expirationTime": null,
+  "keys": {
+    "p256dh": "{{p256dh}}",
+    "auth":   "{{auth}}"
+  }
+}
+
+> {%
+client.global.set("subscriptionIdFake", response.body.subscriptionId);
+client.test("§7 status 200", () => client.assert(response.status === 200));
+%}
+
+
+### =====================================================
+### § 8. Sender wiring 관찰 — 알림 도메인 액션 트리거 (수동)
+### -----------------------------------------------------
+### 본 .http 만으로 사용자에게 알림 발생시키는 도메인 이벤트를 직접 트리거하기 어려움.
+### 다음 두 가지 중 하나 수행:
+###
+###   [방법 A — 다른 사용자 액션]
+###   - 두 번째 사용자 (같은 raid 참여자 등) 로 로그인 후 raid 종료 / 댓글 / engagement 액션 수행
+###   - 본 사용자 (subscriptionIdFake 보유) 가 알림 수신자가 되도록 시나리오 구성
+###
+###   [방법 B — DB 직접 INSERT (개발 검증용)]
+###   INSERT INTO notifications (id, user_id, category, payload, created_at, ...)
+###     VALUES (...);
+###   → ApplicationEventPublisher 트리거가 안 되므로 fanout 미동작.
+###     이 방법은 sender wiring 검증에 부적합. 방법 A 또는 별도 dev 트리거 endpoint 필요.
+###
+###   [방법 C — 별도 dev-only endpoint 신설 — 후속 issue]
+###   POST /api/v1/dev/notifications/{userId}/synthetic-push 같은 hidden endpoint
+###   본 issue 범위 외, 필요 시 별도 issue 로 분리.
+###
+### → 본 § 8 은 placeholder. 트리거 후 § 9 의 SQL 로 결과 관찰.
+### =====================================================
+
+
+### =====================================================
+### § 9. Sender wiring 관찰 — DB 결과 확인 (psql)
+### -----------------------------------------------------
+###   -- subscriptionIdFake 의 failure_count / last_failed_at / disabled_at 추이
+###   SELECT id, endpoint, failure_count, last_failed_at, disabled_at, updated_at
+###     FROM notification_push_subscriptions
+###    WHERE id = '<subscriptionIdFake from §7>';
+###
+###   -- Micrometer 메트릭 확인 (/actuator/prometheus 활성 시)
+###   curl -s http://localhost:8080/actuator/prometheus | grep web_push
+###
+### 기대 (§ 8 방법 A 5회 이상 반복 시):
+### - failure_count : 0 → ... → 5 (임계치 도달)
+### - disabled_at   : NULL → NOT NULL (자동 disable)
+### - 메트릭 web_push_send_attempt_total{result="permanent_failure"} 또는 transient_failure 증가
+### - 메트릭 web_push_disable_total{reason="failure_threshold"} = 1
+### -----------------------------------------------------
+
+
+### =====================================================
+### § 10. cleanup — fake 구독 강제 해제 (테스트 정리)
+### Status: 204 No Content (DELETE idempotent — 이미 disable 된 상태도 204)
+### =====================================================
+DELETE {{host}}/api/v1/push-subscriptions/{{subscriptionIdFake}}
+Authorization: Bearer {{accessToken}}
+Origin: {{origin}}
+Accept: application/json
+
+###

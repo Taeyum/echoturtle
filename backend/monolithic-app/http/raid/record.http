@@ -1,18 +1,121 @@
 ### =====================================================
-### Raid - 기록 / 히스토리
+### Raid - Record smoke
+###
+### Creates, activates, and completes a citizen raid before reading the
+### completed citizen record detail.
 ### =====================================================
 
 @host = http://localhost:8080
-@raidId = 6a59f8e2-681e-4d95-a3bd-7192d7470ffd
+@origin = http://localhost:5173
+@testAuthKey = local-test-auth-key
+@creatorUserId = 00000000-0000-7000-8000-000000000105
 
-### 공식 레이드 기록 목록 - 공개
+### Issue creator USER token
+POST {{host}}/test/auth/token
+Content-Type: application/json
+X-Test-Auth-Key: {{testAuthKey}}
+
+{
+  "userId": "{{creatorUserId}}",
+  "role": "USER",
+  "accountState": "REGISTERED"
+}
+
+> {%
+    client.test("creator token issued", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.accessToken !== undefined, "accessToken is required");
+    });
+
+    client.global.set("recordCreatorAccessToken", response.body.accessToken);
+%}
+
+### Create citizen raid that can be activated immediately
+< {%
+    const now = Date.now();
+    request.variables.set("recordRaidScheduledAt", new Date(now + 60 * 1000).toISOString());
+    request.variables.set("recordRaidEndAt", new Date(now + 2 * 60 * 60 * 1000).toISOString());
+%}
+POST {{host}}/api/v1/raids
+Origin: {{origin}}
+Authorization: Bearer {{recordCreatorAccessToken}}
+Content-Type: application/json
+
+{
+  "title": "http raid record smoke",
+  "description": "Completed raid for HTTP record smoke.",
+  "locationName": "Gwangju Station",
+  "locationLat": 35.1490,
+  "locationLng": 126.9202,
+  "scheduledAt": "{{recordRaidScheduledAt}}",
+  "endAt": "{{recordRaidEndAt}}",
+  "capacity": 30
+}
+
+> {%
+    client.test("record raid created", function () {
+        client.assert(response.status === 201, "Expected status 201");
+        client.assert(response.body.raidId !== undefined, "raidId is required");
+    });
+
+    client.global.set("recordRaidId", response.body.raidId);
+%}
+
+### Activate raid
+POST {{host}}/api/v1/raids/{{recordRaidId}}/activation
+Origin: {{origin}}
+Authorization: Bearer {{recordCreatorAccessToken}}
+Accept: application/json
+
+> {%
+    client.test("record raid activated", function () {
+        client.assert(response.status === 200, "Expected status 200");
+    });
+%}
+
+### Complete raid
+POST {{host}}/api/v1/raids/{{recordRaidId}}/completion
+Origin: {{origin}}
+Authorization: Bearer {{recordCreatorAccessToken}}
+Accept: application/json
+
+> {%
+    client.test("record raid completed", function () {
+        client.assert(response.status === 204, "Expected status 204");
+    });
+%}
+
+### Official raid records - public
 GET {{host}}/api/v1/raid-records/official?page=0&size=20
 Accept: application/json
 
-### 시민 레이드 기록 목록 - 공개
+> {%
+    client.test("official record list can be read", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(Array.isArray(response.body.content), "content must be an array");
+    });
+%}
+
+### Citizen raid records - public
 GET {{host}}/api/v1/raid-records/citizen?page=0&size=20
 Accept: application/json
 
-### 시민 레이드 기록 상세 - 공개
-GET {{host}}/api/v1/raid-records/citizen/{{raidId}}
+> {%
+    client.test("citizen record list can be read", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(Array.isArray(response.body.content), "content must be an array");
+    });
+%}
+
+### Citizen raid record detail - public
+GET {{host}}/api/v1/raid-records/citizen/{{recordRaidId}}
 Accept: application/json
+
+> {%
+    client.test("completed citizen record detail can be read", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.raidId === client.global.get("recordRaidId"), "raidId must match");
+        client.assert(response.body.status === "COMPLETED", "status must be COMPLETED");
+        client.assert(Array.isArray(response.body.participants), "participants must be an array");
+    });
+%}
