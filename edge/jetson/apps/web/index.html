@@ -30,10 +30,15 @@
       <section class="limits-panel panel">
         <div class="panel-title">
           <h2>Limits</h2>
-          <label class="mirror-toggle">
-            <input id="mirrorMode" type="checkbox" checked />
-            <span>Mirror L/R</span>
-          </label>
+          <div class="limit-actions">
+            <span id="limitsStatus">local</span>
+            <button id="loadLimitsButton" type="button">Load</button>
+            <button id="saveLimitsButton" type="button">Save</button>
+            <label class="mirror-toggle">
+              <input id="mirrorMode" type="checkbox" checked />
+              <span>Mirror L/R</span>
+            </label>
+          </div>
         </div>
         <div class="limits-grid">
           <fieldset>
