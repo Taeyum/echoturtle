@@ -1,0 +1,82 @@
+### =====================================================
+### Echo Turtle Monolithic — Admin Notification Create
+### Base: /api/v1/admin/notifications
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+
+### SUPER_ADMIN access token을 입력한다.
+@superAdminAccessToken = REPLACE_WITH_SUPER_ADMIN_ACCESS_TOKEN
+
+### 알림 수신자 USER ID를 입력한다.
+@targetUserId = 018f2c3e-7a7c-7000-8000-000000000101
+
+### dedup 확인용 raidId. 같은 userId + raidId + type으로 재요청하면 created=false 응답이 나온다.
+@raidId = 018f2c3e-7a7c-7000-8000-000000000201
+
+### -----------------------------------------------------
+### RAID_END 알림 생성
+### Status: 201 Created
+### -----------------------------------------------------
+POST {{host}}/api/v1/admin/notifications
+Origin: {{origin}}
+Authorization: Bearer {{superAdminAccessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "userId": "{{targetUserId}}",
+  "type": "RAID_END",
+  "title": "레이드가 종료됐어요",
+  "body": "참여한 레이드가 종료되었습니다. 결과를 확인해 보세요.",
+  "linkUrl": "/raid/{{raidId}}",
+  "payload": {
+    "raidId": "{{raidId}}"
+  }
+}
+
+### -----------------------------------------------------
+### 같은 요청 재전송 — dedup 중복
+### Status: 200 OK
+### Expected: { "notificationId": null, "created": false }
+### -----------------------------------------------------
+POST {{host}}/api/v1/admin/notifications
+Origin: {{origin}}
+Authorization: Bearer {{superAdminAccessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "userId": "{{targetUserId}}",
+  "type": "RAID_END",
+  "title": "레이드가 종료됐어요",
+  "body": "참여한 레이드가 종료되었습니다. 결과를 확인해 보세요.",
+  "linkUrl": "/raid/{{raidId}}",
+  "payload": {
+    "raidId": "{{raidId}}"
+  }
+}
+
+### -----------------------------------------------------
+### POINTS_EARNED 알림 생성
+### payload에는 raidId와 source가 있어야 dedupKey가 생성된다.
+### -----------------------------------------------------
+POST {{host}}/api/v1/admin/notifications
+Origin: {{origin}}
+Authorization: Bearer {{superAdminAccessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "userId": "{{targetUserId}}",
+  "type": "POINTS_EARNED",
+  "title": "포인트가 적립됐어요",
+  "body": "30P가 적립되었습니다.",
+  "linkUrl": "/turtle",
+  "payload": {
+    "raidId": "{{raidId}}",
+    "earnedPoints": 30,
+    "source": "HTTP_MANUAL"
+  }
+}
