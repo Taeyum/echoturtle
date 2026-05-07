@@ -1,12 +1,125 @@
 ### =====================================================
-### Participation - 참여 취소
+### Participation - Cancel smoke
+###
+### Creates a raid scheduled more than 3 hours later, applies as another
+### user, then cancels the participation before the cancellation deadline.
 ### =====================================================
 
 @host = http://localhost:8080
 @origin = http://localhost:5173
-@participationId = 11111111-2222-3333-4444-555555555555
+@testAuthKey = local-test-auth-key
+@creatorUserId = 00000000-0000-7000-8000-000000000105
+@participantUserId = 00000000-0000-7000-8000-000000000106
 
-### 참여 취소 - 본인 인증
-DELETE {{host}}/api/v1/participations/{{participationId}}
+### Issue creator USER token
+POST {{host}}/test/auth/token
+Content-Type: application/json
+X-Test-Auth-Key: {{testAuthKey}}
+
+{
+  "userId": "{{creatorUserId}}",
+  "role": "USER",
+  "accountState": "REGISTERED"
+}
+
+> {%
+    client.test("creator token issued", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.accessToken !== undefined, "accessToken is required");
+    });
+
+    client.global.set("creatorAccessToken", response.body.accessToken);
+%}
+
+### Issue participant USER token
+POST {{host}}/test/auth/token
+Content-Type: application/json
+X-Test-Auth-Key: {{testAuthKey}}
+
+{
+  "userId": "{{participantUserId}}",
+  "role": "USER",
+  "accountState": "REGISTERED"
+}
+
+> {%
+    client.test("participant token issued", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.accessToken !== undefined, "accessToken is required");
+    });
+
+    client.global.set("participantAccessToken", response.body.accessToken);
+%}
+
+### Create cancellable citizen raid
+< {%
+    const now = Date.now();
+    request.variables.set("raidScheduledAt", new Date(now + 4 * 60 * 60 * 1000).toISOString());
+    request.variables.set("raidEndAt", new Date(now + 6 * 60 * 60 * 1000).toISOString());
+%}
+POST {{host}}/api/v1/raids
 Origin: {{origin}}
-Authorization: Bearer {{accessToken}}
+Authorization: Bearer {{creatorAccessToken}}
+Content-Type: application/json
+
+{
+  "title": "http participation cancel smoke",
+  "description": "Cancellable raid for HTTP smoke.",
+  "locationName": "Gwangju Station",
+  "locationLat": 35.1490,
+  "locationLng": 126.9202,
+  "scheduledAt": "{{raidScheduledAt}}",
+  "endAt": "{{raidEndAt}}",
+  "capacity": 30
+}
+
+> {%
+    client.test("cancellable raid created", function () {
+        client.assert(response.status === 201, "Expected status 201");
+        client.assert(response.body.raidId !== undefined, "raidId is required");
+    });
+
+    client.global.set("cancellableRaidId", response.body.raidId);
+%}
+
+### Apply participation
+POST {{host}}/api/v1/raids/{{cancellableRaidId}}/participations
+Origin: {{origin}}
+Authorization: Bearer {{participantAccessToken}}
+Content-Type: application/json
+
+{}
+
+> {%
+    client.test("participation applied", function () {
+        client.assert(response.status === 201, "Expected status 201");
+        client.assert(response.body.id !== undefined, "participation id is required");
+        client.assert(response.body.status === "APPLIED", "status must be APPLIED");
+    });
+
+    client.global.set("cancellableParticipationId", response.body.id);
+%}
+
+### Cancel participation - owner only
+DELETE {{host}}/api/v1/participations/{{cancellableParticipationId}}
+Origin: {{origin}}
+Authorization: Bearer {{participantAccessToken}}
+
+> {%
+    client.test("participation cancelled", function () {
+        client.assert(response.status === 204, "Expected status 204");
+    });
+%}
+
+### Read cancelled participation
+GET {{host}}/api/v1/participations/{{cancellableParticipationId}}
+Authorization: Bearer {{participantAccessToken}}
+Accept: application/json
+
+> {%
+    client.test("cancelled participation can be read", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.status === "CANCELLED", "status must be CANCELLED");
+        client.assert(response.body.cancelledAt !== undefined, "cancelledAt is required");
+    });
+%}

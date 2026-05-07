@@ -106,7 +106,7 @@ class OAuthCallbackControllerContractTest {
     private static OAuthLoginResult stubLoginResult(final UUID userId) {
         final UserResponse user = new UserResponse(
                 userId, "REGISTERED", "USER", null,
-                "test@example.com", "테스터", null, null, null,
+                "test@example.com", "테스터", null, null, null, null,
                 OffsetDateTime.parse("2026-01-01T00:00:00Z")
         );
         final AuthSessionResponse response = new AuthSessionResponse(

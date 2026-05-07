@@ -12,12 +12,12 @@ const noopDeleteResponse = {
 
 export const pushApi = {
   upsertSubscription: (body: PushSubscriptionRequest) =>
-    FEATURES.push
+    FEATURES.pushSubscriptionApi
       ? apiClient.post<PushSubscriptionResponse>('/push-subscriptions', body)
       : Promise.resolve(noopUpsertResponse),
 
   deleteSubscription: (subscriptionId: string) =>
-    FEATURES.push
+    FEATURES.pushSubscriptionApi
       ? apiClient.delete<{ message: string }>(`/push-subscriptions/${subscriptionId}`)
       : Promise.resolve(noopDeleteResponse),
 }

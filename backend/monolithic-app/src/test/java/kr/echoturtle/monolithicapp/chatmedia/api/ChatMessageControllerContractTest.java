@@ -94,6 +94,7 @@ class ChatMessageControllerContractTest {
                     UUID.fromString(RAID_ID),
                     UUID.randomUUID(),
                     "표시이름",
+                    null,
                     "안녕하세요",
                     OffsetDateTime.now()
             );
@@ -118,6 +119,7 @@ class ChatMessageControllerContractTest {
                     UUID.fromString(RAID_ID),
                     UUID.randomUUID(),
                     "표시이름",
+                    null,
                     "안녕하세요",
                     OffsetDateTime.now()
             );
@@ -277,6 +279,7 @@ class ChatMessageControllerContractTest {
                     UUID.fromString(RAID_ID),
                     UUID.randomUUID(),
                     "닉네임",
+                    null,
                     "안녕하세요",
                     OffsetDateTime.now()
             );
@@ -301,6 +304,7 @@ class ChatMessageControllerContractTest {
                     UUID.fromString(RAID_ID),
                     UUID.randomUUID(),
                     "닉네임",
+                    null,
                     "안녕하세요",
                     OffsetDateTime.now()
             );

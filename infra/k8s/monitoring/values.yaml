@@ -63,6 +63,40 @@ alertmanager:
         memory: "64Mi"
       limits:
         memory: "128Mi"
+    # Mattermost webhook URL은 cluster Secret(monitoring/mattermost-webhook, key: url)에서
+    # 마운트 → /etc/alertmanager/secrets/mattermost-webhook/url. git에 평문 노출 0 (#220, #60 정책)
+    secrets:
+      - mattermost-webhook
+  # Alertmanager routing/receivers — chart 기본은 'null' receiver라 모든 알림 사일런스됨.
+  # mattermost receiver로 기본 라우팅 + Watchdog(heartbeat)만 'null'로 흘려 스팸 방지.
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      group_by: ['alertname', 'namespace']
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      receiver: mattermost
+      routes:
+        - receiver: 'null'
+          matchers:
+            - alertname = "Watchdog"
+    receivers:
+      - name: 'null'
+      - name: mattermost
+        # Mattermost는 Slack 호환 incoming webhook 지원 → slack_configs로 attachment + 색상 렌더 가능.
+        # api_url_file: 위 secrets 마운트 경로 참조 → cluster Secret 갱신 시 즉시 반영, 재시작 불필요.
+        slack_configs:
+          - api_url_file: /etc/alertmanager/secrets/mattermost-webhook/url
+            send_resolved: true
+            title: '{{ .CommonAnnotations.summary }}{{ if not .CommonAnnotations.summary }}{{ .CommonLabels.alertname }}{{ end }}'
+            text: |
+              {{ range .Alerts }}*{{ .Status | toUpper }}* {{ .Labels.alertname }}
+              {{ if .Annotations.description }}{{ .Annotations.description }}{{ end }}
+              {{ if .Labels.namespace }}namespace: `{{ .Labels.namespace }}`{{ end }}
+              {{ if .Labels.pod }}pod: `{{ .Labels.pod }}`{{ end }}
+              {{ end }}
 
 kubeStateMetrics:
   nodeSelector:
@@ -94,3 +128,29 @@ prometheus-node-exporter:
   hostNetwork: false
   service:
     portName: http-metrics
+
+# 기본 룰(KubePodCrashLooping, NodeMemoryHighUtilization, NodeFilesystemAlmostOutOfSpace 등)에
+# 우리 환경에 필요하지만 누락된 룰만 추가. Phase 5 운영 가시성용 (#220).
+additionalPrometheusRulesMap:
+  custom-pod-rules:
+    groups:
+      - name: custom.pod.alerts
+        rules:
+          # 컨테이너 OOMKill 즉시 알림. 기본 KubePodCrashLooping은 빈도 기반이라 단발 OOM은 못 잡음.
+          - alert: PodOOMKilled
+            expr: kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
+            for: 0m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} OOMKilled"
+              description: "컨테이너 {{ $labels.container }}가 메모리 한도 초과로 종료됨"
+          # 1시간 누적 재시작 >3회. 빈번한 재시작은 메모리/설정/의존성 문제 신호.
+          - alert: PodHighRestartCount
+            expr: increase(kube_pod_container_status_restarts_total[1h]) > 3
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} 재시작 빈발"
+              description: "1시간에 {{ $value }}회 재시작 (>3 임계 초과)"

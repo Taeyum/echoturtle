@@ -83,6 +83,7 @@ class UserControllerContractTest {
         return new UserResponse(
                 USER_ID, "REGISTERED", "USER", null,
                 "test@example.com", "테스터닉네임",
+                null,
                 Instant.parse("2026-01-01T00:00:00Z"), null,
                 Instant.parse("2026-04-26T00:00:00Z"),
                 OffsetDateTime.parse("2026-01-01T00:00:00Z")
@@ -206,7 +207,7 @@ class UserControllerContractTest {
             // Given
             given(userService.updateMyProfile(any(), any()))
                     .willReturn(new ProfileUpdateResponse(
-                            USER_ID, "새닉네임", OffsetDateTime.parse("2026-04-26T12:00:00Z")));
+                            USER_ID, "새닉네임", null, OffsetDateTime.parse("2026-04-26T12:00:00Z")));
 
             // When & Then
             mockMvc.perform(patch("/api/v1/users/me")
