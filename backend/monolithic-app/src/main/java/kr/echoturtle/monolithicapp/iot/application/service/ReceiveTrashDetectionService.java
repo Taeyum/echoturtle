@@ -56,6 +56,8 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
     @Override
     @Transactional
     public void handle(final String deviceId, final TrashDetectionPayload payload) {
+        log.info("iot.sensor.handle deviceId={} trashId={} thread={}",
+                deviceId, payload.trashId(), Thread.currentThread().getName());
         // 이벤트 원본 MongoDB 저장 (best-effort)
         saveRawEvent(deviceId, payload);
 
@@ -87,7 +89,7 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
             this.iotEventRawRepository.save(doc);
         } catch (Exception e) {
             log.warn("IoT 이벤트 원본 MongoDB 저장 실패 (best-effort) — deviceId={}, trashId={}, error={}",
-                    deviceId, payload.trashId(), e.getMessage());
+                    deviceId, payload.trashId(), e.getMessage(), e);
         }
     }
 
