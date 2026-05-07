@@ -1,13 +1,9 @@
 package kr.echoturtle.monolithicapp.iot.adapter.in.mqtt;
 
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.decoder.InvalidMqttPayloadException;
-import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.decoder.MqttPayloadDecoder;
-import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotStatusPayload;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dispatcher.IotMqttDispatcher;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.error.InvalidReason;
-import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.handler.CommandAckMessageHandler;
-import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.handler.RobotPoseMessageHandler;
-import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.handler.RobotStatusMessageHandler;
-import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.handler.TrashDetectionMessageHandler;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.IotTopicPurpose;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.MqttTopicParser;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.ParsedIotTopic;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.UnsupportedMqttTopicException;
@@ -21,10 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.integration.support.MessageBuilder;
 import org.springframework.messaging.Message;
 
-import java.time.OffsetDateTime;
-
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,26 +32,15 @@ class MqttIotInboundAdapterTest {
 
     @Mock
     private MqttTopicParser topicParser;
+
     @Mock
-    private MqttPayloadDecoder payloadDecoder;
-    @Mock
-    private TrashDetectionMessageHandler trashDetectionHandler;
-    @Mock
-    private RobotPoseMessageHandler robotPoseHandler;
-    @Mock
-    private RobotStatusMessageHandler robotStatusHandler;
-    @Mock
-    private CommandAckMessageHandler commandAckHandler;
+    private IotMqttDispatcher dispatcher;
 
     private MqttIotInboundAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        this.adapter = new MqttIotInboundAdapter(
-                topicParser, payloadDecoder,
-                trashDetectionHandler, robotPoseHandler,
-                robotStatusHandler, commandAckHandler
-        );
+        this.adapter = new MqttIotInboundAdapter(topicParser, dispatcher);
     }
 
     private Message<byte[]> buildMessage(final String topic, final byte[] payload) {
@@ -72,8 +54,8 @@ class MqttIotInboundAdapterTest {
     class NoTopicHeader {
 
         @Test
-        @DisplayName("mqtt_receivedTopic 헤더가 없으면 핸들러를 호출하지 않는다")
-        void route_noTopicHeader_skipsAllHandlers() {
+        @DisplayName("mqtt_receivedTopic 헤더가 없으면 dispatcher 를 호출하지 않는다")
+        void route_noTopicHeader_skipsDispatcher() {
             // given
             final Message<byte[]> message = MessageBuilder.withPayload(new byte[0]).build();
 
@@ -82,6 +64,7 @@ class MqttIotInboundAdapterTest {
 
             // then
             verify(topicParser, never()).parse(any());
+            verify(dispatcher, never()).dispatch(any(), any());
         }
     }
 
@@ -90,8 +73,8 @@ class MqttIotInboundAdapterTest {
     class TopicViolation {
 
         @Test
-        @DisplayName("UnsupportedMqttTopicException 발생 시 핸들러를 호출하지 않는다")
-        void route_unsupportedTopic_skipsDecodeAndHandler() {
+        @DisplayName("UnsupportedMqttTopicException 발생 시 dispatcher 를 호출하지 않는다")
+        void route_unsupportedTopic_skipsDispatcher() {
             // given
             final String topic = "invalid/topic";
             when(topicParser.parse(topic))
@@ -101,8 +84,7 @@ class MqttIotInboundAdapterTest {
             adapter.route(buildMessage(topic, new byte[0]));
 
             // then
-            verify(payloadDecoder, never()).decode(any(), any());
-            verify(robotStatusHandler, never()).handle(any(), any());
+            verify(dispatcher, never()).dispatch(any(), any());
         }
     }
 
@@ -115,17 +97,16 @@ class MqttIotInboundAdapterTest {
         void route_invalidPayload_suppressesException() {
             // given
             final String topic = "turtle/robot-001/status/in";
-            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001",
-                    kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.IotTopicPurpose.STATUS, "in");
+            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001", IotTopicPurpose.STATUS, "in");
             when(topicParser.parse(topic)).thenReturn(parsed);
-            when(payloadDecoder.decode(any(), eq(RobotStatusPayload.class)))
-                    .thenThrow(new InvalidMqttPayloadException(InvalidReason.VALIDATION_FAILED, "state is blank"));
+            doThrow(new InvalidMqttPayloadException(InvalidReason.VALIDATION_FAILED, "state is blank"))
+                    .when(dispatcher).dispatch(any(), any());
 
             // when — 예외 전파 없이 정상 종료해야 함
             adapter.route(buildMessage(topic, new byte[0]));
 
-            // then
-            verify(robotStatusHandler, never()).handle(any(), any());
+            // then — dispatcher 는 호출되었으나 예외가 전파되지 않음
+            verify(dispatcher).dispatch(any(), any());
         }
     }
 
@@ -134,22 +115,35 @@ class MqttIotInboundAdapterTest {
     class HappyPath {
 
         @Test
-        @DisplayName("status topic 의 정상 payload 는 RobotStatusMessageHandler 에 위임된다")
-        void route_validStatusTopic_delegatesToStatusHandler() {
+        @DisplayName("유효한 topic 의 메시지는 dispatcher.dispatch() 를 호출한다")
+        void route_validTopic_callsDispatcher() {
             // given
             final String topic = "turtle/robot-001/status/in";
-            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001",
-                    kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.IotTopicPurpose.STATUS, "in");
-            final RobotStatusPayload payload = new RobotStatusPayload(
-                    "robot-001", "IDLE", 80, OffsetDateTime.now());
+            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001", IotTopicPurpose.STATUS, "in");
+            final byte[] payloadBytes = "{}".getBytes();
             when(topicParser.parse(topic)).thenReturn(parsed);
-            when(payloadDecoder.decode(any(), eq(RobotStatusPayload.class))).thenReturn(payload);
 
             // when
-            adapter.route(buildMessage(topic, "{}".getBytes()));
+            adapter.route(buildMessage(topic, payloadBytes));
 
             // then
-            verify(robotStatusHandler).handle(eq(parsed), eq(payload));
+            verify(dispatcher).dispatch(parsed, payloadBytes);
+        }
+
+        @Test
+        @DisplayName("sensor topic 메시지도 dispatcher.dispatch() 를 호출한다")
+        void route_sensorTopic_callsDispatcher() {
+            // given
+            final String topic = "turtle/robot-001/sensor/in";
+            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001", IotTopicPurpose.SENSOR, "in");
+            final byte[] payloadBytes = "{}".getBytes();
+            when(topicParser.parse(topic)).thenReturn(parsed);
+
+            // when
+            adapter.route(buildMessage(topic, payloadBytes));
+
+            // then
+            verify(dispatcher).dispatch(parsed, payloadBytes);
         }
     }
 }

@@ -39,7 +39,9 @@ class RobotStatusJpaRepositoryTest {
     private static final String DEVICE_ID = "robot-rt-001";
 
     private RobotStatus buildStatus(final RobotState state, final OffsetDateTime observedAt) {
-        return new RobotStatus(UUID.randomUUID(), DEVICE_ID, state, 85, observedAt);
+        final OffsetDateTime receivedAt = OffsetDateTime.now();
+        final OffsetDateTime statusOrderedAt = (state == RobotState.DISCONNECTED) ? receivedAt : observedAt;
+        return new RobotStatus(UUID.randomUUID(), DEVICE_ID, state, 85, observedAt, receivedAt, statusOrderedAt);
     }
 
     @Nested
@@ -70,24 +72,25 @@ class RobotStatusJpaRepositoryTest {
         }
 
         @Test
-        @DisplayName("receivedAt 은 현재 시각으로 자동 설정된다")
-        void upsert_receivedAtIsSetToNow() {
+        @DisplayName("receivedAt 은 도메인 객체에서 전달된 값이 사용된다")
+        void upsert_receivedAtIsPassedFromDomain() {
             // given
-            final OffsetDateTime before = OffsetDateTime.now().minusSeconds(1);
-            final RobotStatus status = buildStatus(RobotState.MOVING, OffsetDateTime.now());
+            final OffsetDateTime observedAt = OffsetDateTime.now().minusSeconds(5);
+            final OffsetDateTime receivedAt = OffsetDateTime.now();
+            final RobotStatus status = new RobotStatus(
+                    UUID.randomUUID(), DEVICE_ID, RobotState.MOVING, 70,
+                    observedAt, receivedAt, observedAt);
 
             // when
             sut.upsert(status);
 
             // then
-            final ArgumentCaptor<OffsetDateTime> receivedAtCaptor = ArgumentCaptor.forClass(OffsetDateTime.class);
             verify(jpaRepository).upsertByDeviceId(
                     any(), any(), any(), any(), any(),
-                    any(OffsetDateTime.class),
-                    receivedAtCaptor.capture(),
-                    any(OffsetDateTime.class)
+                    eq(observedAt),
+                    eq(receivedAt),
+                    eq(observedAt)
             );
-            assertThat(receivedAtCaptor.getValue()).isAfterOrEqualTo(before);
         }
     }
 
@@ -121,8 +124,10 @@ class RobotStatusJpaRepositoryTest {
         @DisplayName("batteryPct 가 null 인 DISCONNECTED 상태도 정상 처리한다")
         void upsert_disconnectedWithNullBattery_passesNullBatteryToRepository() {
             // given
+            final OffsetDateTime receivedAt = OffsetDateTime.now();
             final RobotStatus disconnected = new RobotStatus(
-                    UUID.randomUUID(), DEVICE_ID, RobotState.DISCONNECTED, null, OffsetDateTime.now());
+                    UUID.randomUUID(), DEVICE_ID, RobotState.DISCONNECTED, null,
+                    OffsetDateTime.now(), receivedAt, receivedAt);
 
             // when
             sut.upsert(disconnected);

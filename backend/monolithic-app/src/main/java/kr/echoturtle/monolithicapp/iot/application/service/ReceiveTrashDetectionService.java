@@ -2,7 +2,7 @@ package kr.echoturtle.monolithicapp.iot.application.service;
 
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.TrashDetectionPayload;
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.mongo.IotEventRawDocument;
-import kr.echoturtle.monolithicapp.iot.application.event.TrashDetectedEvent;
+import kr.echoturtle.monolithicapp.iot.application.event.recorded.TrashDetectionRecordedEvent;
 import kr.echoturtle.monolithicapp.iot.application.port.in.ReceiveTrashDetectionUseCase;
 import kr.echoturtle.monolithicapp.iot.application.port.out.IotEventRawRepository;
 import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
@@ -10,25 +10,25 @@ import kr.echoturtle.monolithicapp.iot.domain.TrashDetection;
 import kr.echoturtle.monolithicapp.iot.domain.vo.DetectionStatus;
 import kr.echoturtle.monolithicapp.iot.domain.vo.Position3D;
 import kr.echoturtle.monolithicapp.iot.domain.vo.Size3D;
+import kr.echoturtle.monolithicapp.iot.observability.IotMetrics;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.event.EventListener;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.OffsetDateTime;
+import java.util.UUID;
 
 /**
  * 쓰레기 검출 이벤트 수신 애플리케이션 서비스.
  *
- * <p>{@code @Async("iotWorkerExecutor") @EventListener} 조합으로
- * MQTT subscriber thread 와 DB 쓰기 thread 를 분리한다.</p>
- * <p>MongoDB 이벤트 원본 저장 → PostgreSQL 도메인 상태 저장 순으로 처리한다.
- * MongoDB 쓰기 실패는 로그만 남기고 도메인 처리를 차단하지 않는다.</p>
- * <p>{@code trash_id} UNIQUE constraint 로 at-least-once 중복 수신을 dedup 처리한다.</p>
+ * <p>MQTT subscriber thread 에서 {@link IotMqttDispatcher} 를 통해 동기 호출된다 ({@code @Async} 제거).
+ * MongoDB 이벤트 원본 저장 → PostgreSQL 도메인 상태 저장 → recorded 이벤트 발행 순으로 처리한다.</p>
+ * <p>MongoDB 쓰기 실패는 best-effort 로 로그만 남기고 도메인 처리를 차단하지 않는다.</p>
+ * <p>{@code trash_id} UNIQUE constraint 로 at-least-once 중복 수신을 dedup 처리한다.
+ * dedup 시에는 {@code TrashDetectionRecordedEvent} 를 발행하지 않는다.</p>
  *
  * @since 2026-05
  */
@@ -40,27 +40,41 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
 
     private final TrashDetectionRepository trashDetectionRepository;
     private final IotEventRawRepository iotEventRawRepository;
+    private final IotMetrics iotMetrics;
+    private final ApplicationEventPublisher eventPublisher;
     private final UuidV7Generator uuidV7Generator;
 
     /**
-     * 쓰레기 검출 이벤트를 처리하여 이벤트 원본과 도메인 상태를 저장한다.
+     * 쓰레기 검출 payload 를 동기 처리하여 이벤트 원본과 도메인 상태를 저장하고 recorded 이벤트를 발행한다.
      *
-     * @param event 수신된 쓰레기 검출 Spring 이벤트
+     * <p>dedup 발생 시 ({@code trash_id} 중복) recorded 이벤트를 발행하지 않고 메트릭만 증가한다.</p>
+     *
+     * @param deviceId topic 에서 추출한 디바이스 식별자
+     * @param payload  역직렬화 및 검증 완료된 IoT JSON payload
      * @since 2026-05
      */
     @Override
-    @Async("iotWorkerExecutor")
-    @EventListener
     @Transactional
-    public void handle(final TrashDetectedEvent event) {
-        final TrashDetectionPayload payload = event.payload();
-        final String deviceId = event.deviceId();
-
+    public void handle(final String deviceId, final TrashDetectionPayload payload) {
         // 이벤트 원본 MongoDB 저장 (best-effort)
         saveRawEvent(deviceId, payload);
 
         // 도메인 상태 PostgreSQL 저장
-        saveDetectionDomain(deviceId, payload);
+        final UUID detectionId = this.uuidV7Generator.next();
+        final TrashDetection domain = buildDomain(detectionId, deviceId, payload);
+
+        try {
+            this.trashDetectionRepository.save(domain);
+        } catch (DataIntegrityViolationException dup) {
+            // at-least-once 중복 수신 — trash_id UNIQUE constraint 위반 시 dedup
+            log.info("쓰레기 검출 중복 수신 dedup: trashId={}, deviceId={}", payload.trashId(), deviceId);
+            this.iotMetrics.incDedup("sensor");
+            return;
+        }
+
+        // PG commit 후 recorded 이벤트 발행 (downstream consumer 용)
+        this.eventPublisher.publishEvent(
+                new TrashDetectionRecordedEvent(detectionId, payload.trashId(), deviceId, payload.observedAt()));
     }
 
     private void saveRawEvent(final String deviceId, final TrashDetectionPayload payload) {
@@ -77,7 +91,7 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
         }
     }
 
-    private void saveDetectionDomain(final String deviceId, final TrashDetectionPayload payload) {
+    private TrashDetection buildDomain(final UUID id, final String deviceId, final TrashDetectionPayload payload) {
         final TrashDetectionPayload.PositionPayload pos = payload.position();
         final TrashDetectionPayload.SizePayload sizePayload = payload.size();
 
@@ -85,8 +99,8 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
                 ? new Size3D(sizePayload.dx(), sizePayload.dy(), sizePayload.dz())
                 : null;
 
-        final TrashDetection domain = new TrashDetection(
-                this.uuidV7Generator.next(),
+        return new TrashDetection(
+                id,
                 payload.trashId(),
                 deviceId,
                 payload.classId(),
@@ -98,12 +112,5 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
                 payload.assignedRobot(),
                 payload.observedAt()
         );
-
-        try {
-            this.trashDetectionRepository.save(domain);
-        } catch (DataIntegrityViolationException dup) {
-            // at-least-once 중복 수신 — trash_id UNIQUE constraint 위반 시 dedup
-            log.info("쓰레기 검출 중복 수신 dedup: trashId={}, deviceId={}", payload.trashId(), deviceId);
-        }
     }
 }

@@ -2,16 +2,16 @@ package kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.handler;
 
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.TrashDetectionPayload;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.ParsedIotTopic;
-import kr.echoturtle.monolithicapp.iot.application.event.TrashDetectedEvent;
+import kr.echoturtle.monolithicapp.iot.application.port.in.ReceiveTrashDetectionUseCase;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
- * 쓰레기 검출 MQTT 메시지 핸들러 — 검증 완료된 DTO 를 Spring 이벤트로 변환하여 발행한다.
+ * 쓰레기 검출 MQTT 메시지 핸들러 — 검증 완료된 DTO 를 동기 service 에 직접 위임한다.
  *
- * <p>Spring {@link ApplicationEventPublisher} 를 통해 in-process 이벤트를 발행하고,
- * 실제 처리는 {@code @Async @EventListener} 로 위임하여 MQTT subscriber thread 를 즉시 해제한다.</p>
+ * <p>이전에는 Spring 이벤트를 발행하는 방식이었으나,
+ * 현재는 {@link ReceiveTrashDetectionUseCase} 를 동기 호출하여 commit-aware path 를 보장한다.</p>
+ * <p>참고: {@code MqttIotInboundAdapter} 는 {@link kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dispatcher.IotMqttDispatcher} 를 직접 호출한다.</p>
  *
  * @since 2026-05
  */
@@ -19,16 +19,16 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TrashDetectionMessageHandler {
 
-    private final ApplicationEventPublisher eventPublisher;
+    private final ReceiveTrashDetectionUseCase receiveTrashDetection;
 
     /**
-     * 쓰레기 검출 payload 를 {@link TrashDetectedEvent} 로 변환하여 발행한다.
+     * 쓰레기 검출 payload 를 동기 service 에 직접 위임한다.
      *
      * @param parsedTopic topic 파싱 결과 (deviceId 포함)
      * @param payload     역직렬화 및 검증 완료된 IoT JSON payload
      * @since 2026-05
      */
     public void handle(final ParsedIotTopic parsedTopic, final TrashDetectionPayload payload) {
-        this.eventPublisher.publishEvent(new TrashDetectedEvent(parsedTopic.deviceId(), payload));
+        this.receiveTrashDetection.handle(parsedTopic.deviceId(), payload);
     }
 }
