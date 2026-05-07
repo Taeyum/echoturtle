@@ -131,6 +131,15 @@ rtabmap-databaseViewer ~/.ros/rtabmap/mari_multisession_merged.db
 
 이 결과는 DB 레벨에서 기존 세션을 읽고 재처리한 merged DB가 정상 생성되었음을 의미한다. 다만 멀티세션 품질은 `databaseViewer`에서 세션 간 연결과 map 뒤틀림 여부를 추가로 육안 확인해야 한다.
 
+## 결과 캡처 및 비교 자료
+
+`S14P31C205-681` 검증 결과 캡처와 입력/출력 DB 비교 요약은 아래 경로에 정리했다.
+
+```text
+edge/jetson/assets/2026-05-07_rtabmap_multisession_map_merge/README.md
+edge/jetson/assets/2026-05-07_rtabmap_multisession_map_merge/02_mari_multisession_merged_database_viewer.png
+```
+
 ## 성공 기준
 
 - `mari_multisession_merged.db`가 생성됨
