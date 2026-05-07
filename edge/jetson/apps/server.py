@@ -22,6 +22,13 @@ except ModuleNotFoundError as exc:
             "  sudo .venv/bin/python jetson/apps/server.py"
         ) from exc
     raise
+except RuntimeError as exc:
+    if "Jetson.GPIO" in str(exc) or "/dev/gpiochip" in str(exc):
+        raise SystemExit(
+            "Jetson.GPIO access failed. Run this app with GPIO permissions, for example:\n"
+            "  sudo .venv/bin/python jetson/apps/server.py"
+        ) from exc
+    raise
 
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
@@ -64,23 +71,30 @@ def _env_optional_bool(name: str) -> bool | None:
 
 
 async def main():
+    logger.info("RUNTIME loading robot config")
     runtime = RobotRuntime.from_config_path(
         telemetry_imu_enabled=_env_optional_bool("TELEMETRY_IMU"),
         telemetry_gps_enabled=_env_optional_bool("TELEMETRY_GPS"),
         telemetry_encoder_enabled=_env_optional_bool("TELEMETRY_ENCODER"),
     )
+    logger.info("RUNTIME setup starting")
     service = runtime.drive
     speaker_service = runtime.speaker
     telemetry = runtime.telemetry
     telemetry_lock = asyncio.Lock()
     runtime.setup()
+    logger.info("RUNTIME setup complete")
 
     host = os.getenv("HOST", runtime.server.host)
     port = int(os.getenv("PORT", str(runtime.server.ws_port)))
     web_port = int(os.getenv("WEB_PORT", str(runtime.server.web_port)))
 
     try:
-        http_server = await asyncio.start_server(build_http_handler(WEB_DIR), host, web_port)
+        http_server = await asyncio.start_server(
+            build_http_handler(WEB_DIR, runtime.robot_config),
+            host,
+            web_port,
+        )
         async with http_server, websockets.serve(
             lambda websocket: websocket_handler(
                 websocket,

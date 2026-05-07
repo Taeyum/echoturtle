@@ -90,6 +90,9 @@ const elements = {
   speakerConnectButton: document.querySelector("#speakerConnectButton"),
   speakerWavSelect: document.querySelector("#speakerWavSelect"),
   speakerPlayButton: document.querySelector("#speakerPlayButton"),
+  limitsStatus: document.querySelector("#limitsStatus"),
+  loadLimitsButton: document.querySelector("#loadLimitsButton"),
+  saveLimitsButton: document.querySelector("#saveLimitsButton"),
   mirrorMode: document.querySelector("#mirrorMode"),
   maxForwardSpeed: document.querySelector("#maxForwardSpeed"),
   maxReverseSpeed: document.querySelector("#maxReverseSpeed"),
@@ -215,6 +218,100 @@ function buildSpeakerCommand(action, extra = {}) {
     action,
     ...extra,
   };
+}
+
+function limitsPayload() {
+  return {
+    mirrorMode: state.limits.mirrorMode,
+    drive: {
+      maxForward: state.limits.drive.maxForward,
+      maxReverse: state.limits.drive.maxReverse,
+      maxTurn: state.limits.drive.maxTurn,
+    },
+    servos: Object.fromEntries(
+      SERVO_FIELDS.map((field) => [
+        field,
+        {
+          min: state.limits.servos[field].min,
+          max: state.limits.servos[field].max,
+          home: state.limits.servos[field].home,
+        },
+      ]),
+    ),
+  };
+}
+
+function setLimitsStatus(text) {
+  if (elements.limitsStatus) {
+    elements.limitsStatus.textContent = text;
+  }
+}
+
+async function loadWebLimits() {
+  setLimitsStatus("loading");
+  try {
+    const response = await fetch("/api/web-limits", { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok || payload.status !== "ok") {
+      throw new Error(payload.error || `HTTP ${response.status}`);
+    }
+    applyWebLimits(payload.limits);
+    setLimitsStatus(payload.profile || "loaded");
+  } catch (error) {
+    console.error("limits load failed", error);
+    setLimitsStatus("load failed");
+  }
+}
+
+async function saveWebLimits() {
+  setLimitsStatus("saving");
+  try {
+    const response = await fetch("/api/web-limits", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ limits: limitsPayload() }),
+    });
+    const payload = await response.json();
+    if (!response.ok || payload.status !== "ok") {
+      throw new Error(payload.error || `HTTP ${response.status}`);
+    }
+    applyWebLimits(payload.limits);
+    setLimitsStatus("saved");
+  } catch (error) {
+    console.error("limits save failed", error);
+    setLimitsStatus("save failed");
+  }
+}
+
+function applyWebLimits(limits) {
+  if (!limits) {
+    return;
+  }
+  if (typeof limits.mirrorMode === "boolean") {
+    state.limits.mirrorMode = limits.mirrorMode;
+    elements.mirrorMode.checked = limits.mirrorMode;
+  }
+  if (limits.drive) {
+    state.limits.drive.maxForward = clampRange(limits.drive.maxForward, 0.1, 1);
+    state.limits.drive.maxReverse = clampRange(limits.drive.maxReverse, 0.1, 1);
+    state.limits.drive.maxTurn = clampRange(limits.drive.maxTurn, 0.1, 1);
+    elements.maxForwardSpeed.value = String(state.limits.drive.maxForward);
+    elements.maxReverseSpeed.value = String(state.limits.drive.maxReverse);
+    elements.maxTurnSpeed.value = String(state.limits.drive.maxTurn);
+  }
+  if (limits.servos) {
+    for (const field of SERVO_FIELDS) {
+      const source = limits.servos[field];
+      if (!source) {
+        continue;
+      }
+      updateServoLimit(field, "min", source.min, true);
+      updateServoLimit(field, "max", source.max, true);
+      updateServoLimit(field, "home", source.home, true);
+    }
+  }
+  render();
+  sendCurrentState();
 }
 
 function sendPayload(payload) {
@@ -825,6 +922,8 @@ function bindButtons() {
   elements.panicButton.addEventListener("click", stopAll);
   elements.centerHeadButton.addEventListener("click", centerHead);
   elements.centerLegsButton.addEventListener("click", centerLegs);
+  elements.loadLimitsButton.addEventListener("click", loadWebLimits);
+  elements.saveLimitsButton.addEventListener("click", saveWebLimits);
   elements.speakerRefreshButton.addEventListener("click", () => {
     sendSpeakerCommand("status");
   });
@@ -863,3 +962,4 @@ bindServoJoysticks();
 bindButtons();
 render();
 renderSpeaker();
+loadWebLimits();
