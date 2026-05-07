@@ -108,6 +108,7 @@ dependencies {
     testImplementation 'org.testcontainers:postgresql'
     testImplementation 'org.testcontainers:mongodb'
     testImplementation 'com.redis:testcontainers-redis:2.2.2'
+    testImplementation 'org.testcontainers:hivemq'
 
     // ===== Test — RestAssured (End-to-End contract) =====
     testImplementation "io.rest-assured:rest-assured:5.5.0"

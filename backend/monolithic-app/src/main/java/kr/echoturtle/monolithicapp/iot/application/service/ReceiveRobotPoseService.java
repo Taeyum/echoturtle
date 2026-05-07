@@ -55,12 +55,16 @@ public class ReceiveRobotPoseService implements ReceiveRobotPoseUseCase {
         final RobotPosePayload payload = event.payload();
         final String deviceId = event.deviceId();
 
+        log.info("iot.pose.worker.in deviceId={} thread={}",
+                deviceId, Thread.currentThread().getName());
+
         // 이벤트 원본 MongoDB 저장 (best-effort)
         try {
             this.iotEventRawRepository.save(
                     IotEventRawDocument.ofPose(this.uuidV7Generator.next(), deviceId, payload));
         } catch (Exception e) {
-            log.warn("IoT pose 이벤트 원본 MongoDB 저장 실패: deviceId={}, error={}", deviceId, e.getMessage());
+            log.warn("IoT pose 이벤트 원본 MongoDB 저장 실패: deviceId={}, error={}",
+                    deviceId, e.getMessage(), e);
         }
 
         // 도메인 상태 UPSERT

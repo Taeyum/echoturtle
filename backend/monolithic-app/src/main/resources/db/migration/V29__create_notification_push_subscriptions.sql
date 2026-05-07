@@ -1,4 +1,4 @@
--- V28__create_notification_push_subscriptions.sql
+-- V29__create_notification_push_subscriptions.sql
 -- Web Push 구독 정보 테이블 생성
 -- endpoint / p256dh / auth 는 capability credential — 운영 dump 시 masking 필수
 

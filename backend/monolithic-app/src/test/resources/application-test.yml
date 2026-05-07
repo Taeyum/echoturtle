@@ -17,3 +17,16 @@ spring:
           batch_size: 50
         order_inserts: true
         order_updates: true
+
+iot:
+  mqtt:
+    broker-uri: tcp://${MQTT_HOST:localhost}:${MQTT_PORT:1883}
+    username: test-user
+    password: test-secret-not-default
+    client-id-prefix: iot-test
+    default-qos: 1
+    keep-alive-interval-seconds: 60
+    session-expiry-interval-seconds: 86400
+    clean-start: true
+    automatic-reconnect: true
+    connection-timeout-seconds: 30
