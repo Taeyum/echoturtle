@@ -59,8 +59,7 @@ class CollectionEventListener {
                     event.trashType(),
                     event.delta(),
                     event.tileLat(),
-                    event.tileLng(),
-                    event.density()
+                    event.tileLng()
             );
             log.debug("히트맵 타일 증분 완료 — tileId={}, raidId={}, trashType={}, delta={}",
                     event.tileId(), event.raidId(), event.trashType(), event.delta());

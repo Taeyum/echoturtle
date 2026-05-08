@@ -2,7 +2,6 @@ package kr.echoturtle.monolithicapp.robotcollection.application;
 
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.robotcollection.domain.CollectionEvent;
-import kr.echoturtle.monolithicapp.robotcollection.domain.DensityLevel;
 import kr.echoturtle.monolithicapp.robotcollection.domain.TrashType;
 import kr.echoturtle.monolithicapp.robotcollection.event.CollectionRecordedEvent;
 import kr.echoturtle.monolithicapp.robotcollection.infrastructure.persistence.CollectionEventRepository;
@@ -102,7 +101,6 @@ public class RobotCollectionWriteService {
                 tileLng,
                 trashType.name(),
                 tileDay,
-                DensityLevel.LOW.name(),
                 delta
         ));
 

@@ -9,9 +9,9 @@ import java.util.UUID;
  * <p>{@code ApplicationEventPublisher}로 발행하며, {@link kr.echoturtle.monolithicapp.robotcollection.event.listener.CollectionEventListener}가
  * {@code AFTER_COMMIT} 단계에서 수신하여 히트맵 타일 카운트를 증분(UPSERT)한다.</p>
  *
- * <p>{@code density}는 발행 시점에 단건 수거 기준 초기값({@code LOW})을 사용한다.
- * {@link kr.echoturtle.monolithicapp.robotcollection.infrastructure.persistence.HeatmapRepository#upsertIncrementCount}의
- * ON CONFLICT 절은 기존 행의 {@code density}를 갱신하지 않으므로 삽입 시에만 적용된다.</p>
+ * <p>density 산정은 {@link kr.echoturtle.monolithicapp.robotcollection.infrastructure.persistence.HeatmapRepository#upsertIncrementCount}의
+ * SQL CASE 식이 전담한다. INSERT 절과 ON CONFLICT DO UPDATE 절 모두 {@code :delta}(또는 갱신 후 count)를
+ * 기준으로 밀도를 자동 산정하므로 이벤트에서 density를 별도로 전달하지 않는다.</p>
  *
  * @param collectionEventId 수거 이벤트 UUID
  * @param raidId            연관 레이드 ID (레이드 외 수거이면 null 가능)
@@ -20,7 +20,6 @@ import java.util.UUID;
  * @param tileLng           타일 중심 경도
  * @param trashType         수거된 쓰레기 유형 문자열 ({@link kr.echoturtle.monolithicapp.robotcollection.domain.TrashType} 열거값)
  * @param tileDay           집계 기준 날짜 (KST)
- * @param density           밀도 등급 문자열 (초기값 LOW)
  * @param delta             히트맵 카운트 증가량 (수거 이벤트의 count 필드)
  * @since 2026-04-24
  */
@@ -32,7 +31,6 @@ public record CollectionRecordedEvent(
         double tileLng,
         String trashType,
         LocalDate tileDay,
-        String density,
         int delta
 ) {
 }
