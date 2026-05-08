@@ -11,11 +11,14 @@ server:
     role: app
 
 controller:
+  # application-controller가 monitoring App(118 리소스) + 11개 App 트리 처리 시 working set
+  # 220Mi 평상, 280-300Mi 스파이크 패턴 관찰됨. 기존 limit 512Mi에서 OOMKill 빈발 →
+  # 스파이크 헤드룸 확보를 위해 1Gi로 상향. requests도 512Mi로 끌어 스케줄링 안정화 (#230).
   resources:
     requests:
-      memory: "256Mi"
-    limits:
       memory: "512Mi"
+    limits:
+      memory: "1024Mi"
   nodeSelector:
     role: app
 
