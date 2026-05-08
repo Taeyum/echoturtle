@@ -73,12 +73,12 @@ class PhotoBinaryServiceTest {
         void validMeta_returnsPhotoStream() {
             final PhotoBinaryService.PhotoMeta meta =
                     new PhotoBinaryService.PhotoMeta("photos/key.jpg", "image/jpeg", photoId);
-            given(photoMetaReader.read(raidId, photoId, requesterId)).willReturn(meta);
+            given(photoMetaReader.read(raidId, photoId, requesterId, null)).willReturn(meta);
             given(s3Properties.bucket()).willReturn("test-bucket");
             given(s3Client.getObject(any(GetObjectRequest.class))).willReturn(mockS3Stream());
 
             final PhotoBinaryService.PhotoBinary result =
-                    photoBinaryService.fetchBinary(raidId, photoId, requesterId);
+                    photoBinaryService.fetchBinary(raidId, photoId, requesterId, null);
 
             assertThat(result).isNotNull();
             assertThat(result.contentType()).isEqualTo("image/jpeg");
@@ -90,11 +90,11 @@ class PhotoBinaryServiceTest {
         void fetchBinary_callsS3ClientOnce() {
             final PhotoBinaryService.PhotoMeta meta =
                     new PhotoBinaryService.PhotoMeta("photos/sample.jpg", "image/jpeg", photoId);
-            given(photoMetaReader.read(raidId, photoId, requesterId)).willReturn(meta);
+            given(photoMetaReader.read(raidId, photoId, requesterId, null)).willReturn(meta);
             given(s3Properties.bucket()).willReturn("echoturtle-bucket");
             given(s3Client.getObject(any(GetObjectRequest.class))).willReturn(mockS3Stream());
 
-            photoBinaryService.fetchBinary(raidId, photoId, requesterId);
+            photoBinaryService.fetchBinary(raidId, photoId, requesterId, null);
 
             then(s3Client).should().getObject(any(GetObjectRequest.class));
         }
@@ -104,12 +104,12 @@ class PhotoBinaryServiceTest {
         void nullRequester_publicPhoto_returnsStream() {
             final PhotoBinaryService.PhotoMeta meta =
                     new PhotoBinaryService.PhotoMeta("photos/pub.jpg", "image/png", photoId);
-            given(photoMetaReader.read(raidId, photoId, null)).willReturn(meta);
+            given(photoMetaReader.read(raidId, photoId, null, null)).willReturn(meta);
             given(s3Properties.bucket()).willReturn("test-bucket");
             given(s3Client.getObject(any(GetObjectRequest.class))).willReturn(mockS3Stream());
 
             final PhotoBinaryService.PhotoBinary result =
-                    photoBinaryService.fetchBinary(raidId, photoId, null);
+                    photoBinaryService.fetchBinary(raidId, photoId, null, null);
 
             assertThat(result.contentType()).isEqualTo("image/png");
         }
@@ -124,24 +124,24 @@ class PhotoBinaryServiceTest {
         @Test
         @DisplayName("[Negative] raidId가 null이면 NullPointerException이 발생한다")
         void nullRaidId_throwsNpe() {
-            assertThatThrownBy(() -> photoBinaryService.fetchBinary(null, photoId, requesterId))
+            assertThatThrownBy(() -> photoBinaryService.fetchBinary(null, photoId, requesterId, null))
                     .isInstanceOf(NullPointerException.class);
         }
 
         @Test
         @DisplayName("[Negative] photoId가 null이면 NullPointerException이 발생한다")
         void nullPhotoId_throwsNpe() {
-            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, null, requesterId))
+            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, null, requesterId, null))
                     .isInstanceOf(NullPointerException.class);
         }
 
         @Test
         @DisplayName("[Negative] PhotoMetaReader가 PHOTO_NOT_FOUND를 던지면 그대로 전파된다")
         void metaReaderThrows_propagatesException() {
-            given(photoMetaReader.read(raidId, photoId, requesterId))
+            given(photoMetaReader.read(raidId, photoId, requesterId, null))
                     .willThrow(new BusinessException(ChatErrorCode.PHOTO_NOT_FOUND));
 
-            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, photoId, requesterId))
+            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, photoId, requesterId, null))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatErrorCode.PHOTO_NOT_FOUND));
@@ -150,10 +150,10 @@ class PhotoBinaryServiceTest {
         @Test
         @DisplayName("[Negative] PhotoMetaReader가 PHOTO_NOT_PARTICIPANT를 던지면 그대로 전파된다")
         void metaReaderThrowsNotParticipant_propagatesException() {
-            given(photoMetaReader.read(raidId, photoId, requesterId))
+            given(photoMetaReader.read(raidId, photoId, requesterId, null))
                     .willThrow(new BusinessException(ChatErrorCode.PHOTO_NOT_PARTICIPANT));
 
-            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, photoId, requesterId))
+            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, photoId, requesterId, null))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatErrorCode.PHOTO_NOT_PARTICIPANT));
@@ -164,12 +164,12 @@ class PhotoBinaryServiceTest {
         void missingStorageObject_throwsPhotoNotFound() {
             final PhotoBinaryService.PhotoMeta meta =
                     new PhotoBinaryService.PhotoMeta("photos/missing.jpg", "image/jpeg", photoId);
-            given(photoMetaReader.read(raidId, photoId, requesterId)).willReturn(meta);
+            given(photoMetaReader.read(raidId, photoId, requesterId, null)).willReturn(meta);
             given(s3Properties.bucket()).willReturn("test-bucket");
             given(s3Client.getObject(any(GetObjectRequest.class)))
                     .willThrow(NoSuchKeyException.builder().build());
 
-            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, photoId, requesterId))
+            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, photoId, requesterId, null))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatErrorCode.PHOTO_NOT_FOUND));
@@ -180,12 +180,12 @@ class PhotoBinaryServiceTest {
         void storageFailure_throwsStorageUnavailable() {
             final PhotoBinaryService.PhotoMeta meta =
                     new PhotoBinaryService.PhotoMeta("photos/failure.jpg", "image/jpeg", photoId);
-            given(photoMetaReader.read(raidId, photoId, requesterId)).willReturn(meta);
+            given(photoMetaReader.read(raidId, photoId, requesterId, null)).willReturn(meta);
             given(s3Properties.bucket()).willReturn("test-bucket");
             given(s3Client.getObject(any(GetObjectRequest.class)))
                     .willThrow(SdkClientException.create("storage unavailable"));
 
-            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, photoId, requesterId))
+            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, photoId, requesterId, null))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatErrorCode.PHOTO_STORAGE_UNAVAILABLE));
