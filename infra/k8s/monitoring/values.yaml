@@ -8,6 +8,11 @@ prometheus:
     nodeSelector:
       role: cache
     retention: 7d
+    # kube-prometheus-stack 기본 Grafana 대시보드는 PromQL 필터에 cluster="$cluster" 사용 →
+    # externalLabels 미설정이면 모든 메트릭에 cluster 라벨 부재 → Grafana 대시보드 "No data" 표시.
+    # 모든 시계열에 cluster=echoturtle 라벨 자동 부착 (#230).
+    externalLabels:
+      cluster: echoturtle
     resources:
       requests:
         memory: "256Mi"
