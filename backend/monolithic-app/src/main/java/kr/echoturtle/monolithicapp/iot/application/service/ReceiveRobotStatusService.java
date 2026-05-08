@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.iot.application.service;
 
+import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotStatusPayload;
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.mongo.IotEventRawDocument;
 import kr.echoturtle.monolithicapp.iot.application.event.recorded.RobotStatusRecordedEvent;
@@ -8,12 +9,13 @@ import kr.echoturtle.monolithicapp.iot.application.port.out.IotEventRawRepositor
 import kr.echoturtle.monolithicapp.iot.application.port.out.RobotStatusRepository;
 import kr.echoturtle.monolithicapp.iot.domain.RobotStatus;
 import kr.echoturtle.monolithicapp.iot.domain.vo.RobotState;
-import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.OffsetDateTime;
 
@@ -24,6 +26,8 @@ import java.time.OffsetDateTime;
  * <p>device_id 기준 UPSERT 로 PostgreSQL 최신 1행을 유지한다.</p>
  * <p>정상 status 는 {@code statusOrderedAt = observedAt},
  * DISCONNECTED/LWT 는 {@code statusOrderedAt = receivedAt} 으로 설정한다.</p>
+ * <p>{@link RobotStatusRecordedEvent} 는 PG commit 이후 {@code afterCommit()} 에서 발행하여
+ * rollback 시 downstream 이벤트가 전파되지 않음을 보장한다.</p>
  *
  * @since 2026-05
  */
@@ -39,10 +43,11 @@ public class ReceiveRobotStatusService implements ReceiveRobotStatusUseCase {
     private final UuidV7Generator uuidV7Generator;
 
     /**
-     * 로봇 상태 payload 를 동기 처리하여 최신 운영 상태를 갱신하고 recorded 이벤트를 발행한다.
+     * 로봇 상태 payload 를 동기 처리하여 최신 운영 상태를 갱신하고 commit 후 recorded 이벤트를 발행한다.
      *
      * <p>DISCONNECTED/LWT 수신 시 {@code statusOrderedAt = receivedAt} 으로 설정하여
      * broker 자동 발행 메시지의 stale guard 를 정확히 적용한다.</p>
+     * <p>PG 트랜잭션 rollback 시 {@link RobotStatusRecordedEvent} 는 발행되지 않는다.</p>
      *
      * @param deviceId topic 에서 추출한 디바이스 식별자
      * @param payload  역직렬화 및 검증 완료된 IoT JSON payload
@@ -83,15 +88,20 @@ public class ReceiveRobotStatusService implements ReceiveRobotStatusUseCase {
             log.warn("로봇 비정상 단절 감지 (LWT): deviceId={}, receivedAt={}", deviceId, receivedAt);
         }
 
-        // PG commit 후 recorded 이벤트 발행 (downstream consumer 용)
-        this.eventPublisher.publishEvent(
-                new RobotStatusRecordedEvent(
-                        deviceId,
-                        state.name(),
-                        payload.batteryPct(),
-                        payload.observedAt(),
-                        receivedAt,
-                        statusOrderedAt
-                ));
+        // PG commit 후 recorded 이벤트 발행 — rollback 시 미발화 보장
+        final RobotStatusRecordedEvent recordedEvent = new RobotStatusRecordedEvent(
+                deviceId,
+                state.name(),
+                payload.batteryPct(),
+                payload.observedAt(),
+                receivedAt,
+                statusOrderedAt
+        );
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                eventPublisher.publishEvent(recordedEvent);
+            }
+        });
     }
 }

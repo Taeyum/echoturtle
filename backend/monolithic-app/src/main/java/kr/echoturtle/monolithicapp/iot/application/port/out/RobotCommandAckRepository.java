@@ -13,12 +13,14 @@ import kr.echoturtle.monolithicapp.iot.domain.CommandAck;
 public interface RobotCommandAckRepository {
 
     /**
-     * 명령 확인 응답을 저장한다.
+     * 명령 확인 응답을 저장하고 저장 성공 여부를 반환한다.
      *
-     * <p>{@code command_id} 가 이미 존재하면 저장을 무시한다 (dedup).</p>
+     * <p>{@code command_id} 가 이미 존재하면 저장을 무시하고 {@code false} 를 반환한다 (dedup).
+     * 최초 저장이 성공하면 {@code true} 를 반환한다.</p>
      *
      * @param commandAck 저장할 명령 확인 응답 도메인 객체
+     * @return 최초 저장 성공 시 {@code true}, 중복으로 무시된 경우 {@code false}
      * @since 2026-05
      */
-    void save(CommandAck commandAck);
+    boolean saveIfAbsent(CommandAck commandAck);
 }
