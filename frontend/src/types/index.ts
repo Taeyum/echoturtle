@@ -187,6 +187,66 @@ export interface HeatmapDetailResponse {
   collectionByType: HeatmapCollectionItem[]
 }
 
+export type TrashReportType =
+  | 'CIGARETTE'
+  | 'BOTTLE_CAP'
+  | 'PLASTIC_BAG'
+  | 'PAPER'
+  | 'PLASTIC_BOTTLE'
+  | 'CAN'
+  | 'PLASTIC_CONTAINER'
+  | 'STYROFOAM'
+  | 'GLASS_BOTTLE'
+
+export interface OfficialRecordDetail {
+  raidId: string
+  type: 'OFFICIAL'
+  status: 'COMPLETED'
+  title: string
+  description: string | null
+  location: {
+    name: string
+    lat: number
+    lng: number
+  }
+  scheduledAt: string
+  startAt: string | null
+  endAt: string | null
+  summary: {
+    participantCount: number
+    collectedCount: number
+    uncollected: {
+      status: 'NOT_AVAILABLE' | 'AVAILABLE' | string
+      count: number | null
+    }
+  }
+  heatmap?: {
+    tiles: HeatmapTile[]
+  }
+  collectionByType: Array<{
+    type: TrashReportType
+    label: string
+    count: number
+    percent: number
+    photoCount: number
+    photosEndpoint: string | null
+  }>
+}
+
+export interface RecordTrashPhotoCursorResponse {
+  raidId: string
+  trashType: TrashReportType
+  photos: Array<{
+    photoId: string
+    imageUrl: string
+    thumbnailUrl: string | null
+    visibility: 'PUBLIC' | 'RAID_ONLY'
+    uploadedAt: string
+  }>
+  nextCursor: string | null
+  hasNext: boolean
+}
+
 export interface RecordListItem {
   raidId: string
   title: string
@@ -253,6 +313,9 @@ export interface ChatPhotoResponse {
   imageUrl: string
   visibility: Visibility
   uploadedAt: string
+  uploaderNickname: string
+  uploaderProfileImageUrl?: string | null
+  canDelete: boolean
 }
 
 // ===== Home =====

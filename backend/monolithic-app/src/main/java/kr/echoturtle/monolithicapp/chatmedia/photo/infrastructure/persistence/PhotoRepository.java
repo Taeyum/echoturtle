@@ -91,6 +91,15 @@ public interface PhotoRepository extends MongoRepository<Photo, String> {
     Optional<Photo> findByRaidIdAndUploaderIdAndObjectKey(UUID raidId, UUID uploaderId, String objectKey);
 
     /**
+     * 레이드 ID와 사진 ID로 단건 조회한다.
+     *
+     * @param raidId 레이드 ID
+     * @param id     사진 ID
+     * @return 사진 Optional
+     */
+    Optional<Photo> findByRaidIdAndId(UUID raidId, String id);
+
+    /**
      * 지정된 레이드에 특정 가시성의 확정된 사진이 존재하는지 확인한다.
      *
      * <p>RAID_ONLY 사진 존재 여부를 페이지 단위가 아닌 레이드 전체 범위에서 사전 검증하는 데 사용한다.</p>

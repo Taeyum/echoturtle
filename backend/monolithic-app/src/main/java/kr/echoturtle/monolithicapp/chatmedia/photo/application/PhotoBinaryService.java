@@ -46,20 +46,27 @@ public class PhotoBinaryService {
      * 사진 메타를 검증한 뒤 S3에서 binary 스트림을 반환한다.
      *
      * <p>DB 조회·권한 검증은 {@link PhotoMetaReader#read}가 담당하며,
-     * 트랜잭션 완료 후 S3 IO를 수행한다.</p>
+     * 트랜잭션 완료 후 S3 IO를 수행한다.
+     * ADMIN/SUPER_ADMIN 역할의 요청자는 RAID_ONLY 접근 제한을 우회한다.</p>
      *
-     * @param raidId      레이드 ID
-     * @param photoId     사진 ID
-     * @param requesterId 요청자 사용자 ID (비로그인이면 null)
+     * @param raidId        레이드 ID
+     * @param photoId       사진 ID
+     * @param requesterId   요청자 사용자 ID (비로그인이면 null)
+     * @param requesterRole 요청자 역할 (비로그인이면 null)
      * @return 사진 binary 스트림
      * @throws kr.echoturtle.monolithicapp.common.error.BusinessException 사진이 없거나 접근 권한이 없는 경우
      * @since 2026-04-26
      */
-    public PhotoBinary fetchBinary(final UUID raidId, final UUID photoId, final UUID requesterId) {
+    public PhotoBinary fetchBinary(
+            final UUID raidId,
+            final UUID photoId,
+            final UUID requesterId,
+            final String requesterRole
+    ) {
         Objects.requireNonNull(raidId, "raidId는 필수입니다");
         Objects.requireNonNull(photoId, "photoId는 필수입니다");
 
-        final PhotoMeta meta = this.photoMetaReader.read(raidId, photoId, requesterId);
+        final PhotoMeta meta = this.photoMetaReader.read(raidId, photoId, requesterId, requesterRole);
         return this.streamFromStorage(meta);
     }
 
