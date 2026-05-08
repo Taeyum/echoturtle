@@ -93,7 +93,7 @@ export default function UploadSheet({
                 </div>
 
                 <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3">
-                  <p className="text-[16px] font-extrabold text-gray-900">클린업 사진 올리기</p>
+                  <p className="text-[16px] font-extrabold text-gray-900">플로깅 사진 올리기</p>
                   <button
                     type="button"
                     onClick={handleClose}
@@ -180,7 +180,7 @@ export default function UploadSheet({
                               {
                                 value: 'PARTICIPANTS_ONLY' as Visibility,
                                 label: '참여자만',
-                                desc: '이 클린업 참여자만 볼 수 있어요',
+                                desc: '이 플로깅 참여자만 볼 수 있어요',
                                 Icon: Lock,
                                 disabled: !allowParticipantOnly,
                               },

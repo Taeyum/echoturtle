@@ -89,7 +89,7 @@ export default function QrSharePage() {
       ? `오늘 거북이가 바다거북이 ${stats.turtlesSaved.toLocaleString()}마리를 지켰어요 🐢`
       : '환경을 지켜주셔서 감사해요 🐢')
 
-  const copyText = shareCard?.copyText ?? `${shareCard?.shareTitle ?? 'EchoTurtle 클린업'} ${window.location.href}`
+  const copyText = shareCard?.copyText ?? `${shareCard?.shareTitle ?? 'EchoTurtle 플로깅'} ${window.location.href}`
   const nickname = resolvedGuest ? '익명 참여자' : (user?.nickname ?? '참여자')
 
   async function loadKakaoSdk() {
@@ -136,7 +136,7 @@ export default function QrSharePage() {
       if (navigator.share) {
         try {
           await navigator.share({
-            title: shareCard?.shareTitle ?? '오늘 EchoTurtle 클린업에 참여했어요! 🐢',
+            title: shareCard?.shareTitle ?? '오늘 EchoTurtle 플로깅에 참여했어요! 🐢',
             text: shareCard?.shareText ?? '환경 지킴 캠페인에 동참했어요.',
             url: window.location.href,
           })
@@ -165,7 +165,7 @@ export default function QrSharePage() {
         kakao.Share.sendDefault({
           objectType: 'feed',
           content: {
-            title: raid?.title ?? shareCard?.shareTitle ?? 'EchoTurtle 클린업',
+            title: raid?.title ?? shareCard?.shareTitle ?? 'EchoTurtle 플로깅',
             description: shareCard?.shareText ?? motivationMsg,
             imageUrl: shareCard?.shareImageUrl
               ? new URL(shareCard.shareImageUrl, window.location.origin).toString()
@@ -220,7 +220,7 @@ export default function QrSharePage() {
           </motion.div>
           <p className="relative z-10 mb-1 text-[13px] font-bold text-white/70">캠페인 참여 완료</p>
           <p className="relative z-10 text-[22px] font-extrabold leading-snug text-white">
-            {raid?.title ?? shareCard?.shareTitle ?? '클린업 참여 인증'}
+            {raid?.title ?? shareCard?.shareTitle ?? '플로깅 참여 인증'}
           </p>
           {raid?.location && (
             <p className="relative z-10 mt-1 text-[12px] font-semibold text-white/70">📍 {raid.location}</p>
@@ -245,7 +245,7 @@ export default function QrSharePage() {
           </AnimatePresence>
 
           <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={0}>
-            <p className="mb-2 px-1 text-[12px] font-bold text-gray-400">오늘의 클린업 성과</p>
+            <p className="mb-2 px-1 text-[12px] font-bold text-gray-400">오늘의 플로깅 성과</p>
             <div className="flex gap-2.5">
               <StatCard value={stats.collectedCount.toLocaleString()} label="수거 건수" color="text-primary-600" />
               <StatCard value={stats.participantCount.toLocaleString()} label="참여자 수" color="text-ocean-600" />

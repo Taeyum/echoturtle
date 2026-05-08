@@ -197,7 +197,7 @@ export default function UserRecordDetailPage() {
               <div>
                 <p className="text-[14px] font-extrabold text-emerald-700">종료 후에도 채팅할 수 있어요</p>
                 <p className="mt-1 text-[12px] font-semibold text-emerald-600">
-                  클린업 종료 후 6시간 동안 대화를 이어갈 수 있어요.
+                  플로깅 종료 후 6시간 동안 대화를 이어갈 수 있어요.
                 </p>
               </div>
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-emerald-600">
@@ -281,7 +281,7 @@ export default function UserRecordDetailPage() {
           className="mx-4 mb-3 rounded-2xl border border-gray-100 bg-white p-5 shadow-card"
         >
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-[15px] font-extrabold text-gray-900">클린업 사진</h3>
+            <h3 className="text-[15px] font-extrabold text-gray-900">플로깅 사진</h3>
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-semibold text-gray-300">{photos.length}장</span>
               {canUpload && (

@@ -82,7 +82,7 @@ export default function LiveRaidCard({ raid }: LiveRaidCardProps) {
         onClick={() => navigate(ROUTES.RAID)}
         className="w-full rounded-2xl bg-gradient-to-r from-primary-500 to-mint-500 py-3.5 text-sm font-extrabold text-white shadow-[0_12px_26px_rgba(34,197,94,0.22)] transition-all active:scale-[0.99]"
       >
-        클린업 참여하기
+        플로깅 참여하기
       </button>
     </div>
   )
