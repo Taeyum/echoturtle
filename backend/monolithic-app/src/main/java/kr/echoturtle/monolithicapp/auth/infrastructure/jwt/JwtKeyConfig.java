@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.auth.infrastructure.jwt;
 
 import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,8 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * RSA 키 페어를 로드(또는 dev 자동 생성)하여 Nimbus JOSE+JWT 빈을 노출한다.
@@ -88,15 +91,24 @@ public class JwtKeyConfig {
     }
 
     /**
-     * JWT 검증용 RSASSAVerifier 빈을 생성한다.
+     * JWT 검증용 kid-verifier 맵 빈을 생성한다.
      *
-     * @param rsaKey RSAKey 빈
-     * @return RSASSAVerifier
+     * <p>JWKS 엔드포인트에서 노출되는 모든 키에 대해 verifier를 구성하여
+     * key rotation 시 구 키와 신 키 토큰을 overlap window 내에서 동시에 검증할 수 있다.</p>
+     *
+     * @param jwkSet JWKSet 빈 (공개키만 포함)
+     * @return kid → RSASSAVerifier 맵 (불변)
      * @throws Exception 검증기 초기화 실패 시
      */
     @Bean
-    public RSASSAVerifier rsaVerifier(final RSAKey rsaKey) throws Exception {
-        return new RSASSAVerifier(rsaKey.toRSAPublicKey());
+    public Map<String, RSASSAVerifier> rsaVerifiers(final JWKSet jwkSet) throws Exception {
+        final Map<String, RSASSAVerifier> result = new LinkedHashMap<>();
+        for (final JWK jwk : jwkSet.getKeys()) {
+            final RSAKey rsaKey = (RSAKey) jwk;
+            result.put(rsaKey.getKeyID(), new RSASSAVerifier(rsaKey.toRSAPublicKey()));
+        }
+        log.info("[JWT] RSASSAVerifier 등록 kid 목록: {}", result.keySet());
+        return Map.copyOf(result);
     }
 
     private static RSAPublicKey parsePublic(final String pem) throws Exception {

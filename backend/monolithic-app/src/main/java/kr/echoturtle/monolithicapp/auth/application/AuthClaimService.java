@@ -9,6 +9,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -23,6 +25,7 @@ import java.util.UUID;
  *   <li>{@link GuestSessionStore#resolve}로 guestId 조회</li>
  *   <li>guestId가 없으면 쿠키 stale 정리 응답 반환</li>
  *   <li>{@link GuestSessionStore#invalidate}로 쿠키 무효화</li>
+ *   <li>트랜잭션 커밋 후 {@code afterCommit} 훅에서 {@link GuestClaimedEvent} 발행</li>
  * </ol>
  *
  * <p>설계 근거: API spec 100_auth-service-design-v4 §4</p>
@@ -57,8 +60,14 @@ public class AuthClaimService {
             return new ClaimResponse(userId, null, true);
         }
         final UUID claimedGuestId = guestIdOpt.get();
-        this.events.publishEvent(new GuestClaimedEvent(userId, Instant.now()));
         this.guestStore.invalidate(guestCookieValue);
+        final GuestClaimedEvent event = new GuestClaimedEvent(userId, Instant.now());
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                AuthClaimService.this.events.publishEvent(event);
+            }
+        });
         return new ClaimResponse(userId, claimedGuestId, true);
     }
 }

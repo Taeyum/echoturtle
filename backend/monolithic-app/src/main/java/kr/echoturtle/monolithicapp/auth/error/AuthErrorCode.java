@@ -21,6 +21,9 @@ public enum AuthErrorCode implements ErrorCode {
     /** OAuth 토큰 교환 또는 사용자 정보 조회 실패. */
     OAUTH_EXCHANGE_FAILED(HttpStatus.BAD_GATEWAY, "AUTH_003", "OAuth 인증 처리 중 오류가 발생했습니다"),
 
+    /** OAuth provider가 error 필드를 포함한 응답을 반환한 경우 (invalid_grant 등). */
+    OAUTH_PROVIDER_ERROR(HttpStatus.BAD_GATEWAY, "AUTH_014", "OAuth provider가 오류 응답을 반환했습니다"),
+
     /** 이미 다른 계정에 연결된 OAuth provider. */
     CONFLICT_LINK(HttpStatus.CONFLICT, "AUTH_004", "이미 다른 계정에 연결된 OAuth provider입니다"),
 
