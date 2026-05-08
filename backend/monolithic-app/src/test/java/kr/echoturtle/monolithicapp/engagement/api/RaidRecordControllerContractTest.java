@@ -6,13 +6,24 @@ import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
 import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
 import kr.echoturtle.monolithicapp.common.config.ClockConfig;
+import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import kr.echoturtle.monolithicapp.common.security.UserAuthentication;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
+import kr.echoturtle.monolithicapp.common.trash.TrashReportType;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
+import kr.echoturtle.monolithicapp.engagement.application.RaidRecordQueryService;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.dto.CitizenRecordDetailResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.CollectionByType;
+import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.Heatmap;
+import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.Location;
+import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.Summary;
+import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.UncollectedMetric;
+import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.UncollectedStatus;
+import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +34,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -61,6 +73,9 @@ class RaidRecordControllerContractTest {
     private RaidLifecycleService raidLifecycleService;
 
     @MockitoBean
+    private RaidRecordQueryService raidRecordQueryService;
+
+    @MockitoBean
     private ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     @Test
@@ -76,6 +91,49 @@ class RaidRecordControllerContractTest {
                 .andExpect(jsonPath("$.type").value("CITIZEN"))
                 .andExpect(jsonPath("$.expired").isBoolean())
                 .andExpect(jsonPath("$.expired").value(false));
+    }
+
+    @Test
+    @DisplayName("GET 공식 기록 상세 응답에 9종 reporting enum 과 density 미포함 heatmap 이 노출된다")
+    void GET_official_record_detail_응답에_9종_reporting_enum_과_density_미포함_heatmap_이_노출된다() throws Exception {
+        given(this.raidRecordQueryService.findOfficialDetail(RAID_UUID))
+                .willReturn(stubOfficialRecordDetail());
+
+        this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}", RAID_ID)
+                        .with(authentication(userAuth())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.raidId").value(RAID_ID))
+                .andExpect(jsonPath("$.type").value("OFFICIAL"))
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.summary.uncollected.status").value("NOT_AVAILABLE"))
+                .andExpect(jsonPath("$.summary.uncollected.count").doesNotExist())
+                .andExpect(jsonPath("$.heatmap.tiles[0].count").value(3))
+                .andExpect(jsonPath("$.heatmap.tiles[0].density").doesNotExist())
+                .andExpect(jsonPath("$.collectionByType[0].type").value("CIGARETTE"))
+                .andExpect(jsonPath("$.collectionByType[0].photoCount").value(0))
+                .andExpect(jsonPath("$.collectionByType[0].photosEndpoint").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("GET 공식 기록 상세에서 raid 미존재 시 ENG_001 ProblemDetail 을 반환한다")
+    void GET_official_record_detail_에서_raid_미존재_시_ENG_001_ProblemDetail_을_반환한다() throws Exception {
+        given(this.raidRecordQueryService.findOfficialDetail(RAID_UUID))
+                .willThrow(new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+
+        this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}", RAID_ID)
+                        .with(authentication(userAuth())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ENG_001"));
+    }
+
+    @Test
+    @DisplayName("GET 종류별 사진 endpoint 는 501 Not Implemented ProblemDetail 을 반환한다")
+    void GET_종류별_사진_endpoint_는_501_Not_Implemented_ProblemDetail_을_반환한다() throws Exception {
+        this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
+                        .with(authentication(userAuth())))
+                .andExpect(status().isNotImplemented())
+                .andExpect(jsonPath("$.code").value("RECORD_PHOTO_NOT_IMPLEMENTED"))
+                .andExpect(jsonPath("$.status").value(501));
     }
 
     private static CitizenRecordDetailResponse stubCitizenRecordDetail() {
@@ -95,6 +153,55 @@ class RaidRecordControllerContractTest {
                 "닉네임샘플",
                 false,
                 List.of()
+        );
+    }
+
+    @Test
+    @DisplayName("GET 공식 기록 상세에서 location 이 null 인 경우 응답에 location 이 null 로 노출된다")
+    void GET_official_record_detail_에서_location_이_null_인_경우_응답_location_이_null_로_노출된다() throws Exception {
+        given(this.raidRecordQueryService.findOfficialDetail(RAID_UUID))
+                .willReturn(stubOfficialRecordDetailWithoutLocation());
+
+        this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}", RAID_ID)
+                        .with(authentication(userAuth())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.location").doesNotExist());
+    }
+
+    private static OfficialRecordDetailResponse stubOfficialRecordDetailWithoutLocation() {
+        return new OfficialRecordDetailResponse(
+                RAID_UUID,
+                RaidType.OFFICIAL,
+                RaidStatus.COMPLETED,
+                "공식 레이드 제목",
+                null,
+                null,
+                Instant.parse("2026-05-01T09:00:00Z"),
+                null, null,
+                new Summary(0L, 0L, new UncollectedMetric(UncollectedStatus.NOT_AVAILABLE, null)),
+                new Heatmap(List.of()),
+                List.of()
+        );
+    }
+
+    private static OfficialRecordDetailResponse stubOfficialRecordDetail() {
+        return new OfficialRecordDetailResponse(
+                RAID_UUID,
+                RaidType.OFFICIAL,
+                RaidStatus.COMPLETED,
+                "공식 레이드 제목",
+                "공식 레이드 설명",
+                new Location("광장", 37.6, 127.1),
+                Instant.parse("2026-05-01T09:00:00Z"),
+                Instant.parse("2026-05-01T09:30:00Z"),
+                Instant.parse("2026-05-01T12:00:00Z"),
+                new Summary(2L, 7L, new UncollectedMetric(UncollectedStatus.NOT_AVAILABLE, null)),
+                new Heatmap(List.of(new OfficialRecordDetailResponse.HeatmapTile(
+                        "15/27931/12831", 35.149, 126.9202, 3L
+                ))),
+                List.of(new CollectionByType(
+                        TrashReportType.CIGARETTE, "담배꽁초", 3L, 42.9, 0L, null
+                ))
         );
     }
 

@@ -81,6 +81,10 @@ dependencies {
     implementation "org.bouncycastle:bcprov-jdk18on:${bouncyCastleVersion}"
     implementation "org.bouncycastle:bcpkix-jdk18on:${bouncyCastleVersion}"
 
+    // ===== Null Safety (JSpecify) =====
+    // 표준 nullness annotation (`@Nullable` 등) — Spring `org.springframework.lang.Nullable` 은 deprecated
+    implementation 'org.jspecify:jspecify:1.0.0'
+
     // ===== Util =====
     implementation "com.fasterxml.uuid:java-uuid-generator:${javaUuidGeneratorVersion}"  // UUIDv7
     runtimeOnly   'io.micrometer:micrometer-registry-prometheus'
