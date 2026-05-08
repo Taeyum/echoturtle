@@ -1,0 +1,225 @@
+package kr.echoturtle.monolithicapp.auth.infrastructure.oauth;
+
+import kr.echoturtle.monolithicapp.auth.application.OAuthUserInfo;
+import kr.echoturtle.monolithicapp.auth.error.AuthErrorCode;
+import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.RestClient;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Answers.RETURNS_DEEP_STUBS;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+
+/**
+ * {@link GoogleOAuthClient} OAuth 토큰 응답 검증 로직 단위 테스트.
+ *
+ * <p>error 필드 존재, access_token null, access_token blank 케이스와
+ * 정상 응답 케이스를 검증한다.</p>
+ *
+ * @since 2026-05-08
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("GoogleOAuthClient")
+class GoogleOAuthClientTest {
+
+    @Mock(answer = RETURNS_DEEP_STUBS)
+    private RestClient restClient;
+
+    private GoogleOAuthClient googleOAuthClient;
+
+    @BeforeEach
+    void setUp() {
+        final GoogleOAuthProperties props = new GoogleOAuthProperties(
+                "test-client-id",
+                "test-client-secret",
+                "https://oauth2.googleapis.com/token",
+                "https://openidconnect.googleapis.com/v1/userinfo"
+        );
+        this.googleOAuthClient = new GoogleOAuthClient(props, this.restClient);
+    }
+
+    @Nested
+    @DisplayName("정상 케이스")
+    class HappyPath {
+
+        @Test
+        @DisplayName("유효한 authorization code로 OAuthUserInfo를 반환한다")
+        void exchange_withValidCode_returnsUserInfo() {
+            // Given
+            final Map<String, Object> tokenRes = Map.of(
+                    "access_token", "valid-access-token",
+                    "token_type", "Bearer"
+            );
+            final Map<String, Object> userInfoRes = Map.of(
+                    "sub", "google-sub-123",
+                    "email", "user@example.com",
+                    "name", "홍길동",
+                    "picture", "https://example.com/photo.jpg"
+            );
+
+            given(restClient.post()
+                    .uri(anyString())
+                    .contentType(any(MediaType.class))
+                    .body(any())
+                    .retrieve()
+                    .body(Map.class))
+                    .willReturn(tokenRes);
+
+            given(restClient.get()
+                    .uri(anyString())
+                    .header(anyString(), anyString())
+                    .retrieve()
+                    .body(Map.class))
+                    .willReturn(userInfoRes);
+
+            // When
+            final OAuthUserInfo result = googleOAuthClient.exchange("code-abc", "https://redirect.uri");
+
+            // Then
+            assertThat(result.provider()).isEqualTo("GOOGLE");
+            assertThat(result.externalId()).isEqualTo("google-sub-123");
+            assertThat(result.email()).isEqualTo("user@example.com");
+        }
+    }
+
+    @Nested
+    @DisplayName("OAuth provider 오류 응답")
+    class ProviderErrorResponse {
+
+        @Test
+        @DisplayName("error 필드가 있는 200 OK 응답 시 OAUTH_PROVIDER_ERROR 예외를 발생시킨다")
+        void exchange_whenProviderReturnsErrorField_throwsProviderError() {
+            // Given
+            final Map<String, Object> errorRes = Map.of(
+                    "error", "invalid_grant",
+                    "error_description", "Token has been expired or revoked"
+            );
+
+            given(restClient.post()
+                    .uri(anyString())
+                    .contentType(any(MediaType.class))
+                    .body(any())
+                    .retrieve()
+                    .body(Map.class))
+                    .willReturn(errorRes);
+
+            // When & Then
+            assertThatThrownBy(() -> googleOAuthClient.exchange("expired-code", "https://redirect.uri"))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> {
+                        final BusinessException be = (BusinessException) ex;
+                        assertThat(be.getErrorCode()).isEqualTo(AuthErrorCode.OAUTH_PROVIDER_ERROR);
+                    });
+        }
+
+        @Test
+        @DisplayName("access_token이 null인 응답 시 OAUTH_PROVIDER_ERROR 예외를 발생시킨다")
+        void exchange_whenAccessTokenIsNull_throwsProviderError() {
+            // Given
+            final Map<String, Object> tokenResWithoutToken = new HashMap<>();
+            tokenResWithoutToken.put("token_type", "Bearer");
+            // access_token 키 자체를 포함하지 않음
+
+            given(restClient.post()
+                    .uri(anyString())
+                    .contentType(any(MediaType.class))
+                    .body(any())
+                    .retrieve()
+                    .body(Map.class))
+                    .willReturn(tokenResWithoutToken);
+
+            // When & Then
+            assertThatThrownBy(() -> googleOAuthClient.exchange("code-missing-token", "https://redirect.uri"))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> {
+                        final BusinessException be = (BusinessException) ex;
+                        assertThat(be.getErrorCode()).isEqualTo(AuthErrorCode.OAUTH_PROVIDER_ERROR);
+                    });
+        }
+
+        @Test
+        @DisplayName("access_token이 blank인 응답 시 OAUTH_PROVIDER_ERROR 예외를 발생시킨다")
+        void exchange_whenAccessTokenIsBlank_throwsProviderError() {
+            // Given
+            final Map<String, Object> tokenResBlank = Map.of(
+                    "access_token", "   "
+            );
+
+            given(restClient.post()
+                    .uri(anyString())
+                    .contentType(any(MediaType.class))
+                    .body(any())
+                    .retrieve()
+                    .body(Map.class))
+                    .willReturn(tokenResBlank);
+
+            // When & Then
+            assertThatThrownBy(() -> googleOAuthClient.exchange("code-blank-token", "https://redirect.uri"))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> {
+                        final BusinessException be = (BusinessException) ex;
+                        assertThat(be.getErrorCode()).isEqualTo(AuthErrorCode.OAUTH_PROVIDER_ERROR);
+                    });
+        }
+    }
+
+    @Nested
+    @DisplayName("네트워크 오류")
+    class NetworkFailure {
+
+        @Test
+        @DisplayName("토큰 교환 HTTP 호출 실패 시 OAUTH_EXCHANGE_FAILED 예외를 발생시킨다")
+        void exchange_whenHttpCallFails_throwsExchangeFailed() {
+            // Given
+            given(restClient.post()
+                    .uri(anyString())
+                    .contentType(any(MediaType.class))
+                    .body(any())
+                    .retrieve()
+                    .body(Map.class))
+                    .willThrow(new RuntimeException("Connection refused"));
+
+            // When & Then
+            assertThatThrownBy(() -> googleOAuthClient.exchange("code-abc", "https://redirect.uri"))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> {
+                        final BusinessException be = (BusinessException) ex;
+                        assertThat(be.getErrorCode()).isEqualTo(AuthErrorCode.OAUTH_EXCHANGE_FAILED);
+                    });
+        }
+
+        @Test
+        @DisplayName("토큰 응답 body가 null이면 OAUTH_EXCHANGE_FAILED 예외를 발생시킨다")
+        void exchange_whenTokenResponseIsNull_throwsExchangeFailed() {
+            // Given — RestClient가 null body를 반환하는 경우 (204 No Content 또는 Content-Type 불일치)
+            given(restClient.post()
+                    .uri(anyString())
+                    .contentType(any(MediaType.class))
+                    .body(any())
+                    .retrieve()
+                    .body(Map.class))
+                    .willReturn(null);
+
+            // When & Then
+            assertThatThrownBy(() -> googleOAuthClient.exchange("code-abc", "https://redirect.uri"))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> {
+                        final BusinessException be = (BusinessException) ex;
+                        assertThat(be.getErrorCode()).isEqualTo(AuthErrorCode.OAUTH_EXCHANGE_FAILED);
+                    });
+        }
+    }
+}
