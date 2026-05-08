@@ -1,5 +1,7 @@
 package kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa;
 
+import java.util.List;
+import java.util.UUID;
 import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
 import kr.echoturtle.monolithicapp.iot.domain.TrashDetection;
 import lombok.RequiredArgsConstructor;
@@ -25,5 +27,17 @@ public class TrashDetectionRepositoryAdapter implements TrashDetectionRepository
     @Override
     public void save(final TrashDetection trashDetection) {
         this.jpaRepository.save(TrashDetectionJpaEntity.from(trashDetection));
+    }
+
+    /**
+     * raid 단위 9 종 class 별 detection 카운트 집계 — JPA Spring Data 쿼리에 위임한다.
+     *
+     * @param raidId 레이드 ID
+     * @return {@code Object[]{class_id, class_name, count}} 내림차순
+     * @since 2026-05-08
+     */
+    @Override
+    public List<Object[]> aggregateByRaidClassId(final UUID raidId) {
+        return this.jpaRepository.aggregateByRaidClassId(raidId);
     }
 }

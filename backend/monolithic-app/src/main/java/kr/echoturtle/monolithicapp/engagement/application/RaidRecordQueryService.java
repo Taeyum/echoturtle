@@ -6,9 +6,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.common.trash.TrashReportType;
 import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
@@ -24,22 +24,25 @@ import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.U
 import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
-import kr.echoturtle.monolithicapp.robotcollection.application.TrashTypeMapper;
-import kr.echoturtle.monolithicapp.robotcollection.domain.TrashType;
+import kr.echoturtle.monolithicapp.iot.application.TrashClassMapper;
+import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
+import kr.echoturtle.monolithicapp.iot.domain.vo.TrashClass;
 import kr.echoturtle.monolithicapp.robotcollection.infrastructure.persistence.CollectionEventRepository;
 import kr.echoturtle.monolithicapp.robotcollection.infrastructure.persistence.HeatmapRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 완료된 official 레이드의 상세 read 응답을 조립한다.
  *
- * <p>raid 기본 정보, 참여자·수거 통계, 종류별 수거 수량, 공식 heatmap tile 을 단일 read transaction 으로 묶어 반환한다.
+ * <p>raid 기본 정보, 참여자·수거 통계, 종류별 detection 수량, 공식 heatmap tile 을 단일 read transaction 으로 묶어 반환한다.
  * Phase 1 에서는 종류별 사진 metadata 가 아직 없으므로 collectionByType 의 photoCount=0, photosEndpoint=null 로 고정한다.
  *
  * @since 2026-05-08
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true, timeout = 5)
@@ -55,6 +58,7 @@ public class RaidRecordQueryService {
     private final ParticipationRepository participationRepository;
     private final HeatmapRepository heatmapRepository;
     private final CollectionEventRepository collectionEventRepository;
+    private final TrashDetectionRepository trashDetectionRepository;
 
     /**
      * 완료된 official 레이드의 상세 응답을 조회한다.
@@ -77,7 +81,7 @@ public class RaidRecordQueryService {
         final long participantCount = this.participationRepository
             .countByRaidIdAndStatusIn(raidId, ACTIVE_PARTICIPATION_STATUSES);
         final long collectedCount = this.collectionEventRepository.sumCountByRaidId(raidId);
-        final List<CollectionByType> collectionByType = this.buildCollectionByType(raidId, collectedCount);
+        final List<CollectionByType> collectionByType = this.buildCollectionByType(raidId);
         final Heatmap heatmap = this.buildHeatmap(raidId);
         final Location location = (raid.getLocationName() != null
             && raid.getLocationLat() != null
@@ -124,49 +128,57 @@ public class RaidRecordQueryService {
     }
 
     /**
-     * 종류별 수거 수량 응답을 조립한다. {@code TrashType} 6종 중 9종 reporting 으로 매핑되는 항목만 포함한다.
+     * 종류별 detection 수량 응답을 조립한다.
      *
-     * <p><b>Phase 1 한계</b>: 데이터 출처가 {@code robot_collection_event.trash_type} ({@link TrashType} 6종) 이므로
-     * 9종 중 응답에 등장할 수 있는 항목은 {@code PLASTIC_BOTTLE}, {@code CAN}, {@code PAPER}, {@code GLASS_BOTTLE}
-     * 4종이다. {@code CIGARETTE}, {@code BOTTLE_CAP}, {@code PLASTIC_BAG}, {@code PLASTIC_CONTAINER},
-     * {@code STYROFOAM} 5종은 본 사이클 데이터 흐름상 영구히 등장하지 않는다. Phase 2 에서 IoT
-     * {@code trash_detection} 을 raid 단위로 그룹화하는 pipeline 도입 후 9종 모두 노출 가능해진다.
+     * <p>데이터 출처는 IoT {@code trash_detection} (9 종 {@link TrashClass}) 이다. {@code raid_id} 매칭 row 만 집계되며,
+     * {@code detection_status='LOST'} 와 raid 미연결 detection 은 자동 제외된다. percent 분모는 응답에 포함된 detection 합계로
+     * 계산하여 전체 합이 100% 가 되도록 정규화한다 (1.0 단위 반올림).
+     *
+     * <p>vision model 신규 class id (9 종 enum 미정의) row 는 응답에서 스킵되며 warn 로그만 남긴다 — forward-compat.
      *
      * @param raidId 조회할 레이드 ID
-     * @param total 전체 수거 합계 (percent 분모)
-     * @return 매핑된 종류별 수거 수량 응답 목록
+     * @return 종류별 detection 수량 응답 목록 (count 내림차순)
      */
-    private List<CollectionByType> buildCollectionByType(final UUID raidId, final long total) {
-        final List<Object[]> aggregates = this.collectionEventRepository.aggregateByRaidTrashType(raidId);
+    private List<CollectionByType> buildCollectionByType(final UUID raidId) {
+        final List<Object[]> aggregates = this.trashDetectionRepository.aggregateByRaidClassId(raidId);
         if (aggregates.isEmpty()) {
             return List.of();
         }
-        return aggregates.stream()
-            .map(row -> resolveAggregateRow(row, total))
-            .filter(Optional::isPresent)
-            .map(Optional::get)
+        // 1단계: 응답에 포함될 row 만 resolve. 미지원 class_id 는 분모에서도 제외하여 percent 합계 100% invariant 를 보장한다.
+        final List<ResolvedRow> resolved = new ArrayList<>(aggregates.size());
+        for (final Object[] row : aggregates) {
+            final int classId = ((Number) row[0]).intValue();
+            final long count = ((Number) row[2]).longValue();
+            try {
+                final TrashReportType reportType =
+                    TrashClassMapper.fromTrashClass(TrashClass.fromClassId(classId));
+                resolved.add(new ResolvedRow(reportType, count));
+            } catch (final IllegalArgumentException ex) {
+                log.warn("record detail: 미지원 trash_detection class_id 스킵 — classId={}, count={}", classId, count);
+            }
+        }
+        if (resolved.isEmpty()) {
+            return List.of();
+        }
+        // 2단계: 응답에 포함되는 row 의 count 합으로 분모 결정 후 percent 계산
+        long sum = 0L;
+        for (final ResolvedRow row : resolved) {
+            sum += row.count();
+        }
+        final long total = sum;
+        return resolved.stream()
+            .map(r -> new CollectionByType(
+                r.reportType(),
+                r.reportType().label(),
+                r.count(),
+                calculatePercent(r.count(), total),
+                0L,
+                null
+            ))
             .toList();
     }
 
-    private static Optional<CollectionByType> resolveAggregateRow(final Object[] row, final long total) {
-        final String trashTypeName = (String) row[0];
-        final long count = ((Number) row[1]).longValue();
-        final TrashType trashType;
-        try {
-            trashType = TrashType.valueOf(trashTypeName);
-        } catch (final IllegalArgumentException ex) {
-            return Optional.empty();
-        }
-        return TrashTypeMapper.fromTrashType(trashType)
-            .map(reportType -> new CollectionByType(
-                reportType,
-                reportType.label(),
-                count,
-                calculatePercent(count, total),
-                0L,
-                null
-            ));
-    }
+    private record ResolvedRow(TrashReportType reportType, long count) {}
 
     private static double calculatePercent(final long count, final long total) {
         if (total <= 0L) {

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.common.trash.TrashReportType;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
@@ -14,6 +15,7 @@ import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse;
 import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
+import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
 import kr.echoturtle.monolithicapp.robotcollection.domain.DensityLevel;
 import kr.echoturtle.monolithicapp.robotcollection.domain.HeatmapTile;
 import kr.echoturtle.monolithicapp.robotcollection.domain.HeatmapTileId;
@@ -36,6 +38,7 @@ import static org.mockito.Mockito.mock;
  * {@link RaidRecordQueryService} 단위 테스트.
  *
  * <p>Mockito 기반으로 repository stub 을 주입하여 서비스의 조립 로직과 필터링 규칙을 검증한다.
+ * 종류별 detection 수량 집계는 {@link TrashDetectionRepository#aggregateByRaidClassId(UUID)} stub 으로 검증한다.
  *
  * @since 2026-05-08
  */
@@ -56,6 +59,9 @@ class RaidRecordQueryServiceTest {
 
     @Mock
     private CollectionEventRepository collectionEventRepository;
+
+    @Mock
+    private TrashDetectionRepository trashDetectionRepository;
 
     @InjectMocks
     private RaidRecordQueryService raidRecordQueryService;
@@ -79,8 +85,8 @@ class RaidRecordQueryServiceTest {
                     org.mockito.ArgumentMatchers.anyList()))
                     .willReturn(5L);
             given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(10L);
-            given(collectionEventRepository.aggregateByRaidTrashType(RAID_ID))
-                    .willReturn(aggregateList(aggregateRow("PLASTIC", 10L)));
+            given(trashDetectionRepository.aggregateByRaidClassId(RAID_ID))
+                    .willReturn(aggregateList(detectionRow(0, "cigarette", 10L)));
             given(heatmapRepository.findByIdRaidId(RAID_ID))
                     .willReturn(List.of(heatmapTile("15/27931/12831", 35.1, 126.9, 3)));
 
@@ -98,22 +104,27 @@ class RaidRecordQueryServiceTest {
         }
 
         @Test
-        @DisplayName("매핑 가능 4종만 collectionByType 에 포함된다")
-        void 매핑_가능_4종만_collectionByType_에_포함된다() {
-            // given
+        @DisplayName("9 종 IoT class 모두 collectionByType 에 등장 가능하다")
+        void 모든_9종_class_가_collectionByType_에_등장_가능하다() {
+            // given — 9 종 IoT class_id 0~8 모두 입력
             final Raid raid = officialCompletedRaidWithLocation("공식 레이드", "한강공원", 37.5, 127.0);
             given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
             given(participationRepository.countByRaidIdAndStatusIn(
                     org.mockito.ArgumentMatchers.eq(RAID_ID),
                     org.mockito.ArgumentMatchers.anyList()))
                     .willReturn(3L);
-            given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(40L);
-            given(collectionEventRepository.aggregateByRaidTrashType(RAID_ID))
+            given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(45L);
+            given(trashDetectionRepository.aggregateByRaidClassId(RAID_ID))
                     .willReturn(aggregateList(
-                            aggregateRow("PLASTIC", 10L),
-                            aggregateRow("METAL", 10L),
-                            aggregateRow("PAPER", 10L),
-                            aggregateRow("GLASS", 10L)
+                            detectionRow(0, "cigarette", 10L),
+                            detectionRow(1, "bottle_cap", 5L),
+                            detectionRow(2, "plastic_bag", 4L),
+                            detectionRow(3, "paper", 3L),
+                            detectionRow(4, "plastic_bottle", 8L),
+                            detectionRow(5, "can", 6L),
+                            detectionRow(6, "plastic_container", 4L),
+                            detectionRow(7, "styrofoam", 3L),
+                            detectionRow(8, "glass_bottle", 2L)
                     ));
             given(heatmapRepository.findByIdRaidId(RAID_ID)).willReturn(List.of());
 
@@ -121,16 +132,48 @@ class RaidRecordQueryServiceTest {
             final OfficialRecordDetailResponse response = raidRecordQueryService.findOfficialDetail(RAID_ID);
 
             // then
-            assertThat(response.collectionByType()).hasSize(4);
+            assertThat(response.collectionByType()).hasSize(9);
             final var types = response.collectionByType().stream()
                     .map(OfficialRecordDetailResponse.CollectionByType::type)
                     .toList();
             assertThat(types).containsExactlyInAnyOrder(
-                    kr.echoturtle.monolithicapp.common.trash.TrashReportType.PLASTIC_BOTTLE,
-                    kr.echoturtle.monolithicapp.common.trash.TrashReportType.CAN,
-                    kr.echoturtle.monolithicapp.common.trash.TrashReportType.PAPER,
-                    kr.echoturtle.monolithicapp.common.trash.TrashReportType.GLASS_BOTTLE
+                    TrashReportType.CIGARETTE,
+                    TrashReportType.BOTTLE_CAP,
+                    TrashReportType.PLASTIC_BAG,
+                    TrashReportType.PAPER,
+                    TrashReportType.PLASTIC_BOTTLE,
+                    TrashReportType.CAN,
+                    TrashReportType.PLASTIC_CONTAINER,
+                    TrashReportType.STYROFOAM,
+                    TrashReportType.GLASS_BOTTLE
             );
+        }
+
+        @Test
+        @DisplayName("percent 합계가 detection total 기준으로 정규화된다")
+        void percent_합계가_detection_total_기준으로_정규화된다() {
+            // given — total=10, 두 종 각 5 → percent 50.0 / 50.0
+            final Raid raid = officialCompletedRaidWithLocation("공식 레이드", "한강공원", 37.5, 127.0);
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
+            given(participationRepository.countByRaidIdAndStatusIn(
+                    org.mockito.ArgumentMatchers.eq(RAID_ID),
+                    org.mockito.ArgumentMatchers.anyList()))
+                    .willReturn(2L);
+            given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(0L);
+            given(trashDetectionRepository.aggregateByRaidClassId(RAID_ID))
+                    .willReturn(aggregateList(
+                            detectionRow(4, "plastic_bottle", 5L),
+                            detectionRow(5, "can", 5L)
+                    ));
+            given(heatmapRepository.findByIdRaidId(RAID_ID)).willReturn(List.of());
+
+            // when
+            final OfficialRecordDetailResponse response = raidRecordQueryService.findOfficialDetail(RAID_ID);
+
+            // then — 5/10 = 50.0, 5/10 = 50.0
+            assertThat(response.collectionByType()).hasSize(2);
+            response.collectionByType().forEach(entry ->
+                    assertThat(entry.percent()).isEqualTo(50.0d));
         }
     }
 
@@ -143,47 +186,31 @@ class RaidRecordQueryServiceTest {
     class EdgeCases {
 
         @Test
-        @DisplayName("ORGANIC count 는 collectionByType 에 누락된다")
-        void ORGANIC_count_는_collectionByType_에_누락된다() {
-            // given
+        @DisplayName("vision 미지원 class_id 는 collectionByType 에 누락된다")
+        void vision_미지원_class_id_는_collectionByType_에_누락된다() {
+            // given — class_id=99 는 9종 enum 미정의 (forward-compat)
             final Raid raid = officialCompletedRaidWithLocation("공식 레이드", "한강공원", 37.5, 127.0);
             given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
             given(participationRepository.countByRaidIdAndStatusIn(
                     org.mockito.ArgumentMatchers.eq(RAID_ID),
                     org.mockito.ArgumentMatchers.anyList()))
                     .willReturn(1L);
-            given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(5L);
-            given(collectionEventRepository.aggregateByRaidTrashType(RAID_ID))
-                    .willReturn(aggregateList(aggregateRow("ORGANIC", 5L)));
+            given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(0L);
+            given(trashDetectionRepository.aggregateByRaidClassId(RAID_ID))
+                    .willReturn(aggregateList(
+                            detectionRow(99, "future_class", 7L),
+                            detectionRow(0, "cigarette", 3L)
+                    ));
             given(heatmapRepository.findByIdRaidId(RAID_ID)).willReturn(List.of());
 
             // when
             final OfficialRecordDetailResponse response = raidRecordQueryService.findOfficialDetail(RAID_ID);
 
-            // then
-            assertThat(response.collectionByType()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("OTHER count 는 collectionByType 에 누락된다")
-        void OTHER_count_는_collectionByType_에_누락된다() {
-            // given
-            final Raid raid = officialCompletedRaidWithLocation("공식 레이드", "한강공원", 37.5, 127.0);
-            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
-            given(participationRepository.countByRaidIdAndStatusIn(
-                    org.mockito.ArgumentMatchers.eq(RAID_ID),
-                    org.mockito.ArgumentMatchers.anyList()))
-                    .willReturn(1L);
-            given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(7L);
-            given(collectionEventRepository.aggregateByRaidTrashType(RAID_ID))
-                    .willReturn(aggregateList(aggregateRow("OTHER", 7L)));
-            given(heatmapRepository.findByIdRaidId(RAID_ID)).willReturn(List.of());
-
-            // when
-            final OfficialRecordDetailResponse response = raidRecordQueryService.findOfficialDetail(RAID_ID);
-
-            // then
-            assertThat(response.collectionByType()).isEmpty();
+            // then — class_id=99 row 는 스킵, CIGARETTE 만 응답에 등장. percent 분모도 미지원 row 제외 → 100.0%
+            assertThat(response.collectionByType()).hasSize(1);
+            assertThat(response.collectionByType().get(0).type()).isEqualTo(TrashReportType.CIGARETTE);
+            assertThat(response.collectionByType().get(0).count()).isEqualTo(3L);
+            assertThat(response.collectionByType().get(0).percent()).isEqualTo(100.0d);
         }
 
         @Test
@@ -197,7 +224,7 @@ class RaidRecordQueryServiceTest {
                     org.mockito.ArgumentMatchers.anyList()))
                     .willReturn(2L);
             given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(0L);
-            given(collectionEventRepository.aggregateByRaidTrashType(RAID_ID))
+            given(trashDetectionRepository.aggregateByRaidClassId(RAID_ID))
                     .willReturn(List.of());
             given(heatmapRepository.findByIdRaidId(RAID_ID)).willReturn(List.of());
 
@@ -219,7 +246,7 @@ class RaidRecordQueryServiceTest {
                     org.mockito.ArgumentMatchers.anyList()))
                     .willReturn(2L);
             given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(0L);
-            given(collectionEventRepository.aggregateByRaidTrashType(RAID_ID))
+            given(trashDetectionRepository.aggregateByRaidClassId(RAID_ID))
                     .willReturn(List.of());
             given(heatmapRepository.findByIdRaidId(RAID_ID)).willReturn(List.of());
 
@@ -242,8 +269,7 @@ class RaidRecordQueryServiceTest {
                     org.mockito.ArgumentMatchers.anyList()))
                     .willReturn(3L);
             given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(7L);
-            given(collectionEventRepository.aggregateByRaidTrashType(RAID_ID))
-                    .willReturn(aggregateList(aggregateRow("PLASTIC", 7L)));
+            given(trashDetectionRepository.aggregateByRaidClassId(RAID_ID)).willReturn(List.of());
             given(heatmapRepository.findByIdRaidId(RAID_ID))
                     .willReturn(List.of(
                             heatmapTileWithId(tileId, "PLASTIC", 35.149, 126.9202, 3),
@@ -282,7 +308,7 @@ class RaidRecordQueryServiceTest {
                     org.mockito.ArgumentMatchers.anyList()))
                     .willReturn(0L);
             given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(0L);
-            given(collectionEventRepository.aggregateByRaidTrashType(RAID_ID)).willReturn(List.of());
+            given(trashDetectionRepository.aggregateByRaidClassId(RAID_ID)).willReturn(List.of());
             given(heatmapRepository.findByIdRaidId(RAID_ID)).willReturn(List.of());
 
             // when
@@ -295,7 +321,7 @@ class RaidRecordQueryServiceTest {
         @Test
         @DisplayName("raid 의 location 이 모두 채워져 있으면 응답 location 은 채워진다")
         void raid_의_location_이_모두_채워져_있으면_응답_location_은_채워진다() {
-            // given — 세 getter 모두 정상값
+            // given
             final Raid raid = mock(Raid.class);
             given(raid.getId()).willReturn(RAID_ID);
             given(raid.getRaidType()).willReturn(RaidType.OFFICIAL);
@@ -314,7 +340,7 @@ class RaidRecordQueryServiceTest {
                     org.mockito.ArgumentMatchers.anyList()))
                     .willReturn(0L);
             given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(0L);
-            given(collectionEventRepository.aggregateByRaidTrashType(RAID_ID)).willReturn(List.of());
+            given(trashDetectionRepository.aggregateByRaidClassId(RAID_ID)).willReturn(List.of());
             given(heatmapRepository.findByIdRaidId(RAID_ID)).willReturn(List.of());
 
             // when
@@ -427,18 +453,19 @@ class RaidRecordQueryServiceTest {
     }
 
     /**
-     * {@code aggregateByRaidTrashType} stub 용 단일 행을 생성한다.
+     * {@code aggregateByRaidClassId} stub 용 단일 행을 생성한다.
      *
-     * @param trashTypeName TrashType enum 이름 문자열
-     * @param count         수거 합계
-     * @return {@code Object[]{trashTypeName, count}} 배열
+     * @param classId   IoT trash class id (0~8)
+     * @param className IoT canonical class name (예: "cigarette")
+     * @param count     detection 합계
+     * @return {@code Object[]{classId, className, count}} 배열
      */
-    private static Object[] aggregateRow(final String trashTypeName, final long count) {
-        return new Object[]{trashTypeName, count};
+    private static Object[] detectionRow(final int classId, final String className, final long count) {
+        return new Object[]{classId, className, count};
     }
 
     /**
-     * {@code aggregateByRaidTrashType} stub 용 {@code List<Object[]>} 를 생성한다.
+     * {@code List<Object[]>} 가변인자 버전 생성 helper.
      *
      * @param rows 집계 행 배열 가변인자
      * @return 타입 명시된 {@code List<Object[]>}
