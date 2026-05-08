@@ -9,6 +9,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
@@ -33,11 +35,17 @@ public class RewardSettlementService {
     private final TurtleExperienceService turtleExperienceService;
 
     /**
+     * 레이드 완료 이벤트를 수신하여 주최자 보너스를 정산한다.
+     *
+     * <p>AFTER_COMMIT listener 로 동작하여 raid 완료 트랜잭션과 완전히 격리된다.
+     * {@code REQUIRES_NEW} 로 독립 트랜잭션을 열어 주최자 보너스 실패가 다른 listener 에 영향을 주지 않는다.</p>
+     *
      * @param event 레이드 완료 이벤트 (raidId, endAt 포함)
      * @since 2026-04-23
      */
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
     public void onRaidCompleted(final RaidCompletedEvent event) {
         final UUID raidId = event.raidId();
         final Raid raid = this.raidRepository.findById(raidId).orElse(null);

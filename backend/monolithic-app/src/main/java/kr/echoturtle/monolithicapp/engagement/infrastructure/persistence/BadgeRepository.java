@@ -24,6 +24,15 @@ public interface BadgeRepository extends JpaRepository<Badge, UUID> {
     Optional<Badge> findByCode(String code);
 
     /**
+     * 뱃지 코드 목록으로 뱃지를 일괄 조회한다 (N+1 방지용 IN 쿼리).
+     *
+     * @param codes 뱃지 코드 목록
+     * @return 코드에 해당하는 뱃지 목록
+     * @since 2026-05-08
+     */
+    List<Badge> findByCodeIn(List<String> codes);
+
+    /**
      * 전체 뱃지 목록을 point_threshold 오름차순으로 반환한다 (뱃지 달성 판정 순회용).
      *
      * @return 뱃지 목록

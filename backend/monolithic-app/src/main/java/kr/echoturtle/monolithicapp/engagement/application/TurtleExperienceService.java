@@ -12,13 +12,14 @@ import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.domain.Turtle;
 import kr.echoturtle.monolithicapp.engagement.domain.UserBadge;
+import kr.echoturtle.monolithicapp.engagement.event.PointsEarnedEvent;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ActivityLogRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.BadgeRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.TurtleRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.UserBadgeRepository;
-import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,9 +30,22 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
+/**
+ * 거북이 경험치 적립 서비스 — 참여/인증/호스트 보너스 적립 및 뱃지 수여를 담당한다.
+ *
+ * <p>경험치 적립은 Pessimistic Lock({@code TurtleRepository#findByIdForUpdate})으로 동시 업데이트를 차단한다.</p>
+ * <p>뱃지 수여 시 {@code BadgeRepository#findByCodeIn}으로 단일 IN 쿼리를 사용한다 (N+1 방지).</p>
+ * <p>포인트 적립 알림은 AFTER_COMMIT {@code PointsEarnedEvent}로 분리하여 알림 실패가
+ * 포인트 적립 트랜잭션을 롤백시키지 않는다 (ADR-986 패턴).</p>
+ *
+ * @since 2026-04-23
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -45,7 +59,7 @@ public class TurtleExperienceService {
     private final UuidV7Generator uuidV7Generator;
     private final PointPolicy pointPolicy;
     private final BadgePolicy badgePolicy;
-    private final NotificationProducerPort notificationProducerPort;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock systemClock;
 
     @Transactional(timeout = 30)
@@ -146,11 +160,18 @@ public class TurtleExperienceService {
             return;
         }
 
-        final Turtle turtle = this.turtleRepository.findById(userId)
-                .orElseGet(() -> this.turtleRepository.save(Turtle.builder().userId(userId).build()));
+        final Turtle turtle = this.turtleRepository.findByIdForUpdate(userId)
+                .orElseGet(() -> {
+                    try {
+                        return this.turtleRepository.save(Turtle.builder().userId(userId).build());
+                    } catch (DataIntegrityViolationException dup) {
+                        return this.turtleRepository.findByIdForUpdate(userId)
+                                .orElseThrow(() -> new IllegalStateException("Turtle 생성/조회 race: userId=" + userId));
+                    }
+                });
         turtle.addPoints(reward);
         this.awardBadgesIfEligible(userId, turtle.getTotalPoints());
-        this.notificationProducerPort.createPointsEarned(raidId, userId, reward, notificationSource);
+        this.eventPublisher.publishEvent(new PointsEarnedEvent(raidId, userId, reward, notificationSource));
     }
 
     private void awardBadgesIfEligible(final UUID userId, final int totalPoints) {
@@ -166,12 +187,24 @@ public class TurtleExperienceService {
             return;
         }
 
+        final Map<String, Badge> badgeByCode = this.badgeRepository.findByCodeIn(eligibleCodes)
+                .stream()
+                .collect(Collectors.toMap(Badge::getCode, Function.identity()));
+
+        final List<UUID> candidateBadgeIds = badgeByCode.values().stream()
+                .map(Badge::getId)
+                .toList();
+        final Set<UUID> alreadyOwnedBadgeIds = this.userBadgeRepository
+                .findByUserIdAndBadgeIdIn(userId, candidateBadgeIds)
+                .stream()
+                .map(UserBadge::getBadgeId)
+                .collect(Collectors.toSet());
+
         for (final String code : eligibleCodes) {
-            this.badgeRepository.findByCode(code).ifPresent(badge -> {
-                if (!this.userBadgeRepository.existsByUserIdAndBadgeId(userId, badge.getId())) {
-                    this.awardSingleBadge(userId, badge);
-                }
-            });
+            final Badge badge = badgeByCode.get(code);
+            if (badge != null && !alreadyOwnedBadgeIds.contains(badge.getId())) {
+                this.awardSingleBadge(userId, badge);
+            }
         }
     }
 
