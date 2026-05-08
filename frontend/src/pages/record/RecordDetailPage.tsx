@@ -49,7 +49,7 @@ export default function RecordDetailPage() {
     enabled: !!id,
   })
 
-  const { data: heatmapDetail } = useQuery({
+  const { data: heatmapDetail, isLoading: heatmapLoading } = useQuery({
     queryKey: ['record', 'official', id, 'heatmap', category],
     queryFn: () =>
       recordApi.getOfficialHeatmap(id!, {
@@ -57,6 +57,10 @@ export default function RecordDetailPage() {
       }).then((r) => r.data),
     enabled: !!id,
   })
+
+  const uncollectedDisplay = heatmapLoading
+    ? '...'
+    : (heatmapDetail?.summary.uncollected ?? '-')
 
   if (!raid) {
     return (
@@ -153,7 +157,7 @@ export default function RecordDetailPage() {
           {[
             { value: heatmapDetail?.summary.totalCount ?? raid.collectedCount, label: '수거 건수', color: 'text-primary-600', bg: 'bg-primary-50' },
             { value: heatmapDetail?.summary.participants ?? raid.participantCount, label: '참여자 수', color: 'text-ocean-600', bg: 'bg-ocean-50' },
-            { value: heatmapDetail?.summary.uncollected ?? raid.uncollectedCount, label: '미수거', color: 'text-red-500', bg: 'bg-red-50' },
+            { value: uncollectedDisplay, label: '미수거', color: 'text-red-500', bg: 'bg-red-50' },
           ].map((s) => (
             <div key={s.label} className={`${s.bg} rounded-2xl py-4 text-center`}>
               <p className={`text-[22px] font-extrabold leading-none ${s.color}`}>{s.value}</p>
