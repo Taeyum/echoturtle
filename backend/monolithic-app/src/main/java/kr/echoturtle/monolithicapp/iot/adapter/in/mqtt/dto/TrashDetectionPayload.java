@@ -9,18 +9,20 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import kr.echoturtle.monolithicapp.iot.domain.vo.TrashClass;
 
 import java.time.OffsetDateTime;
 
 /**
  * IoT sensor 토픽({@code turtle/{deviceId}/sensor/in}) 수신 JSON payload DTO.
  *
- * <p>TrashDetection payload schema 에 1:1 매핑된다. IoT 팀 발신 형식은 변경 불가.</p>
+ * <p>TrashDetection payload schema 에 1:1 매핑된다. {@code class_id} 를 source of truth 로 두고
+ * {@code class_name} 은 전환 기간에만 선택적으로 수용한다.</p>
  * <p>record 를 채택하는 이유: DTO/Projection 에 record 우선 (coding-standards Records &amp; Sealed 규칙).</p>
  *
  * @param trashId      쓰레기 식별자 (IoT 발행, dedup key)
- * @param classId      쓰레기 분류 코드 (0~999)
- * @param className    쓰레기 분류 이름
+ * @param classId      쓰레기 분류 코드 (0~8)
+ * @param className    쓰레기 분류 이름 (선택)
  * @param position     3D 위치 정보
  * @param size         3D 크기 정보 (선택)
  * @param status       검출 상태 ("detected", "tracked", "lost")
@@ -37,11 +39,11 @@ public record TrashDetectionPayload(
         String trashId,
 
         @JsonProperty("class_id")
-        @Min(0) @Max(999)
-        int classId,
+        @NotNull
+        @Min(0) @Max(8)
+        Integer classId,
 
         @JsonProperty("class_name")
-        @NotBlank
         String className,
 
         @NotNull @Valid
@@ -63,9 +65,31 @@ public record TrashDetectionPayload(
         @JsonProperty("time_offset_ms")
         Integer timeOffsetMs,
 
+        @NotNull
         @DecimalMin("0.0") @DecimalMax("1.0")
-        double confidence
-) {
+        Double confidence
+) implements MqttPayloadContract {
+
+    /**
+     * class id 와 선택 입력된 class name 의 정합성 위반 메시지를 반환한다.
+     *
+     * @return 유효하면 null, 위반이면 메시지
+     * @since 2026-05
+     */
+    @Override
+    public String contractViolationMessage() {
+        final TrashClass trashClass = TrashClass.fromClassId(this.classId);
+        if (this.className == null) {
+            return null;
+        }
+        if (this.className.isBlank()) {
+            return "class_name must not be blank";
+        }
+        if (!trashClass.wireName().equals(this.className)) {
+            return "class_name does not match class_id";
+        }
+        return null;
+    }
 
     /**
      * 위치 정보 중첩 payload.
@@ -82,9 +106,14 @@ public record TrashDetectionPayload(
             @NotBlank
             String frameId,
 
-            double x,
-            double y,
-            double z,
+            @NotNull
+            Double x,
+
+            @NotNull
+            Double y,
+
+            @NotNull
+            Double z,
 
             @NotBlank
             String unit
@@ -101,9 +130,16 @@ public record TrashDetectionPayload(
      * @since 2026-05
      */
     public record SizePayload(
-            double dx,
-            double dy,
-            double dz,
+            @NotNull
+            Double dx,
+
+            @NotNull
+            Double dy,
+
+            @NotNull
+            Double dz,
+
+            @NotBlank
             String unit
     ) {
     }

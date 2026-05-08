@@ -190,7 +190,7 @@ class IotMqttDispatcherTest {
     private TrashDetectionPayload buildSensorPayload() {
         return new TrashDetectionPayload(
                 "trash_20260506_0001",
-                1,
+                4,
                 "plastic_bottle",
                 new TrashDetectionPayload.PositionPayload("map", 1.0, 2.0, 0.0, "m"),
                 null,

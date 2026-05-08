@@ -181,8 +181,8 @@ class IotSynchronousCommitBoundaryIT {
             // given
             final TrashDetectionPayload payload = new TrashDetectionPayload(
                     "trash_20260507_0001",
-                    1,
-                    "plastic",
+                    5,
+                    null,
                     new TrashDetectionPayload.PositionPayload("map", 1.0, 2.0, 0.0, "m"),
                     null,
                     "detected",

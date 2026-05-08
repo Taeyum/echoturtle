@@ -67,7 +67,7 @@ class ReceiveTrashDetectionServiceTest {
     private TrashDetectionPayload buildPayload(final String trashId) {
         return new TrashDetectionPayload(
                 trashId,
-                1,
+                4,
                 "plastic_bottle",
                 new TrashDetectionPayload.PositionPayload("map", 1.24, -0.38, 0.12, "m"),
                 new TrashDetectionPayload.SizePayload(0.08, 0.06, 0.21, "m"),
@@ -132,6 +132,35 @@ class ReceiveTrashDetectionServiceTest {
             verify(trashDetectionRepository).save(captor.capture());
             assertThat(captor.getValue().getTrashId()).isEqualTo(expectedTrashId);
             assertThat(captor.getValue().getDeviceId()).isEqualTo(DEVICE_ID);
+            assertThat(captor.getValue().getClassId()).isEqualTo(4);
+            assertThat(captor.getValue().getClassName()).isEqualTo("plastic_bottle");
+        }
+
+        @Test
+        @DisplayName("class_name 이 없어도 class_id 기준 canonical className 을 저장한다")
+        void handle_classNameOmitted_savesCanonicalClassName() {
+            // given
+            final TrashDetectionPayload payload = new TrashDetectionPayload(
+                    "trash_20260506_0005",
+                    5,
+                    null,
+                    new TrashDetectionPayload.PositionPayload("map", 1.24, -0.38, 0.12, "m"),
+                    new TrashDetectionPayload.SizePayload(0.08, 0.06, 0.21, "m"),
+                    "detected",
+                    "mari",
+                    OffsetDateTime.now(),
+                    37,
+                    0.91
+            );
+            final ArgumentCaptor<TrashDetection> captor = ArgumentCaptor.forClass(TrashDetection.class);
+
+            // when
+            sut.handle(DEVICE_ID, payload);
+
+            // then
+            verify(trashDetectionRepository).save(captor.capture());
+            assertThat(captor.getValue().getClassId()).isEqualTo(5);
+            assertThat(captor.getValue().getClassName()).isEqualTo("can");
         }
     }
 
@@ -145,7 +174,7 @@ class ReceiveTrashDetectionServiceTest {
             // given
             final TrashDetectionPayload payloadWithNullSize = new TrashDetectionPayload(
                     "trash_20260506_0002",
-                    2,
+                    5,
                     "can",
                     new TrashDetectionPayload.PositionPayload("map", 0.0, 0.0, 0.0, "m"),
                     null,  // size null
