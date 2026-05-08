@@ -1,0 +1,24 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        mavenCentral()
+    }
+}
+
+rootProject.name = "msa"
+
+include(
+    ":libs:common-domain",
+    ":libs:common-web",
+    ":libs:common-security",
+    ":libs:common-infra",
+    ":libs:common-event",
+    ":libs:common-archunit-rules",
+)
