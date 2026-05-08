@@ -181,7 +181,7 @@ export interface HeatmapDetailResponse {
     totalCount: number
     participants: number
     tileCount: number
-    uncollected: number
+    uncollected: number | null
   }
   tiles: HeatmapTile[]
   collectionByType: HeatmapCollectionItem[]
