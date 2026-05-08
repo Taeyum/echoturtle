@@ -1,9 +1,8 @@
 {
-  "trashId": "trash_20260507_0001",
-  "classId": 1,
-  "className": "can",
+  "trash_id": "trash_20260508_0001",
+  "class_id": 5,
   "position": {
-    "frameId": "map",
+    "frame_id": "map",
     "x": 1.50,
     "y": 2.30,
     "z": 0.00,
@@ -12,11 +11,11 @@
   "size": {
     "dx": 0.08,
     "dy": 0.08,
-    "dz": 0.12
+    "dz": 0.12,
+    "unit": "m"
   },
   "status": "detected",
-  "assignedRobot": null,
-  "observedAt": "2026-05-07T12:00:00.000Z",
-  "ttlExpiresAt": null,
+  "assigned_robot": null,
+  "observed_at": "2026-05-08T12:00:00.000Z",
   "confidence": 0.91
 }

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.MqttPayloadContract;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.error.InvalidReason;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -67,6 +68,13 @@ public class MqttPayloadDecoder {
                     InvalidReason.VALIDATION_FAILED,
                     first.getPropertyPath() + " " + first.getMessage()
             );
+        }
+
+        if (parsed instanceof MqttPayloadContract contract) {
+            final String violationMessage = contract.contractViolationMessage();
+            if (violationMessage != null) {
+                throw new InvalidMqttPayloadException(InvalidReason.VALIDATION_FAILED, violationMessage);
+            }
         }
 
         return parsed;
