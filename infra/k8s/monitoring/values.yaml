@@ -98,6 +98,34 @@ alertmanager:
               {{ if .Labels.pod }}pod: `{{ .Labels.pod }}`{{ end }}
               {{ end }}
 
+# k3s는 controller-manager / scheduler / proxy를 별도 binary로 안 띄우고 `k3s server` 단일
+# 프로세스에 통합. chart 기본 ServiceMonitor가 표준 k8s 가정으로 별도 endpoint 기대 →
+# 영원히 down으로 잡혀 알림 false positive 발화. 비활성화 (#223).
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+# Node-A는 SSAFY VPC(`172.26.x.x` 사설망)라 개인 VPC Prometheus가 InternalIP로 라우팅 불가.
+# k3s가 `--node-external-ip 3.36.131.103`으로 시작돼 kubelet serving cert SAN에 ExternalIP가
+# 이미 포함됨 → ExternalIP로 scrape하면 TLS 검증 정상 통과. SG 10250 Node-C 퍼블릭 화이트리스트 동반 (#223).
+# 다른 노드(node-b, node-c)는 chart 기본 동작(InternalIP) 그대로 유지.
+kubelet:
+  serviceMonitor:
+    https: true
+    # Node-A endpoint의 __address__를 ExternalIP:10250으로 치환. 3개 endpoint(/metrics,
+    # /metrics/cadvisor, /metrics/probes) 모두 동일 ServiceMonitor를 공유하므로 각각 적용.
+    relabelings: &kubelet-nodea-relabel
+      - sourceLabels: [__meta_kubernetes_endpoint_node_name]
+        regex: node-a
+        action: replace
+        targetLabel: __address__
+        replacement: 3.36.131.103:10250
+    cAdvisorRelabelings: *kubelet-nodea-relabel
+    probesRelabelings: *kubelet-nodea-relabel
+
 kubeStateMetrics:
   nodeSelector:
     role: cache

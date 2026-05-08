@@ -1,5 +1,8 @@
 # Jetson Docker 카메라를 노트북 RTAB-Map에 연결하는 가이드
 
+노트북에서 실제로 실행할 스크립트와 최신 절차는 [laptop/README.md](/home/jetson/S14P31C205/edge/laptop/README.md)를
+기준으로 한다. 이 문서는 Jetson 쪽 배경과 네트워크 전제를 설명하는 참고 문서다.
+
 ## 결론
 
 - `Jetson`에서는 `D435i 카메라 노드`만 실행하고, `노트북`에서 `RTAB-Map GUI`를 띄우는 구조가 현재 상황에 가장 실용적이다.

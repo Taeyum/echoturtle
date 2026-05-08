@@ -10,6 +10,7 @@ import kr.echoturtle.monolithicapp.iot.domain.TrashDetection;
 import kr.echoturtle.monolithicapp.iot.domain.vo.DetectionStatus;
 import kr.echoturtle.monolithicapp.iot.domain.vo.Position3D;
 import kr.echoturtle.monolithicapp.iot.domain.vo.Size3D;
+import kr.echoturtle.monolithicapp.iot.domain.vo.TrashClass;
 import kr.echoturtle.monolithicapp.iot.observability.IotMetrics;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import lombok.RequiredArgsConstructor;
@@ -96,6 +97,7 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
     private TrashDetection buildDomain(final UUID id, final String deviceId, final TrashDetectionPayload payload) {
         final TrashDetectionPayload.PositionPayload pos = payload.position();
         final TrashDetectionPayload.SizePayload sizePayload = payload.size();
+        final TrashClass trashClass = TrashClass.fromClassId(payload.classId());
 
         final Size3D size = (sizePayload != null)
                 ? new Size3D(sizePayload.dx(), sizePayload.dy(), sizePayload.dz())
@@ -105,8 +107,8 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
                 id,
                 payload.trashId(),
                 deviceId,
-                payload.classId(),
-                payload.className(),
+                trashClass.classId(),
+                trashClass.wireName(),
                 new Position3D(pos.frameId(), pos.x(), pos.y(), pos.z()),
                 size,
                 payload.confidence(),

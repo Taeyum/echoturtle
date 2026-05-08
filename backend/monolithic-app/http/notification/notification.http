@@ -8,6 +8,8 @@
 @host = http://localhost:8080
 @origin = http://localhost:5173
 @notificationId = 018f2c3e-7a7c-7000-8000-000000000001
+@targetUserId = 018f2c3e-7a7c-7000-8000-000000000101
+@raidId = 018f2c3e-7a7c-7000-8000-000000000201
 
 ### -----------------------------------------------------
 ### 1. GET /api/v1/notifications — 알림 inbox 첫 페이지 조회
@@ -84,7 +86,36 @@ Authorization: Bearer {{accessToken}}
 ### { "updated": 0 }
 
 ### -----------------------------------------------------
-### 7. GET /api/v1/users/me/notification-preferences — 알림 토글 설정 조회
+### 7. POST /api/v1/admin/notifications — 수동 알림 생성
+### SUPER_ADMIN 인증 필요
+### Status: 201 Created / 200 OK(dedup 중복)
+### -----------------------------------------------------
+POST {{host}}/api/v1/admin/notifications
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "userId": "{{targetUserId}}",
+  "type": "RAID_END",
+  "title": "레이드가 종료됐어요",
+  "body": "참여한 레이드가 종료되었습니다. 결과를 확인해 보세요.",
+  "linkUrl": "/raid/{{raidId}}",
+  "payload": {
+    "raidId": "{{raidId}}"
+  }
+}
+
+###
+### 예상 응답 (신규 생성):
+### { "notificationId": "018f2c3e-...", "created": true }
+###
+### 예상 응답 (dedup 중복):
+### { "notificationId": null, "created": false }
+
+### -----------------------------------------------------
+### 8. GET /api/v1/users/me/notification-preferences — 알림 토글 설정 조회
 ### Status: 200 OK
 ### -----------------------------------------------------
 GET {{host}}/api/v1/users/me/notification-preferences
@@ -102,7 +133,7 @@ Accept: application/json
 ### }
 
 ### -----------------------------------------------------
-### 8. PATCH /api/v1/users/me/notification-preferences — 알림 토글 설정 부분 갱신
+### 9. PATCH /api/v1/users/me/notification-preferences — 알림 토글 설정 부분 갱신
 ### Status: 200 OK
 ### -----------------------------------------------------
 PATCH {{host}}/api/v1/users/me/notification-preferences
@@ -115,7 +146,7 @@ Content-Type: application/json
 }
 
 ### -----------------------------------------------------
-### 9. PATCH /api/v1/users/me/notifications — deprecated alias (sunset 2026-05-11)
+### 10. PATCH /api/v1/users/me/notifications — deprecated alias (sunset 2026-05-11)
 ### 응답에 Deprecation/Sunset/Link 헤더 포함
 ### Status: 200 OK
 ### -----------------------------------------------------

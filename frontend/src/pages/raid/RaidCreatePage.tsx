@@ -1,12 +1,11 @@
-﻿import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ChevronLeft, MapPin } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react'
 import { raidApi } from '@/api/raid'
 import { userApi } from '@/api/user'
 import { ROUTES, buildRoute } from '@/constants/routes'
-import TurtleIcon from '@/components/common/TurtleIcon'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { fromLocalDateTimeInputValue, toLocalDateTimeInputValue } from '@/utils/format'
 import { isKakaoKeySet, loadKakaoMapSDK } from '@/utils/kakaoMap'
@@ -60,6 +59,41 @@ interface DraggableMap {
     getLat: () => number
     getLng: () => number
   }
+}
+
+function toDateInputValue(date: Date) {
+  const year = date.getFullYear()
+  const month = `${date.getMonth() + 1}`.padStart(2, '0')
+  const day = `${date.getDate()}`.padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function getDatePart(value: string) {
+  return value.includes('T') ? value.split('T')[0] : ''
+}
+
+function getTimePart(value: string) {
+  return value.includes('T') ? value.split('T')[1]?.slice(0, 5) ?? '' : ''
+}
+
+function combineLocalDateTime(date: string, time: string) {
+  return `${date}T${time}`
+}
+
+function getCalendarDays(monthDate: Date) {
+  const year = monthDate.getFullYear()
+  const month = monthDate.getMonth()
+  const firstDay = new Date(year, month, 1)
+  const lastDate = new Date(year, month + 1, 0).getDate()
+  const leading = firstDay.getDay()
+  const days: Array<{ date: string; day: number } | null> = []
+
+  for (let i = 0; i < leading; i += 1) days.push(null)
+  for (let day = 1; day <= lastDate; day += 1) {
+    days.push({ date: toDateInputValue(new Date(year, month, day)), day })
+  }
+
+  return days
 }
 
 function LocationSearch({
@@ -259,6 +293,7 @@ export default function RaidCreatePage() {
   const [description, setDescription] = useState<string | null>(null)
   const [showSuccess, setShowSuccess] = useState(false)
   const [dateError, setDateError] = useState('')
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date())
 
   const { data: editingRaid } = useQuery({
     queryKey: ['raid', id, 'edit'],
@@ -292,8 +327,39 @@ export default function RaidCreatePage() {
       : null
   const resolvedTarget = target ?? editingRaid?.targetCount ?? 20
   const resolvedDescription = description ?? editingRaid?.description ?? ''
+  const selectedDate = getDatePart(resolvedStartAt)
+  const selectedStartTime = getTimePart(resolvedStartAt)
+  const selectedEndTime = getTimePart(resolvedEndAt)
+  const calendarDays = getCalendarDays(calendarMonth)
+  const todayValue = toDateInputValue(new Date())
 
   const canSubmit = Boolean(resolvedTitle.trim() && resolvedSelectedPlace && resolvedDescription.trim())
+
+  function handleDateSelect(date: string) {
+    const nextStartTime = selectedStartTime || '09:00'
+    const nextEndTime = selectedEndTime || '11:00'
+    setStartAt(combineLocalDateTime(date, nextStartTime))
+    setEndAt(combineLocalDateTime(date, nextEndTime))
+    setDateError('')
+  }
+
+  function handleStartTimeChange(time: string) {
+    const date = selectedDate || todayValue
+    setStartAt(combineLocalDateTime(date, time))
+    if (!selectedEndTime) setEndAt(combineLocalDateTime(date, '11:00'))
+    setDateError('')
+  }
+
+  function handleEndTimeChange(time: string) {
+    const date = selectedDate || todayValue
+    if (!selectedStartTime) setStartAt(combineLocalDateTime(date, '09:00'))
+    setEndAt(combineLocalDateTime(date, time))
+    setDateError('')
+  }
+
+  function moveCalendarMonth(delta: number) {
+    setCalendarMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1))
+  }
 
   const createMutation = useMutation({
     mutationFn: () => {
@@ -418,20 +484,20 @@ export default function RaidCreatePage() {
           <button onClick={() => navigate(-1)} className="mr-3">
             <ChevronLeft size={22} className="text-gray-600" />
           </button>
-          <h1 className="text-[15px] font-extrabold text-gray-900">거북이 클린업 만들기</h1>
+          <h1 className="text-[15px] font-extrabold text-gray-900">터틀 플로깅 만들기</h1>
         </header>
         <div className="flex flex-1 items-center justify-center px-4">
           <div className="w-full max-w-[360px] rounded-[28px] border border-white/45 bg-white/72 p-6 text-center shadow-[0_24px_60px_rgba(15,23,42,0.08)] backdrop-blur-xl">
             <p className="text-[16px] font-extrabold text-slate-900">관리자 권한이 필요해요</p>
             <p className="mt-2 text-[13px] font-medium leading-relaxed text-slate-500">
-              거북이 클린업 생성은 관리자 이상 계정만 사용할 수 있어요.
+              터틀 플로깅 생성은 관리자 이상 계정만 사용할 수 있어요.
             </p>
             <button
               type="button"
               onClick={() => navigate(ROUTES.RAID, { replace: true })}
               className="mt-5 w-full rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3 text-[13px] font-bold text-white shadow-[0_12px_28px_rgba(16,185,129,0.2)]"
             >
-              클린업 목록으로 돌아가기
+              플로깅 목록으로 돌아가기
             </button>
           </div>
         </div>
@@ -459,7 +525,7 @@ export default function RaidCreatePage() {
       return
     }
     if (!isEditMode && startDate <= new Date()) {
-      setDateError('현재 시점보다 이후 일정으로만 클린업을 만들 수 있어요.')
+      setDateError('현재 시점보다 이후 일정으로만 플로깅을 만들 수 있어요.')
       return
     }
     if (endDate <= startDate) {
@@ -491,27 +557,35 @@ export default function RaidCreatePage() {
           <ChevronLeft size={22} className="text-gray-600" />
         </button>
         <h1 className="text-[15px] font-extrabold text-gray-900">
-          {isEditMode ? '클린업 수정하기' : isOfficial ? '거북이 클린업 만들기' : '클린업 만들기'}
+          {isEditMode ? '플로깅 수정하기' : isOfficial ? '터틀 플로깅 만들기' : '에코 플로깅 만들기'}
         </h1>
       </header>
 
-      <div className="relative z-10 flex-1 overflow-y-auto px-4 py-5 pb-28 space-y-3">
-
-        {/* 안내 배너 */}
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={0}
-          className="flex items-center gap-2 rounded-2xl border border-white/45 bg-white/60 px-4 py-3 backdrop-blur-lg shadow-sm"
+      <div className="relative z-10 flex-1 overflow-y-auto px-5 pb-28 pt-6">
+        <motion.section
+          variants={fadeUp}
+          initial="hidden"
+          animate="visible"
+          custom={0}
+          className="mb-5"
         >
-          <TurtleIcon size={16} />
-          <span className="text-[11px] font-bold text-turtle-eye">로그인된 사용자만 클린업을 만들 수 있어요</span>
-        </motion.div>
+          <p className="mb-2 text-[12px] font-extrabold text-emerald-700">
+            {isOfficial ? '터틀 플로깅' : '에코 플로깅'}
+          </p>
+          <h2 className="text-[28px] font-black leading-tight tracking-[-0.045em] text-slate-950">
+            함께할 플로깅을
+            <br />
+            만들어보세요
+          </h2>
+        </motion.section>
 
         {/* 섹션 1 — 기본 정보 */}
         <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={1}
-          className="rounded-2xl border border-white/45 bg-white/60 p-4 backdrop-blur-md shadow-sm"
+          className="mb-3 rounded-[26px] border border-white/70 bg-white/82 p-4 shadow-[0_12px_30px_rgba(15,118,110,0.07)] backdrop-blur-xl"
         >
-          <p className="mb-3 text-[11px] font-extrabold uppercase tracking-wider text-primary-500">기본 정보</p>
+          <p className="mb-3 text-[13px] font-extrabold tracking-[-0.02em] text-slate-950">기본 정보</p>
           <label htmlFor="raid-title" className="text-[12px] font-bold text-gray-700 mb-1.5 block">
-            클린업 이름 <span className="text-red-400">*</span>
+            플로깅 이름 <span className="text-red-400">*</span>
           </label>
           <input
             id="raid-title"
@@ -520,43 +594,97 @@ export default function RaidCreatePage() {
             value={resolvedTitle}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="예: 충장로 봄맞이 클린데이"
-            className="w-full rounded-xl border border-gray-100 bg-white px-3.5 py-3 text-[13px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
+            className="w-full rounded-2xl border border-white/70 bg-white/78 px-3.5 py-3 text-[13px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
           />
         </motion.div>
 
         {/* 섹션 2 — 일정 */}
         <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={2}
-          className="rounded-2xl border border-white/45 bg-white/60 p-4 backdrop-blur-md shadow-sm"
+          className="mb-3 rounded-[26px] border border-white/70 bg-white/82 p-4 shadow-[0_12px_30px_rgba(15,118,110,0.07)] backdrop-blur-xl"
         >
-          <p className="mb-3 text-[11px] font-extrabold uppercase tracking-wider text-primary-500">일정</p>
-          <div className="flex gap-2">
-            <div className="min-w-0 flex-1">
-              <label htmlFor="raid-start-at" className="text-[11px] font-bold text-gray-700 mb-1 block">시작</label>
-              <input
-                id="raid-start-at"
-                name="startAt"
-                type="datetime-local"
-                value={resolvedStartAt}
-                onChange={(e) => {
-                  setStartAt(e.target.value)
-                  setDateError('')
-                }}
-                className="w-full min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2.5 text-[11px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
-              />
+          <div className="mb-4 flex items-center justify-between">
+            <p className="text-[13px] font-extrabold tracking-[-0.02em] text-slate-950">일정</p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => moveCalendarMonth(-1)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/72 text-slate-500"
+                aria-label="이전 달"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="min-w-[86px] text-center text-[13px] font-extrabold text-slate-800">
+                {calendarMonth.getFullYear()}.{`${calendarMonth.getMonth() + 1}`.padStart(2, '0')}
+              </span>
+              <button
+                type="button"
+                onClick={() => moveCalendarMonth(1)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/72 text-slate-500"
+                aria-label="다음 달"
+              >
+                <ChevronRight size={16} />
+              </button>
             </div>
-            <div className="min-w-0 flex-1">
-              <label htmlFor="raid-end-at" className="text-[11px] font-bold text-gray-700 mb-1 block">종료</label>
+          </div>
+
+          <div className="rounded-[22px] bg-white/58 p-3">
+            <div className="mb-2 grid grid-cols-7 text-center text-[10px] font-extrabold text-slate-400">
+              {['일', '월', '화', '수', '목', '금', '토'].map((day) => (
+                <span key={day}>{day}</span>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1.5">
+              {calendarDays.map((item, index) => {
+                if (!item) return <div key={`empty-${index}`} className="h-10" />
+
+                const isSelected = item.date === selectedDate
+                const isPast = item.date < todayValue && !isEditMode
+
+                return (
+                  <button
+                    key={item.date}
+                    type="button"
+                    onClick={() => handleDateSelect(item.date)}
+                    disabled={isPast}
+                    className={`h-10 rounded-2xl text-[13px] font-extrabold transition ${
+                      isSelected
+                        ? 'bg-gradient-to-r from-emerald-500 to-sky-500 text-white shadow-[0_10px_20px_rgba(16,185,129,0.18)]'
+                        : isPast
+                          ? 'text-slate-200'
+                          : 'bg-white/64 text-slate-700'
+                    }`}
+                  >
+                    {item.day}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <div className="rounded-[22px] border border-emerald-100/80 bg-gradient-to-br from-white/86 to-emerald-50/76 px-4 py-3 shadow-[0_10px_24px_rgba(15,118,110,0.06)]">
+              <label htmlFor="raid-start-time" className="block text-[11px] font-extrabold text-emerald-700">시작</label>
               <input
-                id="raid-end-at"
-                name="endAt"
-                type="datetime-local"
-                value={resolvedEndAt}
-                onChange={(e) => {
-                  setEndAt(e.target.value)
-                  setDateError('')
-                }}
-                className="w-full min-w-0 rounded-xl border border-gray-100 bg-white px-2 py-2.5 text-[11px] font-semibold text-gray-900 outline-none transition-colors focus:border-primary-400"
+                id="raid-start-time"
+                name="startTime"
+                type="time"
+                value={selectedStartTime}
+                onChange={(e) => handleStartTimeChange(e.target.value)}
+                className="mt-1 w-full bg-transparent text-[18px] font-extrabold leading-none tracking-[-0.03em] text-slate-950 outline-none"
               />
+              <p className="mt-1 text-[10px] font-bold text-slate-400">시간 선택</p>
+            </div>
+            <div className="rounded-[22px] border border-sky-100/80 bg-gradient-to-br from-white/86 to-sky-50/76 px-4 py-3 shadow-[0_10px_24px_rgba(14,165,233,0.06)]">
+              <label htmlFor="raid-end-time" className="block text-[11px] font-extrabold text-sky-700">종료</label>
+              <input
+                id="raid-end-time"
+                name="endTime"
+                type="time"
+                value={selectedEndTime}
+                onChange={(e) => handleEndTimeChange(e.target.value)}
+                className="mt-1 w-full bg-transparent text-[18px] font-extrabold leading-none tracking-[-0.03em] text-slate-950 outline-none"
+              />
+              <p className="mt-1 text-[10px] font-bold text-slate-400">시간 선택</p>
             </div>
           </div>
           {dateError && (
@@ -566,20 +694,20 @@ export default function RaidCreatePage() {
 
         {/* 섹션 3 — 장소 */}
         <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={3}
-          className="relative z-10 rounded-2xl border border-white/45 bg-white/60 p-4 backdrop-blur-md shadow-sm"
+          className="relative z-10 mb-3 rounded-[26px] border border-white/70 bg-white/82 p-4 shadow-[0_12px_30px_rgba(15,118,110,0.07)] backdrop-blur-xl"
         >
-          <p className="mb-3 text-[11px] font-extrabold uppercase tracking-wider text-primary-500">장소</p>
+          <p className="mb-3 text-[13px] font-extrabold tracking-[-0.02em] text-slate-950">장소</p>
           <label htmlFor="location-search" className="text-[12px] font-bold text-gray-700 mb-1.5 block">
-            클린업 장소 <span className="text-red-400">*</span>
+            플로깅 장소 <span className="text-red-400">*</span>
           </label>
           <LocationSearch selected={resolvedSelectedPlace ?? null} onSelect={setSelectedPlace} />
         </motion.div>
 
         {/* 섹션 4 — 참여 인원 */}
         <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={4}
-          className="rounded-2xl border border-white/45 bg-white/60 p-4 backdrop-blur-md shadow-sm"
+          className="mb-3 rounded-[26px] border border-white/70 bg-white/82 p-4 shadow-[0_12px_30px_rgba(15,118,110,0.07)] backdrop-blur-xl"
         >
-          <p className="mb-3 text-[11px] font-extrabold uppercase tracking-wider text-primary-500">참여 인원</p>
+          <p className="mb-3 text-[13px] font-extrabold tracking-[-0.02em] text-slate-950">참여 인원</p>
           <div className="flex items-center gap-3 mb-3">
             <button
               type="button"
@@ -619,18 +747,18 @@ export default function RaidCreatePage() {
 
         {/* 섹션 5 — 소개 */}
         <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={5}
-          className="rounded-2xl border border-white/45 bg-white/60 p-4 backdrop-blur-md shadow-sm"
+          className="mb-3 rounded-[26px] border border-white/70 bg-white/82 p-4 shadow-[0_12px_30px_rgba(15,118,110,0.07)] backdrop-blur-xl"
         >
-          <p className="mb-3 text-[11px] font-extrabold uppercase tracking-wider text-primary-500">소개</p>
+          <p className="mb-3 text-[13px] font-extrabold tracking-[-0.02em] text-slate-950">소개</p>
           <label htmlFor="raid-description" className="text-[12px] font-bold text-gray-700 mb-1.5 block">
-            클린업 소개 <span className="text-red-400">*</span>
+            플로깅 소개 <span className="text-red-400">*</span>
           </label>
           <textarea
             id="raid-description"
             name="description"
             value={resolvedDescription}
             onChange={(e) => setDescription(e.target.value.slice(0, 200))}
-            placeholder="클린업에 대해 소개해 주세요.&#10;어떤 장소에서, 어떤 활동을 하는지 알려주세요!"
+            placeholder="플로깅에 대해 소개해 주세요.&#10;어떤 장소에서, 어떤 활동을 하는지 알려주세요!"
             rows={4}
             className="w-full resize-none rounded-xl border border-gray-100 bg-white px-3.5 py-3 text-[13px] font-semibold leading-relaxed text-gray-900 outline-none transition-colors focus:border-primary-400"
           />
@@ -652,7 +780,7 @@ export default function RaidCreatePage() {
               : 'bg-gray-100 text-gray-300 cursor-not-allowed'
           }`}
         >
-          {createMutation.isPending ? (isEditMode ? '수정 중...' : '생성 중...') : isEditMode ? '클린업 수정하기 🐢' : isOfficial ? '거북이 클린업 만들기 🐢' : '클린업 만들기 🐢'}
+          {createMutation.isPending ? (isEditMode ? '수정 중...' : '생성 중...') : isEditMode ? '플로깅 수정하기' : isOfficial ? '터틀 플로깅 만들기' : '에코 플로깅 만들기'}
         </motion.button>
       </div>
 
@@ -672,15 +800,11 @@ export default function RaidCreatePage() {
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
               className="w-full max-w-[320px] rounded-2xl bg-white p-6 text-center shadow-float"
             >
-              <motion.div
-                animate={{ y: [0, -8, 0] }}
-                transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
-                className="text-5xl mb-3"
-              >
-                🎉
-              </motion.div>
-              <h3 className="text-[18px] font-extrabold text-gray-900 mb-2">클린업이 생성됐어요!</h3>
-              <p className="text-[13px] font-medium text-gray-400 mb-5">참여자들이 신청할 수 있어요</p>
+              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-sky-500 shadow-[0_14px_30px_rgba(16,185,129,0.22)]">
+                <span className="h-5 w-5 rounded-full bg-white" />
+              </div>
+              <h3 className="text-[18px] font-extrabold text-gray-900 mb-2">플로깅이 생성됐어요</h3>
+              <p className="text-[13px] font-medium text-gray-400 mb-5">이제 참여 신청을 받을 수 있어요</p>
               <motion.button
                 whileTap={{ scale: 0.97 }}
                 onClick={() => navigate(ROUTES.RAID, { replace: true })}

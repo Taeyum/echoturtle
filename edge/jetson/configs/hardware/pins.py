@@ -103,14 +103,78 @@ class ServoSlotConfig:
 
 @dataclass(frozen=True)
 class ServoWiringConfig:
-    head_x: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="head_x", channel=0))
-    head_y: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="head_y", channel=1))
-    front_left_x: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="front_left_x", channel=2))
-    front_left_y: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="front_left_y", channel=3))
-    front_right_x: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="front_right_x", channel=4))
-    front_right_y: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="front_right_y", channel=5))
-    rear_left_x: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="rear_left_x", channel=6))
-    rear_right_x: ServoSlotConfig = field(default_factory=lambda: ServoSlotConfig(name="rear_right_x", channel=7))
+    head_x: ServoSlotConfig = field(
+        default_factory=lambda: ServoSlotConfig(
+            name="head_x",
+            channel=0,
+            min_angle=45.0,
+            max_angle=135.0,
+            home_angle=90.0,
+        )
+    )
+    head_y: ServoSlotConfig = field(
+        default_factory=lambda: ServoSlotConfig(
+            name="head_y",
+            channel=1,
+            min_angle=45.0,
+            max_angle=115.0,
+            home_angle=90.0,
+        )
+    )
+    front_left_x: ServoSlotConfig = field(
+        default_factory=lambda: ServoSlotConfig(
+            name="front_left_x",
+            channel=2,
+            min_angle=45.0,
+            max_angle=135.0,
+            home_angle=90.0,
+        )
+    )
+    front_left_y: ServoSlotConfig = field(
+        default_factory=lambda: ServoSlotConfig(
+            name="front_left_y",
+            channel=3,
+            min_angle=45.0,
+            max_angle=135.0,
+            home_angle=90.0,
+        )
+    )
+    front_right_x: ServoSlotConfig = field(
+        default_factory=lambda: ServoSlotConfig(
+            name="front_right_x",
+            channel=4,
+            min_angle=45.0,
+            max_angle=135.0,
+            home_angle=90.0,
+        )
+    )
+    front_right_y: ServoSlotConfig = field(
+        default_factory=lambda: ServoSlotConfig(
+            name="front_right_y",
+            channel=5,
+            min_angle=45.0,
+            max_angle=135.0,
+            home_angle=90.0,
+        )
+    )
+    rear_left_x: ServoSlotConfig = field(
+        default_factory=lambda: ServoSlotConfig(
+            name="rear_left_x",
+            channel=6,
+            min_angle=45.0,
+            max_angle=135.0,
+            home_angle=90.0,
+        )
+    )
+    rear_right_x: ServoSlotConfig = field(
+        default_factory=lambda: ServoSlotConfig(
+            name="rear_right_x",
+            channel=7,
+            min_angle=45.0,
+            max_angle=135.0,
+            home_angle=90.0,
+        )
+    )
 
 
 @dataclass(frozen=True)

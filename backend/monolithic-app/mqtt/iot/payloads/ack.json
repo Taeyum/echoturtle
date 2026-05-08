@@ -1,7 +1,7 @@
 {
-  "commandId": "00000000-0000-0000-0000-000000000001",
-  "deviceId": "turtle-001",
-  "status": "ACK",
-  "errorCode": null,
-  "observedAt": "2026-05-07T12:00:00.000Z"
+  "command_id": "00000000-0000-0000-0000-000000000001",
+  "robot_id": "turtle-001",
+  "result": "ACK",
+  "reason": null,
+  "observed_at": "2026-05-08T12:00:00.000Z"
 }
