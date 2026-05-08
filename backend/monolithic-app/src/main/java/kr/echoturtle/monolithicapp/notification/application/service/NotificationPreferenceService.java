@@ -28,6 +28,17 @@ public class NotificationPreferenceService {
     private final NotificationPreferenceInsertRepository preferenceInsertRepository;
     private final Clock systemClock;
 
+    /**
+     * 사용자의 알림 수신 설정을 조회한다.
+     *
+     * <p>설정 row가 없으면 기본값 row를 생성한 뒤 반환한다.
+     * ON CONFLICT DO NOTHING 보장으로 동시 호출 시에도 1건만 삽입된다.
+     * insertDefaultIfAbsent 이후 findById가 반드시 1건을 반환하므로 orElseThrow는 안전하다.</p>
+     *
+     * @param userId 조회 대상 사용자 ID
+     * @return 알림 수신 설정 뷰
+     * @since 2026-04-28
+     */
     @Transactional
     public NotificationPreferenceView get(final UUID userId) {
         Objects.requireNonNull(userId, "userId must not be null");
@@ -38,6 +49,18 @@ public class NotificationPreferenceService {
         return NotificationPreferenceView.from(preference);
     }
 
+    /**
+     * 사용자의 알림 수신 설정을 부분 변경한다.
+     *
+     * <p>설정 row가 없으면 기본값 row를 생성한 뒤 변경을 적용한다.
+     * ON CONFLICT DO NOTHING 보장으로 동시 호출 시에도 1건만 삽입된다.
+     * insertDefaultIfAbsent 이후 findById가 반드시 1건을 반환하므로 orElseThrow는 안전하다.</p>
+     *
+     * @param userId 변경 대상 사용자 ID
+     * @param cmd    변경 필드와 값의 명령 객체
+     * @return 변경 후 알림 수신 설정 뷰
+     * @since 2026-04-28
+     */
     @Transactional
     public NotificationPreferenceView patch(final UUID userId, final NotificationPreferencePatchCommand cmd) {
         Objects.requireNonNull(userId, "userId must not be null");
@@ -59,27 +82,77 @@ public class NotificationPreferenceService {
         return NotificationPreferenceView.from(preference);
     }
 
-    @Transactional
+    /**
+     * 레이드 시작 알림 수신 여부를 반환한다.
+     *
+     * <p>설정 row가 존재하지 않으면 기본값 {@code true}를 반환한다.
+     * 활성 트랜잭션이 없는 경우 readOnly 트랜잭션으로 실행된다.
+     * 이미 활성 트랜잭션이 있으면 해당 트랜잭션에 참여한다.</p>
+     *
+     * @param userId 조회 대상 사용자 ID
+     * @return 레이드 시작 알림 수신 여부
+     * @since 2026-04-28
+     */
     public boolean isRaidStartEnabled(final UUID userId) {
         return this.findOrDefault(userId, NotificationPreference::isRaidStartEnabled);
     }
 
-    @Transactional
+    /**
+     * 레이드 취소 알림 수신 여부를 반환한다.
+     *
+     * <p>설정 row가 존재하지 않으면 기본값 {@code true}를 반환한다.
+     * 활성 트랜잭션이 없는 경우 readOnly 트랜잭션으로 실행된다.
+     * 이미 활성 트랜잭션이 있으면 해당 트랜잭션에 참여한다.</p>
+     *
+     * @param userId 조회 대상 사용자 ID
+     * @return 레이드 취소 알림 수신 여부
+     * @since 2026-04-28
+     */
     public boolean isRaidCancelledEnabled(final UUID userId) {
         return this.findOrDefault(userId, NotificationPreference::isRaidCancelledEnabled);
     }
 
-    @Transactional
+    /**
+     * 참여 승인 알림 수신 여부를 반환한다.
+     *
+     * <p>설정 row가 존재하지 않으면 기본값 {@code true}를 반환한다.
+     * 활성 트랜잭션이 없는 경우 readOnly 트랜잭션으로 실행된다.
+     * 이미 활성 트랜잭션이 있으면 해당 트랜잭션에 참여한다.</p>
+     *
+     * @param userId 조회 대상 사용자 ID
+     * @return 참여 승인 알림 수신 여부
+     * @since 2026-04-28
+     */
     public boolean isParticipationApprovedEnabled(final UUID userId) {
         return this.findOrDefault(userId, NotificationPreference::isParticipationApprovedEnabled);
     }
 
-    @Transactional
+    /**
+     * 포인트 적립 알림 수신 여부를 반환한다.
+     *
+     * <p>설정 row가 존재하지 않으면 기본값 {@code true}를 반환한다.
+     * 활성 트랜잭션이 없는 경우 readOnly 트랜잭션으로 실행된다.
+     * 이미 활성 트랜잭션이 있으면 해당 트랜잭션에 참여한다.</p>
+     *
+     * @param userId 조회 대상 사용자 ID
+     * @return 포인트 적립 알림 수신 여부
+     * @since 2026-04-28
+     */
     public boolean isPointsEarnedEnabled(final UUID userId) {
         return this.findOrDefault(userId, NotificationPreference::isPointsEarnedEnabled);
     }
 
-    @Transactional
+    /**
+     * 레이드 종료 알림 수신 여부를 반환한다.
+     *
+     * <p>설정 row가 존재하지 않으면 기본값 {@code true}를 반환한다.
+     * 활성 트랜잭션이 없는 경우 readOnly 트랜잭션으로 실행된다.
+     * 이미 활성 트랜잭션이 있으면 해당 트랜잭션에 참여한다.</p>
+     *
+     * @param userId 조회 대상 사용자 ID
+     * @return 레이드 종료 알림 수신 여부
+     * @since 2026-04-28
+     */
     public boolean isRaidEndEnabled(final UUID userId) {
         return this.findOrDefault(userId, NotificationPreference::isRaidEndEnabled);
     }
@@ -88,8 +161,6 @@ public class NotificationPreferenceService {
             final UUID userId,
             final java.util.function.Function<NotificationPreference, Boolean> extractor) {
         Objects.requireNonNull(userId, "userId must not be null");
-        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
-        this.preferenceInsertRepository.insertDefaultIfAbsent(userId, now);
         return this.preferenceRepository.findById(userId)
                 .map(extractor)
                 .orElse(true);
