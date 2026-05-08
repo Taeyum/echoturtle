@@ -3,6 +3,7 @@ package kr.echoturtle.monolithicapp.iot.application.service;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.TrashDetectionPayload;
 import kr.echoturtle.monolithicapp.iot.application.event.recorded.TrashDetectionRecordedEvent;
+import kr.echoturtle.monolithicapp.iot.application.port.out.CurrentRaidLookupPort;
 import kr.echoturtle.monolithicapp.iot.application.port.out.IotEventRawRepository;
 import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
 import kr.echoturtle.monolithicapp.iot.domain.TrashDetection;
@@ -23,6 +24,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.OffsetDateTime;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,6 +58,9 @@ class ReceiveTrashDetectionServiceTest {
     @Mock
     private UuidV7Generator uuidV7Generator;
 
+    @Mock
+    private CurrentRaidLookupPort currentRaidLookupPort;
+
     @InjectMocks
     private ReceiveTrashDetectionService sut;
 
@@ -65,6 +70,7 @@ class ReceiveTrashDetectionServiceTest {
     @BeforeEach
     void setUp() {
         when(this.uuidV7Generator.next()).thenReturn(FIXED_UUID);
+        when(this.currentRaidLookupPort.findCurrentRaidIdByDeviceId(any())).thenReturn(Optional.empty());
         TransactionSynchronizationManager.initSynchronization();
     }
 
@@ -177,6 +183,44 @@ class ReceiveTrashDetectionServiceTest {
             verify(trashDetectionRepository).save(captor.capture());
             assertThat(captor.getValue().getClassId()).isEqualTo(5);
             assertThat(captor.getValue().getClassName()).isEqualTo("can");
+        }
+    }
+
+    @Nested
+    @DisplayName("Raid resolve")
+    class RaidResolve {
+
+        @Test
+        @DisplayName("CurrentRaidLookupPort 가 raidId 를 반환하면 도메인 엔티티에 attach 된다")
+        void handle_lookupReturnsRaidId_attachesToDomain() {
+            // given
+            final UUID raidId = UUID.fromString("019e1234-0000-7000-8000-000000000123");
+            when(currentRaidLookupPort.findCurrentRaidIdByDeviceId(DEVICE_ID))
+                    .thenReturn(Optional.of(raidId));
+            final TrashDetectionPayload payload = buildPayload("trash_20260506_0011");
+            final ArgumentCaptor<TrashDetection> captor = ArgumentCaptor.forClass(TrashDetection.class);
+
+            // when
+            sut.handle(DEVICE_ID, payload);
+
+            // then
+            verify(trashDetectionRepository).save(captor.capture());
+            assertThat(captor.getValue().getRaidId()).isEqualTo(raidId);
+        }
+
+        @Test
+        @DisplayName("CurrentRaidLookupPort 가 빈 Optional 을 반환하면 도메인 엔티티의 raidId 는 null 이다")
+        void handle_lookupReturnsEmpty_domainHasNullRaidId() {
+            // given — setUp 의 default 가 Optional.empty()
+            final TrashDetectionPayload payload = buildPayload("trash_20260506_0012");
+            final ArgumentCaptor<TrashDetection> captor = ArgumentCaptor.forClass(TrashDetection.class);
+
+            // when
+            sut.handle(DEVICE_ID, payload);
+
+            // then
+            verify(trashDetectionRepository).save(captor.capture());
+            assertThat(captor.getValue().getRaidId()).isNull();
         }
     }
 

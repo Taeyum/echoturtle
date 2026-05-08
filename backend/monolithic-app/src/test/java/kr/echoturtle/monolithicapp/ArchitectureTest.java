@@ -9,6 +9,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.freeze.FreezingArchRule;
 import kr.echoturtle.monolithicapp.auth.application.RoleChangeTokenRevoker;
 import kr.echoturtle.monolithicapp.engagement.application.port.UserNicknameLookupPort;
+import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa.CurrentRaidLookupAdapter;
 import kr.echoturtle.monolithicapp.user.application.EngagementUserNicknameLookupAdapter;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -93,6 +94,12 @@ class ArchitectureTest {
                     .ignoreDependency(
                             JavaClass.Predicates.resideInAnyPackage("..iot.adapter.out.."),
                             JavaClass.Predicates.resideInAnyPackage("..iot.application.port.out..", "..iot.domain..")
+                    )
+                    // CurrentRaidLookupAdapter 는 iot 의 raid 컨텍스트 lookup port 를 robotdevice 의 RobotDevice / RobotDeviceRepository
+                    // 로 구현한다. 기존 cross-module adapter 패턴 (EngagementUserNicknameLookupAdapter 등) 과 동일.
+                    .ignoreDependency(
+                            JavaClass.Predicates.equivalentTo(CurrentRaidLookupAdapter.class),
+                            JavaClass.Predicates.resideInAnyPackage("..robotdevice.domain..", "..robotdevice.infrastructure..")
                     )
     );
 

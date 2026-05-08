@@ -5,6 +5,7 @@ import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.TrashDetectionPayload
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.mongo.IotEventRawDocument;
 import kr.echoturtle.monolithicapp.iot.application.event.recorded.TrashDetectionRecordedEvent;
 import kr.echoturtle.monolithicapp.iot.application.port.in.ReceiveTrashDetectionUseCase;
+import kr.echoturtle.monolithicapp.iot.application.port.out.CurrentRaidLookupPort;
 import kr.echoturtle.monolithicapp.iot.application.port.out.IotEventRawRepository;
 import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
 import kr.echoturtle.monolithicapp.iot.domain.TrashDetection;
@@ -48,12 +49,16 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
     private final IotMetrics iotMetrics;
     private final ApplicationEventPublisher eventPublisher;
     private final UuidV7Generator uuidV7Generator;
+    private final CurrentRaidLookupPort currentRaidLookupPort;
 
     /**
      * 쓰레기 검출 payload 를 동기 처리하여 이벤트 원본과 도메인 상태를 저장하고 commit 후 recorded 이벤트를 발행한다.
      *
      * <p>dedup 발생 시 ({@code trash_id} 중복) recorded 이벤트를 발행하지 않고 메트릭만 증가한다.</p>
      * <p>PG 트랜잭션 rollback 시 {@link TrashDetectionRecordedEvent} 는 발행되지 않는다.</p>
+     * <p>raid 컨텍스트 lookup ({@link CurrentRaidLookupPort#findCurrentRaidIdByDeviceId(String)}) 은 본 쓰기 트랜잭션 안에서 수행된다.
+     * 동일 트랜잭션의 read-after-write consistency 와 connection pool 단일 점유를 우선하여 REQUIRES_NEW 분리는 도입하지 않는다.
+     * raid lifecycle 전이와 detection 도착의 race window 는 sub-second 라 raid 단위 집계의 경계 누락은 contract 상 허용된다.</p>
      *
      * @param deviceId topic 에서 추출한 디바이스 식별자
      * @param payload  역직렬화 및 검증 완료된 IoT JSON payload
@@ -114,6 +119,9 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
                 ? new Size3D(sizePayload.dx(), sizePayload.dy(), sizePayload.dz())
                 : null;
 
+        final UUID raidId = this.currentRaidLookupPort.findCurrentRaidIdByDeviceId(deviceId)
+                .orElse(null);
+
         return new TrashDetection(
                 id,
                 payload.trashId(),
@@ -125,7 +133,8 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
                 payload.confidence(),
                 DetectionStatus.from(payload.status()),
                 payload.assignedRobot(),
-                payload.observedAt()
+                payload.observedAt(),
+                raidId
         );
     }
 }
