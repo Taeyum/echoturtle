@@ -119,3 +119,70 @@ Accept: application/json
         client.assert(Array.isArray(response.body.participants), "participants must be an array");
     });
 %}
+
+### =====================================================
+### Official record detail (Phase 1)
+###
+### `recordRaidId` 가 OFFICIAL+COMPLETED 가 아닌 CITIZEN raid 라
+### 본 endpoint 는 ENG_001 (RAID_NOT_FOUND) 을 ProblemDetail 로 반환해야 한다 (negative path).
+###
+### Happy path 는 미리 admin 흐름으로 만든 OFFICIAL+COMPLETED raidId 가 있을 때만 동작한다.
+### `officialCompletedRaidId` 변수에 dev 환경의 OFFICIAL raidId 를 set 한 뒤 실행한다.
+### =====================================================
+
+### Official record detail - CITIZEN raid 로 호출 시 404 ProblemDetail
+GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}
+Accept: application/json
+
+> {%
+    client.test("CITIZEN raid 로 official detail 호출 시 ENG_001 을 반환한다", function () {
+        client.assert(response.status === 404, "Expected status 404, got " + response.status);
+        client.assert(response.body.code === "ENG_001", "code must be ENG_001");
+    });
+%}
+
+### Official record detail - happy path (officialCompletedRaidId 가 set 된 경우만)
+### 사용 전 IntelliJ HTTP Client 변수에 officialCompletedRaidId 를 직접 입력한다.
+### 미설정 시 본 request 는 의도된 stub (non-uuid) 으로 400/404 가 반환된다.
+GET {{host}}/api/v1/raid-records/official/{{officialCompletedRaidId}}
+Accept: application/json
+
+> {%
+    if (response.status === 200) {
+        client.test("OFFICIAL+COMPLETED record detail 응답 schema 검증", function () {
+            client.assert(response.body.raidId !== undefined, "raidId is required");
+            client.assert(response.body.type === "OFFICIAL", "type must be OFFICIAL");
+            client.assert(response.body.status === "COMPLETED", "status must be COMPLETED");
+            client.assert(response.body.summary !== undefined, "summary is required");
+            client.assert(Array.isArray(response.body.heatmap.tiles), "heatmap.tiles must be array");
+            client.assert(Array.isArray(response.body.collectionByType), "collectionByType must be array");
+
+            // density 필드 비노출 검증
+            response.body.heatmap.tiles.forEach(function (tile) {
+                client.assert(tile.density === undefined, "heatmap tile density 필드는 응답에 없어야 한다");
+            });
+
+            // collectionByType 의 photoCount=0 / photosEndpoint=null Phase 1 contract
+            response.body.collectionByType.forEach(function (entry) {
+                client.assert(entry.photoCount === 0, "Phase 1 photoCount 는 0 이어야 한다");
+                client.assert(entry.photosEndpoint === null || entry.photosEndpoint === undefined,
+                    "Phase 1 photosEndpoint 는 null 이어야 한다");
+            });
+        });
+    } else {
+        client.log("officialCompletedRaidId 미설정 — happy path skip");
+    }
+%}
+
+### Official trash-photos endpoint - 501 ProblemDetail stub
+GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}/trash-photos
+Accept: application/json
+
+> {%
+    client.test("trash-photos endpoint 는 Phase 1 에서 501 Not Implemented 를 반환한다", function () {
+        client.assert(response.status === 501, "Expected status 501, got " + response.status);
+        client.assert(response.body.code === "RECORD_PHOTO_NOT_IMPLEMENTED",
+            "code must be RECORD_PHOTO_NOT_IMPLEMENTED");
+        client.assert(response.body.status === 501, "status property must be 501");
+    });
+%}
