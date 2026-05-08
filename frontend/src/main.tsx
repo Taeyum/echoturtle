@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@/styles/globals.css'
+import { FEATURES } from '@/config/features'
 import App from './App'
 
 async function enableMocking() {
