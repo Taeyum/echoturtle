@@ -55,7 +55,10 @@ public enum ChatErrorCode implements ErrorCode {
     PHOTO_NOT_PARTICIPANT(HttpStatus.FORBIDDEN, "CHAT_013", "레이드 참여자만 접근할 수 있는 사진입니다"),
 
     /** confirm 요청의 photoId와 objectKey 가 일치하지 않음. */
-    PHOTO_ID_MISMATCH(HttpStatus.BAD_REQUEST, "CHAT_014", "사진 ID와 객체 키가 일치하지 않습니다");
+    PHOTO_ID_MISMATCH(HttpStatus.BAD_REQUEST, "CHAT_014", "사진 ID와 객체 키가 일치하지 않습니다"),
+
+    /** 사진 저장소 접근 실패. */
+    PHOTO_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "CHAT_016", "사진 저장소에 접근할 수 없습니다");
 
     private final HttpStatus httpStatus;
     private final String code;
