@@ -136,6 +136,32 @@ class ChatPhotoBinaryControllerContractTest {
     }
 
     // -----------------------------------------------------------------------
+    // 저장소 장애 — 503
+    // -----------------------------------------------------------------------
+
+    /**
+     * object storage 접근 장애가 발생할 때 503 을 반환하는지 검증한다.
+     */
+    @Nested
+    @DisplayName("저장소 장애 → 503")
+    class StorageUnavailable {
+
+        @Test
+        @DisplayName("사진 저장소 조회 실패 시 503을 반환한다")
+        void binary_storage_unavailable_returns_503() throws Exception {
+            // Given
+            given(photoBinaryService.fetchBinary(
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class)))
+                    .willThrow(new BusinessException(ChatErrorCode.PHOTO_STORAGE_UNAVAILABLE));
+
+            // When & Then
+            mockMvc.perform(get(BASE_URL, RAID_ID, PHOTO_ID)
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isServiceUnavailable());
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // PUBLIC 사진 + 인증된 사용자 — 200
     // -----------------------------------------------------------------------
 

@@ -13,9 +13,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
 import java.util.UUID;
 
@@ -155,6 +157,38 @@ class PhotoBinaryServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatErrorCode.PHOTO_NOT_PARTICIPANT));
+        }
+
+        @Test
+        @DisplayName("[Negative] S3 객체가 없으면 PHOTO_NOT_FOUND 예외로 변환한다")
+        void missingStorageObject_throwsPhotoNotFound() {
+            final PhotoBinaryService.PhotoMeta meta =
+                    new PhotoBinaryService.PhotoMeta("photos/missing.jpg", "image/jpeg", photoId);
+            given(photoMetaReader.read(raidId, photoId, requesterId)).willReturn(meta);
+            given(s3Properties.bucket()).willReturn("test-bucket");
+            given(s3Client.getObject(any(GetObjectRequest.class)))
+                    .willThrow(NoSuchKeyException.builder().build());
+
+            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, photoId, requesterId))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ChatErrorCode.PHOTO_NOT_FOUND));
+        }
+
+        @Test
+        @DisplayName("[Negative] S3 조회 장애는 PHOTO_STORAGE_UNAVAILABLE 예외로 변환한다")
+        void storageFailure_throwsStorageUnavailable() {
+            final PhotoBinaryService.PhotoMeta meta =
+                    new PhotoBinaryService.PhotoMeta("photos/failure.jpg", "image/jpeg", photoId);
+            given(photoMetaReader.read(raidId, photoId, requesterId)).willReturn(meta);
+            given(s3Properties.bucket()).willReturn("test-bucket");
+            given(s3Client.getObject(any(GetObjectRequest.class)))
+                    .willThrow(SdkClientException.create("storage unavailable"));
+
+            assertThatThrownBy(() -> photoBinaryService.fetchBinary(raidId, photoId, requesterId))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ChatErrorCode.PHOTO_STORAGE_UNAVAILABLE));
         }
     }
 
