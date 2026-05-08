@@ -100,7 +100,8 @@ public class HeatmapService {
                     .toList();
         }
 
-        final Stats summary = new Stats(totalCount, participants, points.size(), 0L);
+        // uncollected: 현재 미지원 — 후속 작업 시 활성화 예정 (pickup_event.status='QUEUED' count 등)
+        final Stats summary = new Stats(totalCount, participants, points.size(), null);
 
         return new HeatmapDetailResponse(raidId, raid.getTitle(), date, summary, points, collectionByType);
     }

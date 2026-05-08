@@ -75,7 +75,20 @@ public class KakaoOAuthClient implements OAuthClient {
             throw new BusinessException(AuthErrorCode.OAUTH_EXCHANGE_FAILED, "Kakao token exchange 실패");
         }
 
+        if (tokenRes == null) {
+            log.error("[Kakao] 토큰 응답 없음 (null body)");
+            throw new BusinessException(AuthErrorCode.OAUTH_EXCHANGE_FAILED, "Kakao token 응답 없음");
+        }
+        if (tokenRes.containsKey("error")) {
+            final String providerError = String.valueOf(tokenRes.get("error"));
+            log.error("[Kakao] provider 오류 응답: error={}", providerError);
+            throw new BusinessException(AuthErrorCode.OAUTH_PROVIDER_ERROR, "Kakao provider error: " + providerError);
+        }
         final String accessToken = (String) tokenRes.get("access_token");
+        if (accessToken == null || accessToken.isBlank()) {
+            log.error("[Kakao] access_token 누락: response={}", tokenRes);
+            throw new BusinessException(AuthErrorCode.OAUTH_PROVIDER_ERROR, "Kakao access_token이 응답에 없습니다");
+        }
 
         final Map<String, Object> me;
         try {

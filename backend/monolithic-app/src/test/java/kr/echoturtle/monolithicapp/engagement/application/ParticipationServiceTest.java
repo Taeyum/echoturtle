@@ -16,7 +16,6 @@ import kr.echoturtle.monolithicapp.engagement.dto.QrVerifyRequest;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ActivityLogRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
-import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import kr.echoturtle.monolithicapp.user.application.UserService;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import org.junit.jupiter.api.DisplayName;
@@ -60,12 +59,6 @@ class ParticipationServiceTest {
 
     @Mock
     private ApplicationEventPublisher events;
-
-    @Mock
-    private NotificationProducerPort notificationProducerPort;
-
-    @Mock
-    private TurtleExperienceService turtleExperienceService;
 
     @Mock
     private ParticipationCommandService participationCommandService;
@@ -188,8 +181,8 @@ class ParticipationServiceTest {
     }
 
     @Test
-    @DisplayName("REGISTERED QR 인증 완료는 경험치 보상을 지급한다")
-    void verify_awardsExperienceForRegisteredParticipation() {
+    @DisplayName("QR 인증 완료는 ParticipationVerifiedEvent를 발행하고 직접 알림·경험치를 호출하지 않는다")
+    void verify_publishesEventInsteadOfDirectCall() {
         final UUID raidId = UUID.randomUUID();
         final UUID userId = UUID.randomUUID();
         final UUID participationId = UUID.randomUUID();
@@ -233,9 +226,7 @@ class ParticipationServiceTest {
 
         assertThat(response.status()).isEqualTo(ParticipationStatus.VERIFIED);
         assertThat(participation.getQrTokenUsed()).isEqualTo("active-token-hash");
-        then(this.turtleExperienceService).should().awardParticipationVerified(
-                participationId, raidId, userId, ActorState.REGISTERED
-        );
+        then(this.events).should().publishEvent(any(kr.echoturtle.monolithicapp.engagement.event.ParticipationVerifiedEvent.class));
     }
 
     @Test

@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.user.application;
 
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.persistence.UuidV7Generator;
+import kr.echoturtle.monolithicapp.user.application.port.RoleChangeTokenRevocationPort;
 import kr.echoturtle.monolithicapp.user.domain.AccountState;
 import kr.echoturtle.monolithicapp.user.domain.User;
 import kr.echoturtle.monolithicapp.user.domain.UserCreationOutcome;
@@ -51,6 +52,7 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepo;
     private final UserOAuthLinkRepository linkRepo;
     private final UuidV7Generator uuidGen;
+    private final RoleChangeTokenRevocationPort revocationPort;
 
     /**
      * OAuth 흐름에서 사용자를 조회/생성/승격한다.
@@ -322,7 +324,10 @@ public class UserServiceImpl implements UserService {
     /**
      * 현재 로그인한 사용자를 탈퇴(소프트 삭제)한다.
      *
-     * <p>PII를 익명화하고 {@code anonymizedAt}을 설정한다.</p>
+     * <p>PII를 익명화하고 {@code anonymizedAt}을 설정한다.
+     * 트랜잭션 commit 이후 해당 사용자의 Refresh Token 전체를 폐기하여
+     * 탈퇴 직전 발급된 access token TTL 잔여 시간 동안의 API 호출을 방지한다.
+     * 트랜잭션이 롤백되면 Refresh Token 폐기는 실행되지 않는다.</p>
      *
      * @param userId 사용자 ID
      * @throws BusinessException 사용자 미존재 시 (USER_001)
@@ -334,6 +339,7 @@ public class UserServiceImpl implements UserService {
         final User user = this.userRepo.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
         user.anonymize();
+        this.revocationPort.revokeAllForUserAfterCommit(userId);
     }
 
     /**

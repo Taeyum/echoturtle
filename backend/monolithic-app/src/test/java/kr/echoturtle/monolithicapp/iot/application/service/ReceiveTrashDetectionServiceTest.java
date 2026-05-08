@@ -7,6 +7,7 @@ import kr.echoturtle.monolithicapp.iot.application.port.out.IotEventRawRepositor
 import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
 import kr.echoturtle.monolithicapp.iot.domain.TrashDetection;
 import kr.echoturtle.monolithicapp.iot.observability.IotMetrics;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -18,6 +19,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -62,6 +65,18 @@ class ReceiveTrashDetectionServiceTest {
     @BeforeEach
     void setUp() {
         when(this.uuidV7Generator.next()).thenReturn(FIXED_UUID);
+        TransactionSynchronizationManager.initSynchronization();
+    }
+
+    @AfterEach
+    void tearDown() {
+        TransactionSynchronizationManager.clearSynchronization();
+    }
+
+    /** afterCommit 콜백을 수동 실행한다. */
+    private void triggerAfterCommit() {
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(TransactionSynchronization::afterCommit);
     }
 
     private TrashDetectionPayload buildPayload(final String trashId) {
@@ -100,8 +115,8 @@ class ReceiveTrashDetectionServiceTest {
         }
 
         @Test
-        @DisplayName("저장 성공 후 TrashDetectionRecordedEvent 를 발행한다")
-        void handle_normalPayload_publishesRecordedEvent() {
+        @DisplayName("저장 성공 후 afterCommit 에서 TrashDetectionRecordedEvent 를 발행한다")
+        void handle_normalPayload_publishesRecordedEventOnAfterCommit() {
             // given
             final String trashId = "trash_20260506_0001";
             final TrashDetectionPayload payload = buildPayload(trashId);
@@ -110,6 +125,7 @@ class ReceiveTrashDetectionServiceTest {
 
             // when
             sut.handle(DEVICE_ID, payload);
+            triggerAfterCommit();
 
             // then
             verify(eventPublisher, times(1)).publishEvent(captor.capture());
@@ -177,7 +193,7 @@ class ReceiveTrashDetectionServiceTest {
                     5,
                     "can",
                     new TrashDetectionPayload.PositionPayload("map", 0.0, 0.0, 0.0, "m"),
-                    null,  // size null
+                    null,
                     "tracked",
                     null,
                     OffsetDateTime.now(),
@@ -196,8 +212,21 @@ class ReceiveTrashDetectionServiceTest {
     }
 
     @Nested
-    @DisplayName("Negative Test")
+    @DisplayName("Negative Test — dedup / rollback / best-effort")
     class NegativeTest {
+
+        @Test
+        @DisplayName("afterCommit 을 실행하지 않으면 recorded 이벤트가 발행되지 않는다 (rollback 시뮬레이션)")
+        void handle_withoutAfterCommit_noEventPublished() {
+            // given
+            final TrashDetectionPayload payload = buildPayload("trash_20260506_0009");
+
+            // when — afterCommit 미실행
+            sut.handle(DEVICE_ID, payload);
+
+            // then
+            verify(eventPublisher, never()).publishEvent(any(TrashDetectionRecordedEvent.class));
+        }
 
         @Test
         @DisplayName("MongoDB 저장 실패 시에도 PostgreSQL 도메인 저장은 수행한다 (best-effort)")
@@ -214,15 +243,16 @@ class ReceiveTrashDetectionServiceTest {
         }
 
         @Test
-        @DisplayName("trash_id 중복(DataIntegrityViolationException) 시 dedup 로 무시하고 recorded 이벤트를 발행하지 않는다")
-        void handle_duplicateTrashId_silentlyDedupAndNoRecordedEvent() {
+        @DisplayName("trash_id 중복(DataIntegrityViolationException) 시 dedup 로 무시하고 recorded 이벤트를 등록하지 않는다")
+        void handle_duplicateTrashId_silentlyDedupAndNoSynchronizationRegistered() {
             // given
             final TrashDetectionPayload payload = buildPayload("trash_20260506_0001");
             doThrow(new DataIntegrityViolationException("duplicate trash_id"))
                     .when(trashDetectionRepository).save(any());
 
-            // when — 예외가 전파되지 않아야 함
+            // when
             org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> sut.handle(DEVICE_ID, payload));
+            triggerAfterCommit();
 
             // then — dedup 시 recorded 이벤트 미발행
             verify(eventPublisher, never()).publishEvent(any(TrashDetectionRecordedEvent.class));

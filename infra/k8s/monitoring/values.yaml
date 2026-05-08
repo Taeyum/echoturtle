@@ -120,9 +120,16 @@ kubeProxy:
 kubelet:
   serviceMonitor:
     https: true
-    # Node-A endpoint의 __address__를 ExternalIP:10250으로 치환. 3개 endpoint(/metrics,
-    # /metrics/cadvisor, /metrics/probes) 모두 동일 ServiceMonitor를 공유하므로 각각 적용.
+    # 1. __metrics_path__ → metrics_path 라벨 매핑 (chart 기본 relabel 명시 복원, #231).
+    #    recording rule(예: node_namespace_pod_container:container_cpu_usage_seconds_total:sum_rate5m)이
+    #    `metrics_path="/metrics/cadvisor"` 필터로 cAdvisor scrape 데이터를 식별. #223에서
+    #    cAdvisor/probesRelabelings를 통째 덮어쓰면서 chart 기본 metrics_path relabel이 사라져
+    #    Grafana Pod 대시보드 모든 노드 No data였음.
+    # 2. Node-A endpoint의 __address__를 ExternalIP(3.36.131.103:10250)로 치환 (#223).
+    #    3 endpoint(/metrics, /metrics/cadvisor, /metrics/probes) 모두 동일 ServiceMonitor를 공유.
     relabelings: &kubelet-nodea-relabel
+      - sourceLabels: [__metrics_path__]
+        targetLabel: metrics_path
       - sourceLabels: [__meta_kubernetes_endpoint_node_name]
         regex: node-a
         action: replace
