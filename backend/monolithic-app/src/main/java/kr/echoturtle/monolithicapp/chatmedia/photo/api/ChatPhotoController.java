@@ -8,6 +8,7 @@ import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PhotoResponse;
 import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PresignRequest;
 import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PresignResponse;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoConfirmService;
+import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoDeleteService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoPresignService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoQueryService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.domain.PhotoVisibility;
@@ -17,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,6 +45,7 @@ public class ChatPhotoController {
     private final PhotoPresignService photoPresignService;
     private final PhotoConfirmService photoConfirmService;
     private final PhotoQueryService photoQueryService;
+    private final PhotoDeleteService photoDeleteService;
 
     /**
      * 레이드의 확정된 사진 목록을 커서 페이지네이션으로 조회한다.
@@ -62,7 +65,8 @@ public class ChatPhotoController {
             @RequestParam(required = false) final String cursor
     ) {
         final UUID requesterId = rawPrincipal instanceof UserPrincipal principal ? principal.userId() : null;
-        final PhotoCursorResponse response = this.photoQueryService.listPhotos(raidId, requesterId, cursor);
+        final String requesterRole = rawPrincipal instanceof UserPrincipal principal ? principal.role() : null;
+        final PhotoCursorResponse response = this.photoQueryService.listPhotos(raidId, requesterId, requesterRole, cursor);
         return ResponseEntity.ok(response);
     }
 
@@ -119,5 +123,19 @@ public class ChatPhotoController {
         }
         final PhotoResponse response = this.photoConfirmService.confirm(raidId, photoId, principal.userId(), request.objectKey());
         return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{photoId}")
+    public ResponseEntity<Void> delete(
+            @PathVariable final UUID raidId,
+            @PathVariable final UUID photoId,
+            @AuthenticationPrincipal final Object rawPrincipal
+    ) {
+        if (!(rawPrincipal instanceof UserPrincipal principal)) {
+            throw new BusinessException(ChatErrorCode.CHAT_GUEST_NOT_ALLOWED);
+        }
+
+        this.photoDeleteService.delete(raidId, photoId, principal.userId(), principal.role());
+        return ResponseEntity.noContent().build();
     }
 }

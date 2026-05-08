@@ -10,6 +10,7 @@ import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PhotoResponse;
 import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PresignResponse;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoConfirmService;
+import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoDeleteService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoPresignService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoQueryService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.domain.PhotoVisibility;
@@ -86,6 +87,9 @@ class ChatPhotoControllerContractTest {
     private PhotoQueryService photoQueryService;
 
     @MockitoBean
+    private PhotoDeleteService photoDeleteService;
+
+    @MockitoBean
     private ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     // -----------------------------------------------------------------------
@@ -112,7 +116,10 @@ class ChatPhotoControllerContractTest {
                 UUID.fromString(PHOTO_ID),
                 IMAGE_URL,
                 PhotoVisibility.PUBLIC,
-                OffsetDateTime.of(2026, 4, 26, 10, 0, 0, 0, ZoneOffset.UTC)
+                OffsetDateTime.of(2026, 4, 26, 10, 0, 0, 0, ZoneOffset.UTC),
+                "테스터",
+                null,
+                true
         );
     }
 
@@ -538,7 +545,7 @@ class ChatPhotoControllerContractTest {
         @DisplayName("인증된 사용자로 GET 목록 조회 시 items/nextCursor/hasNext 필드를 반환한다")
         void listPhotos_with_auth_returns_cursor_fields() throws Exception {
             // Given
-            given(photoQueryService.listPhotos(eq(UUID.fromString(RAID_ID)), any(), any()))
+            given(photoQueryService.listPhotos(eq(UUID.fromString(RAID_ID)), any(), any(), any()))
                     .willReturn(new PhotoCursorResponse(List.of(), null, false));
 
             // When & Then

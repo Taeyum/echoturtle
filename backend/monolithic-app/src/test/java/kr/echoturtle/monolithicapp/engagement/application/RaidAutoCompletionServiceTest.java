@@ -10,6 +10,7 @@ import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.event.RaidCompletedEvent;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
+import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -33,6 +34,8 @@ import static org.mockito.BDDMockito.then;
 class RaidAutoCompletionServiceTest {
 
     private static final String COMPLETED_COUNTER = "engagement.raid.auto_completion.service.completed";
+    private static final String CANCELLED_SCHEDULED_COUNTER =
+            "engagement.raid.auto_completion.service.cancelled_scheduled";
 
     @Mock
     private RaidRepository raidRepository;
@@ -42,6 +45,9 @@ class RaidAutoCompletionServiceTest {
 
     @Mock
     private ApplicationEventPublisher events;
+
+    @Mock
+    private NotificationProducerPort notificationProducerPort;
 
     @Test
     void completeExpiredActiveRaid_publishesEventWithRecipientsAndIncrementsMetric() {
@@ -53,6 +59,7 @@ class RaidAutoCompletionServiceTest {
                 this.raidRepository,
                 this.participationRepository,
                 this.events,
+                this.notificationProducerPort,
                 meterRegistry,
                 clock
         );
@@ -87,5 +94,48 @@ class RaidAutoCompletionServiceTest {
         then(this.events).should().publishEvent(eventCaptor.capture());
         assertThat(eventCaptor.getValue().verifiedParticipantUserIds()).containsExactly(participantUserId);
         assertThat(meterRegistry.counter(COMPLETED_COUNTER).count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void cancelExpiredScheduledRaid_cancelsRaidAndNotifiesParticipants() {
+        final UUID raidId = UUID.randomUUID();
+        final UUID participantUserId = UUID.randomUUID();
+        final Clock clock = Clock.fixed(Instant.parse("2026-05-06T02:00:00Z"), ZoneOffset.UTC);
+        final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        final RaidAutoCompletionService service = new RaidAutoCompletionService(
+                this.raidRepository,
+                this.participationRepository,
+                this.events,
+                this.notificationProducerPort,
+                meterRegistry,
+                clock
+        );
+        final Raid raid = Raid.builder()
+                .id(raidId)
+                .raidType(RaidType.CITIZEN)
+                .creatorId(UUID.randomUUID())
+                .status(RaidStatus.SCHEDULED)
+                .title("cleanup")
+                .scheduledAt(OffsetDateTime.parse("2026-05-06T00:00:00Z"))
+                .endAt(OffsetDateTime.parse("2026-05-06T01:00:00Z"))
+                .build();
+        final Participation participation = Participation.builder()
+                .id(UUID.randomUUID())
+                .raidId(raidId)
+                .userId(participantUserId)
+                .actorStateAtCreation(ActorState.REGISTERED)
+                .build();
+        given(this.raidRepository.findByIdForUpdate(raidId)).willReturn(Optional.of(raid));
+        given(this.participationRepository.findByRaidIdAndStatusIn(
+                raidId,
+                List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED)
+        )).willReturn(List.of(participation));
+
+        final boolean cancelled = service.cancelExpiredScheduledRaid(raidId);
+
+        assertThat(cancelled).isTrue();
+        assertThat(raid.getStatus()).isEqualTo(RaidStatus.CANCELLED);
+        then(this.notificationProducerPort).should().createRaidCancelled(raidId, participantUserId);
+        assertThat(meterRegistry.counter(CANCELLED_SCHEDULED_COUNTER).count()).isEqualTo(1.0);
     }
 }

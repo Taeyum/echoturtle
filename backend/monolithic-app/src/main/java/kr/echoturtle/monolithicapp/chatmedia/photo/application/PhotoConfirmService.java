@@ -6,6 +6,8 @@ import kr.echoturtle.monolithicapp.chatmedia.photo.domain.Photo;
 import kr.echoturtle.monolithicapp.chatmedia.photo.event.PhotoConfirmedEvent;
 import kr.echoturtle.monolithicapp.chatmedia.photo.infrastructure.persistence.PhotoRepository;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.user.application.UserService;
+import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -33,6 +35,7 @@ public class PhotoConfirmService {
     private final PhotoRepository photoRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final PhotoUrlAssembler photoUrlAssembler;
+    private final UserService userService;
 
     /**
      * 사진 업로드를 확정하고 확정 이벤트를 발행한다.
@@ -93,6 +96,7 @@ public class PhotoConfirmService {
      */
     private PhotoResponse toResponse(final UUID raidId, final Photo photo) {
         final String imageUrl = this.photoUrlAssembler.assemble(raidId, UUID.fromString(photo.getId()));
-        return PhotoResponse.from(photo, imageUrl);
+        final UserResponse uploader = this.userService.findById(photo.getUploaderId());
+        return PhotoResponse.from(photo, imageUrl, uploader, true);
     }
 }

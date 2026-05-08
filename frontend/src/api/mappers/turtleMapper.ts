@@ -1,4 +1,4 @@
-import { TURTLE_STAGES } from '@/constants/turtle'
+import { getBadgeLabel, TURTLE_STAGES } from '@/constants/turtle'
 import type {
   CumulativeRanking,
   CumulativeRankingEntry,
@@ -51,7 +51,7 @@ export function toTurtleBadges(res: TurtleBadgeResponse[]): TurtleBadge[] {
   return res.map((badge) => ({
     badgeId: badge.id,
     code: badge.code,
-    title: badge.title,
+    title: getBadgeLabel(badge.code),
     description: badge.description,
     iconUrl: badge.iconUrl,
     pointThreshold: badge.pointThreshold,

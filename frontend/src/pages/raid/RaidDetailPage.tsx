@@ -1,8 +1,23 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { motion, AnimatePresence } from 'framer-motion'
-import { ChevronLeft, MapPin, Check, Play, Square, QrCode } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
+import {
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  Clock3,
+  MapPin,
+  MessageCircle,
+  Pencil,
+  Play,
+  QrCode,
+  Square,
+  Target,
+  UserRound,
+  Users,
+  XCircle,
+} from 'lucide-react'
 import { raidApi } from '@/api/raid'
 import { useRaidParticipation } from '@/hooks/useRaidParticipation'
 import { useMyParticipation } from '@/hooks/useMyParticipation'
@@ -15,15 +30,22 @@ import ChatSheet from '@/components/modals/ChatSheet'
 import HostQrModal from '@/components/modals/HostQrModal'
 import type { HostQrSession, Raid, VerifyResponse } from '@/types'
 import { isTodayDate } from '@/utils/format'
-import { canCancelBeforeStart, canHostStartRaid, getStartCountdownLabel, isRaidDelayed, isRaidExpired } from '@/utils/raidTiming'
+import {
+  canCancelBeforeStart,
+  canHostStartRaid,
+  getStartCountdownLabel,
+  isRaidDelayed,
+  isRaidExpired,
+} from '@/utils/raidTiming'
+import { isKakaoKeySet, loadKakaoBasicMap } from '@/utils/kakaoMap'
 import backgroundPng from '@/assets/background.png'
 
 const fadeUp = {
-  hidden: { opacity: 0, y: 20 },
+  hidden: { opacity: 0, y: 18 },
   visible: (i: number) => ({
     opacity: 1,
     y: 0,
-    transition: { delay: i * 0.08, duration: 0.5 },
+    transition: { delay: i * 0.06, duration: 0.45 },
   }),
 }
 
@@ -40,7 +62,7 @@ function formatDayTime(d: string) {
 }
 
 function formatTimeRange(startAt: string, endAt?: string | null) {
-  if (!endAt) return `${formatDayTime(startAt)} ~ 종료 시간 미설정`
+  if (!endAt) return `${formatDayTime(startAt)} ~ 종료 시간 미정`
   const sameDay = new Date(startAt).toDateString() === new Date(endAt).toDateString()
   return sameDay
     ? `${formatDayTime(startAt)} ~ ${formatTime(endAt)}`
@@ -52,7 +74,7 @@ export default function RaidDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
-  const currentUserId = useAuthStore((s) => s.user?.userId)
+  const currentUserId = useAuthStore((s) => s.user?.id ?? s.user?.userId ?? null)
 
   const [showScanner, setShowScanner] = useState(false)
   const [showChat, setShowChat] = useState(false)
@@ -94,9 +116,7 @@ export default function RaidDetailPage() {
         return response.data
       } catch (error) {
         const status = (error as { response?: { status?: number } }).response?.status
-        if (status === 422) {
-          return null
-        }
+        if (status === 422) return null
         throw error
       }
     },
@@ -161,13 +181,13 @@ export default function RaidDetailPage() {
           backgroundPosition: 'center top',
         }}
       >
-        <div className="h-14 border-b border-white/35 bg-white/70" />
-        <div className="px-4 pt-4">
-          <div className="h-[200px] rounded-[30px] bg-white/55" />
+        <div className="h-16 border-b border-white/35 bg-white/70" />
+        <div className="px-4 pt-5">
+          <div className="h-[230px] rounded-[34px] bg-white/55" />
         </div>
         <div className="space-y-3 px-4 py-4">
-          <div className="h-24 rounded-[24px] bg-white/55" />
-          <div className="h-32 rounded-[24px] bg-white/55" />
+          <div className="h-24 rounded-[26px] bg-white/55" />
+          <div className="h-32 rounded-[26px] bg-white/55" />
         </div>
       </div>
     )
@@ -187,8 +207,9 @@ export default function RaidDetailPage() {
   const isDelayed = isRaidDelayed(raid, now)
   const canHostStart = canHostStartRaid(raid, now)
   const canCancelScheduled = canCancelBeforeStart(raid, now)
+  const canHostCancelScheduled = canCancelScheduled || (isHost && isScheduled && isDelayed)
   const progress = raid.targetCount > 0 ? Math.min((raid.participantCount / raid.targetCount) * 100, 100) : 0
-  const hostSession = hostQrQuery.data ?? null
+  const hostSession: any = hostQrQuery.data ?? null
   const hasApplied = !!myParticipation && myParticipation.status !== 'CANCELLED'
   const isAlreadyVerified = myParticipation?.status === 'VERIFIED' || myParticipation?.status === 'COMPLETED'
   const canScanParticipation = hasApplied && !isAlreadyVerified
@@ -202,14 +223,14 @@ export default function RaidDetailPage() {
       const m = Math.floor((diff % 3600000) / 60000)
       remainingLabel = h > 0 ? `${h}h ${m}m` : `${m}m`
     } else {
-      remainingLabel = '곧 종료'
+      remainingLabel = '종료 대기'
     }
   } else if (isActive) {
-    remainingLabel = '미설정'
+    remainingLabel = '미정'
     remainingCaption = '종료 시간'
   } else if (isScheduled) {
     remainingLabel = getStartCountdownLabel(raid.scheduledAt, now)
-    remainingCaption = isDelayed ? '지연됨' : '시작까지'
+    remainingCaption = isDelayed ? '시작 지연' : '시작까지'
   }
 
   const timeStr =
@@ -230,9 +251,7 @@ export default function RaidDetailPage() {
         queryClient.invalidateQueries({ queryKey: ['raid', id] })
         queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
         queryClient.invalidateQueries({ queryKey: ['participation', String(id)] })
-        if (isActive) {
-          setShowScanner(true)
-        }
+        if (isActive) setShowScanner(true)
       },
     })
   }
@@ -260,77 +279,107 @@ export default function RaidDetailPage() {
     <div
       className="relative flex min-h-full flex-col overflow-hidden bg-[#eef9f5]"
       style={{
-        backgroundImage: `linear-gradient(180deg, rgba(244,255,251,0.96) 0%, rgba(237,249,255,0.96) 30%, rgba(248,250,252,0.98) 100%), url(${backgroundPng})`,
+        backgroundImage: `linear-gradient(180deg, rgba(247,255,252,0.97) 0%, rgba(236,250,255,0.95) 34%, rgba(248,250,252,0.98) 100%), url(${backgroundPng})`,
         backgroundSize: 'cover',
         backgroundPosition: 'center top',
       }}
     >
       <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-white/45 blur-3xl" />
-        <div className="absolute left-[-48px] top-24 h-36 w-36 rounded-full bg-emerald-200/35 blur-3xl" />
-        <div className="absolute right-[-56px] top-44 h-44 w-44 rounded-full bg-sky-200/35 blur-3xl" />
+        <div className="absolute -top-28 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-white/55 blur-3xl" />
+        <div className="absolute left-[-60px] top-28 h-44 w-44 rounded-full bg-emerald-200/38 blur-3xl" />
+        <div className="absolute right-[-64px] top-52 h-48 w-48 rounded-full bg-sky-200/36 blur-3xl" />
       </div>
 
-      <header className="relative z-10 flex h-14 items-center border-b border-white/35 bg-white/70 px-4 backdrop-blur-xl shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
-        <button onClick={() => navigate(-1)} className="mr-3">
-          <ChevronLeft size={22} className="text-slate-600" />
+      <header className="hidden">
+        <button
+          onClick={() => navigate(-1)}
+          className="mr-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/72 text-slate-600 shadow-[0_8px_20px_rgba(15,23,42,0.06)]"
+        >
+          <ChevronLeft size={22} />
         </button>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-extrabold text-slate-900">{raid.title}</p>
+          <p className="truncate text-[16px] font-black tracking-[-0.03em] text-slate-900">{raid.title}</p>
         </div>
         <span
-          className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-            isActive ? 'bg-emerald-50 text-emerald-700' : isScheduled ? 'bg-sky-50 text-sky-700' : 'bg-slate-100 text-slate-500'
+          className={`rounded-full px-3 py-1.5 text-[11px] font-extrabold ${
+            isActive ? 'bg-emerald-100 text-emerald-700' : isScheduled ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'
           }`}
         >
           {isActive ? '진행 중' : isScheduled ? (isDelayed ? '지연됨' : '예정') : '종료'}
         </span>
       </header>
 
-      <div className="relative z-10 flex-1 overflow-y-auto pb-24">
-        <section className="px-4 pt-4">
+      <div className="relative z-10 flex-1 overflow-y-auto pb-28">
+        <section className="px-4 pt-5">
           <motion.div
             variants={fadeUp}
             initial="hidden"
             animate="visible"
             custom={0}
-            className="relative overflow-hidden rounded-[30px] border border-white/45 p-5 shadow-[0_24px_60px_rgba(15,23,42,0.08)] backdrop-blur-xl"
-            style={{
-              background:
-                'linear-gradient(145deg, rgba(16,185,129,0.84), rgba(20,184,166,0.78), rgba(56,189,248,0.7))',
-            }}
+            className="relative overflow-hidden rounded-[34px] border border-white/60 bg-white/56 p-5 shadow-[0_26px_70px_rgba(15,23,42,0.09)] backdrop-blur-2xl"
           >
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.38),transparent_48%)]" />
-            <div className="relative flex min-h-[190px] flex-col justify-between">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="rounded-full bg-white/22 px-3 py-1 text-[11px] font-bold text-white">
-                    {raid.raidType === 'OFFICIAL' ? '터틀 플로깅' : '에코 플로깅'}
-                  </span>
-                </div>
-                {remainingLabel && (
-                  <span className="rounded-full bg-white/18 px-3 py-1 text-[11px] font-bold text-white/92">
-                    {isActive ? `남은 시간 ${remainingLabel}` : `${remainingCaption} ${remainingLabel}`}
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(16,185,129,0.18),transparent_34%),radial-gradient(circle_at_100%_22%,rgba(56,189,248,0.2),transparent_34%)]" />
+            <div className="relative">
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <button
+                  onClick={() => navigate(-1)}
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-white/70 text-slate-600 shadow-[0_8px_20px_rgba(15,23,42,0.06)] backdrop-blur-xl"
+                >
+                  <ChevronLeft size={22} />
+                </button>
+                {false && remainingLabel && (
+                  <span className="flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-extrabold text-slate-700 shadow-[0_8px_22px_rgba(15,23,42,0.06)]">
+                    <span className="text-emerald-700">{isActive ? '진행 중' : isScheduled ? (isDelayed ? '지연됨' : '예정') : '종료'}</span>
+                    <span className="h-1 w-1 rounded-full bg-slate-300" />
+                    <span>{remainingCaption} {remainingLabel}</span>
                   </span>
                 )}
+                <span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-extrabold text-emerald-700 shadow-[0_8px_22px_rgba(15,23,42,0.06)]">
+                  {isActive ? '진행 중' : isScheduled ? (isDelayed ? '지연됨' : '예정') : '종료'}
+                </span>
               </div>
 
-              <motion.span
-                className="self-center text-[72px]"
-                animate={{ y: [0, -6, 0] }}
-                transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-              >
-                {raid.emoji ?? '🌿'}
-              </motion.span>
+              <div className="flex items-end justify-between gap-5">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[27px] font-black leading-[1.12] tracking-[-0.055em] text-slate-950">
+                    {raid.title}
+                  </p>
+                  <div className="mt-5 space-y-0.5">
+                    <RaidLocationMap raid={raid} compact />
+                    <div className="flex min-w-0 items-center gap-2 rounded-[16px] bg-white/72 px-3.5 py-2 text-[13px] font-bold text-slate-700">
+                      <MapPin size={16} className="translate-y-[15px] shrink-0 text-emerald-600" />
+                      <span className="translate-y-[15px] truncate">{raid.location}</span>
+                    </div>
+                    <div className="flex min-w-0 items-center gap-2 rounded-[16px] bg-white/72 px-3.5 py-2 text-[13px] font-bold text-slate-700">
+                      <CalendarDays size={16} className="shrink-0 text-sky-600" />
+                      <span className="truncate">{timeStr}</span>
+                    </div>
+                  </div>
+                </div>
 
-              <div>
-                <p className="text-[22px] font-black leading-[1.2] tracking-[-0.03em] text-white">{raid.title}</p>
-                <p className="mt-2 text-[12px] font-semibold text-white/90">
-                  <MapPin size={12} className="inline -mt-0.5" /> {raid.location}
-                </p>
-                <p className="mt-1 text-[12px] font-semibold text-white/90">
-                  일정 · {timeStr}
-                </p>
+                <div className="hidden h-28 w-24 shrink-0 rounded-[28px] bg-gradient-to-br from-emerald-400/25 via-teal-300/25 to-sky-300/30 p-3 sm:block">
+                  <div className="flex h-full w-full items-center justify-center rounded-[22px] border border-white/55 bg-white/62">
+                    <MapPin size={32} className="text-emerald-600" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 gap-1.5">
+                <div className="flex min-h-[82px] flex-col items-center justify-start rounded-[18px] border border-white/35 bg-white/34 px-2 py-2.5 text-center shadow-[0_10px_24px_rgba(15,23,42,0.035)] backdrop-blur-md">
+                  <Users size={17} className="mb-1 text-emerald-600" />
+                  <p className="h-6 text-[20px] font-black leading-6 text-emerald-600">{raid.participantCount}</p>
+                  <p className="mt-0.5 text-[10px] font-extrabold text-slate-400">참여자</p>
+                </div>
+                <div className="flex min-h-[82px] flex-col items-center justify-start rounded-[18px] border border-white/35 bg-white/34 px-2 py-2.5 text-center shadow-[0_10px_24px_rgba(15,23,42,0.035)] backdrop-blur-md">
+                  <Target size={17} className="mb-1 text-sky-600" />
+                  <p className="h-6 text-[20px] font-black leading-6 text-slate-900">{raid.targetCount}</p>
+                  <p className="mt-0.5 text-[10px] font-extrabold text-slate-400">목표 인원</p>
+                </div>
+                <div className="flex min-h-[82px] flex-col items-center justify-start rounded-[18px] border border-white/35 bg-white/34 px-2 py-2.5 text-center shadow-[0_10px_24px_rgba(15,23,42,0.035)] backdrop-blur-md">
+                  <Clock3 size={17} className={`mb-1 ${isActive ? 'text-amber-500' : 'text-emerald-600'}`} />
+                  <p className={`h-6 max-w-full truncate text-[16px] font-black leading-6 ${isActive ? 'text-amber-500' : 'text-slate-900'}`}>{remainingLabel}</p>
+                  <p className="mt-0.5 text-[10px] font-extrabold text-slate-400">{remainingCaption}</p>
+                </div>
               </div>
             </div>
           </motion.div>
@@ -341,45 +390,48 @@ export default function RaidDetailPage() {
           initial="hidden"
           animate="visible"
           custom={1}
-          className="grid grid-cols-3 gap-2.5 px-4 py-4"
+          className="hidden"
         >
-          <div className="rounded-[24px] border border-white/45 bg-white/62 py-4 text-center shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
-            <p className="text-[20px] font-extrabold text-emerald-600">{raid.participantCount}</p>
-            <p className="mt-1 text-[10px] font-bold text-slate-400">참여자</p>
+          <div className="rounded-[24px] border border-white/55 bg-white/66 px-2 py-4 text-center shadow-[0_18px_42px_rgba(15,23,42,0.06)] backdrop-blur-xl">
+            <Users size={18} className="mx-auto mb-1.5 text-emerald-600" />
+            <p className="text-[21px] font-black text-emerald-600">{raid.participantCount}</p>
+            <p className="mt-0.5 text-[10px] font-extrabold text-slate-400">참여자</p>
           </div>
-          <div className="rounded-[24px] border border-white/45 bg-white/62 py-4 text-center shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
-            <p className="text-[20px] font-extrabold text-slate-900">{raid.targetCount}</p>
-            <p className="mt-1 text-[10px] font-bold text-slate-400">목표 인원</p>
+          <div className="rounded-[24px] border border-white/55 bg-white/66 px-2 py-4 text-center shadow-[0_18px_42px_rgba(15,23,42,0.06)] backdrop-blur-xl">
+            <Target size={18} className="mx-auto mb-1.5 text-sky-600" />
+            <p className="text-[21px] font-black text-slate-900">{raid.targetCount}</p>
+            <p className="mt-0.5 text-[10px] font-extrabold text-slate-400">목표 인원</p>
           </div>
-          <div className="rounded-[24px] border border-white/45 bg-white/62 py-4 text-center shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
-            <p className={`text-[20px] font-extrabold ${isActive ? 'text-amber-500' : 'text-slate-900'}`}>{remainingLabel}</p>
-            <p className="mt-1 text-[10px] font-bold text-slate-400">{remainingCaption}</p>
+          <div className="rounded-[24px] border border-white/55 bg-white/66 px-2 py-4 text-center shadow-[0_18px_42px_rgba(15,23,42,0.06)] backdrop-blur-xl">
+            <Clock3 size={18} className={`mx-auto mb-1.5 ${isActive ? 'text-amber-500' : 'text-emerald-600'}`} />
+            <p className={`truncate text-[18px] font-black ${isActive ? 'text-amber-500' : 'text-slate-900'}`}>{remainingLabel}</p>
+            <p className="mt-0.5 text-[10px] font-extrabold text-slate-400">{remainingCaption}</p>
           </div>
         </motion.div>
 
-        {isHost && (
+        {false && isHost && (
           <motion.div
             variants={fadeUp}
             initial="hidden"
             animate="visible"
             custom={2}
-            className="mx-4 mb-3 rounded-[28px] border border-emerald-100 bg-white/72 p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg"
+            className="mx-4 mb-3 mt-3 rounded-[28px] border border-emerald-100/80 bg-white/72 p-5 shadow-[0_18px_44px_rgba(15,23,42,0.06)] backdrop-blur-xl"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-[15px] font-extrabold text-slate-900">호스트 관리</p>
-                <p className="mt-1 text-[12px] font-medium leading-[1.7] text-slate-500">
-                  시작 시 참여 인증용 QR이 생성되고, 종료하면 현재 QR은 자동으로 무효화됩니다.
+                <p className="text-[15px] font-black tracking-[-0.03em] text-slate-900">주최자 관리</p>
+                <p className="mt-1 text-[12px] font-semibold leading-[1.7] text-slate-500">
+                  시작하면 참여 인증용 QR이 열리고, 종료하면 현재 QR은 자동으로 비활성화됩니다.
                 </p>
               </div>
-              <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">
-                만든 사람 전용
+              <span className="shrink-0 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-extrabold text-emerald-700">
+                주최자 전용
               </span>
             </div>
             {isActive && hostSession && (
               <div className="mt-4 rounded-[20px] bg-emerald-50/80 px-4 py-3">
-                <p className="text-[12px] font-bold text-emerald-800">현재 QR 활성화됨</p>
-                <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                <p className="text-[12px] font-extrabold text-emerald-800">현재 QR 활성화됨</p>
+                <p className="mt-1 text-[11px] font-semibold text-emerald-700">
                   최근 발급 {new Date(hostSession.issuedAt).toLocaleString('ko-KR')}
                 </p>
               </div>
@@ -392,18 +444,20 @@ export default function RaidDetailPage() {
           initial="hidden"
           animate="visible"
           custom={3}
-          className="mx-4 mb-3 rounded-[28px] border border-white/45 bg-white/58 p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg"
+          className="mx-4 mb-3 mt-4 rounded-[28px] border border-white/35 bg-white/38 p-5 shadow-[0_14px_34px_rgba(15,118,110,0.045)] backdrop-blur-xl"
         >
-          <h3 className="mb-3 text-[15px] font-extrabold text-slate-900">플로깅 소개</h3>
-          {raid.hostNickname && (
-            <div className="mb-2 flex items-center gap-1.5">
-              <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700">
-                주최 · {raid.hostNickname}
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h3 className="text-[15px] font-black tracking-[-0.03em] text-slate-900">플로깅 소개</h3>
+            {raid.hostNickname && (
+              <span className="flex max-w-[50%] items-center gap-1.5 truncate rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-extrabold text-sky-700">
+                <UserRound size={12} />
+                <span className="truncate">{raid.hostNickname}</span>
               </span>
-            </div>
-          )}
-          <p className="rounded-[20px] bg-white/65 p-4 text-[13px] font-semibold leading-[1.8] text-slate-600">
-            {raid.description || `${raid.location} 일대에서 진행되는 환경 정화 플로깅이에요.\n\n현장에서 QR을 스캔하면 참여 인증과 함께 포인트가 적립돼요.`}
+            )}
+          </div>
+          <p className="rounded-[22px] bg-white/42 p-4 text-[13px] font-semibold leading-[1.8] text-slate-600">
+            {raid.description ||
+              `${raid.location} 일대에서 진행되는 환경 정화 플로깅입니다.\n\n현장에서 QR을 스캔하면 참여 인증과 함께 포인트가 적립됩니다.`}
           </p>
         </motion.div>
 
@@ -412,15 +466,18 @@ export default function RaidDetailPage() {
           initial="hidden"
           animate="visible"
           custom={4}
-          className="mx-4 mb-3 rounded-[28px] border border-white/45 bg-white/58 p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg"
+          className="mx-4 mb-4 rounded-[28px] border border-white/35 bg-white/38 p-5 shadow-[0_14px_34px_rgba(15,118,110,0.045)] backdrop-blur-xl"
         >
-          <h3 className="mb-3 text-[15px] font-extrabold text-slate-900">참여 현황</h3>
-          <div className="rounded-[20px] bg-white/65 p-4">
-            <div className="mb-2 flex justify-between text-[12px] font-bold text-slate-500">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-[15px] font-black tracking-[-0.03em] text-slate-900">참여 현황</h3>
+            <span className="text-[12px] font-extrabold text-emerald-600">{Math.round(progress)}% 달성</span>
+          </div>
+          <div className="rounded-[22px] bg-white/42 p-4">
+            <div className="mb-2 flex justify-between text-[12px] font-extrabold text-slate-500">
               <span>참여자 {raid.participantCount}명</span>
               <span>목표 {raid.targetCount}명</span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-slate-200/70">
+            <div className="h-2.5 overflow-hidden rounded-full bg-slate-200/70">
               <motion.div
                 className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500"
                 initial={{ width: 0 }}
@@ -428,16 +485,45 @@ export default function RaidDetailPage() {
                 transition={{ duration: 1, ease: 'easeOut', delay: 0.3 }}
               />
             </div>
-            <p className="mt-1.5 text-right text-[11px] font-semibold text-emerald-600">{Math.round(progress)}% 달성</p>
           </div>
         </motion.div>
+
+        {isHost && (
+          <motion.div
+            variants={fadeUp}
+            initial="hidden"
+            animate="visible"
+            custom={5}
+            className="mx-4 mb-4 rounded-[28px] border border-emerald-100/70 bg-white/42 p-5 shadow-[0_14px_34px_rgba(15,118,110,0.045)] backdrop-blur-xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[15px] font-black tracking-[-0.03em] text-slate-900">주최자 관리</p>
+                <p className="mt-1 text-[12px] font-semibold leading-[1.7] text-slate-500">
+                  시작하면 참여 인증용 QR이 열리고, 종료하면 현재 QR은 자동으로 비활성화됩니다.
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full bg-emerald-50/80 px-3 py-1 text-[11px] font-extrabold text-emerald-700">
+                주최자 전용
+              </span>
+            </div>
+            {isActive && hostSession && (
+              <div className="mt-4 rounded-[20px] bg-emerald-50/70 px-4 py-3">
+                <p className="text-[12px] font-extrabold text-emerald-800">현재 QR 활성화됨</p>
+                <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                  최근 발급 {new Date(hostSession!.issuedAt).toLocaleString('ko-KR')}
+                </p>
+              </div>
+            )}
+          </motion.div>
+        )}
 
         <motion.div
           variants={fadeUp}
           initial="hidden"
           animate="visible"
           custom={5}
-          className="flex gap-3 px-4"
+          className="flex flex-col gap-2.5 px-4"
         >
           {isHost && isScheduled && canHostStart && (
             <>
@@ -445,29 +531,24 @@ export default function RaidDetailPage() {
                 whileTap={{ scale: 0.97 }}
                 onClick={() => activateMutation.mutate()}
                 disabled={activateMutation.isPending}
-                className="flex-[2] rounded-[22px] bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3.5 text-[14px] font-bold text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)] disabled:opacity-60"
+                className="rounded-[22px] bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3.5 text-[14px] font-extrabold text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)] disabled:opacity-60"
               >
                 <span className="flex items-center justify-center gap-2">
                   <Play size={16} />
                   {activateMutation.isPending ? '플로깅 시작 중...' : '플로깅 시작하기'}
                 </span>
               </motion.button>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setShowChat(true)}
-                className="flex-1 rounded-[22px] border border-white/45 bg-white/62 py-3.5 text-[13px] font-bold text-slate-600 backdrop-blur-lg"
-              >
-                채팅
-              </motion.button>
-              {isHost && (
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => navigate(buildRoute.raidEdit(raid.raidId))}
-                  className="flex-1 rounded-[22px] border border-white/45 bg-white/62 py-3.5 text-[13px] font-bold text-slate-600 backdrop-blur-lg"
-                >
-                  수정하기
-                </motion.button>
-              )}
+              <div className="grid grid-cols-3 gap-2.5">
+                <SmallActionButton onClick={() => navigate(buildRoute.raidEdit(raid.raidId))} icon={<Pencil size={15} />} label="수정" />
+                <SmallActionButton
+                  onClick={canHostCancelScheduled ? () => cancelRaidMutation.mutate() : undefined}
+                  disabled={!canHostCancelScheduled || cancelRaidMutation.isPending}
+                  icon={<XCircle size={15} />}
+                  label={canHostCancelScheduled ? (cancelRaidMutation.isPending ? '취소 중...' : '취소') : '취소 마감'}
+                  danger={canHostCancelScheduled}
+                />
+                <SmallActionButton onClick={() => setShowChat(true)} icon={<MessageCircle size={15} />} label="채팅" />
+              </div>
             </>
           )}
 
@@ -476,40 +557,22 @@ export default function RaidDetailPage() {
               <motion.button
                 whileTap={{ scale: 0.97 }}
                 disabled
-                className="flex-[2] rounded-[22px] bg-slate-100 py-3.5 text-[14px] font-bold text-slate-400"
+                className="rounded-[22px] bg-white/72 py-3.5 text-[14px] font-extrabold text-slate-400 shadow-[0_12px_28px_rgba(15,23,42,0.05)]"
               >
-                시작 30분 전부터 가능
+                시작 30분 전부터 시작할 수 있어요
               </motion.button>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={canCancelScheduled ? () => cancelRaidMutation.mutate() : undefined}
-                disabled={!canCancelScheduled || cancelRaidMutation.isPending}
-                className={`flex-1 rounded-[22px] py-3.5 text-[13px] font-bold ${
-                  canCancelScheduled ? 'bg-red-500 text-white' : 'bg-slate-100 text-slate-400'
-                }`}
-              >
-                {canCancelScheduled
-                  ? cancelRaidMutation.isPending ? '취소 중...' : '플로깅 취소'
-                  : '취소 마감'}
-              </motion.button>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setShowChat(true)}
-                className="flex-1 rounded-[22px] border border-white/45 bg-white/62 py-3.5 text-[13px] font-bold text-slate-600 backdrop-blur-lg"
-              >
-                채팅
-              </motion.button>
+              <div className="grid grid-cols-3 gap-2.5">
+                <SmallActionButton onClick={() => navigate(buildRoute.raidEdit(raid.raidId))} icon={<Pencil size={15} />} label="수정" />
+                <SmallActionButton
+                  onClick={canHostCancelScheduled ? () => cancelRaidMutation.mutate() : undefined}
+                  disabled={!canHostCancelScheduled || cancelRaidMutation.isPending}
+                  icon={<XCircle size={15} />}
+                  label={canHostCancelScheduled ? (cancelRaidMutation.isPending ? '취소 중...' : '취소') : '취소 마감'}
+                  danger={canHostCancelScheduled}
+                />
+                <SmallActionButton onClick={() => setShowChat(true)} icon={<MessageCircle size={15} />} label="채팅" />
+              </div>
             </>
-          )}
-
-          {isHost && isScheduled && !canHostStart && (
-            <motion.button
-              whileTap={{ scale: 0.97 }}
-              onClick={() => navigate(buildRoute.raidEdit(raid.raidId))}
-              className="rounded-[22px] border border-white/45 bg-white/62 px-5 py-3.5 text-[13px] font-bold text-slate-600 backdrop-blur-lg"
-            >
-              수정하기
-            </motion.button>
           )}
 
           {isHost && isActive && (
@@ -524,132 +587,111 @@ export default function RaidDetailPage() {
                   reissueMutation.mutate()
                 }}
                 disabled={reissueMutation.isPending}
-                className="flex-[2] rounded-[22px] bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3.5 text-[14px] font-bold text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)] disabled:opacity-60"
+                className="rounded-[22px] bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3.5 text-[14px] font-extrabold text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)] disabled:opacity-60"
               >
                 <span className="flex items-center justify-center gap-2">
                   <QrCode size={16} />
                   {hostSession?.qrToken
-                    ? '현재 QR 보기'
+                    ? 'QR 보기'
                     : reissueMutation.isPending
                       ? 'QR 발급 중...'
                       : hostSession
-                        ? 'QR 코드 재발급'
-                        : 'QR 코드 발급'}
+                        ? 'QR 다시 발급'
+                        : 'QR 발급'}
                 </span>
               </motion.button>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setShowChat(true)}
-                className="flex-1 rounded-[22px] border border-white/45 bg-white/62 py-3.5 text-[13px] font-bold text-slate-600 backdrop-blur-lg"
-              >
-                채팅
-              </motion.button>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={() => completeMutation.mutate()}
-                disabled={completeMutation.isPending}
-                className="flex-1 rounded-[22px] bg-slate-900 py-3.5 text-[13px] font-bold text-white disabled:opacity-60"
-              >
-                <span className="flex items-center justify-center gap-2">
-                  <Square size={15} />
-                  {completeMutation.isPending ? '종료 중...' : '종료하기'}
-                </span>
-              </motion.button>
+              <div className="grid grid-cols-2 gap-2.5">
+                <SmallActionButton onClick={() => setShowChat(true)} icon={<MessageCircle size={15} />} label="채팅" />
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => completeMutation.mutate()}
+                  disabled={completeMutation.isPending}
+                  className="rounded-[20px] bg-slate-800 py-3 text-[13px] font-extrabold text-white disabled:opacity-60"
+                >
+                  <span className="flex items-center justify-center gap-2">
+                    <Square size={15} />
+                    {completeMutation.isPending ? '종료 중...' : '종료하기'}
+                  </span>
+                </motion.button>
+              </div>
             </>
           )}
 
           {!isHost && isActive && !hasApplied && (
-            <>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={handleApply}
-                disabled={applyMutation.isPending}
-                className="flex-[2] rounded-[22px] bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3.5 text-[14px] font-bold text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)] disabled:opacity-60"
-              >
-                {applyMutation.isPending ? '참여 신청 중...' : '참여 신청하고 인증하기'}
-              </motion.button>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setShowChat(true)}
-                className="flex-1 rounded-[22px] border border-white/45 bg-white/62 py-3.5 text-[13px] font-bold text-slate-600 backdrop-blur-lg"
-              >
-                채팅
-              </motion.button>
-            </>
+            <ParticipantActionButton
+              primaryLabel={applyMutation.isPending ? '참여 신청 중...' : '참여 신청하고 인증하기'}
+              onPrimaryClick={handleApply}
+              primaryDisabled={applyMutation.isPending}
+              onChatClick={() => setShowChat(true)}
+            />
           )}
 
           {!isHost && isActive && canScanParticipation && (
-            <>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setShowScanner(true)}
-                className="flex-[2] rounded-[22px] bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3.5 text-[14px] font-bold text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)]"
-              >
-                QR로 참여 인증하기
-              </motion.button>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setShowChat(true)}
-                className="flex-1 rounded-[22px] border border-white/45 bg-white/62 py-3.5 text-[13px] font-bold text-slate-600 backdrop-blur-lg"
-              >
-                채팅
-              </motion.button>
-            </>
+            <ParticipantActionButton
+              primaryLabel="QR로 참여 인증하기"
+              onPrimaryClick={() => setShowScanner(true)}
+              onChatClick={() => setShowChat(true)}
+            />
           )}
 
           {!isHost && isActive && isAlreadyVerified && (
-            <>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                disabled
-                className="flex-[2] rounded-[22px] bg-slate-100 py-3.5 text-[14px] font-bold text-slate-400"
-              >
-                <span className="flex items-center justify-center gap-1.5">
-                  <Check size={16} /> 참여 인증 완료
-                </span>
-              </motion.button>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setShowChat(true)}
-                className="flex-1 rounded-[22px] border border-white/45 bg-white/62 py-3.5 text-[13px] font-bold text-slate-600 backdrop-blur-lg"
-              >
-                채팅
-              </motion.button>
-            </>
+            <ParticipantActionButton
+              primaryLabel="참여 인증 완료"
+              onPrimaryClick={() => undefined}
+              primaryDisabled
+              verified
+              onChatClick={() => setShowChat(true)}
+            />
           )}
 
           {!isHost && isScheduled && (
-            <>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={hasApplied && canCancelScheduled ? handleParticipationCancel : handleApply}
-                disabled={(hasApplied && !canCancelScheduled) || applyMutation.isPending || participation.cancel.isPending}
-                className={`flex-[2] rounded-[22px] py-3.5 text-[14px] font-bold transition-colors ${
-                  hasApplied || applyDone
-                    ? canCancelScheduled
-                      ? 'bg-red-50 text-red-600'
-                      : 'bg-slate-100 text-slate-400'
-                    : 'bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)]'
-                }`}
-              >
-                {hasApplied || applyDone ? (
-                  canCancelScheduled ? '참여 취소하기' : '취소 마감'
-                ) : applyMutation.isPending ? (
-                  '신청 중...'
-                ) : (
-                  '참여 신청하기'
-                )}
-              </motion.button>
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setShowChat(true)}
-                className="flex-1 rounded-[22px] border border-white/45 bg-white/62 py-3.5 text-[13px] font-bold text-slate-600 backdrop-blur-lg"
-              >
-                채팅
-              </motion.button>
-            </>
+            <ParticipantActionButton
+              primaryLabel={
+                hasApplied || applyDone
+                  ? canCancelScheduled
+                    ? '참여 취소하기'
+                    : '취소 마감'
+                  : applyMutation.isPending
+                    ? '신청 중...'
+                    : '참여 신청하기'
+              }
+              onPrimaryClick={hasApplied && canCancelScheduled ? handleParticipationCancel : handleApply}
+              primaryDisabled={(hasApplied && !canCancelScheduled) || applyMutation.isPending || participation.cancel.isPending}
+              danger={hasApplied || applyDone}
+              onChatClick={() => setShowChat(true)}
+            />
           )}
         </motion.div>
+
+        {false && isHost && (
+          <motion.div
+            variants={fadeUp}
+            initial="hidden"
+            animate="visible"
+            custom={6}
+            className="mx-4 mb-4 mt-4 rounded-[28px] border border-emerald-100/70 bg-white/42 p-5 shadow-[0_14px_34px_rgba(15,118,110,0.045)] backdrop-blur-xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[15px] font-black tracking-[-0.03em] text-slate-900">주최자 관리</p>
+                <p className="mt-1 text-[12px] font-semibold leading-[1.7] text-slate-500">
+                  시작하면 참여 인증용 QR이 열리고, 종료하면 현재 QR은 자동으로 비활성화됩니다.
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full bg-emerald-50/80 px-3 py-1 text-[11px] font-extrabold text-emerald-700">
+                주최자 전용
+              </span>
+            </div>
+            {isActive && hostSession && (
+              <div className="mt-4 rounded-[20px] bg-emerald-50/70 px-4 py-3">
+                <p className="text-[12px] font-extrabold text-emerald-800">현재 QR 활성화됨</p>
+                <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                  최근 발급 {new Date(hostSession.issuedAt).toLocaleString('ko-KR')}
+                </p>
+              </div>
+            )}
+          </motion.div>
+        )}
       </div>
 
       <AnimatePresence>
@@ -658,20 +700,15 @@ export default function RaidDetailPage() {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 30 }}
-            className="fixed bottom-24 left-0 right-0 z-40 mx-auto flex w-fit items-center gap-2 rounded-full bg-gray-800 px-5 py-3 text-[13px] font-semibold text-white shadow-float"
+            className="fixed bottom-24 left-0 right-0 z-40 mx-auto flex w-fit items-center gap-2 rounded-full bg-slate-900 px-5 py-3 text-[13px] font-semibold text-white shadow-float"
           >
-            <Check size={16} className="text-primary-400" />
-            참여 신청이 완료됐어요!
+            <Check size={16} className="text-emerald-300" />
+            참여 신청이 완료됐어요
           </motion.div>
         )}
       </AnimatePresence>
 
-      <QrScannerSheet
-        open={showScanner}
-        raidId={id!}
-        onClose={() => setShowScanner(false)}
-        onSuccess={handleVerifySuccess}
-      />
+      <QrScannerSheet open={showScanner} raidId={id!} onClose={() => setShowScanner(false)} onSuccess={handleVerifySuccess} />
 
       <HostQrModal
         open={showHostQr}
@@ -681,14 +718,213 @@ export default function RaidDetailPage() {
         reissuing={reissueMutation.isPending}
       />
 
-      <QrCertModal
-        open={!!verifyResult}
-        result={verifyResult}
-        isLoggedIn={isLoggedIn}
-        onClose={() => setVerifyResult(null)}
-      />
+      <QrCertModal open={!!verifyResult} result={verifyResult} isLoggedIn={isLoggedIn} onClose={() => setVerifyResult(null)} />
 
       <ChatSheet open={showChat} raid={raid} onClose={() => setShowChat(false)} />
+    </div>
+  )
+}
+
+function SmallActionButton({
+  icon,
+  label,
+  onClick,
+  disabled,
+  danger,
+}: {
+  icon: React.ReactNode
+  label: string
+  onClick?: () => void
+  disabled?: boolean
+  danger?: boolean
+}) {
+  return (
+    <motion.button
+      whileTap={{ scale: 0.97 }}
+      onClick={onClick}
+      disabled={disabled}
+      className={`rounded-[20px] border py-3 text-[13px] font-extrabold backdrop-blur-xl disabled:opacity-70 ${
+        danger
+          ? 'border-red-100 bg-red-50 text-red-600'
+          : 'border-white/60 bg-white/74 text-slate-700 shadow-[0_10px_24px_rgba(15,23,42,0.05)]'
+      }`}
+    >
+      <span className="flex items-center justify-center gap-1.5">
+        {icon}
+        {label}
+      </span>
+    </motion.button>
+  )
+}
+
+const RAID_PIN_HTML = `
+  <div style="position:relative;width:38px;height:46px">
+    <div style="
+      position:absolute;left:50%;bottom:4px;
+      width:30px;height:30px;border-radius:50% 50% 50% 0;
+      background:linear-gradient(135deg,#10B981,#0EA5E9);
+      transform:translateX(-50%) rotate(-45deg);
+      transform-origin:center;
+      border:3px solid #fff;
+      box-shadow:0 12px 24px rgba(15,118,110,.28),0 0 0 8px rgba(16,185,129,.16);
+    ">
+      <div style="
+        position:absolute;left:50%;top:50%;
+        width:9px;height:9px;border-radius:50%;
+        background:#fff;transform:translate(-50%,-50%);
+      "></div>
+    </div>
+    <div style="
+      position:absolute;left:50%;bottom:0;
+      width:16px;height:5px;border-radius:999px;
+      background:rgba(15,23,42,.18);
+      transform:translateX(-50%);
+      filter:blur(1px);
+    "></div>
+  </div>
+`
+
+function RaidLocationMap({ raid, compact = false }: { raid: Raid; compact?: boolean }) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<any>(null)
+  const markerRef = useRef<any>(null)
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
+
+  const hasLocation = Number.isFinite(raid.lat) && Number.isFinite(raid.lng) && raid.lat !== 0 && raid.lng !== 0
+
+  useEffect(() => {
+    if (!hasLocation) {
+      setLoadState('error')
+      return
+    }
+
+    if (!isKakaoKeySet()) {
+      setLoadState('error')
+      return
+    }
+
+    let cancelled = false
+    loadKakaoBasicMap()
+      .then(() => {
+        if (cancelled || !containerRef.current) return
+        const center = new window.kakao.maps.LatLng(raid.lat, raid.lng)
+
+        if (!mapRef.current) {
+          mapRef.current = new window.kakao.maps.Map(containerRef.current, {
+            center,
+            level: 4,
+          })
+        } else {
+          mapRef.current.setCenter(center)
+        }
+
+        if (markerRef.current) markerRef.current.setMap(null)
+        markerRef.current = new window.kakao.maps.CustomOverlay({
+          position: center,
+          content: RAID_PIN_HTML,
+          xAnchor: 0.5,
+          yAnchor: 1,
+        })
+        markerRef.current.setMap(mapRef.current)
+
+        requestAnimationFrame(() => {
+          if (!mapRef.current) return
+          mapRef.current.relayout()
+          mapRef.current.setCenter(center)
+        })
+        window.setTimeout(() => {
+          if (!mapRef.current) return
+          mapRef.current.relayout()
+          mapRef.current.setCenter(center)
+        }, 250)
+
+        setLoadState('ready')
+      })
+      .catch(() => setLoadState('error'))
+
+    return () => {
+      cancelled = true
+      if (markerRef.current) {
+        markerRef.current.setMap(null)
+        markerRef.current = null
+      }
+    }
+  }, [hasLocation, raid.lat, raid.lng])
+
+  const moveToRaidLocation = () => {
+    if (!mapRef.current || !hasLocation) return
+    const center = new window.kakao.maps.LatLng(raid.lat, raid.lng)
+    mapRef.current.setCenter(center)
+    mapRef.current.setLevel(4)
+  }
+
+  return (
+    <div
+      className={`overflow-hidden border border-white/65 bg-white/70 shadow-[0_18px_44px_rgba(15,118,110,0.10)] backdrop-blur-xl ${
+        compact ? 'rounded-[20px]' : 'rounded-[30px]'
+      }`}
+    >
+      {!compact && <div className={`flex items-center justify-between ${compact ? 'px-3.5 py-2.5' : 'px-4 py-3.5'}`}>
+        <div>
+          <p className="text-[15px] font-black tracking-[-0.03em] text-slate-900">플로깅 위치</p>
+          <p className="mt-0.5 max-w-[230px] truncate text-[12px] font-semibold text-slate-500">{raid.location}</p>
+        </div>
+        <button
+          onClick={moveToRaidLocation}
+          disabled={loadState !== 'ready'}
+          className="rounded-full bg-emerald-50 px-3 py-2 text-[11px] font-extrabold text-emerald-700 disabled:opacity-45"
+        >
+          위치 보기
+        </button>
+      </div>}
+
+      <div className={`relative overflow-hidden bg-emerald-50/70 ${compact ? 'h-[168px]' : 'h-[210px]'}`}>
+        <div ref={containerRef} className="h-full w-full" />
+        <div className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(circle_at_22%_12%,rgba(34,197,94,0.10),transparent_34%)]" />
+        {loadState !== 'ready' && (
+          <div className="absolute inset-0 z-[2] flex items-center justify-center bg-white/78 backdrop-blur-sm">
+            <p className="px-5 text-center text-[12px] font-bold text-slate-400">
+              {hasLocation ? '지도를 불러오는 중입니다' : '저장된 위치 좌표가 없습니다'}
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ParticipantActionButton({
+  primaryLabel,
+  onPrimaryClick,
+  primaryDisabled,
+  onChatClick,
+  danger,
+  verified,
+}: {
+  primaryLabel: string
+  onPrimaryClick: () => void
+  primaryDisabled?: boolean
+  onChatClick: () => void
+  danger?: boolean
+  verified?: boolean
+}) {
+  return (
+    <div className="grid grid-cols-[1fr_92px] gap-2.5">
+      <motion.button
+        whileTap={{ scale: 0.97 }}
+        onClick={onPrimaryClick}
+        disabled={primaryDisabled}
+        className={`rounded-[22px] py-3.5 text-[14px] font-extrabold transition-colors disabled:opacity-70 ${
+          verified
+            ? 'bg-white/72 text-emerald-700 shadow-[0_12px_28px_rgba(15,23,42,0.05)]'
+            : danger
+              ? 'bg-red-50 text-red-600'
+              : 'bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)]'
+        }`}
+      >
+        {primaryLabel}
+      </motion.button>
+      <SmallActionButton onClick={onChatClick} icon={<MessageCircle size={15} />} label="채팅" />
     </div>
   )
 }

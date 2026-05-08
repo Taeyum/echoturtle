@@ -75,4 +75,44 @@ public class RaidAutoCompletionScheduler {
         log.warn("expired ACTIVE raid auto completion run cap reached: attempted={}, completed={}",
                 attempted, totalCompleted);
     }
+
+    @SchedulerLock(name = "engagement.raid-auto-cancel-expired-scheduled", lockAtMostFor = "PT50S", lockAtLeastFor = "PT5S")
+    @Scheduled(cron = "0 * * * * *", zone = "Asia/Seoul")
+    public void cancelExpiredScheduledRaids() {
+        long totalCancelled = 0L;
+        int attempted = 0;
+        final Set<UUID> attemptedRaidIds = new HashSet<>();
+
+        while (attempted < MAX_RAIDS_PER_RUN) {
+            final int pageSize = Math.min(CHUNK_SIZE, MAX_RAIDS_PER_RUN - attempted);
+            final List<UUID> expiredRaidIds = this.raidRepository.findExpiredRaidIdsByStatus(
+                    RaidStatus.SCHEDULED,
+                    OffsetDateTime.now(this.systemClock),
+                    PageRequest.of(0, pageSize)
+            ).stream()
+                    .filter(raidId -> !attemptedRaidIds.contains(raidId))
+                    .toList();
+            if (expiredRaidIds.isEmpty()) {
+                if (totalCancelled > 0) {
+                    log.info("expired SCHEDULED raid auto cancellation completed: cancelled={}", totalCancelled);
+                }
+                return;
+            }
+
+            for (final UUID raidId : expiredRaidIds) {
+                attempted++;
+                attemptedRaidIds.add(raidId);
+                try {
+                    if (this.raidAutoCompletionService.cancelExpiredScheduledRaid(raidId)) {
+                        totalCancelled++;
+                    }
+                } catch (RuntimeException e) {
+                    log.warn("expired SCHEDULED raid auto cancellation failed: raidId={}", raidId, e);
+                }
+            }
+        }
+
+        log.warn("expired SCHEDULED raid auto cancellation run cap reached: attempted={}, cancelled={}",
+                attempted, totalCancelled);
+    }
 }

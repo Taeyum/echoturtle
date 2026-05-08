@@ -10,13 +10,17 @@ import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
+import kr.echoturtle.monolithicapp.user.application.UserService;
+import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * 사진 조회 서비스.
@@ -39,6 +43,7 @@ public class PhotoQueryService {
     private final RaidRepository raidRepository;
     private final ParticipationRepository participationRepository;
     private final PhotoUrlAssembler photoUrlAssembler;
+    private final UserService userService;
 
     /**
      * 레이드의 확정된 사진 목록을 커서 페이지네이션으로 조회한다.
@@ -54,7 +59,12 @@ public class PhotoQueryService {
      * @throws BusinessException 레이드 미존재 시 ({@link ChatErrorCode#CHAT_RAID_NOT_FOUND})
      * @since 2026-04-23
      */
-    public PhotoCursorResponse listPhotos(final UUID raidId, final UUID requesterId, final String cursor) {
+    public PhotoCursorResponse listPhotos(
+            final UUID raidId,
+            final UUID requesterId,
+            final String requesterRole,
+            final String cursor
+    ) {
         Objects.requireNonNull(raidId, "raidId는 필수입니다");
 
         final Raid raid = this.raidRepository.findById(raidId)
@@ -62,7 +72,9 @@ public class PhotoQueryService {
 
         final boolean raidHasRaidOnlyPhoto = this.photoRepository.existsByRaidIdAndConfirmedAndVisibility(
                 raidId, true, PhotoVisibility.RAID_ONLY);
-        final boolean canReadRaidOnly = !raidHasRaidOnlyPhoto || isHostOrParticipant(raid, requesterId);
+        final boolean canReadRaidOnly = !raidHasRaidOnlyPhoto
+                || isHostOrParticipant(raid, requesterId)
+                || isAdminRole(requesterRole);
 
         final List<Photo> rawPhotos;
         if (canReadRaidOnly) {
@@ -81,10 +93,15 @@ public class PhotoQueryService {
             }
         }
 
+        final Map<UUID, UserResponse> usersById = this.userService.findByIdIn(
+                rawPhotos.stream().map(Photo::getUploaderId).collect(Collectors.toSet()));
+
         final List<PhotoResponse> responses = rawPhotos.stream()
                 .map(photo -> PhotoResponse.from(
                         photo,
-                        this.photoUrlAssembler.assemble(raidId, UUID.fromString(photo.getId()))
+                        this.photoUrlAssembler.assemble(raidId, UUID.fromString(photo.getId())),
+                        usersById.get(photo.getUploaderId()),
+                        canDelete(photo, raid, requesterId, requesterRole)
                 ))
                 .toList();
 
@@ -104,5 +121,19 @@ public class PhotoQueryService {
 
         return requesterId.equals(raid.getCreatorId())
                 || this.participationRepository.existsByRaidIdAndUserId(raid.getId(), requesterId);
+    }
+
+    private boolean canDelete(final Photo photo, final Raid raid, final UUID requesterId, final String requesterRole) {
+        if (requesterId == null) {
+            return false;
+        }
+
+        return requesterId.equals(photo.getUploaderId())
+                || requesterId.equals(raid.getCreatorId())
+                || isAdminRole(requesterRole);
+    }
+
+    private boolean isAdminRole(final String role) {
+        return "ADMIN".equals(role) || "SUPER_ADMIN".equals(role);
     }
 }
