@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.integration.support.MessageBuilder;
 import org.springframework.messaging.Message;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -106,6 +107,40 @@ class MqttIotInboundAdapterTest {
             adapter.route(buildMessage(topic, new byte[0]));
 
             // then — dispatcher 는 호출되었으나 예외가 전파되지 않음
+            verify(dispatcher).dispatch(any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("route — dispatch 예외 차단 (QoS 1 retry 방지)")
+    class DispatchExceptionGuard {
+
+        @Test
+        @DisplayName("dispatch 에서 RuntimeException 발생 시 예외가 전파되지 않는다")
+        void route_dispatchRuntimeException_doesNotPropagate() {
+            // given
+            final String topic = "turtle/robot-001/status/in";
+            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001", IotTopicPurpose.STATUS, "in");
+            when(topicParser.parse(topic)).thenReturn(parsed);
+            doThrow(new RuntimeException("PG connection refused"))
+                    .when(dispatcher).dispatch(any(), any());
+
+            // when / then — QoS 1 재전송 루프 방지를 위해 예외가 caller 로 전파되지 않아야 함
+            assertDoesNotThrow(() -> adapter.route(buildMessage(topic, new byte[0])));
+        }
+
+        @Test
+        @DisplayName("dispatch 에서 IllegalStateException 발생 시에도 예외가 전파되지 않는다")
+        void route_dispatchIllegalStateException_doesNotPropagate() {
+            // given
+            final String topic = "turtle/robot-001/sensor/in";
+            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001", IotTopicPurpose.SENSOR, "in");
+            when(topicParser.parse(topic)).thenReturn(parsed);
+            doThrow(new IllegalStateException("unexpected state"))
+                    .when(dispatcher).dispatch(any(), any());
+
+            // when / then
+            assertDoesNotThrow(() -> adapter.route(buildMessage(topic, new byte[0])));
             verify(dispatcher).dispatch(any(), any());
         }
     }

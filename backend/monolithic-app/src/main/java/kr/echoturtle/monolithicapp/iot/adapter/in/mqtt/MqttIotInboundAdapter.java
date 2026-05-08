@@ -19,6 +19,10 @@ import org.springframework.messaging.Message;
  * <p>topic 위반과 payload 위반을 분류된 예외로 구분하여 catch 하며, catch-all silently drop 을 제거한다.
  * 각 위반 사유는 구조화 로그로 기록된다.</p>
  * <p>payload 디코딩과 service 분기는 {@link IotMqttDispatcher} 가 단일 지점에서 수행한다.</p>
+ * <p>{@link IotMqttDispatcher#dispatch} 에서 발생하는 예측 불가능한 {@link Exception} 은
+ * catch 하여 로그만 남기고 MQTT broker 로 예외를 전파하지 않는다.
+ * 이를 통해 QoS 1 retry 무한루프를 방지한다.
+ * {@link Error} 계열 (OOM, StackOverflow 등) 은 catch 하지 않는다.</p>
  *
  * @since 2026-05
  */
@@ -35,6 +39,8 @@ public class MqttIotInboundAdapter {
      *
      * <p>topic 위반({@link UnsupportedMqttTopicException}) 과 payload 위반({@link InvalidMqttPayloadException}) 을
      * 각각 별도 catch 블록으로 처리하여 사유를 구조화 로그로 남긴다.</p>
+     * <p>그 외 예측 불가능한 {@link Exception} 은 {@code iot.dispatch.error} 로 로깅하고
+     * 예외 전파를 차단하여 QoS 1 retry 무한루프를 방지한다.</p>
      *
      * @param message Spring Integration Message (헤더: mqtt_receivedTopic, 페이로드: byte[])
      * @since 2026-05
@@ -61,6 +67,11 @@ public class MqttIotInboundAdapter {
         } catch (InvalidMqttPayloadException ex) {
             log.warn("iot.payload.drop topic={} reason={} detail={}",
                     topic, ex.getReason(), ex.getMessage());
+        } catch (Exception ex) {
+            // 예측 불가능한 RuntimeException 을 포함한 모든 Exception 차단
+            // MQTT broker 로 예외가 전파되면 QoS 1 재전송 루프가 발생하므로 여기서 차단한다.
+            // Error 계열(OOM, StackOverflowError 등)은 catch 하지 않는다.
+            log.error("iot.dispatch.error topic={} error={}", topic, ex.getMessage(), ex);
         }
     }
 }

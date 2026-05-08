@@ -6,6 +6,7 @@ import kr.echoturtle.monolithicapp.iot.application.event.recorded.RobotCommandAc
 import kr.echoturtle.monolithicapp.iot.application.port.out.IotEventRawRepository;
 import kr.echoturtle.monolithicapp.iot.application.port.out.RobotCommandAckRepository;
 import kr.echoturtle.monolithicapp.iot.domain.CommandAck;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -16,7 +17,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -33,7 +35,7 @@ import static org.mockito.Mockito.when;
 /**
  * ReceiveCommandAckService 단위 테스트.
  *
- * <p>PG ACK 저장 / dedup / recorded 이벤트 발행을 검증한다.</p>
+ * <p>PG ACK 저장 / dedup / commit 후 recorded 이벤트 발행을 검증한다.</p>
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ReceiveCommandAckService")
@@ -61,6 +63,16 @@ class ReceiveCommandAckServiceTest {
     @BeforeEach
     void setUp() {
         when(this.uuidV7Generator.next()).thenReturn(FIXED_UUID);
+        // TransactionSynchronizationManager 활성화 (단위 테스트에서 afterCommit 즉시 실행)
+        TransactionSynchronizationManager.initSynchronization();
+    }
+
+    @AfterEach
+    void tearDown() {
+        // afterCommit 콜백을 수동 실행한 뒤 정리
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(TransactionSynchronization::afterCommit);
+        TransactionSynchronizationManager.clearSynchronization();
     }
 
     private CommandAckPayload buildPayload(final String commandId, final String result) {
@@ -75,6 +87,7 @@ class ReceiveCommandAckServiceTest {
         @DisplayName("정상 ACK 수신 시 MongoDB 와 PG 에 각각 저장한다")
         void handle_normalAck_savesBothStores() {
             // given
+            when(robotCommandAckRepository.saveIfAbsent(any())).thenReturn(true);
             final CommandAckPayload payload = buildPayload(COMMAND_ID, "ACK");
 
             // when
@@ -82,19 +95,23 @@ class ReceiveCommandAckServiceTest {
 
             // then
             verify(iotEventRawRepository, times(1)).save(any());
-            verify(robotCommandAckRepository, times(1)).save(any());
+            verify(robotCommandAckRepository, times(1)).saveIfAbsent(any());
         }
 
         @Test
-        @DisplayName("PG 저장 성공 후 RobotCommandAckRecordedEvent 를 발행한다")
-        void handle_normalAck_publishesRecordedEvent() {
+        @DisplayName("PG 저장 성공(true) 후 afterCommit 에서 RobotCommandAckRecordedEvent 를 발행한다")
+        void handle_normalAck_publishesRecordedEventOnAfterCommit() {
             // given
+            when(robotCommandAckRepository.saveIfAbsent(any())).thenReturn(true);
             final CommandAckPayload payload = buildPayload(COMMAND_ID, "ACK");
             final ArgumentCaptor<RobotCommandAckRecordedEvent> captor =
                     ArgumentCaptor.forClass(RobotCommandAckRecordedEvent.class);
 
             // when
             sut.handle(DEVICE_ID, payload);
+            // afterCommit 수동 실행
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
 
             // then
             verify(eventPublisher, times(1)).publishEvent(captor.capture());
@@ -108,6 +125,7 @@ class ReceiveCommandAckServiceTest {
         @DisplayName("NACK 결과도 동일하게 처리된다")
         void handle_nackResult_processedNormally() {
             // given
+            when(robotCommandAckRepository.saveIfAbsent(any())).thenReturn(true);
             final CommandAckPayload payload = buildPayload(COMMAND_ID, "NACK");
 
             // when
@@ -115,7 +133,7 @@ class ReceiveCommandAckServiceTest {
 
             // then
             final ArgumentCaptor<CommandAck> captor = ArgumentCaptor.forClass(CommandAck.class);
-            verify(robotCommandAckRepository).save(captor.capture());
+            verify(robotCommandAckRepository).saveIfAbsent(captor.capture());
             assertThat(captor.getValue().getResult()).isEqualTo("NACK");
         }
     }
@@ -128,12 +146,13 @@ class ReceiveCommandAckServiceTest {
         @DisplayName("reason 이 null 인 ACK payload 도 정상 처리한다")
         void handle_nullReason_processedNormally() {
             // given
+            when(robotCommandAckRepository.saveIfAbsent(any())).thenReturn(true);
             final CommandAckPayload payload = new CommandAckPayload(
                     COMMAND_ID, "robot-001", "ACK", null, OffsetDateTime.now());
 
             // when / then
             assertDoesNotThrow(() -> sut.handle(DEVICE_ID, payload));
-            verify(robotCommandAckRepository, times(1)).save(any());
+            verify(robotCommandAckRepository, times(1)).saveIfAbsent(any());
         }
     }
 
@@ -142,33 +161,36 @@ class ReceiveCommandAckServiceTest {
     class NegativeTest {
 
         @Test
-        @DisplayName("command_id 중복(DataIntegrityViolationException) 시 dedup 로 무시하고 recorded 이벤트를 발행하지 않는다")
-        void handle_duplicateCommandId_silentlyDedupAndNoRecordedEvent() {
+        @DisplayName("saveIfAbsent 가 false 반환(dedup) 시 recorded 이벤트를 등록하지 않는다")
+        void handle_duplicateCommandId_noSynchronizationRegistered() {
             // given
+            when(robotCommandAckRepository.saveIfAbsent(any())).thenReturn(false);
             final CommandAckPayload payload = buildPayload(COMMAND_ID, "ACK");
-            doThrow(new DataIntegrityViolationException("duplicate command_id"))
-                    .when(robotCommandAckRepository).save(any());
 
-            // when — 예외가 전파되지 않아야 함
+            // when
             assertDoesNotThrow(() -> sut.handle(DEVICE_ID, payload));
+            // afterCommit 수동 실행
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
 
             // then — dedup 시 recorded 이벤트 미발행
             verify(eventPublisher, never()).publishEvent(any(RobotCommandAckRecordedEvent.class));
         }
 
         @Test
-        @DisplayName("MongoDB 저장 실패 시에도 PG 저장과 recorded 이벤트 발행은 수행된다 (best-effort)")
-        void handle_mongoFails_stillSavesPgAndPublishesEvent() {
+        @DisplayName("MongoDB 저장 실패 시에도 PG 저장과 recorded 이벤트 등록은 수행된다 (best-effort)")
+        void handle_mongoFails_stillSavesPgAndRegistersSynchronization() {
             // given
-            final CommandAckPayload payload = buildPayload(COMMAND_ID, "ACK");
+            when(robotCommandAckRepository.saveIfAbsent(any())).thenReturn(true);
             doThrow(new RuntimeException("Mongo connection failed")).when(iotEventRawRepository).save(any());
+            final CommandAckPayload payload = buildPayload(COMMAND_ID, "ACK");
 
             // when
             sut.handle(DEVICE_ID, payload);
 
-            // then
-            verify(robotCommandAckRepository, times(1)).save(any());
-            verify(eventPublisher, times(1)).publishEvent(any(RobotCommandAckRecordedEvent.class));
+            // then — PG 저장 호출 + synchronization 등록됨
+            verify(robotCommandAckRepository, times(1)).saveIfAbsent(any());
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).isNotEmpty();
         }
     }
 }
