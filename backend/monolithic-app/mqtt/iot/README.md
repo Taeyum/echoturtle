@@ -88,7 +88,7 @@ SELECT device_id, status, status_ordered_at
 FROM robot_status
 ORDER BY status_ordered_at DESC LIMIT 5;
 
-SELECT command_id, device_id, status
+SELECT command_id, device_id, result
 FROM robot_command_ack
 ORDER BY received_at DESC LIMIT 5;
 
@@ -114,6 +114,24 @@ JS
 - `pose`   → `kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotPosePayload`
 - `status` → `kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotStatusPayload`
 - `ack`    → `kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.CommandAckPayload`
+
+### sensor class contract
+
+`sensor` payload 는 `class_id` 를 기준으로 쓰레기 분류를 전달한다. `class_name` 은 전환 기간에만 선택적으로 허용하며, backend 는 `class_id` 로 canonical name 을 확정해 저장한다.
+
+| class_id | canonical class_name |
+|---------:|----------------------|
+| 0 | `cigarette` |
+| 1 | `bottle_cap` |
+| 2 | `plastic_bag` |
+| 3 | `paper` |
+| 4 | `plastic_bottle` |
+| 5 | `can` |
+| 6 | `plastic_container` |
+| 7 | `styrofoam` |
+| 8 | `glass_bottle` |
+
+`class_name` 을 함께 보낼 경우 `class_id` mapping 과 다르면 validation failure 로 거부된다. sample payload 는 snake_case 를 사용해야 하며, DTO 에 없는 필드는 포함하지 않는다.
 
 ## 참고
 

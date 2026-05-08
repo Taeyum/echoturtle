@@ -201,6 +201,27 @@ input[type="number"] {
   margin: 0;
 }
 
+.limit-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.limit-actions > span {
+  color: var(--muted);
+  font-size: 12px;
+  min-width: 54px;
+  text-align: right;
+}
+
+.limit-actions button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
 .servo-limits-fieldset {
   overflow: hidden;
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { recordApi } from '@/api/record'
@@ -40,8 +40,10 @@ const listItem = {
 
 export default function RecordListPage() {
   const navigate = useNavigate()
-  const [tab, setTab] = useState<'official' | 'user'>('official')
-  const [onlyMine, setOnlyMine] = useState(false)
+  const [searchParams] = useSearchParams()
+  const initialTab = searchParams.get('tab') === 'user' ? 'user' : 'official'
+  const [tab, setTab] = useState<'official' | 'user'>(initialTab)
+  const [onlyMine, setOnlyMine] = useState(searchParams.get('mine') === '1')
   const currentUserId = useAuthStore((s) => s.user?.id ?? s.user?.userId ?? null)
 
   const { data: officialData, isLoading: loadingOfficial } = useQuery<PagedResponse<RecordListItem>>({
@@ -119,7 +121,7 @@ export default function RecordListPage() {
               <h1 className="text-[24px] font-extrabold leading-tight text-slate-900">
                 거북이와 여러분이 남긴
                 <br />
-                클린업 기록
+                플로깅 기록
               </h1>
               <p className="mt-2 text-[13px] font-medium leading-relaxed text-slate-600">
                 지난 활동 기록과 참여 이력을 한눈에 확인해보세요.
@@ -162,7 +164,7 @@ export default function RecordListPage() {
             </div>
             <div className="border-x border-slate-200/70">
               <p className="text-[26px] font-extrabold leading-none text-slate-900">{officialRaids.length}</p>
-              <p className="mt-1 text-[11px] font-semibold text-slate-500">총 클린업</p>
+              <p className="mt-1 text-[11px] font-semibold text-slate-500">총 플로깅</p>
             </div>
             <div>
               <p className="text-[26px] font-extrabold leading-none text-slate-900">{officialParticipants.toLocaleString()}</p>
@@ -173,7 +175,7 @@ export default function RecordListPage() {
           <div className="grid grid-cols-3">
             <div>
               <p className="text-[26px] font-extrabold leading-none text-slate-900">{userRaids.length}</p>
-              <p className="mt-1 text-[11px] font-semibold text-slate-500">총 클린업</p>
+              <p className="mt-1 text-[11px] font-semibold text-slate-500">총 플로깅</p>
             </div>
             <div className="border-x border-slate-200/70">
               <p className="text-[26px] font-extrabold leading-none text-slate-900">{userParticipants.toLocaleString()}</p>
@@ -189,8 +191,8 @@ export default function RecordListPage() {
 
       <div className="mx-4 mt-4 flex rounded-[20px] border border-white/40 bg-white/48 p-1.5 shadow-[0_14px_34px_rgba(15,23,42,0.06)] backdrop-blur-md">
         {[
-          { key: 'official' as const, emoji: '🐢', label: '거북이 클린업', count: officialRaids.length },
-          { key: 'user' as const, emoji: '👥', label: '시민 클린업', count: userRaids.length },
+          { key: 'official' as const, emoji: '🐢', label: '터틀 플로깅', count: officialRaids.length },
+          { key: 'user' as const, emoji: '👥', label: '에코 플로깅', count: userRaids.length },
         ].map((t) => (
           <button
             key={t.key}
@@ -227,7 +229,7 @@ export default function RecordListPage() {
               <Check size={12} strokeWidth={3} />
             </span>
             <span className={`text-[12px] font-bold ${onlyMine ? 'text-primary-700' : 'text-slate-500'}`}>
-              내가 참여한 클린업만 보기
+              내가 참여한 플로깅만 보기
             </span>
           </button>
         </div>
@@ -252,7 +254,7 @@ export default function RecordListPage() {
               <div className="flex flex-col items-center justify-center rounded-[28px] border border-white/40 bg-white/52 py-20 text-center shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
                 <span className="mb-3 text-4xl">📋</span>
                 <p className="text-[14px] font-bold text-slate-500">아직 기록이 없어요</p>
-                <p className="mt-1 text-[12px] font-medium text-slate-400">클린업에 참여하면 기록이 쌓여요</p>
+                <p className="mt-1 text-[12px] font-medium text-slate-400">플로깅에 참여하면 기록이 쌓여요</p>
               </div>
             ) : (
               <div className="space-y-2.5">

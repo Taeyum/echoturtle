@@ -1,6 +1,6 @@
 {
-  "deviceId": "turtle-001",
-  "status": "IDLE",
-  "batteryPercent": 78,
-  "observedAt": "2026-05-07T12:00:00.000Z"
+  "robot_id": "turtle-001",
+  "state": "IDLE",
+  "battery_pct": 78,
+  "observed_at": "2026-05-08T12:00:00.000Z"
 }

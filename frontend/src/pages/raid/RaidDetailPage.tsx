@@ -305,7 +305,7 @@ export default function RaidDetailPage() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <span className="rounded-full bg-white/22 px-3 py-1 text-[11px] font-bold text-white">
-                    {raid.raidType === 'OFFICIAL' ? '거북이 클린업' : '여러분 클린업'}
+                    {raid.raidType === 'OFFICIAL' ? '터틀 플로깅' : '에코 플로깅'}
                   </span>
                 </div>
                 {remainingLabel && (
@@ -394,7 +394,7 @@ export default function RaidDetailPage() {
           custom={3}
           className="mx-4 mb-3 rounded-[28px] border border-white/45 bg-white/58 p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg"
         >
-          <h3 className="mb-3 text-[15px] font-extrabold text-slate-900">클린업 소개</h3>
+          <h3 className="mb-3 text-[15px] font-extrabold text-slate-900">플로깅 소개</h3>
           {raid.hostNickname && (
             <div className="mb-2 flex items-center gap-1.5">
               <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700">
@@ -403,7 +403,7 @@ export default function RaidDetailPage() {
             </div>
           )}
           <p className="rounded-[20px] bg-white/65 p-4 text-[13px] font-semibold leading-[1.8] text-slate-600">
-            {raid.description || `${raid.location} 일대에서 진행되는 환경 정화 클린업이에요.\n\n현장에서 QR을 스캔하면 참여 인증과 함께 포인트가 적립돼요.`}
+            {raid.description || `${raid.location} 일대에서 진행되는 환경 정화 플로깅이에요.\n\n현장에서 QR을 스캔하면 참여 인증과 함께 포인트가 적립돼요.`}
           </p>
         </motion.div>
 
@@ -449,7 +449,7 @@ export default function RaidDetailPage() {
               >
                 <span className="flex items-center justify-center gap-2">
                   <Play size={16} />
-                  {activateMutation.isPending ? '클린업 시작 중...' : '클린업 시작하기'}
+                  {activateMutation.isPending ? '플로깅 시작 중...' : '플로깅 시작하기'}
                 </span>
               </motion.button>
               <motion.button
@@ -489,7 +489,7 @@ export default function RaidDetailPage() {
                 }`}
               >
                 {canCancelScheduled
-                  ? cancelRaidMutation.isPending ? '취소 중...' : '클린업 취소'
+                  ? cancelRaidMutation.isPending ? '취소 중...' : '플로깅 취소'
                   : '취소 마감'}
               </motion.button>
               <motion.button

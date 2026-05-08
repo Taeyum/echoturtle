@@ -115,7 +115,7 @@ export default function RecordDetailPage() {
               <div>
                 <p className="text-[14px] font-extrabold text-emerald-700">종료 후에도 채팅할 수 있어요</p>
                 <p className="mt-1 text-[12px] font-semibold text-emerald-600">
-                  클린업 종료 후 6시간 동안 대화를 이어갈 수 있어요.
+                  플로깅 종료 후 6시간 동안 대화를 이어갈 수 있어요.
                 </p>
               </div>
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-emerald-600">

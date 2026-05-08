@@ -42,7 +42,6 @@ import org.testcontainers.utility.DockerImageName;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -195,7 +194,7 @@ class IotMqttEndToEndScenarioIT {
             // given — 4 토픽 payload
             final TrashDetectionPayload sensor = new TrashDetectionPayload(
                     "trash_20260507_1001",
-                    2, "bottle",
+                    2, null,
                     new TrashDetectionPayload.PositionPayload("map", 1.0, 1.0, 0.0, "m"),
                     null, "detected", null,
                     OffsetDateTime.now(ZoneOffset.UTC), null, 0.88
@@ -254,7 +253,7 @@ class IotMqttEndToEndScenarioIT {
             // given
             final TrashDetectionPayload payload = new TrashDetectionPayload(
                     "trash_20260507_2001",
-                    1, "can",
+                    5, null,
                     new TrashDetectionPayload.PositionPayload("map", 2.0, 2.0, 0.0, "m"),
                     null, "detected", null,
                     OffsetDateTime.now(ZoneOffset.UTC), null, 0.91
@@ -309,9 +308,10 @@ class IotMqttEndToEndScenarioIT {
                         final var posOpt = robotPositionJpaRepository.findByDeviceId(DEVICE_ID);
                         assertThat(posOpt).isPresent();
                         assertThat(posOpt.get().getX()).isEqualTo(10.0);
-                        // PG TIMESTAMP WITH TIME ZONE 정밀도(microsecond)에 맞춰 비교
-                        assertThat(posOpt.get().getObservedAt().truncatedTo(ChronoUnit.MICROS))
-                                .isEqualTo(newerTime.truncatedTo(ChronoUnit.MICROS));
+                        // PG TIMESTAMP WITH TIME ZONE 은 nanosecond 입력을 microsecond 로 반올림해 저장한다.
+                        final long diffNanos = Math.abs(Duration.between(
+                                newerTime, posOpt.get().getObservedAt()).toNanos());
+                        assertThat(diffNanos).isLessThanOrEqualTo(TimeUnit.MICROSECONDS.toNanos(1));
                     });
         }
     }

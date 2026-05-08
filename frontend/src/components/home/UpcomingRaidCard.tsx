@@ -17,7 +17,7 @@ export default function UpcomingRaidCard({ raid, isApplied = false }: UpcomingRa
 
   return (
     <div className="mx-5 mt-5">
-      <h2 className="mb-2.5 px-1 text-[15px] font-extrabold tracking-[-0.02em] text-gray-950">다가오는 클린업</h2>
+      <h2 className="mb-2.5 px-1 text-[15px] font-extrabold tracking-[-0.02em] text-gray-950">다가오는 플로깅</h2>
 
       <div className="rounded-[28px] border border-white/70 bg-white/84 p-5 shadow-[0_16px_40px_rgba(14,165,233,0.09)] backdrop-blur-xl">
         <div className="mb-3 flex items-center gap-2">

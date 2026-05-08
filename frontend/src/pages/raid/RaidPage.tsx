@@ -1,4 +1,4 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -8,6 +8,7 @@ import { userApi } from '@/api/user'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROUTES, buildRoute } from '@/constants/routes'
 import BottomSheet from '@/components/common/BottomSheet'
+import LoginPromptSheet from '@/components/common/LoginPromptSheet'
 import QrScannerSheet from '@/components/modals/QrScannerSheet'
 import QrCertModal from '@/components/modals/QrCertModal'
 import type { PagedResponse, Raid, RaidType, VerifyResponse } from '@/types'
@@ -279,27 +280,29 @@ function CancelConfirmModal({
 
 function CleanupPolicySheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <BottomSheet isOpen={open} onClose={onClose} title="클린업 정책 안내">
+    <BottomSheet isOpen={open} onClose={onClose} title="플로깅 정책 안내">
       <div className="space-y-4 px-5 py-5 text-[13px] leading-relaxed text-slate-600">
         <section className="rounded-2xl bg-slate-50 px-4 py-4">
-          <p className="text-[14px] font-extrabold text-slate-900">상태 기준</p>
-          <p className="mt-2">클린업은 시작 전까지 예정으로 표시되고, 주최자가 직접 시작해야 진행 중으로 바뀌어요.</p>
-          <p className="mt-1">시작 시각이 지났는데 아직 시작하지 않은 클린업은 지연됨으로 표시돼요.</p>
-          <p className="mt-1">종료 시각이 지난 클린업도 리스트에서 자동으로 제외돼요.</p>
+          <p className="text-[14px] font-extrabold text-slate-900">플로깅 상태</p>
+          <p className="mt-2">시작 전에는 예정된 플로깅으로 보여요.</p>
+          <p className="mt-1">주최자가 시작하면 진행 중으로 바뀌고, 참여자는 QR로 인증할 수 있어요.</p>
+          <p className="mt-1">시작 시간이 지났는데 아직 시작하지 않으면 지연된 플로깅으로 표시돼요.</p>
+          <p className="mt-1">종료 시간이 지난 플로깅은 목록에서 자동으로 사라져요.</p>
         </section>
 
         <section className="rounded-2xl bg-emerald-50/70 px-4 py-4">
-          <p className="text-[14px] font-extrabold text-slate-900">주최자 기준</p>
-          <p className="mt-2">클린업 시작 버튼은 시작 {HOST_START_WINDOW_MINUTES}분 전부터 보여요.</p>
-          <p className="mt-1">클린업 취소는 시작 {CANCEL_CUTOFF_HOURS}시간 전까지만 가능해요.</p>
-          <p className="mt-1">클린업을 시작하면 참여 인증용 QR이 생성되고, 종료하면 QR은 자동으로 사라져요.</p>
+          <p className="text-[14px] font-extrabold text-slate-900">주최자 안내</p>
+          <p className="mt-2">시작 버튼은 시작 {HOST_START_WINDOW_MINUTES}분 전부터 사용할 수 있어요.</p>
+          <p className="mt-1">플로깅 취소는 시작 {CANCEL_CUTOFF_HOURS}시간 전까지만 가능해요.</p>
+          <p className="mt-1">플로깅을 시작하면 참여 인증용 QR이 만들어져요.</p>
+          <p className="mt-1">플로깅을 종료하면 QR은 더 이상 사용할 수 없어요.</p>
         </section>
 
         <section className="rounded-2xl bg-sky-50/70 px-4 py-4">
-          <p className="text-[14px] font-extrabold text-slate-900">참여자 기준</p>
+          <p className="text-[14px] font-extrabold text-slate-900">참여자 안내</p>
           <p className="mt-2">참여 신청 취소는 시작 {CANCEL_CUTOFF_HOURS}시간 전까지만 가능해요.</p>
-          <p className="mt-1">진행 중에는 주최자가 보여주는 현재 QR로만 참여 인증할 수 있어요.</p>
-          <p className="mt-1">QR이 재발급되면 이전 QR은 바로 무효가 돼요.</p>
+          <p className="mt-1">진행 중인 플로깅에서는 주최자가 보여주는 QR로 참여를 인증해요.</p>
+          <p className="mt-1">QR이 새로 발급되면 이전 QR은 사용할 수 없어요.</p>
         </section>
       </div>
     </BottomSheet>
@@ -307,19 +310,19 @@ function CleanupPolicySheet({ open, onClose }: { open: boolean; onClose: () => v
 }
 
 function EmptyState({
-  emoji,
-  title,
-  description,
+  imageSrc,
 }: {
-  emoji: string
-  title: string
-  description?: string
+  imageSrc?: string
 }) {
   return (
-    <div className="rounded-[28px] border border-white/40 bg-white/50 px-5 py-12 text-center shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
-      <span className="mb-3 block text-4xl">{emoji}</span>
-      <p className="text-[14px] font-bold text-slate-500">{title}</p>
-      {description && <p className="mt-1 text-[12px] font-medium text-slate-400">{description}</p>}
+    <div className="overflow-hidden rounded-[24px] border border-white/40 bg-white/50 p-0 text-center shadow-[0_12px_28px_rgba(15,23,42,0.05)] backdrop-blur-lg">
+      {imageSrc && (
+        <img
+          src={imageSrc}
+          alt=""
+          className="mx-auto h-[148px] w-full translate-y-2 scale-[2] object-contain object-center"
+        />
+      )}
     </div>
   )
 }
@@ -347,6 +350,7 @@ export default function RaidPage() {
   const [showApplyToast, setShowApplyToast] = useState(false)
   const [showCancelToast, setShowCancelToast] = useState(false)
   const [showPolicySheet, setShowPolicySheet] = useState(false)
+  const [showCreateLoginPrompt, setShowCreateLoginPrompt] = useState(false)
   const [scanTarget, setScanTarget] = useState<{ raidId: string; raidType: RaidType } | null>(null)
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null)
   const [cancelTarget, setCancelTarget] = useState<{ raidId: string; raidType: RaidType; title: string } | null>(null)
@@ -507,38 +511,40 @@ export default function RaidPage() {
       </div>
 
       <div className="relative z-10 flex-1 overflow-y-auto pb-24">
-        <section className="px-4 pt-5">
+        <section className="px-5 pt-7">
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: 'easeOut' }}
-            className="relative overflow-hidden rounded-[30px] border border-white/45 bg-white/58 p-5 shadow-[0_24px_60px_rgba(15,23,42,0.08)] backdrop-blur-xl"
+            className="relative min-h-[130px] overflow-hidden rounded-[30px] border border-white/65 bg-white/78 px-5 py-3.5 shadow-[0_18px_42px_rgba(15,118,110,0.10)] backdrop-blur-xl"
           >
-            <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,0.24),rgba(110,231,183,0.08),rgba(125,211,252,0.16))]" />
-            <div className="relative flex items-center gap-4">
-              <div className="min-w-0 flex-1">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_18%,rgba(255,255,255,0.82),transparent_34%),linear-gradient(135deg,rgba(236,253,245,0.86),rgba(224,242,254,0.68))]" />
+            <div className="absolute -right-7 -top-10 h-36 w-36 rounded-full bg-sky-200/35 blur-3xl" />
+            <div className="absolute -bottom-12 left-10 h-28 w-28 rounded-full bg-emerald-200/35 blur-3xl" />
+            <div className="relative flex min-h-[100px] items-center">
+              <div className="min-w-0 flex-1 pr-24">
                 <div className="flex items-start gap-2">
                   <p className="text-[26px] font-black leading-[1.2] tracking-[-0.03em] text-slate-900">
                     함께 참여하는
                     <br />
-                    오늘의 클린업
+                    플로깅
                   </p>
                   <button
                     type="button"
                     onClick={() => setShowPolicySheet(true)}
-                    className="mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/60 bg-white/70 text-slate-500 shadow-[0_8px_18px_rgba(15,23,42,0.08)] transition hover:text-slate-700"
-                    aria-label="클린업 정책 안내 열기"
+                    className="absolute right-0 top-0 z-20 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/70 bg-white/72 text-slate-500 shadow-[0_8px_18px_rgba(15,23,42,0.08)] backdrop-blur-xl transition hover:text-slate-700"
+                    aria-label="플로깅 정책 안내 열기"
                   >
-                    <Info size={14} />
+                    <Info size={15} />
                   </button>
                 </div>
-                <p className="mt-2 text-[13px] font-medium leading-relaxed text-slate-500">
-                  거북이 클린업과 시민 클린업 일정을 확인하고 바로 참여할 수 있어요.
+                <p className="mt-2 max-w-[190px] text-[12px] font-bold leading-relaxed text-slate-500">
+                  플로깅 일정을 확인해보세요.
                 </p>
               </div>
-              <div className="relative flex h-[112px] w-[112px] shrink-0 items-center justify-center">
-                <div className="absolute inset-0 rounded-full bg-white/55 blur-2xl" />
-                <img src={turtleDefaultImage} alt="" className="relative h-[98px] w-[98px] object-contain drop-shadow-[0_18px_28px_rgba(15,118,110,0.18)]" />
+              <div className="pointer-events-none absolute bottom-[-18px] right-[-2px] flex h-[122px] w-[138px] items-center justify-center">
+                <div className="absolute inset-1 rounded-full bg-white/50 blur-2xl" />
+                <img src={turtleDefaultImage} alt="" className="relative h-[110px] w-[110px] object-contain drop-shadow-[0_22px_30px_rgba(15,118,110,0.20)]" />
               </div>
             </div>
           </motion.div>
@@ -547,9 +553,9 @@ export default function RaidPage() {
         <div className="px-4 pt-4">
           <div className="grid grid-cols-3 gap-2 rounded-[24px] border border-white/40 bg-white/50 p-1.5 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
             {[
-              { key: 'official' as const, label: '거북이' },
-              { key: 'user' as const, label: '여러분' },
-              { key: 'mine' as const, label: '내 클린업' },
+              { key: 'official' as const, label: '터틀 플로깅' },
+              { key: 'user' as const, label: '에코 플로깅' },
+              { key: 'mine' as const, label: '내 플로깅' },
             ].map((t) => (
               <button
                 key={t.key}
@@ -582,7 +588,7 @@ export default function RaidPage() {
                   className="w-full rounded-[22px] bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3.5 text-[13px] font-bold text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)]"
                 >
                   <Plus size={18} className="mr-1 inline -mt-0.5" />
-                  거북이 클린업 만들기
+                  터틀 플로깅 만들기
                 </motion.button>
               )}
 
@@ -634,36 +640,27 @@ export default function RaidPage() {
               )}
 
               {scheduledOfficial.length > 0 && (
-                <section className="rounded-[24px] border border-white/40 bg-white/45 px-3 py-3">
-                  <div className="mb-3 flex items-center justify-between px-1">
-                    <h3 className="inline-flex items-center rounded-full border border-slate-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-slate-700 shadow-[0_8px_18px_rgba(15,23,42,0.06)]">
-                      예정된 클린업
-                    </h3>
-                    <span className="rounded-full bg-slate-100/90 px-2.5 py-1 text-[10px] font-bold text-slate-600">
-                      {scheduledOfficial.length}개
-                    </span>
-                  </div>
-                  <div className="space-y-3">
-                    {scheduledOfficial.map((raid, i) => (
-                      <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
-                        <RaidCard
-                          raid={raid}
-                          type="OFFICIAL"
-                          isHost={raid.hostUserId === currentUserId}
-                          isApplied={appliedRaidIds.has(raid.raidId)}
-                          onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
-                          onApply={() => handleApply(raid.raidId, 'OFFICIAL')}
-                          onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
-                        />
-                      </motion.div>
-                    ))}
-                  </div>
-                </section>
+                <>
+                  <h3 className="mt-2 px-1 text-[13px] font-extrabold text-slate-900">예정된 터틀 플로깅</h3>
+                  {scheduledOfficial.map((raid, i) => (
+                    <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
+                      <RaidCard
+                        raid={raid}
+                        type="OFFICIAL"
+                        isHost={raid.hostUserId === currentUserId}
+                        isApplied={appliedRaidIds.has(raid.raidId)}
+                        onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onApply={() => handleApply(raid.raidId, 'OFFICIAL')}
+                        onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                      />
+                    </motion.div>
+                  ))}
+                </>
               )}
 
               {endedOfficial.length > 0 && (
                 <section className="mt-4 rounded-[28px] border border-white/40 bg-white/52 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
-                  <h3 className="mb-3 text-[13px] font-extrabold text-slate-900">지난 클린업</h3>
+                  <h3 className="mb-3 text-[13px] font-extrabold text-slate-900">지난 플로깅</h3>
                   <div className="space-y-2">
                     {endedOfficial.slice(0, 3).map((raid, i) => (
                       <button
@@ -682,7 +679,7 @@ export default function RaidPage() {
               )}
 
               {activeOfficial.length === 0 && delayedOfficial.length === 0 && scheduledOfficial.length === 0 && (
-                <EmptyState emoji="🐢" title="예정된 클린업이 없어요" />
+                <EmptyState imageSrc="/not_scheduled.png" />
               )}
             </motion.div>
           )}
@@ -694,7 +691,7 @@ export default function RaidPage() {
                   whileTap={{ scale: 0.97 }}
                   onClick={() => {
                     if (!isLoggedIn) {
-                      navigate(ROUTES.LOGIN)
+                      setShowCreateLoginPrompt(true)
                       return
                     }
                     navigate(ROUTES.RAID_CREATE)
@@ -702,7 +699,7 @@ export default function RaidPage() {
                   className="w-full rounded-[22px] bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 py-3.5 text-[13px] font-bold text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)]"
                 >
                   <Plus size={18} className="mr-1 inline -mt-0.5" />
-                  클린업 만들기
+                  에코 플로깅 만들기
                 </motion.button>
               </div>
 
@@ -747,7 +744,7 @@ export default function RaidPage() {
 
                 {scheduledUser.length > 0 && (
                   <>
-                    <h3 className="mt-2 px-1 text-[13px] font-extrabold text-slate-900">예정된 여러분 클린업</h3>
+                    <h3 className="mt-2 px-1 text-[13px] font-extrabold text-slate-900">예정된 에코 플로깅</h3>
                     {scheduledUser.map((raid, i) => (
                       <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
                         <RaidCard
@@ -765,7 +762,7 @@ export default function RaidPage() {
                 )}
 
                 {activeUser.length === 0 && delayedUser.length === 0 && scheduledUser.length === 0 && (
-                  <EmptyState emoji="🤝" title="여러분 클린업이 없어요" description="직접 만들어서 함께 참여를 열어보세요." />
+                  <EmptyState imageSrc="/not_scheduled.png" />
                 )}
               </div>
             </motion.div>
@@ -776,8 +773,8 @@ export default function RaidPage() {
               <div className="px-4 py-4">
                 <div className="mb-4 flex gap-2">
                   {[
-                    { key: 'OFFICIAL' as const, label: '거북이' },
-                    { key: 'CITIZEN' as const, label: '여러분' },
+                    { key: 'OFFICIAL' as const, label: '터틀 플로깅' },
+                    { key: 'CITIZEN' as const, label: '에코 플로깅' },
                   ].map((item) => {
                     const checked = mineTypeFilter[item.key]
                     return (
@@ -796,26 +793,24 @@ export default function RaidPage() {
                         }`}
                       >
                         <span
-                          className={`flex h-4.5 w-4.5 items-center justify-center rounded-[5px] border text-[10px] ${
+                          className={`h-4.5 w-4.5 rounded-[5px] border ${
                             checked
                               ? 'border-emerald-400 bg-emerald-500 text-white'
                               : 'border-slate-300 bg-white/70 text-transparent'
                           }`}
-                        >
-                          ✓
-                        </span>
+                        />
                         {item.label}
                       </button>
                     )
                   })}
                 </div>
 
-                <section className="rounded-[24px] border border-amber-100/45 bg-amber-50/18 px-3 py-3">
+                <section className="rounded-[24px] border border-white/55 bg-white/58 px-3 py-3 shadow-[0_14px_34px_rgba(15,23,42,0.06)] backdrop-blur-xl">
                   <div className="mb-3 flex items-center justify-between px-1">
-                    <h3 className="inline-flex items-center rounded-full border border-amber-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-amber-700 shadow-[0_8px_18px_rgba(245,158,11,0.08)]">
-                      참여 중 / 예정
+                    <h3 className="text-[15px] font-extrabold tracking-[-0.02em] text-slate-950">
+                      참여 중인 플로깅
                     </h3>
-                    <span className="rounded-full bg-amber-100/80 px-2.5 py-1 text-[10px] font-bold text-amber-700">
+                    <span className="text-[11px] font-extrabold text-slate-500">
                       {visibleUpcomingMyRaidCount}개
                     </span>
                   </div>
@@ -847,20 +842,18 @@ export default function RaidPage() {
                                 ? '지연됨'
                                 : `예정 · 시작까지 ${getStartCountdownLabel(raid.scheduledAt, now)}`}
                           </span>
-                          {participationStatus === 'HOST' ? (
-                            <span className="ml-auto text-[9px] font-bold text-primary-600">👑 주최자</span>
-                          ) : (
-                            <span className="ml-auto text-[9px] font-bold text-emerald-600">✓ 신청완료</span>
-                          )}
+                          <span className={`ml-auto text-[10px] font-extrabold ${participationStatus === 'HOST' ? 'text-primary-600' : 'text-emerald-600'}`}>
+                            {participationStatus === 'HOST' ? '주최자' : '신청 완료'}
+                          </span>
                         </div>
                         <p className="mb-1 text-[14px] font-extrabold text-slate-900">{raid.title}</p>
                         <p className="text-[11px] font-semibold text-slate-500">
                           <MapPin size={12} className="inline -mt-0.5" /> {raid.location} ·{' '}
-                          {raid.raidType === 'OFFICIAL' ? '거북이' : '여러분'}
+                          {raid.raidType === 'OFFICIAL' ? '터틀 플로깅' : '에코 플로깅'}
                         </p>
                         {raid.status === 'ACTIVE' && participationStatus !== 'HOST' && (
                           <div className="mt-2.5 rounded-2xl bg-amber-50/90 px-3 py-2 text-[11px] font-bold text-amber-700">
-                            현장에서 QR을 찍어야 인증 완료돼요 📷
+                            현장에서 QR을 찍으면 참여가 인증돼요.
                           </div>
                         )}
                         {raid.status === 'ACTIVE' && participationStatus === 'HOST' && (
@@ -886,8 +879,8 @@ export default function RaidPage() {
                         {participationStatus === 'HOST' && raid.status === 'SCHEDULED' && (
                           <div className="mt-2 rounded-2xl bg-primary-50/80 px-3 py-2 text-[11px] font-bold text-primary-600">
                             {canCancelBeforeStart(raid, now)
-                              ? `내가 만든 클린업이에요. 시작 ${CANCEL_CUTOFF_HOURS}시간 전까지 취소할 수 있어요.`
-                              : `내가 만든 클린업이에요. 이제 취소할 수 없고, 시작 ${HOST_START_WINDOW_MINUTES}분 전부터 시작할 수 있어요.`}
+                              ? `내가 만든 플로깅입니다. 시작 ${CANCEL_CUTOFF_HOURS}시간 전까지 취소할 수 있어요.`
+                              : `내가 만든 플로깅입니다. 시작 ${HOST_START_WINDOW_MINUTES}분 전부터 시작할 수 있어요.`}
                           </div>
                         )}
                       </motion.div>
@@ -908,16 +901,14 @@ export default function RaidPage() {
                         >
                           <div className="mb-1.5 flex items-center gap-2">
                             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">지연됨</span>
-                            {participationStatus === 'HOST' ? (
-                              <span className="ml-auto text-[9px] font-bold text-primary-600">👑 주최자</span>
-                            ) : (
-                              <span className="ml-auto text-[9px] font-bold text-emerald-600">✓ 신청완료</span>
-                            )}
+                            <span className={`ml-auto text-[10px] font-extrabold ${participationStatus === 'HOST' ? 'text-primary-600' : 'text-emerald-600'}`}>
+                              {participationStatus === 'HOST' ? '주최자' : '신청 완료'}
+                            </span>
                           </div>
                           <p className="mb-1 text-[14px] font-extrabold text-slate-900">{raid.title}</p>
                           <p className="text-[11px] font-semibold text-slate-500">
                             <MapPin size={12} className="inline -mt-0.5" /> {raid.location} ·{' '}
-                            {raid.raidType === 'OFFICIAL' ? '거북이' : '여러분'}
+                            {raid.raidType === 'OFFICIAL' ? '터틀 플로깅' : '에코 플로깅'}
                           </p>
                         </motion.div>
                       ))}
@@ -936,16 +927,14 @@ export default function RaidPage() {
                             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
                               예정 · 시작까지 {getStartCountdownLabel(raid.scheduledAt, now)}
                             </span>
-                            {participationStatus === 'HOST' ? (
-                              <span className="ml-auto text-[9px] font-bold text-primary-600">👑 주최자</span>
-                            ) : (
-                              <span className="ml-auto text-[9px] font-bold text-emerald-600">✓ 신청완료</span>
-                            )}
+                            <span className={`ml-auto text-[10px] font-extrabold ${participationStatus === 'HOST' ? 'text-primary-600' : 'text-emerald-600'}`}>
+                              {participationStatus === 'HOST' ? '주최자' : '신청 완료'}
+                            </span>
                           </div>
                           <p className="mb-1 text-[14px] font-extrabold text-slate-900">{raid.title}</p>
                           <p className="text-[11px] font-semibold text-slate-500">
                             <MapPin size={12} className="inline -mt-0.5" /> {raid.location} ·{' '}
-                            {raid.raidType === 'OFFICIAL' ? '거북이' : '여러분'}
+                            {raid.raidType === 'OFFICIAL' ? '터틀 플로깅' : '에코 플로깅'}
                           </p>
                           {participationStatus === 'APPLIED' && canCancelBeforeStart(raid, now) && (
                             <div className="mt-2.5 flex justify-end" onClick={(e) => e.stopPropagation()}>
@@ -965,29 +954,33 @@ export default function RaidPage() {
                           {participationStatus === 'HOST' && (
                             <div className="mt-2 rounded-2xl bg-primary-50/80 px-3 py-2 text-[11px] font-bold text-primary-600">
                               {canCancelBeforeStart(raid, now)
-                                ? `내가 만든 클린업이에요. 시작 ${CANCEL_CUTOFF_HOURS}시간 전까지 취소할 수 있어요.`
-                                : `내가 만든 클린업이에요. 이제 취소할 수 없고, 시작 ${HOST_START_WINDOW_MINUTES}분 전부터 시작할 수 있어요.`}
+                                ? `내가 만든 플로깅입니다. 시작 ${CANCEL_CUTOFF_HOURS}시간 전까지 취소할 수 있어요.`
+                                : `내가 만든 플로깅입니다. 시작 ${HOST_START_WINDOW_MINUTES}분 전부터 시작할 수 있어요.`}
                             </div>
                           )}
                         </motion.div>
                       ))}
                     </>
                   ) : (
-                    <EmptyState emoji="🗓️" title="예정된 클린업이 없어요" />
+                    <EmptyState imageSrc="/not_scheduled.png" />
                   )}
                 </section>
 
-                <section className="mt-6 rounded-[24px] border border-emerald-100/45 bg-emerald-50/18 px-3 py-3">
+                <section className="mt-6 rounded-[24px] border border-white/55 bg-white/58 px-3 py-3 shadow-[0_14px_34px_rgba(15,23,42,0.06)] backdrop-blur-xl">
                   <div className="mb-3 flex items-center justify-between px-1">
-                    <h3 className="inline-flex items-center rounded-full border border-emerald-200/70 bg-white/72 px-3 py-1 text-[12px] font-extrabold text-emerald-700 shadow-[0_8px_18px_rgba(16,185,129,0.08)]">
+                    <h3 className="text-[15px] font-extrabold tracking-[-0.02em] text-slate-950">
                       참여 완료
                     </h3>
-                    <span className="rounded-full bg-emerald-100/80 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
-                      {completedMyRaids.length}개
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`${ROUTES.RECORD_LIST}?tab=user&mine=1`)}
+                      className="text-[11px] font-extrabold text-emerald-700"
+                    >
+                      전체 보기 -&gt;
+                    </button>
                   </div>
                   {completedMyRaids.length > 0 ? (
-                    completedMyRaids.map(({ raid, earnedPoints, rewardDescription, participationStatus }, i) => (
+                    completedMyRaids.slice(0, 3).map(({ raid, earnedPoints, rewardDescription, participationStatus }, i) => (
                       <motion.div
                         key={raid.raidId}
                         variants={fadeIn}
@@ -999,10 +992,10 @@ export default function RaidPage() {
                       >
                         <div className="mb-1.5 flex items-center gap-2">
                           <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
-                            완료 ✓
+                            완료
                           </span>
                           <span className="ml-auto text-[9px] font-semibold text-slate-400">
-                            {formatDate(raid.scheduledAt)} · {raid.raidType === 'OFFICIAL' ? '거북이' : '여러분'}
+                            {formatDate(raid.scheduledAt)} · {raid.raidType === 'OFFICIAL' ? '터틀 플로깅' : '에코 플로깅'}
                           </span>
                         </div>
                         <p className="mb-1 text-[14px] font-extrabold text-slate-900">{raid.title}</p>
@@ -1020,7 +1013,7 @@ export default function RaidPage() {
                       </motion.div>
                     ))
                   ) : (
-                    <EmptyState emoji="🌊" title="완료된 클린업이 없어요" />
+                    <EmptyState imageSrc="/not_completed.png" />
                   )}
                 </section>
               </div>
@@ -1044,6 +1037,11 @@ export default function RaidPage() {
       />
 
       <CleanupPolicySheet open={showPolicySheet} onClose={() => setShowPolicySheet(false)} />
+      <LoginPromptSheet
+        isOpen={showCreateLoginPrompt}
+        onClose={() => setShowCreateLoginPrompt(false)}
+        context="create"
+      />
 
       <QrScannerSheet
         open={!!scanTarget}
