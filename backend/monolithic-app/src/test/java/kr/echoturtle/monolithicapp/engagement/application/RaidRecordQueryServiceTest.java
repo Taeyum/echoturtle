@@ -15,6 +15,10 @@ import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse;
 import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
+import kr.echoturtle.monolithicapp.engagement.application.port.RecordPhotoQueryPort;
+import kr.echoturtle.monolithicapp.engagement.application.port.RecordPhotoQueryPort.RecordTrashPhotoPage;
+import kr.echoturtle.monolithicapp.engagement.application.port.RecordPhotoQueryPort.RecordTrashPhotoView;
+import kr.echoturtle.monolithicapp.engagement.dto.RecordTrashPhotoCursorResponse;
 import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
 import kr.echoturtle.monolithicapp.robotcollection.domain.DensityLevel;
 import kr.echoturtle.monolithicapp.robotcollection.domain.HeatmapTile;
@@ -29,9 +33,14 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 /**
@@ -63,8 +72,18 @@ class RaidRecordQueryServiceTest {
     @Mock
     private TrashDetectionRepository trashDetectionRepository;
 
+    @Mock
+    private RecordPhotoQueryPort recordPhotoQueryPort;
+
     @InjectMocks
     private RaidRecordQueryService raidRecordQueryService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUpDefaultMocks() {
+        // 기존 happy path 들이 photoCount 검증을 하지 않으므로 default lenient stub 으로 0 반환.
+        // 명시 검증이 필요한 case 는 각 test 에서 override.
+        lenient().when(recordPhotoQueryPort.count(any(UUID.class), any(TrashReportType.class))).thenReturn(0L);
+    }
 
     // ---------------------------------------------------------------------------
     // Happy Path
@@ -101,6 +120,32 @@ class RaidRecordQueryServiceTest {
             assertThat(response.summary().collectedCount()).isEqualTo(10L);
             assertThat(response.location()).isNotNull();
             assertThat(response.location().name()).isEqualTo("한강공원");
+        }
+
+        @Test
+        @DisplayName("collectionByType 의 photoCount 와 photosEndpoint 가 활성화된다")
+        void collectionByType_의_photoCount_와_photosEndpoint_가_활성화된다() {
+            // given
+            final Raid raid = officialCompletedRaidWithLocation("공식 레이드", "한강공원", 37.5, 127.0);
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
+            given(participationRepository.countByRaidIdAndStatusIn(eq(RAID_ID), org.mockito.ArgumentMatchers.anyList()))
+                    .willReturn(1L);
+            given(collectionEventRepository.sumCountByRaidId(RAID_ID)).willReturn(1L);
+            given(trashDetectionRepository.aggregateByRaidClassId(RAID_ID))
+                    .willReturn(aggregateList(detectionRow(0, "cigarette", 5L)));
+            given(heatmapRepository.findByIdRaidId(RAID_ID)).willReturn(List.of());
+            given(recordPhotoQueryPort.count(RAID_ID, TrashReportType.CIGARETTE)).willReturn(7L);
+
+            // when
+            final OfficialRecordDetailResponse response = raidRecordQueryService.findOfficialDetail(RAID_ID);
+
+            // then
+            assertThat(response.collectionByType()).hasSize(1);
+            final OfficialRecordDetailResponse.CollectionByType entry = response.collectionByType().get(0);
+            assertThat(entry.type()).isEqualTo(TrashReportType.CIGARETTE);
+            assertThat(entry.photoCount()).isEqualTo(7L);
+            assertThat(entry.photosEndpoint())
+                    .isEqualTo("/api/v1/raid-records/official/" + RAID_ID + "/trash-photos?trashType=CIGARETTE");
         }
 
         @Test
@@ -413,6 +458,90 @@ class RaidRecordQueryServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().code())
                             .isEqualTo(EngagementErrorCode.RAID_NOT_FOUND.code()));
+        }
+    }
+
+    // ---------------------------------------------------------------------------
+    // findOfficialTrashPhotos
+    // ---------------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("findOfficialTrashPhotos")
+    class FindOfficialTrashPhotos {
+
+        @Test
+        @DisplayName("정상 raid 와 trashType 으로 호출 시 port 응답을 매핑한 cursor pagination 응답을 반환한다")
+        void 정상_호출_시_cursor_pagination_응답을_반환한다() {
+            // given
+            final Raid raid = officialCompletedRaidWithLocation("공식 레이드", "한강공원", 37.5, 127.0);
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
+            final RecordTrashPhotoView view = new RecordTrashPhotoView(
+                    "link-1", "photo-1", "photos/p1.jpg", "image/jpeg",
+                    "PUBLIC", Instant.parse("2026-05-01T10:00:00Z"),
+                    Instant.parse("2026-05-01T11:00:00Z")
+            );
+            given(recordPhotoQueryPort.query(RAID_ID, TrashReportType.CIGARETTE, null, 20))
+                    .willReturn(new RecordTrashPhotoPage(List.of(view), "next-cursor", true));
+
+            // when
+            final RecordTrashPhotoCursorResponse response =
+                    raidRecordQueryService.findOfficialTrashPhotos(RAID_ID, TrashReportType.CIGARETTE, null, 20);
+
+            // then
+            assertThat(response.raidId()).isEqualTo(RAID_ID);
+            assertThat(response.trashType()).isEqualTo(TrashReportType.CIGARETTE);
+            assertThat(response.photos()).hasSize(1);
+            assertThat(response.photos().get(0).photoId()).isEqualTo("photo-1");
+            assertThat(response.photos().get(0).visibility()).isEqualTo("PUBLIC");
+            assertThat(response.hasNext()).isTrue();
+            assertThat(response.nextCursor()).isEqualTo("next-cursor");
+        }
+
+        @Test
+        @DisplayName("port 가 빈 페이지를 반환하면 photos=[] hasNext=false nextCursor=null 응답을 반환한다")
+        void port_가_빈_페이지를_반환하면_빈_응답을_반환한다() {
+            // given
+            final Raid raid = officialCompletedRaidWithLocation("공식 레이드", "한강공원", 37.5, 127.0);
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
+            given(recordPhotoQueryPort.query(RAID_ID, TrashReportType.PAPER, null, 20))
+                    .willReturn(new RecordTrashPhotoPage(List.of(), null, false));
+
+            // when
+            final RecordTrashPhotoCursorResponse response =
+                    raidRecordQueryService.findOfficialTrashPhotos(RAID_ID, TrashReportType.PAPER, null, 20);
+
+            // then
+            assertThat(response.photos()).isEmpty();
+            assertThat(response.hasNext()).isFalse();
+            assertThat(response.nextCursor()).isNull();
+        }
+
+        @Test
+        @DisplayName("존재하지 않는 raidId 는 RAID_NOT_FOUND 를 던지고 port 호출은 발생하지 않는다")
+        void 존재하지_않는_raidId_는_RAID_NOT_FOUND_를_던진다() {
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> raidRecordQueryService.findOfficialTrashPhotos(
+                    RAID_ID, TrashReportType.CIGARETTE, null, 20))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().code())
+                            .isEqualTo(EngagementErrorCode.RAID_NOT_FOUND.code()));
+        }
+
+        @Test
+        @DisplayName("raidId 가 null 이면 NullPointerException 을 던진다")
+        void raidId_가_null_이면_NullPointerException_을_던진다() {
+            assertThatThrownBy(() -> raidRecordQueryService.findOfficialTrashPhotos(
+                    null, TrashReportType.CIGARETTE, null, 20))
+                    .isInstanceOf(NullPointerException.class);
+        }
+
+        @Test
+        @DisplayName("trashType 이 null 이면 NullPointerException 을 던진다")
+        void trashType_이_null_이면_NullPointerException_을_던진다() {
+            assertThatThrownBy(() -> raidRecordQueryService.findOfficialTrashPhotos(
+                    RAID_ID, null, null, 20))
+                    .isInstanceOf(NullPointerException.class);
         }
     }
 

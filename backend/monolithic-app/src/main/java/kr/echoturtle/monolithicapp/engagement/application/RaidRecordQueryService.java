@@ -6,7 +6,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import kr.echoturtle.monolithicapp.engagement.application.port.RecordPhotoQueryPort;
+import kr.echoturtle.monolithicapp.engagement.application.port.RecordPhotoQueryPort.RecordTrashPhotoPage;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.trash.TrashReportType;
 import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
@@ -21,6 +24,7 @@ import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.L
 import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.Summary;
 import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.UncollectedMetric;
 import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.UncollectedStatus;
+import kr.echoturtle.monolithicapp.engagement.dto.RecordTrashPhotoCursorResponse;
 import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
@@ -31,14 +35,15 @@ import kr.echoturtle.monolithicapp.robotcollection.infrastructure.persistence.Co
 import kr.echoturtle.monolithicapp.robotcollection.infrastructure.persistence.HeatmapRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 완료된 official 레이드의 상세 read 응답을 조립한다.
  *
- * <p>raid 기본 정보, 참여자·수거 통계, 종류별 detection 수량, 공식 heatmap tile 을 단일 read transaction 으로 묶어 반환한다.
- * Phase 1 에서는 종류별 사진 metadata 가 아직 없으므로 collectionByType 의 photoCount=0, photosEndpoint=null 로 고정한다.
+ * <p>raid 기본 정보, 참여자·수거 통계, 종류별 detection 수량, 공식 heatmap tile,
+ * 종류별 사진 cursor pagination 을 단일 read service 로 제공한다.
  *
  * @since 2026-05-08
  */
@@ -47,6 +52,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true, timeout = 5)
 public class RaidRecordQueryService {
+
+    private static final String PHOTOS_ENDPOINT_PREFIX = "/api/v1/raid-records/official/";
+    private static final String PHOTOS_ENDPOINT_SUFFIX = "/trash-photos?trashType=";
 
     private static final List<ParticipationStatus> ACTIVE_PARTICIPATION_STATUSES = List.of(
         ParticipationStatus.APPLIED,
@@ -59,13 +67,17 @@ public class RaidRecordQueryService {
     private final HeatmapRepository heatmapRepository;
     private final CollectionEventRepository collectionEventRepository;
     private final TrashDetectionRepository trashDetectionRepository;
+    private final RecordPhotoQueryPort recordPhotoQueryPort;
 
     /**
      * 완료된 official 레이드의 상세 응답을 조회한다.
      *
      * <p>raid 의 {@code scheduledAt}/{@code startAt}/{@code endAt} 은 DB 에 {@link java.time.OffsetDateTime} 으로 저장되어 있고
      * 응답 contract 는 {@link java.time.Instant} 이라 {@code OffsetDateTime#toInstant()} 로 변환한다.
-     * 이때 timezone 정보는 손실되며 절대 시각만 유지된다 — DB 저장 시 UTC 정규화를 가정하므로 정상 흐름.
+     * 이때 timezone 정보는 손실되며 절대 시각만 유지된다 — DB 저장 시 UTC 정규화를 가정하므로 정상 흐름.</p>
+     *
+     * <p>collectionByType 의 photoCount 는 {@link RecordPhotoQueryPort#count} 로,
+     * photosEndpoint 는 절대 path 로 채운다.</p>
      *
      * @param raidId 조회할 레이드 ID
      * @return raid 상세 read 응답
@@ -111,6 +123,41 @@ public class RaidRecordQueryService {
     }
 
     /**
+     * 완료된 official 레이드의 종류별 사진 cursor pagination 응답을 조회한다.
+     *
+     * <p>raid 유효성을 사전 검증한 뒤 {@link RecordPhotoQueryPort#query} 를 호출하고
+     * 결과를 {@link RecordTrashPhotoCursorResponse} 로 매핑한다.</p>
+     *
+     * @param raidId    레이드 ID
+     * @param trashType 사진 종류
+     * @param cursor    마지막 link ID (UUIDv7 String). null 이면 첫 페이지
+     * @param size      페이지 크기 (1..50)
+     * @return 종류별 사진 cursor pagination 응답
+     * @throws BusinessException 레이드 미존재 또는 official·COMPLETED 가 아닌 경우 ({@code ENG_001})
+     * @since 2026-05-09
+     */
+    public RecordTrashPhotoCursorResponse findOfficialTrashPhotos(
+            final UUID raidId,
+            final TrashReportType trashType,
+            @Nullable final String cursor,
+            final int size
+    ) {
+        Objects.requireNonNull(raidId);
+        Objects.requireNonNull(trashType);
+        this.validateOfficialCompleted(raidId);
+        final RecordTrashPhotoPage page = this.recordPhotoQueryPort.query(raidId, trashType, cursor, size);
+        final List<RecordTrashPhotoCursorResponse.TrashPhotoItem> items = page.photos().stream()
+                .map(view -> new RecordTrashPhotoCursorResponse.TrashPhotoItem(
+                        view.photoId(),
+                        view.objectKey(),
+                        view.contentType(),
+                        view.visibility(),
+                        view.uploadedAt()))
+                .toList();
+        return new RecordTrashPhotoCursorResponse(raidId, trashType, items, page.nextCursor(), page.hasNext());
+    }
+
+    /**
      * 완료된 official 레이드의 존재만을 검증한다 — 응답 조립 없이 fail-fast 검증용.
      *
      * <p>{@link #findOfficialDetail(UUID)} 와 동일한 raid 유효성 규칙을 적용하지만 응답 조립 비용을 들이지 않는다.
@@ -132,9 +179,11 @@ public class RaidRecordQueryService {
      *
      * <p>데이터 출처는 IoT {@code trash_detection} (9 종 {@link TrashClass}) 이다. {@code raid_id} 매칭 row 만 집계되며,
      * {@code detection_status='LOST'} 와 raid 미연결 detection 은 자동 제외된다. percent 분모는 응답에 포함된 detection 합계로
-     * 계산하여 전체 합이 100% 가 되도록 정규화한다 (1.0 단위 반올림).
+     * 계산하여 전체 합이 100% 가 되도록 정규화한다 (1.0 단위 반올림).</p>
      *
-     * <p>vision model 신규 class id (9 종 enum 미정의) row 는 응답에서 스킵되며 warn 로그만 남긴다 — forward-compat.
+     * <p>vision model 신규 class id (9 종 enum 미정의) row 는 응답에서 스킵되며 warn 로그만 남긴다 — forward-compat.</p>
+     *
+     * <p>photoCount 는 {@link RecordPhotoQueryPort#count} 로, photosEndpoint 는 절대 path 로 채운다.</p>
      *
      * @param raidId 조회할 레이드 ID
      * @return 종류별 detection 수량 응답 목록 (count 내림차순)
@@ -172,10 +221,14 @@ public class RaidRecordQueryService {
                 r.reportType().label(),
                 r.count(),
                 calculatePercent(r.count(), total),
-                0L,
-                null
+                this.recordPhotoQueryPort.count(raidId, r.reportType()),
+                buildPhotosEndpoint(raidId, r.reportType())
             ))
             .toList();
+    }
+
+    private static String buildPhotosEndpoint(final UUID raidId, final TrashReportType reportType) {
+        return PHOTOS_ENDPOINT_PREFIX + raidId + PHOTOS_ENDPOINT_SUFFIX + reportType.name();
     }
 
     private record ResolvedRow(TrashReportType reportType, long count) {}

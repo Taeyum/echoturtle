@@ -1,8 +1,9 @@
 package kr.echoturtle.monolithicapp.engagement.api;
 
-import jakarta.servlet.http.HttpServletRequest;
-import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
+import kr.echoturtle.monolithicapp.common.trash.TrashReportType;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
 import kr.echoturtle.monolithicapp.engagement.application.RaidRecordQueryService;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
@@ -10,14 +11,15 @@ import kr.echoturtle.monolithicapp.engagement.dto.CitizenRecordDetailResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.RaidResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.RecordTrashPhotoCursorResponse;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -29,18 +31,14 @@ import java.util.UUID;
  *
  * @since 2026-04-23
  */
+@Validated
 @RestController
 @RequestMapping("/api/v1/raid-records")
 @RequiredArgsConstructor
 public class RaidRecordController {
 
-    private static final String RECORD_PHOTO_NOT_IMPLEMENTED_CODE = "RECORD_PHOTO_NOT_IMPLEMENTED";
-    private static final String RECORD_PHOTO_NOT_IMPLEMENTED_MESSAGE =
-        "종류별 사진 endpoint 는 다음 단계에서 구현 예정입니다";
-
     private final RaidLifecycleService raidLifecycleService;
     private final RaidRecordQueryService raidRecordQueryService;
-    private final ProblemDetailFactory problemDetailFactory;
 
     /**
      * 완료된 공식 레이드 기록 목록을 페이지 조회한다.
@@ -84,13 +82,13 @@ public class RaidRecordController {
     /**
      * 완료된 공식 레이드의 상세 read 응답을 조회한다.
      *
-     * <p>raid 기본 정보, 참여자·수거 통계, 종류별 수거 수량, 공식 heatmap, 종류별 사진 endpoint hint 를 단일 contract 로 반환한다.
-     * Phase 1 에서는 종류별 사진 metadata 가 아직 없으므로 collectionByType 의 photoCount=0, photosEndpoint=null 로 반환한다.
+     * <p>raid 기본 정보, 참여자·수거 통계, 종류별 수거 수량, 공식 heatmap,
+     * 종류별 사진 photoCount·photosEndpoint 를 단일 contract 로 반환한다.</p>
      *
      * @param raidId 레이드 ID
      * @return 공식 레이드 상세 read 응답
      * @throws BusinessException 레이드 미존재 또는 official·COMPLETED 가 아닌 경우 ({@code ENG_001})
-     * @since 2026-05-08
+     * @since 2026-04-23
      */
     @GetMapping("/official/{raidId}")
     public OfficialRecordDetailResponse officialRecordDetail(@PathVariable final UUID raidId) {
@@ -98,29 +96,27 @@ public class RaidRecordController {
     }
 
     /**
-     * 종류별 사진 endpoint 의 Phase 1 stub — raid 유효성 선행 검증 후 501 Not Implemented {@link ProblemDetail} 을 반환한다.
+     * 완료된 공식 레이드의 종류별 사진 cursor pagination 응답을 조회한다.
      *
-     * <p>raid 가 존재하지 않거나 official·COMPLETED 가 아닌 경우 {@code RAID_NOT_FOUND(ENG_001)} 을 우선 반환하여
-     * frontend 가 contract 위반 호출과 단순 미구현 차이를 빠르게 인지하도록 한다.
+     * <p>trashType 은 필수이며, size 는 1..50 범위를 초과하면 400 을 반환한다.
+     * cursor 가 없으면 첫 페이지를, cursor 가 있으면 해당 cursor 미만의 다음 페이지를 반환한다.
+     * visibility 는 응답에 포함되며, frontend 가 자물쇠 아이콘 표시에 사용한다.</p>
      *
-     * @param raidId 레이드 ID
-     * @param request 현재 HTTP 요청 (instance URI 추적용)
-     * @return 501 Not Implemented {@link ProblemDetail} 본문 (raid 유효성 통과 시)
+     * @param raidId    레이드 ID
+     * @param trashType 사진 쓰레기 종류 (필수)
+     * @param size      페이지 크기 (기본 20, 1..50)
+     * @param cursor    다음 페이지 시작 cursor (없으면 첫 페이지)
+     * @return 종류별 사진 cursor pagination 응답
      * @throws BusinessException 레이드 미존재 또는 official·COMPLETED 가 아닌 경우 ({@code ENG_001})
-     * @since 2026-05-08
+     * @since 2026-05-09
      */
     @GetMapping("/official/{raidId}/trash-photos")
-    public ResponseEntity<ProblemDetail> officialRecordTrashPhotos(
-        @PathVariable final UUID raidId,
-        final HttpServletRequest request
+    public RecordTrashPhotoCursorResponse officialRecordTrashPhotos(
+            @PathVariable final UUID raidId,
+            @RequestParam final TrashReportType trashType,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(50) final int size,
+            @RequestParam(required = false) @Nullable final String cursor
     ) {
-        this.raidRecordQueryService.validateOfficialCompleted(raidId);
-        final ProblemDetail problem = this.problemDetailFactory.of(
-            HttpStatus.NOT_IMPLEMENTED,
-            RECORD_PHOTO_NOT_IMPLEMENTED_CODE,
-            RECORD_PHOTO_NOT_IMPLEMENTED_MESSAGE,
-            request
-        );
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).body(problem);
+        return this.raidRecordQueryService.findOfficialTrashPhotos(raidId, trashType, cursor, size);
     }
 }

@@ -23,9 +23,12 @@ import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.L
 import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.Summary;
 import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.UncollectedMetric;
 import kr.echoturtle.monolithicapp.engagement.dto.OfficialRecordDetailResponse.UncollectedStatus;
+import kr.echoturtle.monolithicapp.engagement.dto.RecordTrashPhotoCursorResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.RecordTrashPhotoCursorResponse.TrashPhotoItem;
 import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
@@ -40,7 +43,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.willDoNothing;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -112,8 +114,9 @@ class RaidRecordControllerContractTest {
                 .andExpect(jsonPath("$.heatmap.tiles[0].count").value(3))
                 .andExpect(jsonPath("$.heatmap.tiles[0].density").doesNotExist())
                 .andExpect(jsonPath("$.collectionByType[0].type").value("CIGARETTE"))
-                .andExpect(jsonPath("$.collectionByType[0].photoCount").value(0))
-                .andExpect(jsonPath("$.collectionByType[0].photosEndpoint").doesNotExist());
+                .andExpect(jsonPath("$.collectionByType[0].photoCount").value(3))
+                .andExpect(jsonPath("$.collectionByType[0].photosEndpoint")
+                        .value("/api/v1/raid-records/official/" + RAID_ID + "/trash-photos?trashType=CIGARETTE"));
     }
 
     @Test
@@ -129,28 +132,107 @@ class RaidRecordControllerContractTest {
     }
 
     @Test
-    @DisplayName("GET 종류별 사진 endpoint 는 501 Not Implemented ProblemDetail 을 반환한다")
-    void GET_종류별_사진_endpoint_는_501_Not_Implemented_ProblemDetail_을_반환한다() throws Exception {
-        // raid 유효성 선행 검증 mock — 통과 케이스
-        willDoNothing().given(this.raidRecordQueryService).validateOfficialCompleted(RAID_UUID);
+    @DisplayName("GET 종류별 사진 endpoint 는 cursor pagination 응답을 200 으로 반환한다")
+    void GET_종류별_사진_endpoint_는_cursor_pagination_응답을_200_으로_반환한다() throws Exception {
+        given(this.raidRecordQueryService.findOfficialTrashPhotos(
+                ArgumentMatchers.eq(RAID_UUID),
+                ArgumentMatchers.eq(TrashReportType.CIGARETTE),
+                ArgumentMatchers.isNull(),
+                ArgumentMatchers.eq(20)))
+                .willReturn(stubTrashPhotoPage(true, "next-cursor-id"));
 
         this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
+                        .param("trashType", "CIGARETTE")
                         .with(authentication(userAuth())))
-                .andExpect(status().isNotImplemented())
-                .andExpect(jsonPath("$.code").value("RECORD_PHOTO_NOT_IMPLEMENTED"))
-                .andExpect(jsonPath("$.status").value(501));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.raidId").value(RAID_ID))
+                .andExpect(jsonPath("$.trashType").value("CIGARETTE"))
+                .andExpect(jsonPath("$.photos").isArray())
+                .andExpect(jsonPath("$.photos[0].photoId").value("photo-1"))
+                .andExpect(jsonPath("$.photos[0].objectKey").value("photos/photo-1.jpg"))
+                .andExpect(jsonPath("$.photos[0].visibility").value("PUBLIC"))
+                .andExpect(jsonPath("$.hasNext").value(true))
+                .andExpect(jsonPath("$.nextCursor").value("next-cursor-id"));
+    }
+
+    @Test
+    @DisplayName("GET 종류별 사진 endpoint 의 빈 페이지는 photos=[] hasNext=false 로 반환한다")
+    void GET_종류별_사진_endpoint_의_빈_페이지는_photos_빈_배열_hasNext_false_로_반환한다() throws Exception {
+        given(this.raidRecordQueryService.findOfficialTrashPhotos(
+                ArgumentMatchers.eq(RAID_UUID),
+                ArgumentMatchers.eq(TrashReportType.PAPER),
+                ArgumentMatchers.isNull(),
+                ArgumentMatchers.eq(20)))
+                .willReturn(new RecordTrashPhotoCursorResponse(RAID_UUID, TrashReportType.PAPER, List.of(), null, false));
+
+        this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
+                        .param("trashType", "PAPER")
+                        .with(authentication(userAuth())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.photos.length()").value(0))
+                .andExpect(jsonPath("$.hasNext").value(false));
     }
 
     @Test
     @DisplayName("GET 종류별 사진 endpoint 에서 raid 미존재 시 ENG_001 ProblemDetail 을 반환한다")
     void GET_종류별_사진_endpoint_에서_raid_미존재_시_ENG_001_ProblemDetail_을_반환한다() throws Exception {
         willThrow(new BusinessException(EngagementErrorCode.RAID_NOT_FOUND))
-                .given(this.raidRecordQueryService).validateOfficialCompleted(RAID_UUID);
+                .given(this.raidRecordQueryService).findOfficialTrashPhotos(
+                        ArgumentMatchers.eq(RAID_UUID),
+                        ArgumentMatchers.eq(TrashReportType.CIGARETTE),
+                        ArgumentMatchers.isNull(),
+                        ArgumentMatchers.anyInt());
 
         this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
+                        .param("trashType", "CIGARETTE")
                         .with(authentication(userAuth())))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ENG_001"));
+    }
+
+    @Test
+    @DisplayName("GET 종류별 사진 endpoint 에 미지원 trashType 입력 시 400 을 반환한다")
+    void GET_종류별_사진_endpoint_에_미지원_trashType_입력_시_400_을_반환한다() throws Exception {
+        this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
+                        .param("trashType", "INVALID_TYPE")
+                        .with(authentication(userAuth())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("GET 종류별 사진 endpoint 에 size=0 입력 시 400 을 반환한다")
+    void GET_종류별_사진_endpoint_에_size_0_입력_시_400_을_반환한다() throws Exception {
+        this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
+                        .param("trashType", "CIGARETTE")
+                        .param("size", "0")
+                        .with(authentication(userAuth())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("GET 종류별 사진 endpoint 에 size=51 입력 시 400 을 반환한다")
+    void GET_종류별_사진_endpoint_에_size_51_입력_시_400_을_반환한다() throws Exception {
+        this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
+                        .param("trashType", "CIGARETTE")
+                        .param("size", "51")
+                        .with(authentication(userAuth())))
+                .andExpect(status().isBadRequest());
+    }
+
+    private static RecordTrashPhotoCursorResponse stubTrashPhotoPage(final boolean hasNext, final String nextCursor) {
+        return new RecordTrashPhotoCursorResponse(
+                RAID_UUID,
+                TrashReportType.CIGARETTE,
+                List.of(new TrashPhotoItem(
+                        "photo-1",
+                        "photos/photo-1.jpg",
+                        "image/jpeg",
+                        "PUBLIC",
+                        Instant.parse("2026-05-01T10:00:00Z")
+                )),
+                hasNext ? nextCursor : null,
+                hasNext
+        );
     }
 
     @Test
@@ -248,7 +330,9 @@ class RaidRecordControllerContractTest {
                         "15/27931/12831", 35.149, 126.9202, 3L
                 ))),
                 List.of(new CollectionByType(
-                        TrashReportType.CIGARETTE, "담배꽁초", 3L, 42.9, 0L, null
+                        TrashReportType.CIGARETTE, "담배꽁초", 3L, 42.9,
+                        3L,
+                        "/api/v1/raid-records/official/" + RAID_ID + "/trash-photos?trashType=CIGARETTE"
                 ))
         );
     }
