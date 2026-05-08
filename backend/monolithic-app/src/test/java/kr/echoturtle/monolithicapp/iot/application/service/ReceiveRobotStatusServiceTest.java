@@ -7,6 +7,7 @@ import kr.echoturtle.monolithicapp.iot.application.port.out.IotEventRawRepositor
 import kr.echoturtle.monolithicapp.iot.application.port.out.RobotStatusRepository;
 import kr.echoturtle.monolithicapp.iot.domain.RobotStatus;
 import kr.echoturtle.monolithicapp.iot.domain.vo.RobotState;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -17,6 +18,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -24,6 +27,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,7 +35,7 @@ import static org.mockito.Mockito.when;
 /**
  * ReceiveRobotStatusService 단위 테스트.
  *
- * <p>정상 status / LWT-DISCONNECTED statusOrderedAt 분기 / recorded 이벤트 발행을 검증한다.</p>
+ * <p>정상 status / LWT-DISCONNECTED statusOrderedAt 분기 / commit 후 recorded 이벤트 발행을 검증한다.</p>
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ReceiveRobotStatusService")
@@ -58,6 +62,18 @@ class ReceiveRobotStatusServiceTest {
     @BeforeEach
     void setUp() {
         when(this.uuidV7Generator.next()).thenReturn(FIXED_UUID);
+        TransactionSynchronizationManager.initSynchronization();
+    }
+
+    @AfterEach
+    void tearDown() {
+        TransactionSynchronizationManager.clearSynchronization();
+    }
+
+    /** afterCommit 콜백을 수동 실행한다. */
+    private void triggerAfterCommit() {
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(TransactionSynchronization::afterCommit);
     }
 
     @Nested
@@ -84,8 +100,8 @@ class ReceiveRobotStatusServiceTest {
         }
 
         @Test
-        @DisplayName("정상 status 수신 후 RobotStatusRecordedEvent 를 발행한다")
-        void handle_normalStatus_publishesRecordedEvent() {
+        @DisplayName("정상 status 수신 후 afterCommit 에서 RobotStatusRecordedEvent 를 발행한다")
+        void handle_normalStatus_publishesRecordedEventOnAfterCommit() {
             // given
             final OffsetDateTime observedAt = OffsetDateTime.now().minusSeconds(1);
             final RobotStatusPayload payload = new RobotStatusPayload("robot-001", "MOVING", 70, observedAt);
@@ -94,6 +110,7 @@ class ReceiveRobotStatusServiceTest {
 
             // when
             sut.handle(DEVICE_ID, payload);
+            triggerAfterCommit();
 
             // then
             verify(eventPublisher, times(1)).publishEvent(captor.capture());
@@ -139,6 +156,7 @@ class ReceiveRobotStatusServiceTest {
 
             // when
             sut.handle(DEVICE_ID, payload);
+            triggerAfterCommit();
 
             // then
             verify(eventPublisher).publishEvent(eventCaptor.capture());
@@ -167,12 +185,25 @@ class ReceiveRobotStatusServiceTest {
     }
 
     @Nested
-    @DisplayName("Negative Test")
+    @DisplayName("Negative Test — rollback 시 이벤트 미발행 / best-effort")
     class NegativeTest {
 
         @Test
-        @DisplayName("MongoDB 저장 실패 시에도 PG UPSERT 와 recorded 이벤트 발행은 수행된다 (best-effort)")
-        void handle_mongoFails_stillUpsertsDomainAndPublishesEvent() {
+        @DisplayName("afterCommit 을 실행하지 않으면 recorded 이벤트가 발행되지 않는다 (rollback 시뮬레이션)")
+        void handle_withoutAfterCommit_noEventPublished() {
+            // given
+            final RobotStatusPayload payload = new RobotStatusPayload("robot-001", "IDLE", 90, OffsetDateTime.now());
+
+            // when — afterCommit 미실행 (rollback 시나리오)
+            sut.handle(DEVICE_ID, payload);
+
+            // then
+            verify(eventPublisher, never()).publishEvent(any(RobotStatusRecordedEvent.class));
+        }
+
+        @Test
+        @DisplayName("MongoDB 저장 실패 시에도 PG UPSERT 와 afterCommit 이벤트 등록은 수행된다 (best-effort)")
+        void handle_mongoFails_stillUpsertsDomainAndRegistersSynchronization() {
             // given
             final RobotStatusPayload payload = new RobotStatusPayload("robot-001", "IDLE", 90, OffsetDateTime.now());
             doThrow(new RuntimeException("Mongo connection failed")).when(iotEventRawRepository).save(any());
@@ -182,7 +213,7 @@ class ReceiveRobotStatusServiceTest {
 
             // then
             verify(robotStatusRepository, times(1)).upsert(any());
-            verify(eventPublisher, times(1)).publishEvent(any(RobotStatusRecordedEvent.class));
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).isNotEmpty();
         }
     }
 }

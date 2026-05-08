@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -24,7 +25,7 @@ import static org.mockito.Mockito.when;
 /**
  * {@link RobotCommandAckRepositoryAdapter} dedup 단위 테스트.
  *
- * <p>{@code command_id} 기반 idempotent insert 가 올바르게 동작하는지 검증한다.</p>
+ * <p>{@code command_id} 기반 idempotent insert 의 boolean 반환값으로 dedup 여부를 판정하는지 검증한다.</p>
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RobotCommandAckRepositoryAdapter dedup")
@@ -54,12 +55,12 @@ class RobotCommandAckRepositoryStaleGuardTest {
     }
 
     @Nested
-    @DisplayName("Happy Path")
+    @DisplayName("Happy Path — 신규 commandId")
     class HappyPath {
 
         @Test
-        @DisplayName("신규 commandId 수신 시 insert 를 1회 호출한다")
-        void save_newCommandId_callsInsertOnce() {
+        @DisplayName("신규 commandId 수신 시 insert 를 1회 호출하고 true 를 반환한다")
+        void saveIfAbsent_newCommandId_returnsTrueAndCallsInsertOnce() {
             // given
             when(uuidV7Generator.next()).thenReturn(FIXED_ID);
             when(jpaRepository.insertIgnoreDuplicate(
@@ -67,9 +68,10 @@ class RobotCommandAckRepositoryStaleGuardTest {
             )).thenReturn(1);
 
             // when
-            sut.save(buildAck(COMMAND_ID, "ACK"));
+            final boolean result = sut.saveIfAbsent(buildAck(COMMAND_ID, "ACK"));
 
             // then
+            assertThat(result).isTrue();
             verify(jpaRepository, times(1)).insertIgnoreDuplicate(
                     eq(FIXED_ID),
                     eq(UUID.fromString(COMMAND_ID)),
@@ -83,8 +85,8 @@ class RobotCommandAckRepositoryStaleGuardTest {
         }
 
         @Test
-        @DisplayName("result 가 NACK 인 경우에도 정상 insert 를 호출한다")
-        void save_nackResult_callsInsert() {
+        @DisplayName("result 가 NACK 인 경우에도 정상 insert 를 호출하고 true 를 반환한다")
+        void saveIfAbsent_nackResult_returnsTrueAndCallsInsert() {
             // given
             when(uuidV7Generator.next()).thenReturn(FIXED_ID);
             when(jpaRepository.insertIgnoreDuplicate(
@@ -92,9 +94,10 @@ class RobotCommandAckRepositoryStaleGuardTest {
             )).thenReturn(1);
 
             // when
-            sut.save(buildAck(COMMAND_ID, "NACK"));
+            final boolean result = sut.saveIfAbsent(buildAck(COMMAND_ID, "NACK"));
 
             // then
+            assertThat(result).isTrue();
             verify(jpaRepository, times(1)).insertIgnoreDuplicate(
                     any(), any(), any(), any(), eq("NACK"), any(), any(), any()
             );
@@ -106,8 +109,8 @@ class RobotCommandAckRepositoryStaleGuardTest {
     class DedupCase {
 
         @Test
-        @DisplayName("중복 commandId 수신 시 insert 는 호출되지만 DB 에서 0 을 반환한다")
-        void save_duplicateCommandId_insertReturnsZero() {
+        @DisplayName("중복 commandId 수신 시 insert 는 호출되지만 false 를 반환한다")
+        void saveIfAbsent_duplicateCommandId_returnsFalse() {
             // given
             when(uuidV7Generator.next()).thenReturn(FIXED_ID);
             when(jpaRepository.insertIgnoreDuplicate(
@@ -115,9 +118,10 @@ class RobotCommandAckRepositoryStaleGuardTest {
             )).thenReturn(0);
 
             // when
-            sut.save(buildAck(COMMAND_ID, "ACK"));
+            final boolean result = sut.saveIfAbsent(buildAck(COMMAND_ID, "ACK"));
 
-            // then — insert 는 호출됐지만 반환값 0 (dedup)
+            // then
+            assertThat(result).isFalse();
             verify(jpaRepository, times(1)).insertIgnoreDuplicate(
                     any(), eq(UUID.fromString(COMMAND_ID)), any(), any(), any(), any(), any(), any()
             );
@@ -129,8 +133,8 @@ class RobotCommandAckRepositoryStaleGuardTest {
     class NegativeTest {
 
         @Test
-        @DisplayName("reason 이 null 이 아닌 경우 그대로 전달한다")
-        void save_withReason_passesReasonToRepository() {
+        @DisplayName("reason 이 null 이 아닌 경우 그대로 전달하고 true 를 반환한다")
+        void saveIfAbsent_withReason_passesReasonToRepositoryAndReturnsTrue() {
             // given
             when(uuidV7Generator.next()).thenReturn(FIXED_ID);
             final CommandAck ackWithReason = new CommandAck(
@@ -140,9 +144,10 @@ class RobotCommandAckRepositoryStaleGuardTest {
             )).thenReturn(1);
 
             // when
-            sut.save(ackWithReason);
+            final boolean result = sut.saveIfAbsent(ackWithReason);
 
             // then
+            assertThat(result).isTrue();
             verify(jpaRepository, times(1)).insertIgnoreDuplicate(
                     any(), any(), any(), any(), eq("TIMEOUT"), eq("network timeout"), any(), any()
             );

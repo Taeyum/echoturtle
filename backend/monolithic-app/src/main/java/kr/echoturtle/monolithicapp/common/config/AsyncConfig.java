@@ -1,9 +1,12 @@
 package kr.echoturtle.monolithicapp.common.config;
 
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.AsyncConfigurer;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
+import java.lang.reflect.Method;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
 
@@ -28,13 +31,14 @@ import java.util.concurrent.ThreadPoolExecutor;
  *
  * @since 2026-04-23
  */
+@Slf4j
 @Configuration
 public class AsyncConfig implements AsyncConfigurer {
 
     private static final int CORE_POOL_SIZE = 4;
     private static final int MAX_POOL_SIZE = 16;
     private static final int QUEUE_CAPACITY = 200;
-    private static final String THREAD_NAME_PREFIX = "settlement-";
+    private static final String THREAD_NAME_PREFIX = "async-worker-";
 
     /**
      * 비동기 처리에 사용할 {@link ThreadPoolTaskExecutor}를 생성하여 반환한다.
@@ -55,5 +59,40 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.initialize();
         return executor;
+    }
+
+    /**
+     * {@code @Async} 메서드에서 발생한 미처리 예외를 처리하는 핸들러를 반환한다.
+     *
+     * <p>별도 스레드에서 실행되는 {@code @Async} 메서드는 호출자 스레드로 예외가 전파되지 않는다.
+     * 핸들러가 없으면 {@code DataAccessException} 등의 DB 오류가 완전히 무시된다.
+     * 본 핸들러는 발생한 예외를 ERROR 레벨로 기록하여 모니터링 시스템이 감지할 수 있도록 한다.</p>
+     *
+     * @return 비동기 미처리 예외 핸들러
+     * @since 2026-05-08
+     */
+    @Override
+    public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
+        return new LoggingAsyncUncaughtExceptionHandler();
+    }
+
+    /**
+     * {@code @Async} 메서드의 미처리 예외를 ERROR 레벨로 기록하는 핸들러.
+     *
+     * @since 2026-05-08
+     */
+    static class LoggingAsyncUncaughtExceptionHandler implements AsyncUncaughtExceptionHandler {
+
+        /**
+         * 비동기 메서드 실행 중 발생한 예외를 ERROR 레벨로 기록한다.
+         *
+         * @param throwable 발생한 예외
+         * @param method    예외가 발생한 메서드
+         * @param params    메서드 파라미터 값 목록
+         */
+        @Override
+        public void handleUncaughtException(final Throwable throwable, final Method method, final Object... params) {
+            log.error("[Async] 비동기 메서드 예외 발생: method={}, params={}", method.getName(), params, throwable);
+        }
     }
 }

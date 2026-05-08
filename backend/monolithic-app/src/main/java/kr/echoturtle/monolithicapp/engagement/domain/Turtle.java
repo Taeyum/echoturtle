@@ -19,8 +19,9 @@ import java.util.UUID;
  * 사용자별 거북이 통계 엔티티.
  *
  * <p>{@code engagement_turtle} 테이블에 매핑된다. PK는 {@code user_id}.</p>
- * <p>{@code @Version}으로 동시 업데이트 충돌을 Optimistic Lock으로 방어한다.
- * 충돌 시 호출자에서 {@code @Retryable(OptimisticLockingFailureException.class, maxAttempts = 3)} 처리.</p>
+ * <p>{@code @Version}으로 동시 업데이트 충돌을 이중 보호한다.
+ * 경험치 적립 시 {@code TurtleRepository#findByIdForUpdate}의 Pessimistic Lock 이 선행하므로
+ * Optimistic Lock 충돌은 드물게만 발생한다.</p>
  *
  * @since 2026-04-23
  */

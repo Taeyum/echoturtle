@@ -11,10 +11,14 @@ import org.springframework.stereotype.Component;
 
 import java.text.ParseException;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 /**
  * RS256 JWT 서명/만료/issuer 검증기.
+ *
+ * <p>토큰 헤더의 {@code kid}로 {@link RSASSAVerifier}를 선택하여 검증한다.
+ * JWKS 엔드포인트에 등록된 모든 키를 검증에 사용하므로 key rotation overlap window를 지원한다.</p>
  *
  * <p>설계 근거: docs/03_security.md §2.2 / API spec AUTH_006/007/008/010/012/013</p>
  *
@@ -24,7 +28,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class JwtTokenValidator {
 
-    private final RSASSAVerifier verifier;
+    private final Map<String, RSASSAVerifier> verifiers;
     private final JwtKeyProperties props;
 
     /**
@@ -80,7 +84,19 @@ public class JwtTokenValidator {
     private SignedJWT parseAndVerify(final String token, final boolean isRefresh) {
         try {
             final SignedJWT jwt = SignedJWT.parse(token);
-            if (!jwt.verify(this.verifier)) {
+            final String kid = jwt.getHeader().getKeyID();
+            if (kid == null || kid.isBlank()) {
+                throw new BusinessException(isRefresh
+                        ? AuthErrorCode.REFRESH_TOKEN_SIGNATURE
+                        : AuthErrorCode.ACCESS_TOKEN_SIGNATURE, "kid 헤더 누락");
+            }
+            final RSASSAVerifier verifier = this.verifiers.get(kid);
+            if (verifier == null) {
+                throw new BusinessException(isRefresh
+                        ? AuthErrorCode.REFRESH_TOKEN_SIGNATURE
+                        : AuthErrorCode.ACCESS_TOKEN_SIGNATURE, "알 수 없는 kid: " + kid);
+            }
+            if (!jwt.verify(verifier)) {
                 throw new BusinessException(isRefresh
                         ? AuthErrorCode.REFRESH_TOKEN_SIGNATURE
                         : AuthErrorCode.ACCESS_TOKEN_SIGNATURE);

@@ -17,10 +17,11 @@ import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.RaidResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.UpdateRaidRequest;
 import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
+import kr.echoturtle.monolithicapp.engagement.event.RaidActivatedEvent;
+import kr.echoturtle.monolithicapp.engagement.event.RaidCancelledEvent;
 import kr.echoturtle.monolithicapp.engagement.event.RaidCompletedEvent;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
-import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import kr.echoturtle.monolithicapp.user.application.UserService;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
@@ -43,9 +44,11 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * 레이드 라이프사이클 서비스 — 생성/수정/취소/완료 및 상태 전이를 담당한다.
+ * 레이드 라이프사이클 서비스 — 생성/수정/취소/활성화/완료 및 상태 전이를 담당한다.
  *
- * <p>{@link RaidCompletedEvent}는 {@code AFTER_COMMIT} 단계에서 {@code RewardSettlementListener}를 트리거한다.</p>
+ * <p>알림 발행은 ADR-986 패턴에 따라 AFTER_COMMIT 이벤트({@link RaidActivatedEvent},
+ * {@link RaidCancelledEvent}, {@link RaidCompletedEvent})로 분리한다.
+ * 알림 실패가 상태 전이 트랜잭션을 롤백시키지 않는다.</p>
  *
  * <p>페이지 목록 조회 시 참여자 수를 단건 반복 조회하던 N+1 문제를 배치 조회로 전환하였다.
  * {@link ParticipationRepository#countGroupByRaidId}를 통해 페이지 내 모든 레이드의 참여자 수를
@@ -66,7 +69,6 @@ public class RaidLifecycleService {
     private final ParticipationRepository participationRepository;
     private final UuidV7Generator uuidV7Generator;
     private final ApplicationEventPublisher events;
-    private final NotificationProducerPort notificationProducerPort;
     private final UserService userService;
     private final UserNicknameLookupPort userNicknameLookupPort;
     private final QrTokenHasher qrTokenHasher;
@@ -210,7 +212,6 @@ public class RaidLifecycleService {
      *                            QR 세션 없음(ENG_016)
      * @since 2026-04-30
      */
-    @Transactional
     public HostQrSessionMetaResponse getHostQrSession(final UUID raidId, final RaidActor actor) {
         Objects.requireNonNull(raidId, "raidId must not be null");
         Objects.requireNonNull(actor, "actor must not be null");
@@ -358,17 +359,14 @@ public class RaidLifecycleService {
                 raidId,
                 List.of(ParticipationStatus.APPLIED)
         );
-        int notifiedParticipants = 0;
-        for (final Participation participation : appliedParticipants) {
-            if (participation.getActorStateAtCreation() != ActorState.REGISTERED) {
-                continue;
-            }
-            this.notificationProducerPort.createRaidStart(raidId, participation.getUserId());
-            notifiedParticipants++;
-        }
+        final List<UUID> registeredUserIds = appliedParticipants.stream()
+                .filter(p -> p.getActorStateAtCreation() == ActorState.REGISTERED)
+                .map(Participation::getUserId)
+                .toList();
+        this.events.publishEvent(new RaidActivatedEvent(raidId, now, registeredUserIds));
 
-        log.info("raid activated and start notifications created: raidId={}, actorId={}, notifiedParticipants={}",
-                raidId, actor.userId(), notifiedParticipants);
+        log.info("raid activated: raidId={}, actorId={}, notificationTargets={}",
+                raidId, actor.userId(), registeredUserIds.size());
         return this.toHostQrSessionResponse(raid, rawToken);
     }
 
@@ -432,10 +430,11 @@ public class RaidLifecycleService {
                 raidId,
                 List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED)
         );
-        for (final Participation participation : participantsToNotify) {
-            this.notificationProducerPort.createRaidCancelled(raidId, participation.getUserId());
-        }
-        log.info("레이드 취소 — raidId={}, actorId={}", raidId, actor.userId());
+        final List<UUID> participantUserIds = participantsToNotify.stream()
+                .map(Participation::getUserId)
+                .toList();
+        this.events.publishEvent(new RaidCancelledEvent(raidId, now, participantUserIds));
+        log.info("레이드 취소 — raidId={}, actorId={}, notificationTargets={}", raidId, actor.userId(), participantUserIds.size());
     }
 
     /**

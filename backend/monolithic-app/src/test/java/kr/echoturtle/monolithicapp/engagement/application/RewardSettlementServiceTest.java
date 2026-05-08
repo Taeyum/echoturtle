@@ -38,7 +38,7 @@ class RewardSettlementServiceTest {
     private RewardSettlementService rewardSettlementService;
 
     @Test
-    @DisplayName("레이드 종료 후 VERIFIED 인원 수를 기준으로 주최자 보너스를 평가한다")
+    @DisplayName("레이드 완료 이벤트 수신 시 VERIFIED 인원 수를 기준으로 주최자 보너스를 평가한다")
     void onRaidCompleted_awardsHostBonusWithVerifiedCount() {
         final UUID raidId = UUID.randomUUID();
         final Raid raid = Raid.builder()

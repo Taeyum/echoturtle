@@ -73,14 +73,14 @@ public record HeatmapDetailResponse(
      * @param totalCount   총 수거 개수
      * @param participants 참여자 수
      * @param tileCount    집계된 타일 수
-     * @param uncollected  미수거 타일 수
+     * @param uncollected  미수거 항목 수. 현재 미지원 — 후속 작업 시 활성화 예정. {@code null}로 반환된다
      * @since 2026-04-23
      */
     public record Stats(
             long totalCount,
             long participants,
             int tileCount,
-            long uncollected
+            Long uncollected
     ) {
     }
 

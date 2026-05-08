@@ -18,13 +18,11 @@ import kr.echoturtle.monolithicapp.engagement.event.ParticipationVerifiedEvent;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ActivityLogRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
-import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import kr.echoturtle.monolithicapp.user.application.UserService;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -56,8 +54,6 @@ public class ParticipationService {
     private final ActivityLogRepository activityLogRepository;
     private final UserService userService;
     private final ApplicationEventPublisher events;
-    private final NotificationProducerPort notificationProducerPort;
-    private final TurtleExperienceService turtleExperienceService;
     private final ParticipationCommandService participationCommandService;
     private final Clock systemClock;
     private final QrTokenHasher qrTokenHasher;
@@ -128,19 +124,6 @@ public class ParticipationService {
         this.events.publishEvent(new ParticipationVerifiedEvent(
                 participation.getId(), participation.getRaidId(), participation.getUserId(),
                 participation.getActorStateAtCreation(), verifiedAt));
-        this.notificationProducerPort.createParticipationApproved(
-                participation.getId(),
-                participation.getRaidId(),
-                participation.getUserId()
-        );
-        if (participation.getActorStateAtCreation() == ActorState.REGISTERED) {
-            this.turtleExperienceService.awardParticipationVerified(
-                    participation.getId(),
-                    participation.getRaidId(),
-                    participation.getUserId(),
-                    participation.getActorStateAtCreation()
-            );
-        }
 
         final UserResponse user = this.userService.findById(participation.getUserId());
         log.info("QR 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());
