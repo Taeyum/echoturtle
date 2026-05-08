@@ -96,7 +96,7 @@ export default function HomePage() {
             <h2 className="font-hero-title text-[31px] font-black leading-tight tracking-[-0.045em] text-gray-950 drop-shadow-[0_1px_0_rgba(255,255,255,0.45)]">
               거북이와 함께하는
               <br />
-              오늘의 클린업
+              오늘의 플로깅
             </h2>
           </div>
           <div className="relative mt-5 -translate-x-2 shrink-0 text-center">

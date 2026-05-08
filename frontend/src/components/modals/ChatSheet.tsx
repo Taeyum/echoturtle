@@ -274,7 +274,7 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
 
                 {isRaidClosed && (
                   <div className="mx-4 mb-2 rounded-xl bg-red-50 px-4 py-3 text-[12px] font-semibold text-red-500">
-                    클린업 채팅 가능 시간이 종료되었어요. 종료 후 {CHAT_GRACE_HOURS}시간까지만 대화할 수 있어요.
+                    플로깅 채팅 가능 시간이 종료되었어요. 종료 후 {CHAT_GRACE_HOURS}시간까지만 대화할 수 있어요.
                   </div>
                 )}
 

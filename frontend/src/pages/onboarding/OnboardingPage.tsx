@@ -48,7 +48,7 @@ const SLIDES = [
     tag: '',
     bg: 'from-[#d1fae5] to-[#ecfdf5]',
     accent: '#22c55e',
-    title: '클린업에 함께\n참여해 주세요',
+    title: '플로깅에 함께\n참여해 주세요',
     caption: '작은 참여가 모여\n큰 변화를 만들어요.',
     highlight: '함께',
   },
@@ -656,7 +656,7 @@ export default function OnboardingPage() {
                   boxShadow: '0 8px 32px rgba(34,197,94,0.4)',
                 }}
               >
-                클린업 참여하기
+                플로깅 참여하기
               </motion.button>
               <motion.button
                 initial={{ opacity: 0, y: 20 }}

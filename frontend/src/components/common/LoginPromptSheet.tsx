@@ -7,11 +7,12 @@ import { ROUTES } from '@/constants/routes'
 interface LoginPromptSheetProps {
   isOpen: boolean
   onClose: () => void
-  context?: 'apply' | 'chat' | 'turtle' | 'default'
+  context?: 'apply' | 'create' | 'chat' | 'turtle' | 'default'
 }
 
 const MESSAGES: Record<string, string> = {
-  apply:   '클린업에 참여 신청하려면 로그인이 필요해요',
+  apply:   '플로깅에 참여 신청하려면 로그인이 필요해요',
+  create:  '로그인된 사용자만 플로깅을 생성할 수 있어요',
   chat:    '메시지를 보내려면 로그인해 주세요',
   turtle:  '로그인하면 나만의 거북이가 생기고 포인트가 쌓여요',
   default: '로그인이 필요한 기능이에요',

@@ -127,7 +127,7 @@ export default function MapSection({ turtles, cleanupLocation }: Props) {
     })
   }, [mapReady, turtles])
 
-  // 클린업 시작 위치 마커 갱신
+  // 플로깅 시작 위치 마커 갱신
   useEffect(() => {
     if (!mapReady || !mapRef.current) return
 
@@ -211,7 +211,7 @@ export default function MapSection({ turtles, cleanupLocation }: Props) {
         className="absolute bottom-3 right-3 z-10 flex items-center gap-1.5 rounded-full border border-red-100 bg-white px-3 py-1.5 text-[11px] font-bold text-red-600 shadow-[0_8px_18px_rgba(153,27,27,0.12)] transition-all active:scale-95 disabled:opacity-45"
       >
         <Crosshair size={13} />
-        클린업 위치
+        플로깅 위치
       </button>
 
       {/* 로딩 오버레이 */}

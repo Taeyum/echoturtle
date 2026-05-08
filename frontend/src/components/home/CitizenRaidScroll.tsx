@@ -14,7 +14,7 @@ export default function CitizenRaidScroll({ raids }: CitizenRaidScrollProps) {
   return (
     <div className="mb-4 mt-6">
       <div className="mb-2.5 flex items-center justify-between px-5">
-        <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-gray-950">시민 클린업</h2>
+        <h2 className="text-[15px] font-extrabold tracking-[-0.02em] text-gray-950">에코 플로깅</h2>
         <button
           onClick={() => navigate(ROUTES.RAID)}
           className="text-xs font-extrabold text-gray-500"

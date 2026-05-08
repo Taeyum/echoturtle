@@ -10,9 +10,9 @@ import type { VerifyResponse } from '@/types'
 const ERROR_MESSAGES: Record<string, string> = {
   ENG_007: '이미 사용된 QR 코드예요',
   ENG_008: '유효하지 않은 QR 코드예요',
-  ENG_009: '아직 시작되지 않았거나 종료된 클린업이에요',
+  ENG_009: '아직 시작되지 않았거나 종료된 플로깅이에요',
   ENG_012: '이미 참여 인증이 완료되었어요',
-  ENG_015: '이미 만료된 클린업이에요',
+  ENG_015: '이미 만료된 플로깅이에요',
   ENG_016: '호스트가 QR 코드를 다시 발급해야 해요',
 }
 

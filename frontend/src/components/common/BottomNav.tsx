@@ -6,7 +6,7 @@ import type { LucideIcon } from 'lucide-react'
 const NAV_ITEMS: { to: string; label: string; Icon: LucideIcon }[] = [
   { to: ROUTES.HOME,        label: '홈',        Icon: Home       },
   { to: ROUTES.RECORD_LIST, label: '기록',      Icon: ScrollText },
-  { to: ROUTES.RAID,        label: '클린업',    Icon: Waves      },
+  { to: ROUTES.RAID,        label: '플로깅',    Icon: Waves      },
   { to: ROUTES.TURTLE,      label: '내 거북이', Icon: Turtle     },
 ]
 

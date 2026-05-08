@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Settings } from 'lucide-react'
+import { participationApi } from '@/api/participation'
 import { turtleApi } from '@/api/turtle'
 import { toCumulativeRanking, toMyTurtle, toTurtleActivities, toTurtleBadges } from '@/api/mappers/turtleMapper'
 import { POINTS, TURTLE_STAGES } from '@/constants/turtle'
 import { ROUTES } from '@/constants/routes'
+import { useAuthStore } from '@/stores/useAuthStore'
 import TurtleIcon from '@/components/common/TurtleIcon'
 import type { CumulativeRanking, TurtleActivity, TurtleBadge, TurtleStage } from '@/types/turtle'
 import backgroundPng from '@/assets/background.png'
@@ -55,6 +57,16 @@ function badgeCategoryDisplayLabel(category: string) {
   return labels[category] ?? category
 }
 
+function formatBadgeDescription(description: string) {
+  return description
+    .replaceAll('첫 레이드', '첫 플로깅')
+    .replaceAll('시민 클린업', '에코 플로깅')
+}
+
+function formatActivityDescription(description: string) {
+  return description.replaceAll('레이드', '플로깅')
+}
+
 function rankingAvatarLabel(nickname: string) {
   return nickname.trim().slice(0, 1).toUpperCase() || '?'
 }
@@ -79,6 +91,7 @@ function RankingAvatar({ nickname, profileImageUrl }: { nickname: string; profil
 
 export default function MyTurtlePage() {
   const navigate = useNavigate()
+  const nickname = useAuthStore((s) => s.user?.nickname)
 
   const turtleQuery = useQuery({
     queryKey: ['turtles', 'me'],
@@ -100,6 +113,11 @@ export default function MyTurtlePage() {
     queryFn: () => turtleApi.getCumulativeRanking({ size: 5 }).then((r) => toCumulativeRanking(r.data)),
   })
 
+  const participationHistoryQuery = useQuery({
+    queryKey: ['participation', 'my-history', 'turtle-summary'],
+    queryFn: () => participationApi.getMyHistory({ page: 0, size: 200 }).then((r) => r.data),
+  })
+
   if (turtleQuery.isLoading) return <TurtleSkeleton />
 
   if (turtleQuery.isError) {
@@ -113,6 +131,9 @@ export default function MyTurtlePage() {
 
   const activities = activitiesQuery.data ?? []
   const badges = badgesQuery.data ?? []
+  const participationCount = participationHistoryQuery.data?.items
+    .filter((item) => item.status !== 'CANCELLED')
+    .length ?? 0
   const expPercent = turtle.nextLevelExp > 0
     ? Math.min((turtle.currentExp / turtle.nextLevelExp) * 100, 100)
     : 0
@@ -190,10 +211,15 @@ export default function MyTurtlePage() {
               className="relative flex h-[196px] w-[240px] shrink-0 items-center justify-center"
               animate={{ y: [0, -6, 0] }}
               transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
+              style={{ marginTop: '-10px' }}
             >
               <div className="absolute inset-3 rounded-full bg-white/55 blur-2xl" />
               <TurtleIcon level={turtle.level} size={196} className="relative drop-shadow-[0_22px_34px_rgba(15,118,110,0.22)]" />
             </motion.div>
+
+            <p className="-mt-2 mb-2 text-[22px] font-black tracking-[-0.04em] text-slate-950">
+              {nickname ?? '나의 거북이'}
+            </p>
 
             <div className="mt-0 w-full min-w-0">
               <div className="mb-2.5 flex flex-wrap items-center justify-center gap-2">
@@ -259,7 +285,7 @@ export default function MyTurtlePage() {
         >
           {[
             { value: turtle.totalPoints, label: '총 점수', color: 'text-emerald-600' },
-            { value: turtle.totalPickups, label: '누적 수거', color: 'text-slate-900' },
+            { value: participationCount, label: '참여 플로깅', color: 'text-slate-900' },
           ].map((stat) => (
             <div
               key={stat.label}
@@ -297,7 +323,7 @@ export default function MyTurtlePage() {
                 QR 인증 +{POINTS.QR_VERIFY}P
               </span>
               <span className="rounded-full border border-amber-100/80 bg-white/68 px-3 py-1.5 text-[11px] font-bold text-amber-700 backdrop-blur-xl">
-                시민 클린업 주최 보너스 ({POINTS.HOST_BONUS_MIN_VERIFIED}명 이상 인증 시 {POINTS.HOST_BONUS_BASE}P + 인증 인원 수)
+                에코 플로깅 주최 보너스 ({POINTS.HOST_BONUS_MIN_VERIFIED}명 이상 인증 시 {POINTS.HOST_BONUS_BASE}P + 인증 인원 수)
               </span>
             </div>
           </motion.section>
@@ -451,7 +477,7 @@ function BadgeSection({
                   >
                     {isSelected && (
                       <div className="absolute -right-2 -top-2 z-20 max-w-[140px] rounded-[14px] bg-slate-900 px-3 py-2 text-left shadow-[0_14px_28px_rgba(15,23,42,0.24)]">
-                        <p className="text-[10px] font-medium leading-relaxed text-white">{badge.description}</p>
+                        <p className="text-[10px] font-medium leading-relaxed text-white">{formatBadgeDescription(badge.description)}</p>
                         <div className="absolute -bottom-1.5 right-4 h-3 w-3 rotate-45 bg-slate-900" />
                       </div>
                     )}
@@ -497,7 +523,7 @@ function ActivitySection({
           activities.map((activity, index) => (
             <div key={activity.activityId} className={`flex items-center gap-3 py-3 ${index > 0 ? 'border-t border-white/45' : ''}`}>
               <div className={`h-2 w-2 flex-shrink-0 rounded-full ${index < 2 ? 'bg-emerald-500' : 'bg-sky-300'}`} />
-              <span className="flex-1 text-[12px] font-semibold text-slate-700">{activity.description}</span>
+              <span className="flex-1 text-[12px] font-semibold text-slate-700">{formatActivityDescription(activity.description)}</span>
               <span className="text-[12px] font-extrabold text-emerald-600">+{activity.points}</span>
               <span className="w-14 text-right text-[10px] font-medium text-slate-400">{formatTimeAgo(activity.createdAt)}</span>
             </div>
