@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
 import java.util.HashMap;
@@ -22,6 +23,8 @@ import static org.mockito.Answers.RETURNS_DEEP_STUBS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willReturn;
+import static org.mockito.Mockito.mock;
 
 /**
  * {@link KakaoOAuthClient} OAuth 토큰 응답 검증 로직 단위 테스트.
@@ -79,14 +82,18 @@ class KakaoOAuthClientTest {
             given(restClient.post()
                     .uri(anyString())
                     .contentType(any(MediaType.class))
-                    .body(any())
+                    .body(any(MultiValueMap.class))
                     .retrieve()
                     .body(Map.class))
                     .willReturn(tokenRes);
 
-            given(restClient.get()
-                    .uri(anyString())
-                    .header(anyString(), anyString())
+            // GET 체인: varargs header(String, String...) deep stub 한계 우회를 위해
+            // BDD 스타일로 get() → getSpec, uri() → headerSpec, header().retrieve().body() 순으로 분리 stub
+            final RestClient.RequestHeadersUriSpec<?> getSpec = mock(RestClient.RequestHeadersUriSpec.class, RETURNS_DEEP_STUBS);
+            final RestClient.RequestHeadersSpec<?> headerSpec = mock(RestClient.RequestHeadersSpec.class, RETURNS_DEEP_STUBS);
+            willReturn(getSpec).given(restClient).get();
+            willReturn(headerSpec).given(getSpec).uri(anyString());
+            given(headerSpec.header(anyString(), anyString())
                     .retrieve()
                     .body(Map.class))
                     .willReturn(userInfoRes);
@@ -96,6 +103,7 @@ class KakaoOAuthClientTest {
 
             // Then
             assertThat(result.provider()).isEqualTo("KAKAO");
+            assertThat(result.externalId()).isEqualTo("123456789"); // String.valueOf(123456789L)
             assertThat(result.email()).isEqualTo("kakao@example.com");
             assertThat(result.nickname()).isEqualTo("카카오유저");
         }
@@ -117,7 +125,7 @@ class KakaoOAuthClientTest {
             given(restClient.post()
                     .uri(anyString())
                     .contentType(any(MediaType.class))
-                    .body(any())
+                    .body(any(MultiValueMap.class))
                     .retrieve()
                     .body(Map.class))
                     .willReturn(errorRes);
@@ -141,7 +149,7 @@ class KakaoOAuthClientTest {
             given(restClient.post()
                     .uri(anyString())
                     .contentType(any(MediaType.class))
-                    .body(any())
+                    .body(any(MultiValueMap.class))
                     .retrieve()
                     .body(Map.class))
                     .willReturn(tokenResWithoutToken);
@@ -166,7 +174,7 @@ class KakaoOAuthClientTest {
             given(restClient.post()
                     .uri(anyString())
                     .contentType(any(MediaType.class))
-                    .body(any())
+                    .body(any(MultiValueMap.class))
                     .retrieve()
                     .body(Map.class))
                     .willReturn(tokenResBlank);
@@ -192,7 +200,7 @@ class KakaoOAuthClientTest {
             given(restClient.post()
                     .uri(anyString())
                     .contentType(any(MediaType.class))
-                    .body(any())
+                    .body(any(MultiValueMap.class))
                     .retrieve()
                     .body(Map.class))
                     .willThrow(new RuntimeException("Connection timeout"));
@@ -213,7 +221,7 @@ class KakaoOAuthClientTest {
             given(restClient.post()
                     .uri(anyString())
                     .contentType(any(MediaType.class))
-                    .body(any())
+                    .body(any(MultiValueMap.class))
                     .retrieve()
                     .body(Map.class))
                     .willReturn(null);
