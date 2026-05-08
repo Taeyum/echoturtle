@@ -12,29 +12,45 @@ package kr.echoturtle.monolithicapp.common.trash;
 public enum TrashReportType {
 
     /** 담배꽁초를 나타낸다. */
-    CIGARETTE,
+    CIGARETTE("담배꽁초"),
 
     /** 병뚜껑을 나타낸다. */
-    BOTTLE_CAP,
+    BOTTLE_CAP("병뚜껑"),
 
     /** 비닐 봉투를 나타낸다. */
-    PLASTIC_BAG,
+    PLASTIC_BAG("비닐봉투"),
 
     /** 종이류를 나타낸다. */
-    PAPER,
+    PAPER("종이"),
 
     /** 페트병 (플라스틱 보틀) 을 나타낸다. */
-    PLASTIC_BOTTLE,
+    PLASTIC_BOTTLE("페트병"),
 
     /** 캔류를 나타낸다. */
-    CAN,
+    CAN("캔"),
 
     /** 플라스틱 용기를 나타낸다. */
-    PLASTIC_CONTAINER,
+    PLASTIC_CONTAINER("플라스틱 용기"),
 
     /** 스티로폼을 나타낸다. */
-    STYROFOAM,
+    STYROFOAM("스티로폼"),
 
     /** 유리병을 나타낸다. */
-    GLASS_BOTTLE
+    GLASS_BOTTLE("유리병");
+
+    private final String label;
+
+    TrashReportType(final String label) {
+        this.label = label;
+    }
+
+    /**
+     * 한국어 표시 라벨을 반환한다.
+     *
+     * @return 응답에 노출되는 한국어 라벨
+     * @since 2026-05-08
+     */
+    public String label() {
+        return this.label;
+    }
 }

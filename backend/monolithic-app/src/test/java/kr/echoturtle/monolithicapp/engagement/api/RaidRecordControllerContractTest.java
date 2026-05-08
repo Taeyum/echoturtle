@@ -40,6 +40,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willDoNothing;
+import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -129,11 +131,41 @@ class RaidRecordControllerContractTest {
     @Test
     @DisplayName("GET 종류별 사진 endpoint 는 501 Not Implemented ProblemDetail 을 반환한다")
     void GET_종류별_사진_endpoint_는_501_Not_Implemented_ProblemDetail_을_반환한다() throws Exception {
+        // raid 유효성 선행 검증 mock — 통과 케이스
+        willDoNothing().given(this.raidRecordQueryService).validateOfficialCompleted(RAID_UUID);
+
         this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
                         .with(authentication(userAuth())))
                 .andExpect(status().isNotImplemented())
                 .andExpect(jsonPath("$.code").value("RECORD_PHOTO_NOT_IMPLEMENTED"))
                 .andExpect(jsonPath("$.status").value(501));
+    }
+
+    @Test
+    @DisplayName("GET 종류별 사진 endpoint 에서 raid 미존재 시 ENG_001 ProblemDetail 을 반환한다")
+    void GET_종류별_사진_endpoint_에서_raid_미존재_시_ENG_001_ProblemDetail_을_반환한다() throws Exception {
+        willThrow(new BusinessException(EngagementErrorCode.RAID_NOT_FOUND))
+                .given(this.raidRecordQueryService).validateOfficialCompleted(RAID_UUID);
+
+        this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
+                        .with(authentication(userAuth())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ENG_001"));
+    }
+
+    @Test
+    @DisplayName("GET 공식 기록 상세 응답에서 collectionByType 과 heatmap 이 빈 배열이어도 200 을 반환한다")
+    void GET_공식_기록_상세_응답에서_collectionByType_과_heatmap_이_빈_배열이어도_200_을_반환한다() throws Exception {
+        given(this.raidRecordQueryService.findOfficialDetail(RAID_UUID))
+                .willReturn(stubOfficialRecordDetailEmpty());
+
+        this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}", RAID_ID)
+                        .with(authentication(userAuth())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.collectionByType").isArray())
+                .andExpect(jsonPath("$.collectionByType.length()").value(0))
+                .andExpect(jsonPath("$.heatmap.tiles").isArray())
+                .andExpect(jsonPath("$.heatmap.tiles.length()").value(0));
     }
 
     private static CitizenRecordDetailResponse stubCitizenRecordDetail() {
@@ -166,6 +198,22 @@ class RaidRecordControllerContractTest {
                         .with(authentication(userAuth())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.location").doesNotExist());
+    }
+
+    private static OfficialRecordDetailResponse stubOfficialRecordDetailEmpty() {
+        return new OfficialRecordDetailResponse(
+                RAID_UUID,
+                RaidType.OFFICIAL,
+                RaidStatus.COMPLETED,
+                "공식 레이드 제목",
+                "공식 레이드 설명",
+                new Location("광장", 37.6, 127.1),
+                Instant.parse("2026-05-01T09:00:00Z"),
+                null, null,
+                new Summary(0L, 0L, new UncollectedMetric(UncollectedStatus.NOT_AVAILABLE, null)),
+                new Heatmap(List.of()),
+                List.of()
+        );
     }
 
     private static OfficialRecordDetailResponse stubOfficialRecordDetailWithoutLocation() {

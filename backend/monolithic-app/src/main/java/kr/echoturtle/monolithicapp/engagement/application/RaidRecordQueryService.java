@@ -1,12 +1,14 @@
 package kr.echoturtle.monolithicapp.engagement.application;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
-import kr.echoturtle.monolithicapp.common.trash.TrashReportType;
 import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
@@ -57,6 +59,10 @@ public class RaidRecordQueryService {
     /**
      * 완료된 official 레이드의 상세 응답을 조회한다.
      *
+     * <p>raid 의 {@code scheduledAt}/{@code startAt}/{@code endAt} 은 DB 에 {@link java.time.OffsetDateTime} 으로 저장되어 있고
+     * 응답 contract 는 {@link java.time.Instant} 이라 {@code OffsetDateTime#toInstant()} 로 변환한다.
+     * 이때 timezone 정보는 손실되며 절대 시각만 유지된다 — DB 저장 시 UTC 정규화를 가정하므로 정상 흐름.
+     *
      * @param raidId 조회할 레이드 ID
      * @return raid 상세 read 응답
      * @throws BusinessException 레이드가 존재하지 않거나 official·COMPLETED 가 아닌 경우 ({@code ENG_001})
@@ -101,6 +107,23 @@ public class RaidRecordQueryService {
     }
 
     /**
+     * 완료된 official 레이드의 존재만을 검증한다 — 응답 조립 없이 fail-fast 검증용.
+     *
+     * <p>{@link #findOfficialDetail(UUID)} 와 동일한 raid 유효성 규칙을 적용하지만 응답 조립 비용을 들이지 않는다.
+     * 종류별 사진 endpoint 같이 본 응답이 필요 없는 경로에서 호출한다.
+     *
+     * @param raidId 검증할 레이드 ID
+     * @throws BusinessException 레이드 미존재 또는 official·COMPLETED 가 아닌 경우 ({@code ENG_001})
+     * @since 2026-05-08
+     */
+    public void validateOfficialCompleted(final UUID raidId) {
+        this.raidRepository.findById(raidId)
+            .filter(it -> it.getRaidType() == RaidType.OFFICIAL)
+            .filter(it -> it.getStatus() == RaidStatus.COMPLETED)
+            .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+    }
+
+    /**
      * 종류별 수거 수량 응답을 조립한다. {@code TrashType} 6종 중 9종 reporting 으로 매핑되는 항목만 포함한다.
      *
      * <p><b>Phase 1 한계</b>: 데이터 출처가 {@code robot_collection_event.trash_type} ({@link TrashType} 6종) 이므로
@@ -118,34 +141,49 @@ public class RaidRecordQueryService {
         if (aggregates.isEmpty()) {
             return List.of();
         }
-        final List<CollectionByType> result = new ArrayList<>();
-        for (final Object[] row : aggregates) {
-            final String trashTypeName = (String) row[0];
-            final long count = ((Number) row[1]).longValue();
-            final TrashType trashType;
-            try {
-                trashType = TrashType.valueOf(trashTypeName);
-            } catch (final IllegalArgumentException ex) {
-                continue;
-            }
-            TrashTypeMapper.fromTrashType(trashType).ifPresent(reportType -> {
-                final double rawPercent = total > 0L ? (count * 100.0d) / total : 0.0d;
-                final double rounded = Math.round(rawPercent * 10.0d) / 10.0d;
-                result.add(new CollectionByType(
-                    reportType,
-                    label(reportType),
-                    count,
-                    rounded,
-                    0L,
-                    null
-                ));
-            });
+        return aggregates.stream()
+            .map(row -> resolveAggregateRow(row, total))
+            .filter(Optional::isPresent)
+            .map(Optional::get)
+            .toList();
+    }
+
+    private static Optional<CollectionByType> resolveAggregateRow(final Object[] row, final long total) {
+        final String trashTypeName = (String) row[0];
+        final long count = ((Number) row[1]).longValue();
+        final TrashType trashType;
+        try {
+            trashType = TrashType.valueOf(trashTypeName);
+        } catch (final IllegalArgumentException ex) {
+            return Optional.empty();
         }
-        return List.copyOf(result);
+        return TrashTypeMapper.fromTrashType(trashType)
+            .map(reportType -> new CollectionByType(
+                reportType,
+                reportType.label(),
+                count,
+                calculatePercent(count, total),
+                0L,
+                null
+            ));
+    }
+
+    private static double calculatePercent(final long count, final long total) {
+        if (total <= 0L) {
+            return 0.0d;
+        }
+        return BigDecimal.valueOf(count)
+            .multiply(BigDecimal.valueOf(100L))
+            .divide(BigDecimal.valueOf(total), 1, RoundingMode.HALF_UP)
+            .doubleValue();
     }
 
     /**
      * raid 의 heatmap 응답을 조립한다. tileId 단위로 모든 날짜·종류 count 를 합산하여 raw count 만 노출한다.
+     *
+     * <p><b>Invariant</b>: 같은 {@code tileId} 의 모든 row 는 동일한 좌표 ({@code tileLat}, {@code tileLng}) 를 가진다고 가정한다.
+     * heatmap row 는 {@code (raidId, date, tileId, trashType)} 단위로 적재되므로 같은 tileId 의 좌표는 IoT detection 발생 시점·종류와 무관하게 일정해야 한다.
+     * 본 invariant 가 깨지면 응답 좌표는 첫 row 의 값을 따른다.
      *
      * @param raidId 조회할 레이드 ID
      * @return tileId 단위 합산된 heatmap 응답
@@ -170,19 +208,5 @@ public class RaidRecordQueryService {
             result.add(new HeatmapTile(tileId, coord[0], coord[1], count));
         }
         return new Heatmap(List.copyOf(result));
-    }
-
-    private static String label(final TrashReportType type) {
-        return switch (type) {
-            case CIGARETTE -> "담배꽁초";
-            case BOTTLE_CAP -> "병뚜껑";
-            case PLASTIC_BAG -> "비닐봉투";
-            case PAPER -> "종이";
-            case PLASTIC_BOTTLE -> "페트병";
-            case CAN -> "캔";
-            case PLASTIC_CONTAINER -> "플라스틱 용기";
-            case STYROFOAM -> "스티로폼";
-            case GLASS_BOTTLE -> "유리병";
-        };
     }
 }

@@ -98,14 +98,15 @@ public class RaidRecordController {
     }
 
     /**
-     * 종류별 사진 endpoint 의 Phase 1 stub — 501 Not Implemented {@link ProblemDetail} 을 반환한다.
+     * 종류별 사진 endpoint 의 Phase 1 stub — raid 유효성 선행 검증 후 501 Not Implemented {@link ProblemDetail} 을 반환한다.
      *
-     * <p>다음 단계에서 종류별 사진 metadata 와 cursor pagination 을 본 구현으로 대체한다. frontend 가 본 endpoint 를 호출하면
-     * 명시적인 RFC 9457 ProblemDetail 응답을 받아 graceful degradation 처리한다.
+     * <p>raid 가 존재하지 않거나 official·COMPLETED 가 아닌 경우 {@code RAID_NOT_FOUND(ENG_001)} 을 우선 반환하여
+     * frontend 가 contract 위반 호출과 단순 미구현 차이를 빠르게 인지하도록 한다.
      *
      * @param raidId 레이드 ID
      * @param request 현재 HTTP 요청 (instance URI 추적용)
-     * @return 501 Not Implemented {@link ProblemDetail} 본문
+     * @return 501 Not Implemented {@link ProblemDetail} 본문 (raid 유효성 통과 시)
+     * @throws BusinessException 레이드 미존재 또는 official·COMPLETED 가 아닌 경우 ({@code ENG_001})
      * @since 2026-05-08
      */
     @GetMapping("/official/{raidId}/trash-photos")
@@ -113,6 +114,7 @@ public class RaidRecordController {
         @PathVariable final UUID raidId,
         final HttpServletRequest request
     ) {
+        this.raidRecordQueryService.validateOfficialCompleted(raidId);
         final ProblemDetail problem = this.problemDetailFactory.of(
             HttpStatus.NOT_IMPLEMENTED,
             RECORD_PHOTO_NOT_IMPLEMENTED_CODE,
