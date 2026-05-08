@@ -162,11 +162,14 @@ Accept: application/json
                 client.assert(tile.density === undefined, "heatmap tile density 필드는 응답에 없어야 한다");
             });
 
-            // collectionByType 의 photoCount=0 / photosEndpoint=null Phase 1 contract
+            // collectionByType 의 photoCount / photosEndpoint Phase 2 활성화 검증
             response.body.collectionByType.forEach(function (entry) {
-                client.assert(entry.photoCount === 0, "Phase 1 photoCount 는 0 이어야 한다");
-                client.assert(entry.photosEndpoint === null || entry.photosEndpoint === undefined,
-                    "Phase 1 photosEndpoint 는 null 이어야 한다");
+                client.assert(typeof entry.photoCount === "number",
+                    "Phase 2 photoCount 는 number 여야 한다");
+                client.assert(typeof entry.photosEndpoint === "string"
+                    && entry.photosEndpoint.indexOf("/api/v1/raid-records/official/") === 0
+                    && entry.photosEndpoint.indexOf("/trash-photos?trashType=" + entry.type) > 0,
+                    "Phase 2 photosEndpoint 는 절대 path 여야 한다 (got: " + entry.photosEndpoint + ")");
             });
         });
     } else {
@@ -174,15 +177,75 @@ Accept: application/json
     }
 %}
 
-### Official trash-photos endpoint - 501 ProblemDetail stub
-GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}/trash-photos
+### =====================================================
+### Official trash-photos cursor pagination (Phase 2)
+###
+### `recordRaidId` 가 CITIZEN raid 라 ENG_001 (404) 반환.
+### `officialCompletedRaidId` 가 set 되어 있고 trash_photos 가 적재되어 있으면 happy path 검증.
+### =====================================================
+
+### Official trash-photos - CITIZEN raid → 404 ENG_001
+GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}/trash-photos?trashType=CIGARETTE
 Accept: application/json
 
 > {%
-    client.test("trash-photos endpoint 는 Phase 1 에서 501 Not Implemented 를 반환한다", function () {
-        client.assert(response.status === 501, "Expected status 501, got " + response.status);
-        client.assert(response.body.code === "RECORD_PHOTO_NOT_IMPLEMENTED",
-            "code must be RECORD_PHOTO_NOT_IMPLEMENTED");
-        client.assert(response.body.status === 501, "status property must be 501");
+    client.test("CITIZEN raid 로 trash-photos 호출 시 ENG_001 을 반환한다", function () {
+        client.assert(response.status === 404, "Expected status 404, got " + response.status);
+        client.assert(response.body.code === "ENG_001", "code must be ENG_001");
+    });
+%}
+
+### Official trash-photos - happy path (officialCompletedRaidId 가 set 된 경우만)
+GET {{host}}/api/v1/raid-records/official/{{officialCompletedRaidId}}/trash-photos?trashType=CIGARETTE&size=20
+Accept: application/json
+
+> {%
+    if (response.status === 200) {
+        client.test("OFFICIAL trash-photos cursor pagination 응답 schema 검증", function () {
+            client.assert(response.body.raidId !== undefined, "raidId is required");
+            client.assert(response.body.trashType === "CIGARETTE", "trashType must echo CIGARETTE");
+            client.assert(Array.isArray(response.body.photos), "photos must be array");
+            client.assert(typeof response.body.hasNext === "boolean", "hasNext must be boolean");
+            client.assert(response.body.hasNext === false || typeof response.body.nextCursor === "string",
+                "hasNext=true 이면 nextCursor 가 string 이어야 한다");
+
+            response.body.photos.forEach(function (item) {
+                client.assert(typeof item.photoId === "string", "photoId is required");
+                client.assert(typeof item.objectKey === "string", "objectKey is required");
+                client.assert(typeof item.visibility === "string", "visibility is required");
+            });
+        });
+    } else {
+        client.log("officialCompletedRaidId 미설정 또는 trash_photos 미적재 — happy path skip (status=" + response.status + ")");
+    }
+%}
+
+### Official trash-photos - 미지원 trashType → 400
+GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}/trash-photos?trashType=INVALID_TYPE
+Accept: application/json
+
+> {%
+    client.test("미지원 trashType 은 400 을 반환한다", function () {
+        client.assert(response.status === 400, "Expected status 400, got " + response.status);
+    });
+%}
+
+### Official trash-photos - size=0 → 400
+GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}/trash-photos?trashType=CIGARETTE&size=0
+Accept: application/json
+
+> {%
+    client.test("size=0 은 400 을 반환한다", function () {
+        client.assert(response.status === 400, "Expected status 400, got " + response.status);
+    });
+%}
+
+### Official trash-photos - size=51 → 400
+GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}/trash-photos?trashType=CIGARETTE&size=51
+Accept: application/json
+
+> {%
+    client.test("size=51 은 400 을 반환한다", function () {
+        client.assert(response.status === 400, "Expected status 400, got " + response.status);
     });
 %}
