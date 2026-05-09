@@ -121,7 +121,8 @@ public class ChatPhotoController {
         if (!(rawPrincipal instanceof UserPrincipal principal)) {
             throw new BusinessException(ChatErrorCode.CHAT_GUEST_NOT_ALLOWED);
         }
-        final PhotoResponse response = this.photoConfirmService.confirm(raidId, photoId, principal.userId(), request.objectKey());
+        final PhotoResponse response = this.photoConfirmService.confirm(
+                raidId, photoId, principal.userId(), request.objectKey(), request.trashType());
         return ResponseEntity.ok(response);
     }
 

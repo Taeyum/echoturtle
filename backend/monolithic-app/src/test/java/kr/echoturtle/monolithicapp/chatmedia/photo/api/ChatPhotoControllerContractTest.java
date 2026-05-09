@@ -19,6 +19,7 @@ import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
 import kr.echoturtle.monolithicapp.common.config.ClockConfig;
 import kr.echoturtle.monolithicapp.common.security.UserAuthentication;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
+import kr.echoturtle.monolithicapp.common.trash.TrashReportType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -280,7 +281,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_contains_photoId() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY), eq(TrashReportType.CIGARETTE)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -289,7 +290,7 @@ class ChatPhotoControllerContractTest {
                             .with(authentication(userAuth()))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\",\"trashType\":\"CIGARETTE\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.photoId").value(PHOTO_ID));
         }
@@ -299,7 +300,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_contains_imageUrl() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY), eq(TrashReportType.CIGARETTE)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -308,7 +309,7 @@ class ChatPhotoControllerContractTest {
                             .with(authentication(userAuth()))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\",\"trashType\":\"CIGARETTE\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.imageUrl").value(IMAGE_URL));
         }
@@ -318,7 +319,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_contains_visibility() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY), eq(TrashReportType.CIGARETTE)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -327,7 +328,7 @@ class ChatPhotoControllerContractTest {
                             .with(authentication(userAuth()))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\",\"trashType\":\"CIGARETTE\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.visibility").value("PUBLIC"));
         }
@@ -337,7 +338,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_contains_uploadedAt() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY), eq(TrashReportType.CIGARETTE)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -346,7 +347,7 @@ class ChatPhotoControllerContractTest {
                             .with(authentication(userAuth()))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\",\"trashType\":\"CIGARETTE\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.uploadedAt").exists());
         }
@@ -356,7 +357,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_fields_are_fixed() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY), eq(TrashReportType.CIGARETTE)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -365,7 +366,7 @@ class ChatPhotoControllerContractTest {
                             .with(authentication(userAuth()))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\",\"trashType\":\"CIGARETTE\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.photoId").value(PHOTO_ID))
                     .andExpect(jsonPath("$.imageUrl").value(IMAGE_URL))
@@ -378,7 +379,7 @@ class ChatPhotoControllerContractTest {
         void confirm_response_does_not_contain_objectKey() throws Exception {
             // Given
             given(photoConfirmService.confirm(
-                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY)))
+                    eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)), any(UUID.class), eq(OBJECT_KEY), eq(TrashReportType.CIGARETTE)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -387,7 +388,7 @@ class ChatPhotoControllerContractTest {
                             .with(authentication(userAuth()))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\",\"trashType\":\"CIGARETTE\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.objectKey").doesNotExist())
                     .andExpect(jsonPath("$.uploaderId").doesNotExist())
@@ -403,7 +404,7 @@ class ChatPhotoControllerContractTest {
                             RAID_ID, PHOTO_ID)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\",\"trashType\":\"CIGARETTE\"}"))
                     .andExpect(status().isUnauthorized());
         }
 
@@ -416,7 +417,33 @@ class ChatPhotoControllerContractTest {
                             .with(authentication(userAuth()))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{}"))
+                            .content("{\"trashType\":\"CIGARETTE\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("trashType 누락 시 400을 반환한다")
+        void confirm_without_trashType_returns_400() throws Exception {
+            // When & Then
+            mockMvc.perform(post("/api/v1/chat/raids/{raidId}/photos/{photoId}/confirm",
+                            RAID_ID, PHOTO_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("trashType 으로 9종 enum 외 값 입력 시 400을 반환한다")
+        void confirm_with_invalid_trashType_returns_400() throws Exception {
+            // When & Then
+            mockMvc.perform(post("/api/v1/chat/raids/{raidId}/photos/{photoId}/confirm",
+                            RAID_ID, PHOTO_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\",\"trashType\":\"UNKNOWN\"}"))
                     .andExpect(status().isBadRequest());
         }
     }
@@ -455,7 +482,7 @@ class ChatPhotoControllerContractTest {
             // Given
             given(photoConfirmService.confirm(
                     eq(UUID.fromString(RAID_ID)), eq(UUID.fromString(PHOTO_ID)),
-                    any(UUID.class), eq(OBJECT_KEY)))
+                    any(UUID.class), eq(OBJECT_KEY), eq(TrashReportType.CIGARETTE)))
                     .willReturn(stubPhotoResponse());
 
             // When & Then
@@ -464,7 +491,7 @@ class ChatPhotoControllerContractTest {
                             .with(authentication(userAuth()))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\",\"trashType\":\"CIGARETTE\"}"))
                     .andExpect(status().isOk());
         }
     }
@@ -507,7 +534,7 @@ class ChatPhotoControllerContractTest {
         void confirm_photoId_objectKey_mismatch는_400_CHAT_014_PHOTO_ID_MISMATCH() throws Exception {
             // Given
             willThrow(new BusinessException(ChatErrorCode.PHOTO_ID_MISMATCH))
-                    .given(photoConfirmService).confirm(any(), any(), any(), any());
+                    .given(photoConfirmService).confirm(any(), any(), any(), any(), any());
 
             // When & Then
             mockMvc.perform(post("/api/v1/chat/raids/{raidId}/photos/{photoId}/confirm",
@@ -515,7 +542,7 @@ class ChatPhotoControllerContractTest {
                             .with(authentication(userAuth()))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\"}"))
+                            .content("{\"objectKey\":\"" + OBJECT_KEY + "\",\"trashType\":\"CIGARETTE\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("CHAT_014"))
                     .andExpect(jsonPath("$.status").value(400))
