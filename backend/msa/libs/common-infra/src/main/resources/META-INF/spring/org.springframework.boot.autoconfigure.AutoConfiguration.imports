@@ -1,0 +1,4 @@
+kr.echoturtle.common.infra.CommonInfraClockAutoConfiguration
+kr.echoturtle.common.infra.CommonInfraAsyncAutoConfiguration
+kr.echoturtle.common.infra.CommonInfraSchedulingAutoConfiguration
+kr.echoturtle.common.infra.CommonInfraMongoAutoConfiguration
