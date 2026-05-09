@@ -196,6 +196,7 @@ Accept: application/json
 %}
 
 ### Official trash-photos - happy path (officialCompletedRaidId 가 set 된 경우만)
+### 비참여자 또는 anonymous 호출 시 RAID_ONLY 항목은 응답 list 에서 제거된다 — V1 enforcement.
 GET {{host}}/api/v1/raid-records/official/{{officialCompletedRaidId}}/trash-photos?trashType=CIGARETTE&size=20
 Accept: application/json
 
@@ -213,6 +214,13 @@ Accept: application/json
                 client.assert(typeof item.photoId === "string", "photoId is required");
                 client.assert(typeof item.objectKey === "string", "objectKey is required");
                 client.assert(typeof item.visibility === "string", "visibility is required");
+            });
+        });
+
+        client.test("V1 — 비참여자/anonymous 호출 시 RAID_ONLY 항목은 응답에서 제거된다", function () {
+            response.body.photos.forEach(function (item) {
+                client.assert(item.visibility !== "RAID_ONLY",
+                    "비참여자 호출 응답에 RAID_ONLY 항목이 포함되면 안 된다 — photoId=" + item.photoId);
             });
         });
     } else {

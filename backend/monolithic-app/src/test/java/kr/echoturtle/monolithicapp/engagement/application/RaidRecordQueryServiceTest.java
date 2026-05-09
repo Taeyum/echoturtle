@@ -469,6 +469,10 @@ class RaidRecordQueryServiceTest {
     @DisplayName("findOfficialTrashPhotos")
     class FindOfficialTrashPhotos {
 
+        private static final UUID HOST_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        private static final UUID PARTICIPANT_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        private static final UUID OUTSIDER_ID = UUID.fromString("44444444-4444-4444-4444-444444444444");
+
         @Test
         @DisplayName("정상 raid 와 trashType 으로 호출 시 port 응답을 매핑한 cursor pagination 응답을 반환한다")
         void 정상_호출_시_cursor_pagination_응답을_반환한다() {
@@ -483,9 +487,10 @@ class RaidRecordQueryServiceTest {
             given(recordPhotoQueryPort.query(RAID_ID, TrashReportType.CIGARETTE, null, 20))
                     .willReturn(new RecordTrashPhotoPage(List.of(view), "next-cursor", true));
 
-            // when
+            // when — anonymous 호출이지만 PUBLIC 만 있어 차단 없음
             final RecordTrashPhotoCursorResponse response =
-                    raidRecordQueryService.findOfficialTrashPhotos(RAID_ID, TrashReportType.CIGARETTE, null, 20);
+                    raidRecordQueryService.findOfficialTrashPhotos(
+                            RAID_ID, TrashReportType.CIGARETTE, null, 20, null, null);
 
             // then
             assertThat(response.raidId()).isEqualTo(RAID_ID);
@@ -508,7 +513,8 @@ class RaidRecordQueryServiceTest {
 
             // when
             final RecordTrashPhotoCursorResponse response =
-                    raidRecordQueryService.findOfficialTrashPhotos(RAID_ID, TrashReportType.PAPER, null, 20);
+                    raidRecordQueryService.findOfficialTrashPhotos(
+                            RAID_ID, TrashReportType.PAPER, null, 20, null, null);
 
             // then
             assertThat(response.photos()).isEmpty();
@@ -522,7 +528,7 @@ class RaidRecordQueryServiceTest {
             given(raidRepository.findById(RAID_ID)).willReturn(Optional.empty());
 
             assertThatThrownBy(() -> raidRecordQueryService.findOfficialTrashPhotos(
-                    RAID_ID, TrashReportType.CIGARETTE, null, 20))
+                    RAID_ID, TrashReportType.CIGARETTE, null, 20, null, null))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode().code())
                             .isEqualTo(EngagementErrorCode.RAID_NOT_FOUND.code()));
@@ -532,7 +538,7 @@ class RaidRecordQueryServiceTest {
         @DisplayName("raidId 가 null 이면 NullPointerException 을 던진다")
         void raidId_가_null_이면_NullPointerException_을_던진다() {
             assertThatThrownBy(() -> raidRecordQueryService.findOfficialTrashPhotos(
-                    null, TrashReportType.CIGARETTE, null, 20))
+                    null, TrashReportType.CIGARETTE, null, 20, null, null))
                     .isInstanceOf(NullPointerException.class);
         }
 
@@ -540,8 +546,176 @@ class RaidRecordQueryServiceTest {
         @DisplayName("trashType 이 null 이면 NullPointerException 을 던진다")
         void trashType_이_null_이면_NullPointerException_을_던진다() {
             assertThatThrownBy(() -> raidRecordQueryService.findOfficialTrashPhotos(
-                    RAID_ID, null, null, 20))
+                    RAID_ID, null, null, 20, null, null))
                     .isInstanceOf(NullPointerException.class);
+        }
+
+        @Test
+        @DisplayName("anonymous 호출은 RAID_ONLY 항목을 응답에서 제거하고 PUBLIC 만 반환한다")
+        void anonymous_호출은_RAID_ONLY_항목을_제거한다() {
+            // given
+            final Raid raid = officialCompletedRaidWithCreator(HOST_ID);
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
+            given(recordPhotoQueryPort.query(RAID_ID, TrashReportType.CIGARETTE, null, 20))
+                    .willReturn(new RecordTrashPhotoPage(
+                            List.of(view("photo-pub", "PUBLIC"), view("photo-prv", "RAID_ONLY")),
+                            "next", true));
+
+            // when — requesterId/Role 모두 null
+            final RecordTrashPhotoCursorResponse response =
+                    raidRecordQueryService.findOfficialTrashPhotos(
+                            RAID_ID, TrashReportType.CIGARETTE, null, 20, null, null);
+
+            // then — RAID_ONLY 제거됨, 옵션 A 정책 적용. hasNext/nextCursor 는 port 결과 유지
+            assertThat(response.photos()).hasSize(1);
+            assertThat(response.photos().get(0).photoId()).isEqualTo("photo-pub");
+            assertThat(response.hasNext()).isTrue();
+            assertThat(response.nextCursor()).isEqualTo("next");
+        }
+
+        @Test
+        @DisplayName("인증된 비참여자 호출은 RAID_ONLY 항목을 응답에서 제거한다")
+        void 인증_비참여자_호출은_RAID_ONLY_항목을_제거한다() {
+            // given
+            final Raid raid = officialCompletedRaidWithCreator(HOST_ID);
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
+            given(participationRepository.existsByRaidIdAndUserId(RAID_ID, OUTSIDER_ID)).willReturn(false);
+            given(recordPhotoQueryPort.query(RAID_ID, TrashReportType.CIGARETTE, null, 20))
+                    .willReturn(new RecordTrashPhotoPage(
+                            List.of(view("photo-pub", "PUBLIC"), view("photo-prv", "RAID_ONLY")),
+                            null, false));
+
+            // when
+            final RecordTrashPhotoCursorResponse response =
+                    raidRecordQueryService.findOfficialTrashPhotos(
+                            RAID_ID, TrashReportType.CIGARETTE, null, 20, OUTSIDER_ID, "USER");
+
+            // then — RAID_ONLY 제거됨, 빈 페이지 가능
+            assertThat(response.photos()).hasSize(1);
+            assertThat(response.photos().get(0).visibility()).isEqualTo("PUBLIC");
+        }
+
+        @Test
+        @DisplayName("호스트 호출은 RAID_ONLY 항목을 응답에 포함한다")
+        void 호스트_호출은_RAID_ONLY_항목을_포함한다() {
+            // given
+            final Raid raid = officialCompletedRaidWithCreator(HOST_ID);
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
+            given(recordPhotoQueryPort.query(RAID_ID, TrashReportType.CIGARETTE, null, 20))
+                    .willReturn(new RecordTrashPhotoPage(
+                            List.of(view("photo-pub", "PUBLIC"), view("photo-prv", "RAID_ONLY")),
+                            null, false));
+
+            // when — host 본인 호출, ParticipationRepository 호출 없이도 통과
+            final RecordTrashPhotoCursorResponse response =
+                    raidRecordQueryService.findOfficialTrashPhotos(
+                            RAID_ID, TrashReportType.CIGARETTE, null, 20, HOST_ID, "USER");
+
+            // then — 둘 다 포함
+            assertThat(response.photos()).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("active participation 호출은 RAID_ONLY 항목을 응답에 포함한다")
+        void 참여자_호출은_RAID_ONLY_항목을_포함한다() {
+            // given
+            final Raid raid = officialCompletedRaidWithCreator(HOST_ID);
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
+            given(participationRepository.existsByRaidIdAndUserId(RAID_ID, PARTICIPANT_ID)).willReturn(true);
+            given(recordPhotoQueryPort.query(RAID_ID, TrashReportType.CIGARETTE, null, 20))
+                    .willReturn(new RecordTrashPhotoPage(
+                            List.of(view("photo-pub", "PUBLIC"), view("photo-prv", "RAID_ONLY")),
+                            null, false));
+
+            // when
+            final RecordTrashPhotoCursorResponse response =
+                    raidRecordQueryService.findOfficialTrashPhotos(
+                            RAID_ID, TrashReportType.CIGARETTE, null, 20, PARTICIPANT_ID, "USER");
+
+            // then
+            assertThat(response.photos()).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("ADMIN 호출은 비참여자라도 RAID_ONLY 항목을 응답에 포함한다")
+        void ADMIN_호출은_RAID_ONLY_항목을_포함한다() {
+            // given — ParticipationRepository stub 없음 (ADMIN 우회로 호출 자체가 발생하지 않아야 함)
+            final Raid raid = officialCompletedRaidWithCreator(HOST_ID);
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
+            given(recordPhotoQueryPort.query(RAID_ID, TrashReportType.CIGARETTE, null, 20))
+                    .willReturn(new RecordTrashPhotoPage(
+                            List.of(view("photo-pub", "PUBLIC"), view("photo-prv", "RAID_ONLY")),
+                            null, false));
+
+            // when
+            final RecordTrashPhotoCursorResponse response =
+                    raidRecordQueryService.findOfficialTrashPhotos(
+                            RAID_ID, TrashReportType.CIGARETTE, null, 20, OUTSIDER_ID, "ADMIN");
+
+            // then
+            assertThat(response.photos()).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("SUPER_ADMIN 호출도 비참여자라도 RAID_ONLY 항목을 응답에 포함한다")
+        void SUPER_ADMIN_호출은_RAID_ONLY_항목을_포함한다() {
+            // given
+            final Raid raid = officialCompletedRaidWithCreator(HOST_ID);
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
+            given(recordPhotoQueryPort.query(RAID_ID, TrashReportType.CIGARETTE, null, 20))
+                    .willReturn(new RecordTrashPhotoPage(
+                            List.of(view("photo-pub", "PUBLIC"), view("photo-prv", "RAID_ONLY")),
+                            null, false));
+
+            // when
+            final RecordTrashPhotoCursorResponse response =
+                    raidRecordQueryService.findOfficialTrashPhotos(
+                            RAID_ID, TrashReportType.CIGARETTE, null, 20, OUTSIDER_ID, "SUPER_ADMIN");
+
+            // then
+            assertThat(response.photos()).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("비참여자 호출 + 페이지가 모두 RAID_ONLY 인 경우 photos=[] hasNext=true 빈 페이지를 반환할 수 있다")
+        void 비참여자_호출_시_모두_RAID_ONLY_면_빈_페이지를_반환한다() {
+            // given — 옵션 A 의 단점 (빈 페이지)
+            final Raid raid = officialCompletedRaidWithCreator(HOST_ID);
+            given(raidRepository.findById(RAID_ID)).willReturn(Optional.of(raid));
+            given(participationRepository.existsByRaidIdAndUserId(RAID_ID, OUTSIDER_ID)).willReturn(false);
+            given(recordPhotoQueryPort.query(RAID_ID, TrashReportType.CIGARETTE, null, 20))
+                    .willReturn(new RecordTrashPhotoPage(
+                            List.of(view("p1", "RAID_ONLY"), view("p2", "RAID_ONLY")),
+                            "next", true));
+
+            // when
+            final RecordTrashPhotoCursorResponse response =
+                    raidRecordQueryService.findOfficialTrashPhotos(
+                            RAID_ID, TrashReportType.CIGARETTE, null, 20, OUTSIDER_ID, "USER");
+
+            // then — 빈 photos 지만 hasNext/nextCursor 는 port 결과 유지
+            assertThat(response.photos()).isEmpty();
+            assertThat(response.hasNext()).isTrue();
+            assertThat(response.nextCursor()).isEqualTo("next");
+        }
+
+        private Raid officialCompletedRaidWithCreator(final UUID creatorId) {
+            return Raid.builder()
+                    .id(RAID_ID)
+                    .raidType(RaidType.OFFICIAL)
+                    .status(RaidStatus.COMPLETED)
+                    .title("공식 레이드")
+                    .creatorId(creatorId)
+                    .scheduledAt(SCHEDULED_AT)
+                    .build();
+        }
+
+        private RecordTrashPhotoView view(final String photoId, final String visibility) {
+            return new RecordTrashPhotoView(
+                    "link-" + photoId, photoId, "photos/" + photoId + ".jpg", "image/jpeg",
+                    visibility, Instant.parse("2026-05-01T10:00:00Z"),
+                    Instant.parse("2026-05-01T11:00:00Z")
+            );
         }
     }
 
