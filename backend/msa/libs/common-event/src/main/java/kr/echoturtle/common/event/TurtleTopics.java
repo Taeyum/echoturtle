@@ -1,0 +1,73 @@
+package kr.echoturtle.common.event;
+
+/**
+ * Kafka topic 이름 상수 (broker destination).
+ *
+ * <p>모든 서비스는 topic 이름을 하드코딩하지 않고 이 클래스의 상수를 참조해야 한다.
+ * topic 이름 변경 시 이 클래스만 수정하면 전체 서비스에 일괄 적용된다.</p>
+ *
+ * <p>본 클래스는 {@code registry.yaml}의 {@code kafka_topics} 9 topic 만 상수화한 SSoT 이다.
+ * 모든 상수는 {@code turtle.{domain}.{action}.v{version}} 패턴을 따른다.</p>
+ *
+ * <p><b>Kafka topic vs CloudEvents type</b>: 이 클래스의 상수는 Kafka broker destination 이다.
+ * CloudEvents type 은 이와 별도이며 {@link CloudEventEnvelope#type()} 필드 또는
+ * 후속 {@code TurtleEventTypes} 상수를 참조한다.
+ * {@code registry.yaml}이 두 개념을 분리 정의하며 이 클래스는 {@code kafka_topics} 섹션만 다룬다.
+ * {@code adopted.md §5.2}의 메인 topic 표는 CloudEvents type 분류이며 이 클래스의 scope 가 아니다
+ * (후속 ADR {@code adr-event-naming-convention.md} 참조).</p>
+ *
+ * @since 2026-05-10
+ */
+public final class TurtleTopics {
+
+    private TurtleTopics() {
+        // 유틸리티 클래스 — 인스턴스 생성 금지
+    }
+
+    /**
+     * 사용자 생애주기 이벤트 토픽.
+     *
+     * <p>회원가입, 탈퇴, 계정 복원 등 사용자 상태 전환 이벤트를 전달한다.</p>
+     */
+    public static final String USER_LIFECYCLE_V1 = "turtle.user-lifecycle.v1";
+
+    /**
+     * 채팅 메시지 발송 이벤트 토픽.
+     */
+    public static final String MESSAGE_SENT_V1 = "turtle.message.sent.v1";
+
+    /**
+     * 사진 업로드 이벤트 토픽.
+     */
+    public static final String PHOTO_UPLOADED_V1 = "turtle.photo.uploaded.v1";
+
+    /**
+     * 레이드 참여 인증 이벤트 토픽.
+     */
+    public static final String PARTICIPATION_VERIFIED_V1 = "turtle.participation.verified.v1";
+
+    /**
+     * 레이드 생애주기 이벤트 토픽 (생성, 시작, 완료, 취소).
+     */
+    public static final String RAID_LIFECYCLE_V1 = "turtle.raid.lifecycle.v1";
+
+    /**
+     * 쓰레기 수거 기록 이벤트 토픽.
+     */
+    public static final String COLLECTION_RECORDED_V1 = "turtle.collection.recorded.v1";
+
+    /**
+     * 알림 생성 이벤트 토픽.
+     */
+    public static final String NOTIFICATION_CREATED_V1 = "turtle.notification.created.v1";
+
+    /**
+     * 쓰레기 감지 이벤트 토픽 (로봇 → 백엔드).
+     */
+    public static final String TRASH_DETECTED_V1 = "turtle.trash.detected.v1";
+
+    /**
+     * 로봇 상태 보고 이벤트 토픽.
+     */
+    public static final String ROBOT_STATUS_V1 = "turtle.robot.status.v1";
+}
