@@ -138,7 +138,9 @@ class RaidRecordControllerContractTest {
                 ArgumentMatchers.eq(RAID_UUID),
                 ArgumentMatchers.eq(TrashReportType.CIGARETTE),
                 ArgumentMatchers.isNull(),
-                ArgumentMatchers.eq(20)))
+                ArgumentMatchers.eq(20),
+                ArgumentMatchers.eq(USER_ID),
+                ArgumentMatchers.eq("USER")))
                 .willReturn(stubTrashPhotoPage(true, "next-cursor-id"));
 
         this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
@@ -162,7 +164,9 @@ class RaidRecordControllerContractTest {
                 ArgumentMatchers.eq(RAID_UUID),
                 ArgumentMatchers.eq(TrashReportType.PAPER),
                 ArgumentMatchers.isNull(),
-                ArgumentMatchers.eq(20)))
+                ArgumentMatchers.eq(20),
+                ArgumentMatchers.eq(USER_ID),
+                ArgumentMatchers.eq("USER")))
                 .willReturn(new RecordTrashPhotoCursorResponse(RAID_UUID, TrashReportType.PAPER, List.of(), null, false));
 
         this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
@@ -181,13 +185,34 @@ class RaidRecordControllerContractTest {
                         ArgumentMatchers.eq(RAID_UUID),
                         ArgumentMatchers.eq(TrashReportType.CIGARETTE),
                         ArgumentMatchers.isNull(),
-                        ArgumentMatchers.anyInt());
+                        ArgumentMatchers.anyInt(),
+                        ArgumentMatchers.any(),
+                        ArgumentMatchers.any());
 
         this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
                         .param("trashType", "CIGARETTE")
                         .with(authentication(userAuth())))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ENG_001"));
+    }
+
+    @Test
+    @DisplayName("GET 종류별 사진 endpoint 는 인증된 사용자 principal 의 userId 와 role 을 service 에 그대로 위임한다")
+    void GET_종류별_사진_endpoint_는_userId_와_role_을_service_에_위임한다() throws Exception {
+        given(this.raidRecordQueryService.findOfficialTrashPhotos(
+                ArgumentMatchers.eq(RAID_UUID),
+                ArgumentMatchers.eq(TrashReportType.CIGARETTE),
+                ArgumentMatchers.isNull(),
+                ArgumentMatchers.eq(20),
+                ArgumentMatchers.eq(USER_ID),
+                ArgumentMatchers.eq("ADMIN")))
+                .willReturn(stubTrashPhotoPage(false, null));
+
+        final UserPrincipal adminPrincipal = new UserPrincipal(USER_ID, "ADMIN", "ACTIVE", null);
+        this.mockMvc.perform(get("/api/v1/raid-records/official/{raidId}/trash-photos", RAID_ID)
+                        .param("trashType", "CIGARETTE")
+                        .with(authentication(new UserAuthentication(adminPrincipal))))
+                .andExpect(status().isOk());
     }
 
     @Test

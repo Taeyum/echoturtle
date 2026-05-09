@@ -56,6 +56,9 @@ public class RaidRecordQueryService {
     private static final String PHOTOS_ENDPOINT_PREFIX = "/api/v1/raid-records/official/";
     private static final String PHOTOS_ENDPOINT_SUFFIX = "/trash-photos?trashType=";
 
+    /** {@code RecordTrashPhotoView#visibility} 가 RAID_ONLY 인 항목을 식별하는 wire string. */
+    private static final String RAID_ONLY_VISIBILITY = "RAID_ONLY";
+
     private static final List<ParticipationStatus> ACTIVE_PARTICIPATION_STATUSES = List.of(
         ParticipationStatus.APPLIED,
         ParticipationStatus.VERIFIED,
@@ -128,10 +131,18 @@ public class RaidRecordQueryService {
      * <p>raid 유효성을 사전 검증한 뒤 {@link RecordPhotoQueryPort#query} 를 호출하고
      * 결과를 {@link RecordTrashPhotoCursorResponse} 로 매핑한다.</p>
      *
-     * @param raidId    레이드 ID
-     * @param trashType 사진 종류
-     * @param cursor    마지막 link ID (UUIDv7 String). null 이면 첫 페이지
-     * @param size      페이지 크기 (1..50)
+     * <p>visibility 가 {@code RAID_ONLY} 인 사진은 응답 list 에서 제거한다 — 다음 호출자만 모두 통과한다:
+     * {@code ADMIN}/{@code SUPER_ADMIN} 역할, raid 호스트, active participation 보유자.
+     * 그 외 (anonymous + 비참여자 일반 user) 는 RAID_ONLY 항목이 응답에서 제거된다.
+     * cursor pagination 의 {@code hasNext}·{@code nextCursor} 는 port 의 결과를 그대로 유지하며
+     * filtering 후 페이지 내 항목 수가 줄어들 수 있다 — 옵션 A 정책 (응답 list 에서 제거).</p>
+     *
+     * @param raidId        레이드 ID
+     * @param trashType     사진 종류
+     * @param cursor        마지막 link ID (UUIDv7 String). null 이면 첫 페이지
+     * @param size          페이지 크기 (1..50)
+     * @param requesterId   요청자 사용자 ID (anonymous 면 null)
+     * @param requesterRole 요청자 역할 (anonymous 면 null)
      * @return 종류별 사진 cursor pagination 응답
      * @throws BusinessException 레이드 미존재 또는 official·COMPLETED 가 아닌 경우 ({@code ENG_001})
      * @since 2026-05-09
@@ -140,13 +151,23 @@ public class RaidRecordQueryService {
             final UUID raidId,
             final TrashReportType trashType,
             @Nullable final String cursor,
-            final int size
+            final int size,
+            @Nullable final UUID requesterId,
+            @Nullable final String requesterRole
     ) {
         Objects.requireNonNull(raidId);
         Objects.requireNonNull(trashType);
-        this.validateOfficialCompleted(raidId);
+        final Raid raid = this.raidRepository.findById(raidId)
+            .filter(it -> it.getRaidType() == RaidType.OFFICIAL)
+            .filter(it -> it.getStatus() == RaidStatus.COMPLETED)
+            .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+
+        final boolean canReadRaidOnly = isAdminRole(requesterRole)
+                || isHostOrParticipant(raid, requesterId);
+
         final RecordTrashPhotoPage page = this.recordPhotoQueryPort.query(raidId, trashType, cursor, size);
         final List<RecordTrashPhotoCursorResponse.TrashPhotoItem> items = page.photos().stream()
+                .filter(view -> canReadRaidOnly || !RAID_ONLY_VISIBILITY.equals(view.visibility()))
                 .map(view -> new RecordTrashPhotoCursorResponse.TrashPhotoItem(
                         view.photoId(),
                         view.objectKey(),
@@ -155,6 +176,18 @@ public class RaidRecordQueryService {
                         view.uploadedAt()))
                 .toList();
         return new RecordTrashPhotoCursorResponse(raidId, trashType, items, page.nextCursor(), page.hasNext());
+    }
+
+    private boolean isHostOrParticipant(final Raid raid, @Nullable final UUID requesterId) {
+        if (requesterId == null) {
+            return false;
+        }
+        return requesterId.equals(raid.getCreatorId())
+                || this.participationRepository.existsByRaidIdAndUserId(raid.getId(), requesterId);
+    }
+
+    private static boolean isAdminRole(@Nullable final String role) {
+        return "ADMIN".equals(role) || "SUPER_ADMIN".equals(role);
     }
 
     /**
