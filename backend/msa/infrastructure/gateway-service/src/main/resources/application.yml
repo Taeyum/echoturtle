@@ -79,18 +79,16 @@ spring:
         - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
         - SecureHeaders
 
-# JWT RS256/JWKS 설정 (기본값: auth-service 미구현 시 local HS256 fallback 사용)
+# JWT RS256/JWKS 설정 — auth-service JWKS endpoint가 유일한 검증 SoT
 jwt:
   issuer: ${JWT_ISSUER:http://auth-service:8080}
   audience: ${JWT_AUDIENCE:turtle-api}
   jwks-uri: ${JWT_JWKS_URI:http://auth-service:8080/.well-known/jwks.json}
-  # local HS256 fallback: 이 값이 설정되면 LocalHs256JwtDecoderConfig가 활성화됨 (local 프로파일 전용)
-  # hs256-secret: ${JWT_HS256_SECRET:}  # local 개발 시 주석 해제
 
-# Gateway → User Service 내부 호출 설정
+# Gateway → User Service 내부 호출 설정 (profile별 HTTP URL 명시, lb:// raw 처리 제거)
 gateway:
   user-service:
-    base-url: ${USER_SERVICE_URL:lb://user-service}
+    base-url: ${USER_SERVICE_URL:http://localhost:8082}
 
 management:
   endpoints:
@@ -114,9 +112,6 @@ spring:
           # H-3: local 환경에서도 자동 라우트 비활성화 (명시 라우트 allowlist 유지)
           # 내부 서비스 노출 방지 + 명시 allowlist 일관성을 위해 false 유지
           enabled: false
-
-  # local HS256 fallback: auth-service 미구현 시 JWT_HS256_SECRET 환경변수로 활성화
-  # jwt.hs256-secret: ${JWT_HS256_SECRET:dev-secret-change-me-32-bytes-minimum-length}
 
 management:
   endpoints:
@@ -185,6 +180,11 @@ spring:
           uri: http://chat-media-service:8080
           predicates:
             - Path=/api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+
+# prod: K8s Service DNS 기반 User Service URL (lb:// 불필요)
+gateway:
+  user-service:
+    base-url: ${USER_SERVICE_URL:http://user-service:8080}
 
 eureka:
   client:
