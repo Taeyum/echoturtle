@@ -21,4 +21,5 @@ include(
     ":libs:common-infra",
     ":libs:common-event",
     ":libs:common-archunit-rules",
+    ":infrastructure:discovery-server",
 )
