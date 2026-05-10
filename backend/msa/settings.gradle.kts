@@ -25,4 +25,5 @@ include(
     ":infrastructure:gateway-service",
     ":services:user-service",
     ":services:auth-service",
+    ":services:robot-device-service",
 )

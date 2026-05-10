@@ -18,7 +18,7 @@ spring:
       # auth        | auth-service                | /api/v1/auth/**
       # user        | user-service                | /api/v1/users/**, /api/v1/admin/users/**
       # notif       | user-service (내부 통합)     | /api/v1/notifications/**
-      # rdev        | robot-device-service        | /api/v1/robots/**
+      # rdev        | robot-device-service        | /api/v1/robot-devices/**
       # eng         | engagement-service          | /api/v1/raids/**, /api/v1/raid-records/**
       #             |                             | /api/v1/participation/**, /api/v1/rewards/**
       #             |                             | /api/v1/qr/**, /api/v1/turtle/**, /api/v1/badges/**
@@ -47,7 +47,7 @@ spring:
         - id: rdev
           uri: lb://robot-device-service
           predicates:
-            - Path=/api/v1/robots/**
+            - Path=/api/v1/robot-devices/**
 
         - id: eng
           uri: lb://engagement-service
@@ -164,7 +164,7 @@ spring:
         - id: rdev
           uri: http://robot-device-service:8080
           predicates:
-            - Path=/api/v1/robots/**
+            - Path=/api/v1/robot-devices/**
 
         - id: eng
           uri: http://engagement-service:8080
