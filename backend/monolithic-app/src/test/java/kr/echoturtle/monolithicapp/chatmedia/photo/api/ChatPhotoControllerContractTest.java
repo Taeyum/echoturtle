@@ -17,6 +17,8 @@ import kr.echoturtle.monolithicapp.chatmedia.photo.domain.PhotoVisibility;
 import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
 import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
 import kr.echoturtle.monolithicapp.common.config.ClockConfig;
+import kr.echoturtle.monolithicapp.common.security.GuestAuthentication;
+import kr.echoturtle.monolithicapp.common.security.GuestPrincipal;
 import kr.echoturtle.monolithicapp.common.security.UserAuthentication;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
 import kr.echoturtle.monolithicapp.common.trash.TrashReportType;
@@ -40,9 +42,11 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willDoNothing;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -101,6 +105,11 @@ class ChatPhotoControllerContractTest {
         final UserPrincipal principal = new UserPrincipal(
                 UUID.randomUUID(), "USER", "ACTIVE", null);
         return new UserAuthentication(principal);
+    }
+
+    private static GuestAuthentication guestAuth() {
+        final GuestPrincipal principal = new GuestPrincipal(UUID.randomUUID(), UUID.randomUUID());
+        return new GuestAuthentication(principal);
     }
 
     private static PresignResponse stubPresignResponse() {
@@ -581,6 +590,76 @@ class ChatPhotoControllerContractTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.photos").isArray())
                     .andExpect(jsonPath("$.hasNext").isBoolean());
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // delete 엔드포인트 contract
+    // -----------------------------------------------------------------------
+
+    /**
+     * {@code DELETE /api/v1/chat/raids/{raidId}/photos/{photoId}} 성공/권한 실패/not found
+     * 4 케이스를 contract 로 고정한다.
+     */
+    @Nested
+    @DisplayName("DELETE /api/v1/chat/raids/{raidId}/photos/{photoId} contract")
+    class Delete {
+
+        @Test
+        @DisplayName("인증된 사용자가 사진 삭제에 성공하면 204 No Content를 반환한다")
+        void delete_photo_success_returns_204() throws Exception {
+            // Given
+            willDoNothing().given(photoDeleteService)
+                    .delete(any(UUID.class), any(UUID.class), any(UUID.class), any());
+
+            // When & Then
+            mockMvc.perform(delete("/api/v1/chat/raids/{raidId}/photos/{photoId}", RAID_ID, PHOTO_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf()))
+                    .andExpect(status().isNoContent());
+        }
+
+        @Test
+        @DisplayName("게스트 principal 사용자는 403 CHAT_006을 반환한다")
+        void delete_photo_guest_returns_403() throws Exception {
+            // When & Then
+            mockMvc.perform(delete("/api/v1/chat/raids/{raidId}/photos/{photoId}", RAID_ID, PHOTO_ID)
+                            .with(authentication(guestAuth()))
+                            .with(csrf()))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("CHAT_006"));
+        }
+
+        @Test
+        @DisplayName("삭제 권한이 없으면 403 CHAT_016을 반환한다")
+        void delete_photo_forbidden_returns_403() throws Exception {
+            // Given
+            willThrow(new BusinessException(ChatErrorCode.PHOTO_DELETE_FORBIDDEN))
+                    .given(photoDeleteService)
+                    .delete(any(UUID.class), any(UUID.class), any(UUID.class), any());
+
+            // When & Then
+            mockMvc.perform(delete("/api/v1/chat/raids/{raidId}/photos/{photoId}", RAID_ID, PHOTO_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf()))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("CHAT_016"));
+        }
+
+        @Test
+        @DisplayName("존재하지 않는 사진은 404 CHAT_012를 반환한다")
+        void delete_photo_not_found_returns_404() throws Exception {
+            // Given
+            willThrow(new BusinessException(ChatErrorCode.PHOTO_NOT_FOUND))
+                    .given(photoDeleteService)
+                    .delete(any(UUID.class), any(UUID.class), any(UUID.class), any());
+
+            // When & Then
+            mockMvc.perform(delete("/api/v1/chat/raids/{raidId}/photos/{photoId}", RAID_ID, PHOTO_ID)
+                            .with(authentication(userAuth()))
+                            .with(csrf()))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("CHAT_012"));
         }
     }
 }
