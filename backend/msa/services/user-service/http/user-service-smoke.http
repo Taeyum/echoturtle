@@ -32,7 +32,14 @@ X-Turtle-Internal-Service: {{internalService}}
 
 ###
 
-### 2.2 게스트 컨텍스트 조회 (GET /internal/users/guest-context)
+### 2.2 게스트 컨텍스트 조회 (GET /internal/users/guest/by-guest-id/{guestId} — canonical)
+GET {{host}}/internal/users/guest/by-guest-id/{{userId}}
+Accept: application/json
+X-Turtle-Internal-Service: {{internalService}}
+
+###
+
+### 2.2.legacy 게스트 컨텍스트 조회 (GET /internal/users/guest-context — deprecated, 제거 예정)
 GET {{host}}/internal/users/guest-context?guestId={{userId}}
 Accept: application/json
 X-Turtle-Internal-Service: {{internalService}}
