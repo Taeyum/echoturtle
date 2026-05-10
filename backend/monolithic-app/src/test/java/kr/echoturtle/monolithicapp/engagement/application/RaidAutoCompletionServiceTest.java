@@ -7,10 +7,10 @@ import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
+import kr.echoturtle.monolithicapp.engagement.event.RaidCancelledEvent;
 import kr.echoturtle.monolithicapp.engagement.event.RaidCompletedEvent;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
-import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -46,9 +46,6 @@ class RaidAutoCompletionServiceTest {
     @Mock
     private ApplicationEventPublisher events;
 
-    @Mock
-    private NotificationProducerPort notificationProducerPort;
-
     @Test
     void completeExpiredActiveRaid_publishesEventWithRecipientsAndIncrementsMetric() {
         final UUID raidId = UUID.randomUUID();
@@ -59,7 +56,6 @@ class RaidAutoCompletionServiceTest {
                 this.raidRepository,
                 this.participationRepository,
                 this.events,
-                this.notificationProducerPort,
                 meterRegistry,
                 clock
         );
@@ -106,7 +102,6 @@ class RaidAutoCompletionServiceTest {
                 this.raidRepository,
                 this.participationRepository,
                 this.events,
-                this.notificationProducerPort,
                 meterRegistry,
                 clock
         );
@@ -135,7 +130,9 @@ class RaidAutoCompletionServiceTest {
 
         assertThat(cancelled).isTrue();
         assertThat(raid.getStatus()).isEqualTo(RaidStatus.CANCELLED);
-        then(this.notificationProducerPort).should().createRaidCancelled(raidId, participantUserId);
+        final ArgumentCaptor<RaidCancelledEvent> eventCaptor = ArgumentCaptor.forClass(RaidCancelledEvent.class);
+        then(this.events).should().publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().participantUserIds()).containsExactly(participantUserId);
         assertThat(meterRegistry.counter(CANCELLED_SCHEDULED_COUNTER).count()).isEqualTo(1.0);
     }
 }
