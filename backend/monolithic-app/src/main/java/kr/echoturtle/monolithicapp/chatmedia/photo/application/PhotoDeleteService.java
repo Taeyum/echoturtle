@@ -10,6 +10,7 @@ import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRep
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import java.util.Objects;
@@ -23,6 +24,7 @@ import java.util.UUID;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class PhotoDeleteService {
 
     private final PhotoRepository photoRepository;
@@ -30,6 +32,7 @@ public class PhotoDeleteService {
     private final S3Client s3Client;
     private final S3Properties s3Properties;
 
+    @Transactional
     public void delete(final UUID raidId, final UUID photoId, final UUID requesterId, final String requesterRole) {
         Objects.requireNonNull(raidId, "raidId는 필수입니다");
         Objects.requireNonNull(photoId, "photoId는 필수입니다");
