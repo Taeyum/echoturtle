@@ -23,4 +23,5 @@ include(
     ":libs:common-archunit-rules",
     ":infrastructure:discovery-server",
     ":infrastructure:gateway-service",
+    ":services:user-service",
 )

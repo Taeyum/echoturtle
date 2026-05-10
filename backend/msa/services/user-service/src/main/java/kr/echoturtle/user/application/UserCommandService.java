@@ -1,0 +1,206 @@
+package kr.echoturtle.user.application;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import kr.echoturtle.common.domain.UuidV7Generator;
+import kr.echoturtle.common.event.CloudEventEnvelope;
+import kr.echoturtle.common.event.OutboxPublisher;
+import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.user.domain.OAuthProvider;
+import kr.echoturtle.user.domain.User;
+import kr.echoturtle.user.domain.UserOAuthLink;
+import kr.echoturtle.user.infrastructure.persistence.UserOAuthLinkRepository;
+import kr.echoturtle.user.infrastructure.persistence.UserRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * User 도메인 쓰기(Command) 유스케이스를 처리한다.
+ *
+ * <p>Kafka 발행은 OutboxPublisher를 통해 도메인 트랜잭션 안에서 Outbox 레코드로 삽입하고,
+ * PollingOutboxRelay가 비동기로 Kafka에 전달한다.
+ * 트랜잭션 경계: 단일 Aggregate 수정 + Outbox INSERT = 단일 트랜잭션.</p>
+ *
+ * @since 2026-05-10
+ */
+@Slf4j
+@Service
+@Transactional(readOnly = true)
+@RequiredArgsConstructor
+public class UserCommandService {
+
+    private final UserRepository userRepository;
+    private final UserOAuthLinkRepository oAuthLinkRepository;
+    private final UuidV7Generator uuidV7Generator;
+    private final OutboxPublisher outboxPublisher;
+    private final Clock clock;
+
+    /**
+     * 새 게스트 사용자를 생성한다.
+     *
+     * <p>게이트웨이가 최초 방문자를 식별하여 내부 API로 호출한다.
+     * UUIDv7을 발급하고 GUEST 상태로 초기화한다.</p>
+     *
+     * @return 생성된 {@link User}
+     */
+    @Transactional
+    public User createGuest() {
+        UUID id = this.uuidV7Generator.next();
+        User user = User.createGuest(id);
+        User saved = this.userRepository.save(user);
+
+        publishUserEvent(saved, "user.created.v1");
+        log.info("게스트 사용자 생성: userId={}", saved.getId());
+        return saved;
+    }
+
+    /**
+     * OAuth 연결을 기준으로 기존 사용자를 반환하거나 새 REGISTERED 사용자를 생성한다.
+     *
+     * <p>auth-service가 소셜 로그인 완료 후 호출한다. 처리 우선순위는 다음과 같다.
+     * <ol>
+     *   <li>(provider, externalId) 기존 연결이 있으면 해당 사용자를 그대로 반환한다 (idempotent).</li>
+     *   <li>guestId가 non-null이고 사용자가 존재하면 GUEST → REGISTERED로 승격한다.</li>
+     *   <li>guestId가 null이거나 해당 게스트를 찾을 수 없으면 신규 REGISTERED 사용자를 생성한다.</li>
+     * </ol>
+     * </p>
+     *
+     * @param guestId    승격 대상 게스트 사용자 ID (null 허용 — guest cookie 없는 신규 OAuth login)
+     * @param provider   OAuth 제공자
+     * @param externalId 제공자 sub claim (auth-service의 externalId)
+     * @param nickname   초기 닉네임 (null 허용)
+     * @return 기존 또는 신규 {@link User}
+     * @throws BusinessException 기존 연결이 있으나 연결된 사용자를 찾을 수 없는 경우 ({@link UserErrorCode#USER_NOT_FOUND})
+     */
+    @Transactional
+    public User promoteOrCreate(UUID guestId, OAuthProvider provider, String externalId, String nickname) {
+        Objects.requireNonNull(provider, "provider must not be null");
+        Objects.requireNonNull(externalId, "externalId must not be null");
+
+        // Step 1: (provider, externalId) 기존 연결 조회 — idempotent path
+        Optional<UserOAuthLink> existingLink =
+            this.oAuthLinkRepository.findByProviderAndProviderSub(provider, externalId);
+        if (existingLink.isPresent()) {
+            UUID existingUserId = existingLink.get().getUserId();
+            User existingUser = this.userRepository.findById(existingUserId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+            log.info("기존 OAuth 연결 재사용: userId={}, provider={}", existingUserId, provider);
+            return existingUser;
+        }
+
+        // Step 2: guest 승격 또는 신규 생성
+        User user;
+        if (guestId != null) {
+            Optional<User> guestUserOpt = this.userRepository.findById(guestId);
+            if (guestUserOpt.isPresent()) {
+                user = guestUserOpt.get();
+                user.promote(nickname);
+                log.info("게스트 사용자 승격: userId={}, provider={}", guestId, provider);
+            } else {
+                // guestId 있으나 사용자 없음 — 신규 생성으로 대체
+                user = createNewRegisteredUser(nickname);
+                log.info("신규 사용자 생성 (orphan guestId): userId={}, provider={}", user.getId(), provider);
+            }
+        } else {
+            // guestId == null — 신규 가입
+            user = createNewRegisteredUser(nickname);
+            log.info("신규 사용자 생성 (no guest): userId={}, provider={}", user.getId(), provider);
+        }
+
+        // Step 3: 신규 OAuth link 생성
+        UUID linkId = this.uuidV7Generator.next();
+        UserOAuthLink link = UserOAuthLink.create(linkId, user.getId(), provider, externalId);
+        this.oAuthLinkRepository.save(link);
+
+        publishUserEvent(user, "user.updated.v1");
+        return user;
+    }
+
+    /**
+     * 신규 REGISTERED 사용자를 생성하고 저장한다.
+     *
+     * @param nickname 초기 닉네임 (null 허용)
+     * @return 저장된 {@link User}
+     */
+    private User createNewRegisteredUser(String nickname) {
+        UUID newUserId = this.uuidV7Generator.next();
+        User newUser = User.createGuest(newUserId);
+        newUser.promote(nickname);
+        this.userRepository.save(newUser);
+        return newUser;
+    }
+
+    /**
+     * 사용자 닉네임을 변경한다.
+     *
+     * <p>REGISTERED 상태에서만 변경 가능하다.
+     * 동시 수정 충돌은 User의 @Version Optimistic Lock으로 방어한다.
+     * 비관적 락(FOR UPDATE)을 사용하여 동시 닉네임 변경을 직렬화한다.</p>
+     *
+     * @param userId   사용자 ID
+     * @param nickname 변경할 닉네임
+     * @return 변경된 {@link User}
+     * @throws BusinessException 사용자를 찾을 수 없는 경우
+     */
+    @Transactional
+    public User changeNickname(UUID userId, String nickname) {
+        Objects.requireNonNull(userId, "userId must not be null");
+        if (nickname == null || nickname.isBlank()) {
+            throw new BusinessException(UserErrorCode.NICKNAME_REQUIRED);
+        }
+
+        // 동시 닉네임 수정 직렬화를 위해 Pessimistic Write Lock 사용
+        User user = this.userRepository.findByIdForUpdate(userId)
+            .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+        user.changeNickname(nickname);
+        publishUserEvent(user, "user.updated.v1");
+        log.info("닉네임 변경: userId={}", userId);
+        return user;
+    }
+
+    /**
+     * Outbox 패턴으로 사용자 이벤트를 발행한다.
+     *
+     * <p>트랜잭션 안에서만 호출해야 한다 (OutboxPublisher의 MANDATORY 전파 전략).
+     * Kafka 직접 발행을 수행하지 않으며, PollingOutboxRelay가 비동기로 처리한다.</p>
+     */
+    private void publishUserEvent(User user, String eventType) {
+        UserEventPayload payload = new UserEventPayload(
+            user.getId(),
+            user.getAccountState().name(),
+            user.getRole().name(),
+            user.getNickname()
+        );
+        CloudEventEnvelope envelope = CloudEventEnvelope.of(
+            this.uuidV7Generator.next().toString(),
+            "/turtle/user-service",
+            eventType,
+            OffsetDateTime.now(this.clock),
+            payload
+        );
+        this.outboxPublisher.publish(
+            "User",
+            user.getId().toString(),
+            envelope,
+            user.getId().toString(),
+            null,
+            null
+        );
+    }
+
+    /**
+     * 사용자 이벤트 페이로드 레코드.
+     *
+     * @param userId       사용자 ID
+     * @param accountState 계정 상태
+     * @param role         권한
+     * @param nickname     닉네임
+     */
+    public record UserEventPayload(UUID userId, String accountState, String role, String nickname) {}
+}
