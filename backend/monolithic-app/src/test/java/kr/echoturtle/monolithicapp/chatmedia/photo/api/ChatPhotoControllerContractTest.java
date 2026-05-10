@@ -380,7 +380,10 @@ class ChatPhotoControllerContractTest {
                     .andExpect(jsonPath("$.photoId").value(PHOTO_ID))
                     .andExpect(jsonPath("$.imageUrl").value(IMAGE_URL))
                     .andExpect(jsonPath("$.visibility").isString())
-                    .andExpect(jsonPath("$.uploadedAt").exists());
+                    .andExpect(jsonPath("$.uploadedAt").exists())
+                    .andExpect(jsonPath("$.uploaderNickname").value("테스터"))
+                    .andExpect(jsonPath("$.uploaderProfileImageUrl").doesNotExist())
+                    .andExpect(jsonPath("$.canDelete").value(true));
         }
 
         @Test
@@ -590,6 +593,21 @@ class ChatPhotoControllerContractTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.photos").isArray())
                     .andExpect(jsonPath("$.hasNext").isBoolean());
+        }
+
+        @Test
+        @DisplayName("목록 조회 응답의 각 사진 항목에 uploaderNickname/canDelete 필드가 존재한다")
+        void listPhotos_response_contains_uploader_and_canDelete_fields() throws Exception {
+            // Given
+            given(photoQueryService.listPhotos(eq(UUID.fromString(RAID_ID)), any(), any(), any()))
+                    .willReturn(new PhotoCursorResponse(List.of(stubPhotoResponse()), null, false));
+
+            // When & Then
+            mockMvc.perform(get("/api/v1/chat/raids/{raidId}/photos", RAID_ID)
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.photos[0].uploaderNickname").value("테스터"))
+                    .andExpect(jsonPath("$.photos[0].canDelete").value(true));
         }
     }
 
