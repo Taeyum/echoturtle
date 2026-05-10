@@ -26,4 +26,5 @@ include(
     ":services:user-service",
     ":services:auth-service",
     ":services:robot-device-service",
+    ":services:mqtt-bridge-service",
 )
