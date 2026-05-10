@@ -1,0 +1,127 @@
+spring:
+  application:
+    name: mqtt-bridge-service
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    resources:
+      add-mappings: false
+
+server:
+  port: 8086
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+
+logging:
+  level:
+    kr.echoturtle: INFO
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: mqtt-bridge-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    registry-fetch-interval-seconds: 10
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+mqtt:
+  broker:
+    url: tcp://localhost:1883
+    client-id: mqtt-bridge-service-local
+    username: ${MQTT_USERNAME:turtle}
+    password: ${MQTT_PASSWORD:turtle}
+  topics:
+    uplink:
+      - "robot/+/status"
+      - "robot/+/telemetry"
+      - "robot/+/trash"
+    downlink:
+      - "robot/+/command"
+
+echoturtle:
+  security:
+    trusted-header-stripping:
+      enabled: false
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: true
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    consumer:
+      group-id: mqtt-bridge-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+
+eureka:
+  client:
+    enabled: false
+
+mqtt:
+  broker:
+    url: ${MQTT_BROKER_URL}
+    client-id: mqtt-bridge-service-${HOSTNAME:prod}
+    username: ${MQTT_USERNAME}
+    password: ${MQTT_PASSWORD}
+  topics:
+    uplink:
+      - "robot/+/status"
+      - "robot/+/telemetry"
+      - "robot/+/trash"
+    downlink:
+      - "robot/+/command"
+
+echoturtle:
+  security:
+    trusted-header-stripping:
+      enabled: false
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: true

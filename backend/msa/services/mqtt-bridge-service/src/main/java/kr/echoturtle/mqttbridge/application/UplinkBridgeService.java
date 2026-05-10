@@ -1,0 +1,119 @@
+package kr.echoturtle.mqttbridge.application;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import kr.echoturtle.common.event.CloudEventEnvelope;
+import kr.echoturtle.common.event.TurtleTopics;
+import kr.echoturtle.mqttbridge.domain.MqttBridgeTopics;
+import kr.echoturtle.mqttbridge.domain.RobotStatusPayload;
+import kr.echoturtle.mqttbridge.domain.RobotTelemetryPayload;
+import kr.echoturtle.mqttbridge.domain.UplinkEventPort;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.KafkaHeaders;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.stereotype.Service;
+
+/**
+ * MQTT 업링크 메시지를 Kafka 이벤트로 변환하여 발행하는 서비스.
+ *
+ * <p>로봇이 MQTT 로 전송한 상태/텔레메트리 메시지를 CloudEvents 1.0 envelope 으로 래핑하여
+ * Kafka 토픽에 발행한다. mqtt-bridge-service 는 DB 가 없으므로 Outbox 패턴 대신
+ * {@link KafkaTemplate} 을 직접 사용하여 at-least-once 발행을 수행한다.</p>
+ *
+ * <p>발행 실패 시 상위 MQTT 메시지 핸들러에서 재시도하거나 로그를 남긴다.
+ * Consumer 는 CloudEvent {@code id} 기반 idempotency 를 구현해야 한다.</p>
+ *
+ * @since 2026-05-10
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class UplinkBridgeService implements UplinkEventPort {
+
+    /** CloudEvents source 식별자. */
+    private static final String CE_SOURCE = "/turtle/mqtt-bridge-service";
+
+    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
+    /**
+     * 로봇 상태 페이로드를 Kafka 에 발행한다.
+     *
+     * <p>MQTT 토픽 {@code robot/{robotId}/status} 수신 메시지를
+     * {@code turtle.robot.status.v1} Kafka 토픽으로 bridge 한다.</p>
+     *
+     * @param robotId 로봇 식별자
+     * @param payload 로봇 상태 페이로드
+     */
+    public void publishRobotStatus(final String robotId, final RobotStatusPayload payload) {
+        CloudEventEnvelope envelope = CloudEventEnvelope.of(
+                UUID.randomUUID().toString(),
+                CE_SOURCE,
+                "robot.status.reported.v1",
+                OffsetDateTime.now(this.clock),
+                payload
+        );
+        send(TurtleTopics.ROBOT_STATUS_V1, robotId, envelope);
+    }
+
+    /**
+     * 로봇 텔레메트리 페이로드를 Kafka 에 발행한다.
+     *
+     * <p>MQTT 토픽 {@code robot/{robotId}/telemetry} 수신 메시지를
+     * {@code turtle.robot.telemetry.v1} Kafka 토픽으로 bridge 한다.</p>
+     *
+     * @param robotId 로봇 식별자
+     * @param payload 로봇 텔레메트리 페이로드
+     */
+    public void publishRobotTelemetry(final String robotId, final RobotTelemetryPayload payload) {
+        CloudEventEnvelope envelope = CloudEventEnvelope.of(
+                UUID.randomUUID().toString(),
+                CE_SOURCE,
+                "robot.telemetry.reported.v1",
+                OffsetDateTime.now(this.clock),
+                payload
+        );
+        send(MqttBridgeTopics.ROBOT_TELEMETRY_V1, robotId, envelope);
+    }
+
+    /**
+     * CloudEvents Kafka Binding 1.0 (Structured-mode 변형) 형태로 Kafka 메시지를 전송한다.
+     *
+     * <p>JSON payload 안에 envelope 필드 (id/source/type) 가 모두 포함되지만, downstream consumer 가
+     * {@code @Header("ce_source")} 등으로 envelope 검증을 수행할 수 있도록 동일 값을 Kafka header
+     * 에도 함께 부착한다. 이는 robot-device-service 등 downstream {@code KafkaListener} 의
+     * {@code ce_source} 검증 (NO_SELF_CONSUME / source allowlist) 가 message-conversion 단계에서
+     * 실패하지 않도록 하는 contract 의 일부다.</p>
+     */
+    private void send(final String topic, final String partitionKey, final CloudEventEnvelope envelope) {
+        try {
+            final String json = this.objectMapper.writeValueAsString(envelope);
+            final Message<String> message = MessageBuilder.withPayload(json)
+                .setHeader(KafkaHeaders.TOPIC, topic)
+                .setHeader(KafkaHeaders.KEY, partitionKey)
+                .setHeader("ce_source", envelope.source())
+                .setHeader("ce_type", envelope.type())
+                .setHeader("ce_id", envelope.id())
+                .build();
+            this.kafkaTemplate.send(message)
+                .whenComplete((result, ex) -> {
+                    if (ex != null) {
+                        log.warn("Kafka 발행 실패: topic={}, key={}, error={}",
+                                topic, partitionKey, ex.getMessage());
+                    } else {
+                        log.debug("Kafka 발행 성공: topic={}, offset={}",
+                                topic, result.getRecordMetadata().offset());
+                    }
+                });
+        } catch (JsonProcessingException e) {
+            log.error("CloudEventEnvelope 직렬화 실패: topic={}, key={}", topic, partitionKey, e);
+        }
+    }
+}
