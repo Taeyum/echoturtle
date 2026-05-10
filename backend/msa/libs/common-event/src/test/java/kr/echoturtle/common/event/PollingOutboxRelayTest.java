@@ -1,16 +1,19 @@
 package kr.echoturtle.common.event;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.apache.kafka.common.header.Header;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessException;
@@ -47,19 +50,37 @@ class PollingOutboxRelayTest {
     @Mock
     private KafkaTemplate<String, String> kafkaTemplate;
 
-    @InjectMocks
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
     private PollingOutboxRelay relay;
 
     private OutboxEntity outbox;
 
     @BeforeEach
     void setUp() {
+        this.relay = new PollingOutboxRelay(
+                this.outboxReader, this.publishedMarker, this.kafkaTemplate, this.objectMapper);
         this.outbox = OutboxEntity.create(
                 "User", "agg-001", "user.promoted.v1",
-                "{\"userId\":\"agg-001\"}", "agg-001",
+                envelopeJson("evt-001", "/turtle/user-service", "user.promoted.v1", "{\"userId\":\"agg-001\"}"),
+                "agg-001",
                 "00-traceid-spanid-01", "corr-001",
                 Clock.systemUTC()
         );
+    }
+
+    private static String envelopeJson(String id, String source, String type, String dataJson) {
+        return "{\"id\":\"" + id + "\","
+                + "\"source\":\"" + source + "\","
+                + "\"specversion\":\"1.0\","
+                + "\"type\":\"" + type + "\","
+                + "\"datacontenttype\":\"application/json\","
+                + "\"data\":" + dataJson + "}";
+    }
+
+    private static String headerValueAsString(org.apache.kafka.clients.producer.ProducerRecord<?, ?> record, String key) {
+        Header header = record.headers().lastHeader(key);
+        return header == null ? null : new String(header.value(), StandardCharsets.UTF_8);
     }
 
     // =========================================================
@@ -101,6 +122,65 @@ class PollingOutboxRelayTest {
 
             // Then
             verify(publishedMarker, never()).markAsPublished(any());
+        }
+
+        @Test
+        @DisplayName("ProducerRecord 에 traceparent / correlation_id / ce_id / ce_source / ce_type 5 header 가 부착된다")
+        @SuppressWarnings("unchecked")
+        void relay_attachesAllFiveCloudEventHeaders() throws Exception {
+            // Given
+            var future = org.mockito.Mockito.mock(java.util.concurrent.CompletableFuture.class);
+            given(outboxReader.findUnpublishedChunk()).willReturn(List.of(outbox));
+            given(kafkaTemplate.send(any(org.apache.kafka.clients.producer.ProducerRecord.class)))
+                    .willReturn(future);
+            given(future.get(PollingOutboxRelay.KAFKA_SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                    .willReturn(null);
+
+            // When
+            relay.relay();
+
+            // Then
+            ArgumentCaptor<org.apache.kafka.clients.producer.ProducerRecord<String, String>> captor =
+                    ArgumentCaptor.forClass(org.apache.kafka.clients.producer.ProducerRecord.class);
+            verify(kafkaTemplate).send(captor.capture());
+
+            var record = captor.getValue();
+            assertThat(headerValueAsString(record, "traceparent")).isEqualTo("00-traceid-spanid-01");
+            assertThat(headerValueAsString(record, "correlation_id")).isEqualTo("corr-001");
+            assertThat(headerValueAsString(record, "ce_id")).isEqualTo("evt-001");
+            assertThat(headerValueAsString(record, "ce_source")).isEqualTo("/turtle/user-service");
+            assertThat(headerValueAsString(record, "ce_type")).isEqualTo("user.promoted.v1");
+        }
+
+        @Test
+        @DisplayName("payload 가 envelope JSON 형식이 아니어도 ce_type header 만 부착하고 발행은 진행한다 (graceful)")
+        @SuppressWarnings("unchecked")
+        void relay_nonEnvelopePayload_attachesCeTypeOnlyAndPublishes() throws Exception {
+            // Given
+            OutboxEntity legacy = OutboxEntity.create(
+                    "User", "agg-001", "legacy.event.v1",
+                    "not-a-json-envelope", "agg-001",
+                    null, null, Clock.systemUTC());
+            var future = org.mockito.Mockito.mock(java.util.concurrent.CompletableFuture.class);
+            given(outboxReader.findUnpublishedChunk()).willReturn(List.of(legacy));
+            given(kafkaTemplate.send(any(org.apache.kafka.clients.producer.ProducerRecord.class)))
+                    .willReturn(future);
+            given(future.get(PollingOutboxRelay.KAFKA_SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                    .willReturn(null);
+
+            // When
+            relay.relay();
+
+            // Then
+            ArgumentCaptor<org.apache.kafka.clients.producer.ProducerRecord<String, String>> captor =
+                    ArgumentCaptor.forClass(org.apache.kafka.clients.producer.ProducerRecord.class);
+            verify(kafkaTemplate).send(captor.capture());
+
+            var record = captor.getValue();
+            assertThat(headerValueAsString(record, "ce_type")).isEqualTo("legacy.event.v1");
+            assertThat(headerValueAsString(record, "ce_id")).isNull();
+            assertThat(headerValueAsString(record, "ce_source")).isNull();
+            verify(publishedMarker, times(1)).markAsPublished(legacy.getId());
         }
     }
 

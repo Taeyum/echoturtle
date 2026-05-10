@@ -18,8 +18,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * {@link JwtDecoderConfig} 단위/통합 테스트.
  *
- * <p>G-2 closure 검증: HS256 fallback 제거 후 RS256 {@link NimbusReactiveJwtDecoder}가
- * 단일 빈으로 등록되는지, bean 충돌이 없는지 확인한다.</p>
+ * <p>RS256 {@link NimbusReactiveJwtDecoder} 가 local/prod profile 양쪽에서
+ * 정확히 1개의 {@link ReactiveJwtDecoder} 빈으로 등록되는지 검증한다.
+ * HS256 로컬 fallback 미존재 (auth-service JWKS 단일 SoT) 상태를 회귀 보호한다.</p>
  */
 @DisplayName("JwtDecoderConfig")
 class JwtDecoderConfigTest {

@@ -26,7 +26,7 @@ cd backend/msa
 - [ ] http://localhost:8761 에 `user-service` 인스턴스 등록됨
 - [ ] Gateway 경유 `/api/v1/users/**` 200 OK
 - [ ] Gateway 경유 `/api/v1/notifications/**` 200 OK
-- [ ] `/internal/users/guest-context` Gateway → user-service 라우팅 확인
+- [ ] `/internal/users/guest/by-guest-id/{guestId}` Gateway → user-service 라우팅 확인
 
 ## 엔드포인트 목록
 
@@ -51,7 +51,8 @@ cd backend/msa
 |--------|------|------|
 | POST | /internal/users/guest | 게스트 사용자 생성 |
 | POST | /internal/users/promote | 사용자 승격 (소셜 로그인 완료) |
-| GET | /internal/users/guest-context | 게스트 컨텍스트 조회 |
+| GET | /internal/users/guest/by-guest-id/{guestId} | 게스트 컨텍스트 조회 (canonical) |
+| GET | /internal/users/guest-context?guestId={uuid} | 게스트 컨텍스트 조회 (deprecated, since 2026-05-10 — 제거 예정) |
 
 ## Cutover Readiness
 

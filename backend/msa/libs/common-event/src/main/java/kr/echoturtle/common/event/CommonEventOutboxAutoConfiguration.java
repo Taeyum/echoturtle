@@ -135,6 +135,7 @@ public class CommonEventOutboxAutoConfiguration {
      * @param reader         미발행 레코드 조회 컴포넌트
      * @param marker         발행 완료 기록 컴포넌트
      * @param kafkaTemplate  Kafka 발행 템플릿
+     * @param objectMapper   CloudEvents envelope payload parse 용 (ce_id/ce_source header 추출)
      * @return {@link PollingOutboxRelay} 인스턴스
      */
     @Bean
@@ -142,7 +143,8 @@ public class CommonEventOutboxAutoConfiguration {
     public PollingOutboxRelay pollingOutboxRelay(
             OutboxReader reader,
             OutboxPublishedMarker marker,
-            KafkaTemplate<String, String> kafkaTemplate) {
-        return new PollingOutboxRelay(reader, marker, kafkaTemplate);
+            KafkaTemplate<String, String> kafkaTemplate,
+            com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
+        return new PollingOutboxRelay(reader, marker, kafkaTemplate, objectMapper);
     }
 }
