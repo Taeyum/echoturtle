@@ -5,10 +5,10 @@ import kr.echoturtle.monolithicapp.engagement.domain.Participation;
 import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
+import kr.echoturtle.monolithicapp.engagement.event.RaidCancelledEvent;
 import kr.echoturtle.monolithicapp.engagement.event.RaidCompletedEvent;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
-import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +29,6 @@ public class RaidAutoCompletionService {
     private final RaidRepository raidRepository;
     private final ParticipationRepository participationRepository;
     private final ApplicationEventPublisher events;
-    private final NotificationProducerPort notificationProducerPort;
     private final MeterRegistry meterRegistry;
     private final Clock systemClock;
 
@@ -90,12 +89,13 @@ public class RaidAutoCompletionService {
                 raidId,
                 List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED)
         );
-        for (final Participation participation : participantsToNotify) {
-            this.notificationProducerPort.createRaidCancelled(raidId, participation.getUserId());
-        }
+        final List<UUID> participantUserIds = participantsToNotify.stream()
+                .map(Participation::getUserId)
+                .toList();
+        this.events.publishEvent(new RaidCancelledEvent(raidId, effectiveEndAt, participantUserIds));
         this.meterRegistry.counter("engagement.raid.auto_completion.service.cancelled_scheduled").increment();
-        log.info("expired SCHEDULED raid auto cancelled: raidId={}, notifiedParticipants={}",
-                raidId, participantsToNotify.size());
+        log.info("만료된 SCHEDULED 레이드 자동 취소 — raidId={}, notifiedParticipants={}",
+                raidId, participantUserIds.size());
         return true;
     }
 }
