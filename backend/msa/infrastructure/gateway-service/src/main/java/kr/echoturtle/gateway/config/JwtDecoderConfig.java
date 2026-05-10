@@ -1,10 +1,8 @@
 package kr.echoturtle.gateway.config;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -16,11 +14,11 @@ import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import java.util.List;
 
 /**
- * ReactiveJwtDecoder 빈을 프로파일에 따라 등록한다.
+ * RS256/JWKS 기반 ReactiveJwtDecoder 빈을 등록한다.
  *
- * <p>기본(prod/default)은 RS256 + JWKS endpoint 기반 디코더를 사용하고,
- * local 프로파일에서 {@code jwt.hs256-secret} 프로퍼티가 있을 때만
- * {@link LocalHs256JwtDecoderConfig}의 HS256 fallback 디코더가 활성화된다.</p>
+ * <p>auth-service JWKS endpoint가 JWT 검증의 유일한 SoT(Source of Truth)이다.
+ * HS256 로컬 fallback은 auth-service JWKS와 contract drift를 유발하므로 제거한다.
+ * issuer와 audience를 함께 검증하여 토큰 위조 및 잘못된 발급자 수용을 방지한다.</p>
  *
  * @since 2026-05-10
  */
@@ -30,9 +28,8 @@ public class JwtDecoderConfig {
     /**
      * RS256/JWKS 기반 ReactiveJwtDecoder를 등록한다.
      *
-     * <p>issuer 검증과 audience 검증을 함께 적용한다.
-     * {@code jwt.hs256-secret} 프로퍼티가 없을 때만 활성화되어
-     * local HS256 fallback과 충돌하지 않는다.</p>
+     * <p>issuer 검증과 audience 검증을 모두 적용한다.
+     * auth-service가 발급한 JWT만 수용하며, 다른 issuer 또는 audience의 토큰은 검증 실패 처리한다.</p>
      *
      * @param jwksUri  JWKS 엔드포인트 URI (예: http://auth-service:8080/.well-known/jwks.json)
      * @param issuer   JWT 발급자 URI (예: http://auth-service:8080)
@@ -40,7 +37,6 @@ public class JwtDecoderConfig {
      * @return issuer/audience 검증이 포함된 NimbusReactiveJwtDecoder
      */
     @Bean
-    @ConditionalOnProperty(prefix = "jwt", name = "hs256-secret", matchIfMissing = true)
     public ReactiveJwtDecoder reactiveJwtDecoder(
             @Value("${jwt.jwks-uri}") final String jwksUri,
             @Value("${jwt.issuer}") final String issuer,

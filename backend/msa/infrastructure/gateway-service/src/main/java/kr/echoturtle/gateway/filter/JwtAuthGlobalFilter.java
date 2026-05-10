@@ -30,8 +30,8 @@ import java.util.Optional;
  * JWT가 없으면 인증 없이 다음 필터로 통과시킨다(게스트 처리는 {@link GuestContextResolverGlobalFilter}가 담당).
  * JWT가 만료되었거나 서명이 위조된 경우 401 ProblemDetail 응답을 즉시 반환한다.</p>
  *
- * <p>JWT 검증은 {@link ReactiveJwtDecoder}를 통해 수행된다. 기본 profile에서는 RS256 + JWKS endpoint,
- * local profile에서 {@code jwt.hs256-secret}이 설정된 경우 HS256 fallback 디코더가 사용된다.
+ * <p>JWT 검증은 {@link ReactiveJwtDecoder}를 통해 수행된다. auth-service JWKS endpoint 기반
+ * RS256 단일 디코더({@link org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder})가 SoT이다.
  * claim 매핑: subject → {@code X-User-Id}, {@code role} claim → {@code X-User-Role},
  * {@code accountState} claim → {@code X-Account-State} (기본값 REGISTERED).</p>
  *
@@ -70,7 +70,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     /**
      * ReactiveJwtDecoder와 ObjectMapper를 주입받아 초기화한다.
      *
-     * @param jwtDecoder   ReactiveJwtDecoder 구현체 (RS256 JWKS 또는 local HS256 fallback)
+     * @param jwtDecoder   auth-service JWKS endpoint 기반 NimbusReactiveJwtDecoder (RS256 단일)
      * @param objectMapper ProblemDetail JSON 직렬화에 사용할 ObjectMapper
      */
     public JwtAuthGlobalFilter(
