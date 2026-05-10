@@ -24,4 +24,5 @@ include(
     ":infrastructure:discovery-server",
     ":infrastructure:gateway-service",
     ":services:user-service",
+    ":services:auth-service",
 )
