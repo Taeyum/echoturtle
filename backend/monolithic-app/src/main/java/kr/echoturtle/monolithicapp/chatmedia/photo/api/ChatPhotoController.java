@@ -126,6 +126,19 @@ public class ChatPhotoController {
         return ResponseEntity.ok(response);
     }
 
+    /**
+     * 레이드 사진을 삭제한다.
+     *
+     * <p>업로더, 레이드 주최자, {@code ADMIN}, {@code SUPER_ADMIN} 권한자만 삭제할 수 있다.
+     * 삭제 성공 시 이후 목록 조회와 binary 조회에서 노출하지 않는다.</p>
+     *
+     * @param raidId       사진이 속한 레이드 ID
+     * @param photoId      삭제할 사진 ID
+     * @param rawPrincipal 인증 principal. {@code GuestPrincipal} 이거나 비인증이면 403 을 반환한다
+     * @return 빈 응답 (204 No Content)
+     * @throws BusinessException 게스트 사용자(403 {@code CHAT_006}) 또는 삭제 권한이 없는 경우(403 {@code CHAT_016})
+     * @since 2026-05-08
+     */
     @DeleteMapping("/{photoId}")
     public ResponseEntity<Void> delete(
             @PathVariable final UUID raidId,
