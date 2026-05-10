@@ -22,4 +22,5 @@ include(
     ":libs:common-event",
     ":libs:common-archunit-rules",
     ":infrastructure:discovery-server",
+    ":infrastructure:gateway-service",
 )
