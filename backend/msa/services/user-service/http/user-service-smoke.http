@@ -1,0 +1,175 @@
+### user-service smoke 시나리오
+### 사전 조건: user-service가 http://localhost:8082 로 기동 중이어야 한다.
+
+@host = http://localhost:8082
+@internalService = user-service-smoke-test
+@userId = 00000000-0000-0000-0000-000000000001
+
+# ─────────────────────────────────────────────
+# 1. Health Check
+# ─────────────────────────────────────────────
+
+### 1.1 Liveness probe
+GET {{host}}/actuator/health/liveness
+Accept: application/json
+
+###
+
+### 1.2 Readiness probe
+GET {{host}}/actuator/health/readiness
+Accept: application/json
+
+###
+
+# ─────────────────────────────────────────────
+# 2. Internal API (Gateway 전용)
+# ─────────────────────────────────────────────
+
+### 2.1 게스트 사용자 생성 (POST /internal/users/guest)
+POST {{host}}/internal/users/guest
+Content-Type: application/json
+X-Turtle-Internal-Service: {{internalService}}
+
+###
+
+### 2.2 게스트 컨텍스트 조회 (GET /internal/users/guest-context)
+GET {{host}}/internal/users/guest-context?guestId={{userId}}
+Accept: application/json
+X-Turtle-Internal-Service: {{internalService}}
+
+###
+
+### 2.3 사용자 승격 (POST /internal/users/promote)
+POST {{host}}/internal/users/promote
+Content-Type: application/json
+X-Turtle-Internal-Service: {{internalService}}
+
+{
+  "userId": "{{userId}}",
+  "provider": "GOOGLE",
+  "providerSub": "google_smoke_sub_001",
+  "nickname": "스모크테스트닉네임"
+}
+
+###
+
+# ─────────────────────────────────────────────
+# 3. Public API — 사용자 정보
+# ─────────────────────────────────────────────
+
+### 3.1 내 정보 조회 (GET /api/v1/users/me)
+GET {{host}}/api/v1/users/me
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 3.2 닉네임 변경 (PATCH /api/v1/users/me/nickname)
+PATCH {{host}}/api/v1/users/me/nickname
+Content-Type: application/json
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+{
+  "nickname": "새닉네임스모크"
+}
+
+###
+
+### 3.3 OAuth 연결 목록 조회 (GET /api/v1/users/me/oauth-links)
+GET {{host}}/api/v1/users/me/oauth-links
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 3.4 전체 사용자 조회 — 관리자 전용 (GET /api/v1/users)
+GET {{host}}/api/v1/users?page=0&size=10
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: ADMIN
+X-Account-State: REGISTERED
+
+###
+
+# ─────────────────────────────────────────────
+# 4. Public API — 알림
+# ─────────────────────────────────────────────
+
+### 4.1 알림 수신함 조회 (GET /api/v1/notifications)
+GET {{host}}/api/v1/notifications?page=0&size=10
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 4.2 읽지 않은 알림 수 조회 (GET /api/v1/notifications/unread-count)
+GET {{host}}/api/v1/notifications/unread-count
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 4.3 알림 수신 설정 조회 (GET /api/v1/notifications/preferences)
+GET {{host}}/api/v1/notifications/preferences
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 4.4 알림 수신 설정 변경 (PUT /api/v1/notifications/preferences)
+PUT {{host}}/api/v1/notifications/preferences
+Content-Type: application/json
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+{
+  "raidEventsEnabled": true,
+  "chatEventsEnabled": false,
+  "systemEnabled": true
+}
+
+###
+
+### 4.5 전체 읽음 처리 (PATCH /api/v1/notifications/read-all)
+PATCH {{host}}/api/v1/notifications/read-all
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+# ─────────────────────────────────────────────
+# 5. 부정 테스트
+# ─────────────────────────────────────────────
+
+### 5.1 인증 없는 요청 — 401 응답
+GET {{host}}/api/v1/users/me
+Accept: application/json
+
+###
+
+### 5.2 유효하지 않은 닉네임 (빈 문자열) — 400 응답
+PATCH {{host}}/api/v1/users/me/nickname
+Content-Type: application/json
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+{
+  "nickname": ""
+}
+
+###
