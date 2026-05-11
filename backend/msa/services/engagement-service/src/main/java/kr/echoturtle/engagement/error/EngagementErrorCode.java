@@ -19,6 +19,8 @@ public enum EngagementErrorCode implements ErrorCode {
     /** 요청 파라미터 값이 허용 범위를 벗어나거나 형식에 맞지 않는 경우를 나타낸다. */
     INVALID_PARAMETER(HttpStatus.UNPROCESSABLE_ENTITY, "ENG_004", "요청 파라미터 값이 유효하지 않습니다"),
 
+    /** 참여 상태 전이가 현재 상태에서 허용되지 않는 경우를 나타낸다. */
+    INVALID_PARTICIPATION_STATE(HttpStatus.UNPROCESSABLE_ENTITY, "ENG_005", "참여 상태 전이가 허용되지 않습니다"),
     /** 참여 정보를 찾을 수 없는 경우를 나타낸다. */
     PARTICIPATION_NOT_FOUND(HttpStatus.NOT_FOUND, "ENG_006", "참여 정보를 찾을 수 없습니다"),
     /** 이미 사용된 QR 토큰으로 인증을 시도한 경우를 나타낸다. */

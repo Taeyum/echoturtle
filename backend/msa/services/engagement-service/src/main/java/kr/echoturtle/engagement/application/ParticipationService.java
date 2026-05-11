@@ -2,6 +2,9 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.application.event.ParticipationAppliedEvent;
+import kr.echoturtle.engagement.application.event.ParticipationCompletedEvent;
+import kr.echoturtle.engagement.application.event.ParticipationVerifiedEvent;
 import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
@@ -29,6 +32,8 @@ import java.util.UUID;
  * <p>정원 초과 방지를 위해 {@link RaidRepository#findByIdForUpdate}로 Pessimistic Lock 을 획득한다.
  * 참여자 판정은 APPLIED/VERIFIED 활성 상태 기반으로 수행한다.</p>
  *
+ * <p>도메인 상태 전이 후 {@link EngagementEventPublisher}를 통해 Outbox 에 이벤트를 저장한다.</p>
+ *
  * @since 2026-05-11
  */
 @Slf4j
@@ -44,6 +49,7 @@ public class ParticipationService {
     private final RaidRepository raidRepository;
     private final UuidV7Generator uuidV7Generator;
     private final Clock systemClock;
+    private final EngagementEventPublisher eventPublisher;
 
     /**
      * 레이드 참여를 신청한다.
@@ -77,6 +83,9 @@ public class ParticipationService {
             if (part.getStatus() == ParticipationStatus.CANCELLED) {
                 this.checkCapacity(raidId, raid.getCapacity());
                 part.reapply();
+                this.eventPublisher.publish(new ParticipationAppliedEvent(
+                        part.getId(), raidId, userId, actorState,
+                        OffsetDateTime.now(this.systemClock)));
                 log.info("참여 재신청 — participationId={}, raidId={}, userId={}", part.getId(), raidId, userId);
                 return part;
             }
@@ -91,6 +100,9 @@ public class ParticipationService {
                 .actorStateAtCreation(actorState)
                 .build();
         this.participationRepository.save(participation);
+        this.eventPublisher.publish(new ParticipationAppliedEvent(
+                participation.getId(), raidId, userId, actorState,
+                OffsetDateTime.now(this.systemClock)));
         log.info("참여 신청 — participationId={}, raidId={}, userId={}, actorState={}",
                 participation.getId(), raidId, userId, actorState);
         return participation;
@@ -124,6 +136,8 @@ public class ParticipationService {
         } catch (final IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED, e);
         }
+        this.eventPublisher.publish(new ParticipationVerifiedEvent(
+                participation.getId(), raidId, userId, now));
         log.info("참여 인증 완료 — raidId={}, userId={}", raidId, userId);
         return participation;
     }
@@ -144,11 +158,14 @@ public class ParticipationService {
 
         final EngagementParticipation participation = this.participationRepository.findByIdForUpdate(participationId)
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
+        final OffsetDateTime verifiedAt = OffsetDateTime.now(this.systemClock);
         try {
-            participation.markVerified(qrTokenHash, OffsetDateTime.now(this.systemClock));
+            participation.markVerified(qrTokenHash, verifiedAt);
         } catch (final IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED, e);
         }
+        this.eventPublisher.publish(new ParticipationVerifiedEvent(
+                participation.getId(), participation.getRaidId(), participation.getUserId(), verifiedAt));
         log.info("참여 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());
         return participation;
     }
@@ -158,7 +175,7 @@ public class ParticipationService {
      *
      * @param participationId 참여 ID
      * @param requesterId     요청자 ID (본인 확인)
-     * @throws BusinessException 참여 미존재 (ENG_006), 권한 없음 (ENG_003), 상태 전이 불가 (ENG_006)
+     * @throws BusinessException 참여 미존재 (ENG_006), 권한 없음 (ENG_003), 상태 전이 불가 (ENG_005)
      * @since 2026-05-11
      */
     @Transactional
@@ -175,7 +192,7 @@ public class ParticipationService {
         try {
             participation.cancel(now);
         } catch (final IllegalStateException e) {
-            throw new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND, e);
+            throw new BusinessException(EngagementErrorCode.INVALID_PARTICIPATION_STATE, e);
         }
         log.info("참여 취소 — participationId={}, requesterId={}", participationId, requesterId);
     }
@@ -194,6 +211,8 @@ public class ParticipationService {
                 .findByRaidIdAndStatusIn(raidId, List.of(ParticipationStatus.VERIFIED));
         for (final EngagementParticipation p : verified) {
             p.markCompleted(now);
+            this.eventPublisher.publish(new ParticipationCompletedEvent(
+                    p.getId(), raidId, p.getUserId(), 0, now));
         }
         log.info("참여 완료 정산 — raidId={}, completedCount={}", raidId, verified.size());
     }

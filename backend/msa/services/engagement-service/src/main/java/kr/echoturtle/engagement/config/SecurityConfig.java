@@ -2,6 +2,8 @@ package kr.echoturtle.engagement.config;
 
 import kr.echoturtle.common.security.TrustedHeaderStrippingFilter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -30,6 +32,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  */
 @Configuration
 @EnableMethodSecurity
+@ConditionalOnWebApplication(type = Type.SERVLET)
 public class SecurityConfig {
 
     /**

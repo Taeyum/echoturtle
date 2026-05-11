@@ -2,6 +2,9 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.application.event.ParticipationAppliedEvent;
+import kr.echoturtle.engagement.application.event.ParticipationCompletedEvent;
+import kr.echoturtle.engagement.application.event.ParticipationVerifiedEvent;
 import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
@@ -58,6 +61,9 @@ class ParticipationServiceTest {
     @Mock
     Clock systemClock;
 
+    @Mock
+    EngagementEventPublisher eventPublisher;
+
     @InjectMocks
     ParticipationService participationService;
 
@@ -96,8 +102,8 @@ class ParticipationServiceTest {
     class HappyPath {
 
         @Test
-        @DisplayName("apply — 신규 참여 신청 시 엔티티를 저장하고 반환한다")
-        void apply_newParticipation_savesAndReturns() {
+        @DisplayName("apply — 신규 참여 신청 시 엔티티를 저장하고 ParticipationAppliedEvent 를 Outbox 에 저장한다")
+        void apply_newParticipation_savesAndPublishesEvent() {
             // given
             final Raid raid = scheduledRaid(30);
             when(raidRepository.findByIdForUpdate(RAID_ID)).thenReturn(Optional.of(raid));
@@ -105,6 +111,8 @@ class ParticipationServiceTest {
             when(participationRepository.countByRaidIdAndStatusIn(eq(RAID_ID), any())).thenReturn(0L);
             when(uuidV7Generator.next()).thenReturn(PART_ID);
             when(participationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
 
             // when
             final EngagementParticipation result =
@@ -115,11 +123,12 @@ class ParticipationServiceTest {
             assertThat(result.getUserId()).isEqualTo(USER_ID);
             assertThat(result.getStatus()).isEqualTo(ParticipationStatus.APPLIED);
             verify(participationRepository).save(any(EngagementParticipation.class));
+            verify(eventPublisher).publish(any(ParticipationAppliedEvent.class));
         }
 
         @Test
-        @DisplayName("verify — APPLIED → VERIFIED 상태 전이가 성공한다")
-        void verify_applied_becomesVerified() {
+        @DisplayName("verify — APPLIED → VERIFIED 상태 전이 후 ParticipationVerifiedEvent 를 Outbox 에 저장한다")
+        void verify_applied_becomesVerifiedAndPublishesEvent() {
             // given
             final EngagementParticipation part = appliedParticipation();
             when(participationRepository.findByIdForUpdate(PART_ID)).thenReturn(Optional.of(part));
@@ -132,6 +141,7 @@ class ParticipationServiceTest {
             // then
             assertThat(result.getStatus()).isEqualTo(ParticipationStatus.VERIFIED);
             assertThat(result.getQrTokenUsed()).isEqualTo("hash-abc");
+            verify(eventPublisher).publish(any(ParticipationVerifiedEvent.class));
         }
 
         @Test
@@ -151,8 +161,8 @@ class ParticipationServiceTest {
         }
 
         @Test
-        @DisplayName("completeAllVerified — VERIFIED 참여들을 COMPLETED 로 일괄 전이한다")
-        void completeAllVerified_verifiedList_allCompleted() {
+        @DisplayName("completeAllVerified — VERIFIED 참여를 COMPLETED 로 전이하고 ParticipationCompletedEvent 를 Outbox 에 저장한다")
+        void completeAllVerified_verifiedList_completesAndPublishesEvent() {
             // given
             final EngagementParticipation part = appliedParticipation();
             part.markVerified("hash", OffsetDateTime.now());
@@ -166,6 +176,7 @@ class ParticipationServiceTest {
 
             // then
             assertThat(part.getStatus()).isEqualTo(ParticipationStatus.COMPLETED);
+            verify(eventPublisher).publish(any(ParticipationCompletedEvent.class));
         }
 
         @Test
@@ -205,8 +216,8 @@ class ParticipationServiceTest {
     class EdgeCases {
 
         @Test
-        @DisplayName("apply — 취소 상태의 기존 참여가 있으면 reapply 처리한다")
-        void apply_cancelledExisting_reapplies() {
+        @DisplayName("apply — 취소 상태의 기존 참여가 있으면 reapply 처리하고 ParticipationAppliedEvent 를 Outbox 에 저장한다")
+        void apply_cancelledExisting_reappliesAndPublishesEvent() {
             // given
             final Raid raid = scheduledRaid(30);
             final EngagementParticipation cancelled = appliedParticipation();
@@ -216,6 +227,8 @@ class ParticipationServiceTest {
             when(participationRepository.findByRaidIdAndUserId(RAID_ID, USER_ID))
                     .thenReturn(Optional.of(cancelled));
             when(participationRepository.countByRaidIdAndStatusIn(eq(RAID_ID), any())).thenReturn(0L);
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
 
             // when
             final EngagementParticipation result =
@@ -224,6 +237,7 @@ class ParticipationServiceTest {
             // then
             assertThat(result.getStatus()).isEqualTo(ParticipationStatus.APPLIED);
             assertThat(result.getCancelledAt()).isNull();
+            verify(eventPublisher).publish(any(ParticipationAppliedEvent.class));
         }
 
         @Test
@@ -335,6 +349,24 @@ class ParticipationServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(EngagementErrorCode.DUPLICATE_PARTICIPATION));
+        }
+
+        @Test
+        @DisplayName("cancel — 이미 CANCELLED 상태에서 재취소 시 BusinessException(INVALID_PARTICIPATION_STATE)을 던진다")
+        void cancel_alreadyCancelled_throwsInvalidParticipationState() {
+            // given
+            final EngagementParticipation cancelled = appliedParticipation();
+            cancelled.cancel(OffsetDateTime.now());
+            when(participationRepository.findById(PART_ID)).thenReturn(Optional.of(cancelled));
+            when(systemClock.instant()).thenReturn(java.time.Instant.now());
+            when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
+
+            // when & then
+            assertThatThrownBy(() ->
+                    participationService.cancel(PART_ID, USER_ID))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(EngagementErrorCode.INVALID_PARTICIPATION_STATE));
         }
     }
 }

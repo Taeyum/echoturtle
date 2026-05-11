@@ -50,5 +50,6 @@ dependencies {
     testImplementation("org.testcontainers:postgresql")
     testImplementation("org.testcontainers:kafka")
     testImplementation("org.testcontainers:junit-jupiter")
+    testImplementation("org.awaitility:awaitility:4.2.0")
     testImplementation(project(":libs:common-archunit-rules"))
 }
