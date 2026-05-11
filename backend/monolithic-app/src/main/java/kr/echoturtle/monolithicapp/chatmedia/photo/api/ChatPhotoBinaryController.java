@@ -45,7 +45,8 @@ public class ChatPhotoBinaryController {
             @AuthenticationPrincipal final Object rawPrincipal
     ) {
         final UUID requesterId = rawPrincipal instanceof UserPrincipal principal ? principal.userId() : null;
-        final PhotoBinary binary = this.photoBinaryService.fetchBinary(raidId, photoId, requesterId);
+        final String requesterRole = rawPrincipal instanceof UserPrincipal principal ? principal.role() : null;
+        final PhotoBinary binary = this.photoBinaryService.fetchBinary(raidId, photoId, requesterId, requesterRole);
 
         final HttpHeaders headers = new HttpHeaders();
         headers.setCacheControl(

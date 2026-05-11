@@ -74,4 +74,26 @@ class RaidAutoCompletionSchedulerTest {
 
         then(this.raidAutoCompletionService).should().completeExpiredActiveRaid(failedRaidId);
     }
+
+    @Test
+    void cancelExpiredScheduledRaids_continuesWhenSingleRaidFails() {
+        final RaidAutoCompletionScheduler scheduler =
+                new RaidAutoCompletionScheduler(this.raidRepository, this.raidAutoCompletionService, this.systemClock);
+        final UUID failedRaidId = UUID.randomUUID();
+        final UUID cancelledRaidId = UUID.randomUUID();
+        given(this.raidRepository.findExpiredRaidIdsByStatus(
+                eq(RaidStatus.SCHEDULED),
+                any(OffsetDateTime.class),
+                any(PageRequest.class)
+        )).willReturn(List.of(failedRaidId, cancelledRaidId), List.of());
+        willThrow(new IllegalStateException("boom"))
+                .given(this.raidAutoCompletionService)
+                .cancelExpiredScheduledRaid(failedRaidId);
+        given(this.raidAutoCompletionService.cancelExpiredScheduledRaid(cancelledRaidId)).willReturn(true);
+
+        scheduler.cancelExpiredScheduledRaids();
+
+        then(this.raidAutoCompletionService).should().cancelExpiredScheduledRaid(failedRaidId);
+        then(this.raidAutoCompletionService).should().cancelExpiredScheduledRaid(cancelledRaidId);
+    }
 }

@@ -71,12 +71,12 @@ class TurtleDomainTest {
             final UUID userId = UUID.randomUUID();
             final Turtle turtle = Turtle.builder().userId(userId).build();
 
-            // level=1: 100, level=2: 200, level=3: 300 합계 600
+            // level=1 임계값 100, level=2 임계값 200, level=3 임계값 300 — 합계 600
+            // 600 exp 추가: 600>=100 → exp=500, lv=2 / 500>=200 → exp=300, lv=3 / 300>=300 → exp=0, lv=4
             turtle.addPoints(600);
 
-            // 1->2: exp 100, 2->3: exp 200, 남은 exp=300
-            assertThat(turtle.getLevel()).isEqualTo(3);
-            assertThat(turtle.getExp()).isEqualTo(300);
+            assertThat(turtle.getLevel()).isEqualTo(4);
+            assertThat(turtle.getExp()).isEqualTo(0);
         }
 
         @Test

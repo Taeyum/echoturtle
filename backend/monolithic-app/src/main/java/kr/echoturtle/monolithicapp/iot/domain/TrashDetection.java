@@ -30,6 +30,7 @@ public final class TrashDetection {
     private DetectionStatus status;
     private String assignedRobot;
     private final OffsetDateTime observedAt;
+    private final UUID raidId;
 
     /**
      * 모든 필드를 지정하여 TrashDetection 인스턴스를 생성한다.
@@ -45,6 +46,7 @@ public final class TrashDetection {
      * @param status        검출 상태
      * @param assignedRobot 담당 로봇 이름 (nullable)
      * @param observedAt    IoT 디바이스 관측 시각
+     * @param raidId        수신 시점에 attach 된 raid 식별자 (nullable — raid 미연결 detection)
      * @since 2026-05
      */
     public TrashDetection(
@@ -58,7 +60,8 @@ public final class TrashDetection {
             final double confidence,
             final DetectionStatus status,
             final String assignedRobot,
-            final OffsetDateTime observedAt
+            final OffsetDateTime observedAt,
+            final UUID raidId
     ) {
         this.id = Objects.requireNonNull(id, "id must not be null");
         this.trashId = Objects.requireNonNull(trashId, "trashId must not be null");
@@ -71,6 +74,7 @@ public final class TrashDetection {
         this.status = Objects.requireNonNull(status, "status must not be null");
         this.assignedRobot = assignedRobot;
         this.observedAt = Objects.requireNonNull(observedAt, "observedAt must not be null");
+        this.raidId = raidId;
     }
 
     /** @return 서버 측 UUIDv7 식별자 */
@@ -105,4 +109,7 @@ public final class TrashDetection {
 
     /** @return IoT 디바이스 관측 시각 */
     public OffsetDateTime getObservedAt() { return this.observedAt; }
+
+    /** @return 수신 시점에 attach 된 raid 식별자 (raid 미연결 detection 이면 null) */
+    public UUID getRaidId() { return this.raidId; }
 }

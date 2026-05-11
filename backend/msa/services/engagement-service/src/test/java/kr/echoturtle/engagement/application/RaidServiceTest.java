@@ -1,0 +1,286 @@
+package kr.echoturtle.engagement.application;
+
+import kr.echoturtle.common.domain.UuidV7Generator;
+import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.domain.Raid;
+import kr.echoturtle.engagement.domain.RaidStatus;
+import kr.echoturtle.engagement.domain.RaidType;
+import kr.echoturtle.engagement.error.EngagementErrorCode;
+import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
+import kr.echoturtle.engagement.infrastructure.persistence.RaidRepository;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * RaidService 단위 테스트.
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("RaidService 단위 테스트")
+class RaidServiceTest {
+
+    @Mock
+    RaidRepository raidRepository;
+
+    @Mock
+    EngagementParticipationRepository participationRepository;
+
+    @Mock
+    UuidV7Generator uuidV7Generator;
+
+    @Mock
+    Clock systemClock;
+
+    @InjectMocks
+    RaidService raidService;
+
+    // ─── Happy Path ────────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("Happy: 정상 조회 및 생성")
+    class HappyPath {
+
+        @Test
+        @DisplayName("findById — 존재하는 레이드를 반환한다")
+        void findById_existingRaid_returnsRaid() {
+            // given
+            final UUID raidId = UUID.randomUUID();
+            final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED);
+            when(raidRepository.findById(raidId)).thenReturn(Optional.of(raid));
+
+            // when
+            final Raid result = raidService.findById(raidId);
+
+            // then
+            assertThat(result.getId()).isEqualTo(raidId);
+        }
+
+        @Test
+        @DisplayName("createCitizenRaid — 시민 레이드를 저장하고 반환한다")
+        void createCitizenRaid_validArgs_savesAndReturns() {
+            // given
+            final UUID creatorId = UUID.randomUUID();
+            final UUID newId = UUID.randomUUID();
+            when(uuidV7Generator.next()).thenReturn(newId);
+            when(raidRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            final OffsetDateTime scheduledAt = OffsetDateTime.now().plusHours(4);
+            final OffsetDateTime endAt = scheduledAt.plusHours(2);
+
+            // when
+            final Raid result = raidService.createCitizenRaid(
+                    creatorId, "제목", null, null, null, null, 30, scheduledAt, endAt);
+
+            // then
+            assertThat(result.getId()).isEqualTo(newId);
+            assertThat(result.getRaidType()).isEqualTo(RaidType.CITIZEN);
+            assertThat(result.getCreatorId()).isEqualTo(creatorId);
+            verify(raidRepository).save(any(Raid.class));
+        }
+
+        @Test
+        @DisplayName("createOfficialRaid — 공식 레이드를 저장하고 반환한다")
+        void createOfficialRaid_validArgs_savesAndReturns() {
+            // given
+            final UUID creatorId = UUID.randomUUID();
+            final UUID newId = UUID.randomUUID();
+            when(uuidV7Generator.next()).thenReturn(newId);
+            when(raidRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            final OffsetDateTime scheduledAt = OffsetDateTime.now().plusHours(4);
+            final OffsetDateTime endAt = scheduledAt.plusHours(2);
+
+            // when
+            final Raid result = raidService.createOfficialRaid(
+                    creatorId, "공식", null, null, null, null, 50, scheduledAt, endAt);
+
+            // then
+            assertThat(result.getRaidType()).isEqualTo(RaidType.OFFICIAL);
+            assertThat(result.getStatus()).isEqualTo(RaidStatus.SCHEDULED);
+        }
+
+        @Test
+        @DisplayName("findCompletedById — COMPLETED CITIZEN 레이드를 반환한다")
+        void findCompletedById_completedCitizen_returns() {
+            // given
+            final UUID raidId = UUID.randomUUID();
+            final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.COMPLETED);
+            when(raidRepository.findById(raidId)).thenReturn(Optional.of(raid));
+
+            // when
+            final Raid result = raidService.findCompletedById(raidId, RaidType.CITIZEN);
+
+            // then
+            assertThat(result.getStatus()).isEqualTo(RaidStatus.COMPLETED);
+        }
+    }
+
+    // ─── Edge Cases ────────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("Edge: 경계 조건")
+    class EdgeCases {
+
+        @Test
+        @DisplayName("createCitizenRaid — capacity null 이면 기본값 30 이 적용된다")
+        void createCitizenRaid_nullCapacity_defaultsTo30() {
+            // given
+            when(uuidV7Generator.next()).thenReturn(UUID.randomUUID());
+            when(raidRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            final OffsetDateTime scheduledAt = OffsetDateTime.now().plusHours(4);
+            final OffsetDateTime endAt = scheduledAt.plusHours(2);
+
+            // when
+            final Raid result = raidService.createCitizenRaid(
+                    UUID.randomUUID(), "제목", null, null, null, null, null, scheduledAt, endAt);
+
+            // then
+            assertThat(result.getCapacity()).isEqualTo(30);
+        }
+
+        @Test
+        @DisplayName("cancelRaid — 소유자가 SCHEDULED 레이드를 canCancelAt 조건 만족 시 취소한다")
+        void cancelRaid_owner_canCancelAtTrue_cancels() {
+            // given
+            final UUID creatorId = UUID.randomUUID();
+            final UUID raidId = UUID.randomUUID();
+            final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED, creatorId,
+                    OffsetDateTime.now().plusHours(5));
+            when(raidRepository.findById(raidId)).thenReturn(Optional.of(raid));
+            when(systemClock.instant()).thenReturn(java.time.Instant.now());
+            when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
+
+            // when
+            raidService.cancelRaid(raidId, creatorId);
+
+            // then
+            assertThat(raid.getStatus()).isEqualTo(RaidStatus.CANCELLED);
+        }
+
+        @Test
+        @DisplayName("findCompletedById — 유형 불일치 시 RAID_NOT_FOUND 예외를 던진다")
+        void findCompletedById_typeMismatch_throwsNotFound() {
+            // given
+            final UUID raidId = UUID.randomUUID();
+            final Raid raid = buildRaid(raidId, RaidType.OFFICIAL, RaidStatus.COMPLETED);
+            when(raidRepository.findById(raidId)).thenReturn(Optional.of(raid));
+
+            // when & then
+            assertThatThrownBy(() -> raidService.findCompletedById(raidId, RaidType.CITIZEN))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(EngagementErrorCode.RAID_NOT_FOUND));
+        }
+    }
+
+    // ─── Negative Tests ────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("Negative: 예외 상황")
+    class NegativeTests {
+
+        @Test
+        @DisplayName("findById — 존재하지 않는 레이드 ID 면 BusinessException(RAID_NOT_FOUND) 을 던진다")
+        void findById_notFound_throwsBusinessException() {
+            // given
+            final UUID raidId = UUID.randomUUID();
+            when(raidRepository.findById(raidId)).thenReturn(Optional.empty());
+
+            // when & then
+            assertThatThrownBy(() -> raidService.findById(raidId))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(EngagementErrorCode.RAID_NOT_FOUND));
+        }
+
+        @Test
+        @DisplayName("createCitizenRaid — endAt 이 scheduledAt 이전이면 BusinessException(INVALID_RAID_STATE) 을 던진다")
+        void createCitizenRaid_invalidScheduleWindow_throwsException() {
+            // given
+            final OffsetDateTime scheduledAt = OffsetDateTime.now().plusHours(4);
+            final OffsetDateTime endAt = scheduledAt.minusHours(1);
+
+            // when & then
+            assertThatThrownBy(() -> raidService.createCitizenRaid(
+                    UUID.randomUUID(), "제목", null, null, null, null, null, scheduledAt, endAt))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(EngagementErrorCode.INVALID_RAID_STATE));
+        }
+
+        @Test
+        @DisplayName("updateCitizenRaid — 소유자가 아닌 사용자가 수정하면 BusinessException(FORBIDDEN) 을 던진다")
+        void updateCitizenRaid_notOwner_throwsForbidden() {
+            // given
+            final UUID raidId = UUID.randomUUID();
+            final UUID creatorId = UUID.randomUUID();
+            final UUID otherId = UUID.randomUUID();
+            final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED, creatorId,
+                    OffsetDateTime.now().plusHours(5));
+            when(raidRepository.findById(raidId)).thenReturn(Optional.of(raid));
+
+            // when & then
+            assertThatThrownBy(() -> raidService.updateCitizenRaid(
+                    raidId, otherId, null, null, null, null, null, null, null, null))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(EngagementErrorCode.FORBIDDEN));
+        }
+
+        @Test
+        @DisplayName("cancelRaid — 취소 마감 경과 후 취소하면 BusinessException(CANCELLATION_DEADLINE_PASSED) 을 던진다")
+        void cancelRaid_afterDeadline_throwsException() {
+            // given
+            final UUID creatorId = UUID.randomUUID();
+            final UUID raidId = UUID.randomUUID();
+            // scheduledAt = 2시간 후 — canCancelAt(3h 이내) 실패, isDelayedAt(scheduled 상태, 예정시각 경과) 실패
+            final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED, creatorId,
+                    OffsetDateTime.now().plusHours(2));
+            when(raidRepository.findById(raidId)).thenReturn(Optional.of(raid));
+            when(systemClock.instant()).thenReturn(java.time.Instant.now());
+            when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
+
+            // when & then
+            assertThatThrownBy(() -> raidService.cancelRaid(raidId, creatorId))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(EngagementErrorCode.CANCELLATION_DEADLINE_PASSED));
+        }
+    }
+
+    private static Raid buildRaid(final UUID id, final RaidType type, final RaidStatus status) {
+        return buildRaid(id, type, status, UUID.randomUUID(), OffsetDateTime.now().plusHours(4));
+    }
+
+    private static Raid buildRaid(
+            final UUID id,
+            final RaidType type,
+            final RaidStatus status,
+            final UUID creatorId,
+            final OffsetDateTime scheduledAt) {
+        final Raid raid = Raid.builder()
+                .id(id)
+                .raidType(type)
+                .creatorId(creatorId)
+                .status(status)
+                .title("테스트 레이드")
+                .capacity(30)
+                .scheduledAt(scheduledAt)
+                .endAt(scheduledAt.plusHours(2))
+                .build();
+        return raid;
+    }
+}

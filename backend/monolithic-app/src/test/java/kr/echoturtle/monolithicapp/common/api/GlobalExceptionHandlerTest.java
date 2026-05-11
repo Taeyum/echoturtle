@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -70,6 +71,9 @@ class GlobalExceptionHandlerTest {
         public void noResource() throws NoResourceFoundException {
             throw new NoResourceFoundException(HttpMethod.GET, "api/v1/notifications/unread-count");
         }
+
+        @GetMapping("/test/missing-param")
+        public void missingParam(@RequestParam final String foo) {}
     }
 
     @Mock
@@ -271,6 +275,54 @@ class GlobalExceptionHandlerTest {
             mockMvc.perform(get("/test/no-resource"))
                     .andExpect(status().isNotFound())
                     .andExpect(status().is4xxClientError());
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // MissingServletRequestParameterException 핸들러
+    // -------------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("Negative Test: 필수 RequestParam 누락 → 400 변환")
+    class MissingRequestParamCase {
+
+        @Test
+        @DisplayName("필수 RequestParam 누락 시 400 을 반환한다")
+        void handleMissingParam_returns400() throws Exception {
+            mockMvc.perform(get("/test/missing-param"))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("필수 RequestParam 누락 응답의 code 가 COMMON_003 이다")
+        void handleMissingParam_codeIsCommon003() throws Exception {
+            mockMvc.perform(get("/test/missing-param"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("COMMON_003"));
+        }
+
+        @Test
+        @DisplayName("필수 RequestParam 누락 응답에 parameter 와 requiredType 이 포함된다")
+        void handleMissingParam_includesParameterAndType() throws Exception {
+            mockMvc.perform(get("/test/missing-param"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.parameter").value("foo"))
+                    .andExpect(jsonPath("$.requiredType").value("String"));
+        }
+
+        @Test
+        @DisplayName("필수 RequestParam 누락이 catch-all 500 으로 흡수되지 않는다")
+        void handleMissingParam_notAbsorbedBy500() throws Exception {
+            mockMvc.perform(get("/test/missing-param"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(status().is4xxClientError());
+        }
+
+        @Test
+        @DisplayName("RequestParam 이 채워져 있으면 200 을 반환한다 (regression)")
+        void handleMissingParam_withFoo_returns200() throws Exception {
+            mockMvc.perform(get("/test/missing-param").param("foo", "bar"))
+                    .andExpect(status().is2xxSuccessful());
         }
     }
 

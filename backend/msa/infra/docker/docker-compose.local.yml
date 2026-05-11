@@ -1,0 +1,192 @@
+# -----------------------------------------------------------------------
+# MSA 로컬 부트스트랩 전용 Compose
+# 운영(k3s/Helm) 은 레포 루트 /infra/k8s/ Infra 팀 담당이며 본 파일과 무관
+#
+# 포트 외부화: .env.example 을 복사해 .env 로 수정 후 사용
+#   cp .env.example .env
+#
+# monolith 와 동시 기동 시 기본값이 겹치지 않도록 MSA 기본 포트를 우회 설정.
+# container_name 을 의도적으로 생략하여 Docker Compose project name 으로 격리.
+# -----------------------------------------------------------------------
+
+networks:
+  turtle-net:
+    driver: bridge
+
+volumes:
+  pg-data:
+  mongo-data:
+  redis-data:
+  kafka-data:
+  emqx-data:
+  minio-data:
+
+services:
+
+  # -----------------------------------------------------------------------
+  # PostgreSQL 16 + PostGIS
+  # schema-per-service 초기화: pg-init/00-init.sql
+  # host port: MSA_POSTGRES_PORT (기본 15432, monolith 5432 우회)
+  # -----------------------------------------------------------------------
+  postgres:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: turtle
+      POSTGRES_USER: turtle_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local}
+    ports:
+      - "${MSA_POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./pg-init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U turtle_admin -d turtle"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - turtle-net
+
+  # -----------------------------------------------------------------------
+  # MongoDB 7
+  # host port: MSA_MONGO_PORT (기본 27018, monolith 27017 우회)
+  # -----------------------------------------------------------------------
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "${MSA_MONGO_PORT:-27018}:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - turtle-net
+
+  # -----------------------------------------------------------------------
+  # Redis 7 (alpine)
+  # host port: MSA_REDIS_PORT (기본 16379, monolith 6379 우회)
+  # eviction: allkeys-lru / persistence: appendonly
+  # -----------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+    ports:
+      - "${MSA_REDIS_PORT:-16379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - turtle-net
+
+  # -----------------------------------------------------------------------
+  # Kafka 3.7 (Bitnami, KRaft mode — ZooKeeper 없음)
+  #
+  # Listener 구성:
+  #   INTERNAL://kafka:29092  — container 내 service 간 통신 (MSA Spring Boot 앱)
+  #   EXTERNAL://localhost:${MSA_KAFKA_PORT:-9092}  — host IDE 실행 서비스 접속
+  #   CONTROLLER://:9093      — KRaft 컨트롤러 내부 전용
+  #
+  # Spring Boot application.yml 설정:
+  #   container 내 실행: spring.kafka.bootstrap-servers=kafka:29092
+  #   host IDE 실행   : spring.kafka.bootstrap-servers=localhost:${MSA_KAFKA_PORT:-9092}
+  # -----------------------------------------------------------------------
+  kafka:
+    image: bitnami/kafka:3.7
+    restart: unless-stopped
+    ports:
+      - "${MSA_KAFKA_PORT:-9092}:9092"
+    environment:
+      # KRaft: combined (broker + controller)
+      KAFKA_CFG_NODE_ID: 1
+      KAFKA_CFG_PROCESS_ROLES: controller,broker
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      # Listeners — INTERNAL(container), EXTERNAL(host), CONTROLLER(KRaft)
+      KAFKA_CFG_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_CFG_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:${MSA_KAFKA_PORT:-9092}
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: INTERNAL
+      # 단일 노드 로컬 설정
+      KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    volumes:
+      - kafka-data:/bitnami/kafka
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - turtle-net
+
+  # -----------------------------------------------------------------------
+  # EMQX 5.7 (MQTT Broker)
+  # MQTT host port: MSA_MQTT_PORT (기본 1884, monolith 1883 우회)
+  # Dashboard host port: MSA_EMQX_DASHBOARD_PORT (기본 18083)
+  # Dashboard 기본 계정: admin / public (로컬 전용, 외부 노출 시 변경 필수)
+  #
+  # MQTT auth/ACL: mqtt-bridge MR 에서 baseline 설정 예정.
+  #   현재는 anonymous allow 상태(로컬 개발 편의).
+  # -----------------------------------------------------------------------
+  emqx:
+    image: emqx/emqx:5.7.0
+    restart: unless-stopped
+    ports:
+      - "${MSA_MQTT_PORT:-1884}:1883"
+      - "${MSA_EMQX_DASHBOARD_PORT:-18083}:18083"
+    volumes:
+      - emqx-data:/opt/emqx/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:18083/api/v5/status || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - turtle-net
+
+  # -----------------------------------------------------------------------
+  # MinIO (S3 호환 오브젝트 스토리지)
+  # S3 API host port: MSA_MINIO_API_PORT (기본 9100, monolith 9000 우회)
+  # Console host port: MSA_MINIO_CONSOLE_PORT (기본 9101, monolith 9001 우회)
+  # -----------------------------------------------------------------------
+  minio:
+    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    ports:
+      - "${MSA_MINIO_API_PORT:-9100}:9000"
+      - "${MSA_MINIO_CONSOLE_PORT:-9101}:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-turtle}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-turtle-local}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9000/minio/health/live || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    networks:
+      - turtle-net

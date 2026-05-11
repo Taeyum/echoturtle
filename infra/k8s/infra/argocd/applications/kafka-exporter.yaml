@@ -1,0 +1,34 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kafka-exporter
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  # Multi-source: 외부 prometheus-community chart + 우리 repo의 values.yaml 조합
+  # - chart 3.0.1 핀
+  # - monitoring namespace에 배포 (ServiceMonitor가 kube-prometheus-stack과 같은 ns이라야 자동 scrape)
+  # - kafka-exporter는 kafka(Node-B, role: db)에 ClusterIP로 접속 (PLAINTEXT, 인증 없음)
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: prometheus-kafka-exporter
+      targetRevision: 3.0.1
+      helm:
+        releaseName: kafka-exporter
+        valueFiles:
+          - $values/infra/k8s/monitoring/kafka-exporter-values.yaml
+    - repoURL: https://lab.ssafy.com/s14-final/S14P31C205.git
+      targetRevision: release
+      ref: values
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

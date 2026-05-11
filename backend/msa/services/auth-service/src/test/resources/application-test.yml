@@ -1,0 +1,45 @@
+spring:
+  cloud:
+    discovery:
+      enabled: false
+  kafka:
+    bootstrap-servers: localhost:9999
+
+eureka:
+  client:
+    enabled: false
+
+app:
+  security:
+    jwt:
+      issuer: test-issuer
+      kid: test-key-1
+      private-key-pem:
+      public-key-pem:
+      access-ttl-seconds: 3600
+      refresh-ttl-seconds: 1209600
+    oauth:
+      google:
+        client-id: test-google-client-id
+        client-secret: test-google-client-secret
+        token-uri: https://oauth2.googleapis.com/token
+        user-info-uri: https://openidconnect.googleapis.com/v1/userinfo
+      kakao:
+        client-id: test-kakao-client-id
+        client-secret: test-kakao-client-secret
+        token-uri: https://kauth.kakao.com/oauth/token
+        user-info-uri: https://kapi.kakao.com/v2/user/me
+
+cookie:
+  secure: false
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: false
+    outbox:
+      enabled: false
+  security:
+    trusted-header-stripping:
+      enabled: false

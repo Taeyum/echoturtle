@@ -9,6 +9,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.freeze.FreezingArchRule;
 import kr.echoturtle.monolithicapp.auth.application.RoleChangeTokenRevoker;
 import kr.echoturtle.monolithicapp.engagement.application.port.UserNicknameLookupPort;
+import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa.CurrentRaidLookupAdapter;
 import kr.echoturtle.monolithicapp.user.application.EngagementUserNicknameLookupAdapter;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -93,6 +94,25 @@ class ArchitectureTest {
                     .ignoreDependency(
                             JavaClass.Predicates.resideInAnyPackage("..iot.adapter.out.."),
                             JavaClass.Predicates.resideInAnyPackage("..iot.application.port.out..", "..iot.domain..")
+                    )
+                    // CurrentRaidLookupAdapter 는 iot 의 raid 컨텍스트 lookup port 를 robotdevice 의 RobotDevice / RobotDeviceRepository
+                    // 로 구현한다. 기존 cross-module adapter 패턴 (EngagementUserNicknameLookupAdapter 등) 과 동일.
+                    .ignoreDependency(
+                            JavaClass.Predicates.equivalentTo(CurrentRaidLookupAdapter.class),
+                            JavaClass.Predicates.resideInAnyPackage("..robotdevice.domain..", "..robotdevice.infrastructure..")
+                    )
+                    // chatmedia.photo 의 응답 DTO 는 domain enum (PhotoVisibility) 과 domain 엔티티 (Photo) 를 직접 참조한다.
+                    // Jackson 직렬화 + API contract 안정성을 위한 모노리스 표준 패턴이며, 시그니처가 변경될 때마다 baseline 갱신을
+                    // 강제하지 않도록 명시적으로 허용한다.
+                    .ignoreDependency(
+                            JavaClass.Predicates.resideInAnyPackage("..chatmedia.photo.api.dto.."),
+                            JavaClass.Predicates.resideInAnyPackage("..chatmedia.photo.domain..")
+                    )
+                    // engagement.dto 의 응답 DTO 는 raid 상태 / 종류 enum 을 직접 노출한다.
+                    // 외부 클라이언트가 enum string 을 소비하므로 같은 모듈 domain enum 참조는 의도된 패턴이다.
+                    .ignoreDependency(
+                            JavaClass.Predicates.resideInAnyPackage("..engagement.dto.."),
+                            JavaClass.Predicates.resideInAnyPackage("..engagement.domain..")
                     )
     );
 

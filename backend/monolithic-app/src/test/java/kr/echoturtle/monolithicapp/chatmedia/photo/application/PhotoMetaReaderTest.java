@@ -101,7 +101,7 @@ class PhotoMetaReaderTest {
             final Photo photo = publicPhotoWith("photos/key.jpg", "image/jpeg");
             given(photoRepository.findById(photoId.toString())).willReturn(Optional.of(photo));
 
-            final PhotoBinaryService.PhotoMeta meta = photoMetaReader.read(raidId, photoId, null);
+            final PhotoBinaryService.PhotoMeta meta = photoMetaReader.read(raidId, photoId, null, null);
 
             assertThat(meta.contentType()).isEqualTo("image/jpeg");
             assertThat(meta.objectKey()).isEqualTo("photos/key.jpg");
@@ -117,7 +117,7 @@ class PhotoMetaReaderTest {
             given(photoRepository.findById(photoId.toString())).willReturn(Optional.of(photo));
             given(raidRepository.findById(raidId)).willReturn(Optional.of(raid));
 
-            final PhotoBinaryService.PhotoMeta meta = photoMetaReader.read(raidId, photoId, requesterId);
+            final PhotoBinaryService.PhotoMeta meta = photoMetaReader.read(raidId, photoId, requesterId, null);
 
             assertThat(meta.contentType()).isEqualTo("image/png");
         }
@@ -132,7 +132,7 @@ class PhotoMetaReaderTest {
             given(raidRepository.findById(raidId)).willReturn(Optional.of(raid));
             given(participationRepository.existsByRaidIdAndUserId(raidId, requesterId)).willReturn(true);
 
-            final PhotoBinaryService.PhotoMeta meta = photoMetaReader.read(raidId, photoId, requesterId);
+            final PhotoBinaryService.PhotoMeta meta = photoMetaReader.read(raidId, photoId, requesterId, null);
 
             assertThat(meta.photoId()).isEqualTo(photoId);
         }
@@ -150,7 +150,7 @@ class PhotoMetaReaderTest {
                     .build();
             given(photoRepository.findById(photoId.toString())).willReturn(Optional.of(photo));
 
-            final PhotoBinaryService.PhotoMeta meta = photoMetaReader.read(raidId, photoId, null);
+            final PhotoBinaryService.PhotoMeta meta = photoMetaReader.read(raidId, photoId, null, null);
 
             assertThat(meta.contentType()).isEqualTo("application/octet-stream");
         }
@@ -168,7 +168,7 @@ class PhotoMetaReaderTest {
                     .build();
             given(photoRepository.findById(photoId.toString())).willReturn(Optional.of(photo));
 
-            final PhotoBinaryService.PhotoMeta meta = photoMetaReader.read(raidId, photoId, null);
+            final PhotoBinaryService.PhotoMeta meta = photoMetaReader.read(raidId, photoId, null, null);
 
             assertThat(meta.contentType()).isEqualTo("application/octet-stream");
         }
@@ -185,7 +185,7 @@ class PhotoMetaReaderTest {
         void unknownPhotoId_throwsPhotoNotFound() {
             given(photoRepository.findById(photoId.toString())).willReturn(Optional.empty());
 
-            assertThatThrownBy(() -> photoMetaReader.read(raidId, photoId, requesterId))
+            assertThatThrownBy(() -> photoMetaReader.read(raidId, photoId, requesterId, null))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatErrorCode.PHOTO_NOT_FOUND));
@@ -204,7 +204,7 @@ class PhotoMetaReaderTest {
                     .build();
             given(photoRepository.findById(photoId.toString())).willReturn(Optional.of(photo));
 
-            assertThatThrownBy(() -> photoMetaReader.read(raidId, photoId, requesterId))
+            assertThatThrownBy(() -> photoMetaReader.read(raidId, photoId, requesterId, null))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatErrorCode.PHOTO_NOT_FOUND));
@@ -223,7 +223,7 @@ class PhotoMetaReaderTest {
                     .build();
             given(photoRepository.findById(photoId.toString())).willReturn(Optional.of(photo));
 
-            assertThatThrownBy(() -> photoMetaReader.read(raidId, photoId, requesterId))
+            assertThatThrownBy(() -> photoMetaReader.read(raidId, photoId, requesterId, null))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatErrorCode.PHOTO_NOT_FOUND));
@@ -240,7 +240,7 @@ class PhotoMetaReaderTest {
             given(raidRepository.findById(raidId)).willReturn(Optional.of(raid));
             given(participationRepository.existsByRaidIdAndUserId(raidId, nonParticipantId)).willReturn(false);
 
-            assertThatThrownBy(() -> photoMetaReader.read(raidId, photoId, nonParticipantId))
+            assertThatThrownBy(() -> photoMetaReader.read(raidId, photoId, nonParticipantId, null))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatErrorCode.PHOTO_NOT_PARTICIPANT));
@@ -252,7 +252,7 @@ class PhotoMetaReaderTest {
             final Photo photo = raidOnlyPhotoWith("photos/key.jpg", "image/jpeg");
             given(photoRepository.findById(photoId.toString())).willReturn(Optional.of(photo));
 
-            assertThatThrownBy(() -> photoMetaReader.read(raidId, photoId, null))
+            assertThatThrownBy(() -> photoMetaReader.read(raidId, photoId, null, null))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatErrorCode.PHOTO_NOT_PARTICIPANT));

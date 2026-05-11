@@ -23,6 +23,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -38,6 +39,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  *   <li>{@link MethodArgumentNotValidException} → 400 + {@link FieldError} 배열</li>
  *   <li>{@link ConstraintViolationException} → 400 + 제약 위반 메시지</li>
  *   <li>{@link HttpMessageNotReadableException} → 400 + JSON 파싱 실패 메시지</li>
+ *   <li>{@link MissingServletRequestParameterException} → 400 + 누락된 파라미터명·타입 포함 detail</li>
  *   <li>{@link MethodArgumentTypeMismatchException} → 400 + 파라미터명·입력값 포함 detail</li>
  *   <li>{@link AuthenticationException} → 401 + loginContext (Filter 미처리 fallback)</li>
  *   <li>{@link AccessDeniedException} → 403 + loginContext (GuestPrincipal 여부로 코드 분기)</li>
@@ -147,6 +149,34 @@ public class GlobalExceptionHandler {
         final ErrorCode ec = CommonErrorCode.MALFORMED_JSON;
         final ProblemDetail body = this.problemDetailFactory.of(ec, ec.message(), req);
         log.warn("HttpMessageNotReadableException: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+    }
+
+    /**
+     * 필수 RequestParam 누락을 400 ProblemDetail로 변환한다.
+     *
+     * <p>{@code @RequestParam(required=true)} 으로 선언된 파라미터가 요청에 없으면
+     * Spring 이 {@link MissingServletRequestParameterException} 를 던진다. 본 핸들러가 없으면
+     * catch-all {@code Exception.class} 로 떨어져 500 으로 응답되므로 별도 정의한다.
+     * detail 메시지에 파라미터명과 타입을 포함하여 client 가 누락된 항목을 즉시 인지할 수 있도록 한다.</p>
+     *
+     * @param ex  파라미터 누락 예외
+     * @param req 요청
+     * @return 400 ProblemDetail 응답
+     * @since 2026-05-09
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ProblemDetail> handleMissingParam(
+            final MissingServletRequestParameterException ex, final HttpServletRequest req) {
+        final String paramName = ex.getParameterName();
+        final String paramType = ex.getParameterType();
+        final String detail = String.format(
+                "필수 요청 파라미터 '%s' (%s) 가 누락되었습니다", paramName, paramType);
+        final ErrorCode ec = CommonErrorCode.VALIDATION_FAILED;
+        final ProblemDetail body = this.problemDetailFactory.of(ec, detail, req);
+        body.setProperty("parameter", paramName);
+        body.setProperty("requiredType", paramType);
+        log.warn("MissingServletRequestParameterException [param={}] type={}", paramName, paramType);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 

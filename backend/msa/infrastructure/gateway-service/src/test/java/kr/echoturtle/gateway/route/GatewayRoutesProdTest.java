@@ -1,0 +1,81 @@
+package kr.echoturtle.gateway.route;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.cloud.gateway.route.RouteLocator;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * prod 프로파일에서 모든 라우트가 K8s Service DNS(http://{service-name}:8080)를 사용하는지 검증한다.
+ *
+ * <p>Eureka lb:// 대신 K8s 내부 DNS를 사용해야 prod 환경에서 정상 라우팅된다.
+ * Spring Cloud 버전 호환성 체크를 비활성화하고 {@link ReactiveJwtDecoder}를 mock으로 제공한다.</p>
+ */
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.MOCK,
+        properties = {
+                "spring.cloud.compatibility-verifier.enabled=false"
+        }
+)
+@ActiveProfiles("prod")
+@TestPropertySource(properties = {
+        "eureka.client.enabled=false",
+        "jwt.issuer=http://auth-service:8080",
+        "jwt.audience=turtle-api",
+        "jwt.jwks-uri=http://auth-service:8080/.well-known/jwks.json",
+        "spring.cloud.compatibility-verifier.enabled=false"
+})
+@DisplayName("GatewayRoutesProdTest")
+class GatewayRoutesProdTest {
+
+    @MockBean
+    private ReactiveJwtDecoder reactiveJwtDecoder;
+
+    @Autowired
+    private RouteLocator routeLocator;
+
+    @Test
+    @DisplayName("prod 프로파일의 모든 라우트는 http 스킴을 사용한다")
+    void prodRoutesUseHttpScheme() {
+        routeLocator.getRoutes().toIterable().forEach(route -> {
+            assertThat(route.getUri().getScheme())
+                    .as("라우트 %s의 URI 스킴은 http여야 한다", route.getId())
+                    .isEqualTo("http");
+        });
+    }
+
+    @Test
+    @DisplayName("prod 프로파일의 모든 라우트는 K8s Service DNS 형식 호스트를 사용한다")
+    void prodRoutesUseKubernetesDnsHost() {
+        routeLocator.getRoutes().toIterable().forEach(route -> {
+            assertThat(route.getUri().getHost())
+                    .as("라우트 %s의 호스트는 '-service' 접미사를 가져야 한다", route.getId())
+                    .endsWith("-service");
+        });
+    }
+
+    @Test
+    @DisplayName("prod 프로파일의 모든 라우트는 포트 8080을 사용한다")
+    void prodRoutesUsePort8080() {
+        routeLocator.getRoutes().toIterable().forEach(route -> {
+            assertThat(route.getUri().getPort())
+                    .as("라우트 %s의 포트는 8080이어야 한다", route.getId())
+                    .isEqualTo(8080);
+        });
+    }
+
+    @Test
+    @DisplayName("prod 프로파일에 7개 서비스 라우트가 등록되어 있다")
+    void prodRoutesContainExpectedServiceCount() {
+        final long routeCount = routeLocator.getRoutes().count().block();
+        // auth, user, notif, rdev, eng, rcoll, chat = 7개
+        assertThat(routeCount).isGreaterThanOrEqualTo(7L);
+    }
+}

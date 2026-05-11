@@ -28,15 +28,7 @@ data:
                                         created_at TIMESTAMP DEFAULT NOW()
     );
 
-    -- user_core outbox
-    CREATE TABLE user_core.outbox_events (
-                                             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                                             aggregate_type VARCHAR(255) NOT NULL,
-                                             aggregate_id VARCHAR(255) NOT NULL,
-                                             event_type VARCHAR(255) NOT NULL,
-                                             payload JSONB NOT NULL,
-                                             created_at TIMESTAMP DEFAULT NOW()
-    );
+    -- user_core outbox: Flyway (user-service V001) SoT — k8s init 에서 생성하지 않는다.
 
     -- engagement outbox
     CREATE TABLE engagement.outbox_events (

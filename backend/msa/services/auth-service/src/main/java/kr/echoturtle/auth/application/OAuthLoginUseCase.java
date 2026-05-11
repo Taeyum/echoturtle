@@ -1,0 +1,124 @@
+package kr.echoturtle.auth.application;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import kr.echoturtle.auth.application.dto.AuthSessionResponse;
+import kr.echoturtle.auth.application.dto.OAuthLoginResult;
+import kr.echoturtle.auth.domain.OAuthClient;
+import kr.echoturtle.auth.domain.OAuthClientRegistry;
+import kr.echoturtle.auth.domain.OAuthUserInfo;
+import kr.echoturtle.auth.infrastructure.jwt.IssuedRefresh;
+import kr.echoturtle.auth.infrastructure.jwt.JwtKeyProperties;
+import kr.echoturtle.auth.infrastructure.jwt.JwtTokenIssuer;
+import kr.echoturtle.auth.infrastructure.kafka.AuthEventPublisher;
+import kr.echoturtle.auth.infrastructure.persistence.RefreshTokenStore;
+import kr.echoturtle.auth.infrastructure.user.UserContext;
+import kr.echoturtle.auth.infrastructure.user.UserServiceClient;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+/**
+ * OAuth Authorization Code → JWT 발급 유스케이스.
+ *
+ * <p>처리 흐름:</p>
+ * <ol>
+ *   <li>provider 검증 + token exchange (외부 HTTP — 트랜잭션 밖에서 수행)</li>
+ *   <li>user-service promote/create 동기 호출로 실제 userId/role/accountState 획득</li>
+ *   <li>Access/Refresh JWT 발급 + RefreshTokenStore family 등록 (Redis)</li>
+ *   <li>auth.login.v1 이벤트 발행 (Outbox 패턴)</li>
+ * </ol>
+ *
+ * <p>트랜잭션 경계 설계: 외부 HTTP 호출을 수행하므로 {@code @Transactional} 을 선언하지 않는다.</p>
+ *
+ * @since 2026-05-10
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class OAuthLoginUseCase {
+
+    private final OAuthClientRegistry registry;
+    private final JwtTokenIssuer issuer;
+    private final RefreshTokenStore rtStore;
+    private final AuthEventPublisher eventPublisher;
+    private final JwtKeyProperties jwtKeyProperties;
+    private final UserServiceClient userServiceClient;
+
+    /**
+     * OAuth 콜백을 처리하여 로그인 결과를 반환한다.
+     *
+     * <p>반환된 {@link OAuthLoginResult#newRefreshToken()} 은 Cookie 부착 전용이며
+     * 응답 body 에 포함하지 않는다.</p>
+     *
+     * <p>guest 세션이 있으면 user-service 에 promote 를 요청하고, 없으면 신규 사용자를 생성한다.
+     * user-service 응답의 {@code userId} 가 JWT {@code sub} 클레임이 된다.</p>
+     *
+     * @param provider           OAuth provider 식별자 (대소문자 무관)
+     * @param code               authorization code
+     * @param redirectUri        리다이렉트 URI
+     * @param currentGuestUserId 현재 세션의 게스트 사용자 ID (게스트 세션 없으면 null)
+     * @return 세션 응답 DTO 와 새 Refresh Token 을 포함한 로그인 결과
+     * @throws kr.echoturtle.common.web.BusinessException   지원하지 않는 provider 또는 OAuth 교환 실패 시
+     * @throws kr.echoturtle.auth.infrastructure.user.UserServiceUnavailableException user-service 호출 실패 시
+     * @since 2026-05-10
+     */
+    public OAuthLoginResult login(
+            final String provider,
+            final String code,
+            final String redirectUri,
+            final UUID currentGuestUserId
+    ) {
+        // 1. provider 검증 + token exchange (외부 HTTP — 트랜잭션 밖)
+        final OAuthClient client = this.registry.resolve(provider);
+        final OAuthUserInfo info = client.exchange(code, redirectUri);
+
+        // 2. user-service promote/create 동기 호출 — 실제 userId/role/accountState 획득
+        final UserContext userContext = this.userServiceClient.promoteOrCreate(
+                currentGuestUserId,
+                info.provider(),
+                info.externalId(),
+                info.nickname()
+        );
+        final boolean wasGuest = currentGuestUserId != null;
+
+        // 3. JWT 발급 (access + refresh + family) — Redis 작업
+        final String access = this.issuer.issueAccess(
+                userContext.userId(),
+                userContext.role(),
+                userContext.accountState(),
+                currentGuestUserId
+        );
+        final UUID familyId = UUID.randomUUID();
+        final IssuedRefresh refresh = this.issuer.issueRefresh(userContext.userId(), familyId);
+        this.rtStore.createFamily(
+                familyId,
+                refresh.jti(),
+                userContext.userId(),
+                Duration.between(Instant.now(), refresh.expiresAt())
+        );
+
+        // 4. auth.login.v1 이벤트 발행 (트랜잭션 밖 — Outbox 패턴)
+        this.eventPublisher.publishLoginEvent(userContext.userId(), info.provider(), info.externalId());
+
+        final String signupStatus = (info.nickname() == null || info.nickname().isBlank())
+                ? "PROFILE_SETUP_REQUIRED" : userContext.accountState();
+        final List<String> requiredActions = "PROFILE_SETUP_REQUIRED".equals(signupStatus)
+                ? List.of("SET_NICKNAME") : List.of();
+
+        final AuthSessionResponse sessionResponse = new AuthSessionResponse(
+                userContext.userId(),
+                access,
+                "Bearer",
+                this.jwtKeyProperties.accessTtlSeconds(),
+                false,
+                signupStatus,
+                requiredActions,
+                new AuthSessionResponse.OAuthProfile(info.nickname(), info.provider()),
+                wasGuest
+        );
+        return new OAuthLoginResult(sessionResponse, refresh.token(), wasGuest);
+    }
+}
