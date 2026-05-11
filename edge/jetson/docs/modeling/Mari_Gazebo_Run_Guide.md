@@ -3,8 +3,10 @@
 ## 결론
 
 - Mari를 Gazebo Classic에 띄울 때는 `trashbot_description` 패키지의 `gazebo_mari.launch.py`를 실행한다.
-- 먼저 debug-box visual로 spawn, TF, `/cmd_vel`, `/odom`, 센서 topic 흐름을 확인하고, 그 다음 full STL visual을 켠다.
+- 기본 visual은 housing 제거 STL인 `mari_visual_mesh_without_housing.stl`이다.
+- debug-box visual은 `use_mesh_visual:=false`로 필요할 때만 켠다.
 - 키보드 조종은 Gazebo 창이 아니라 `teleop_mari_keyboard.py`를 실행한 터미널에서 입력한다.
+- 직진/회전 기준 속도는 Mari 기본값인 `linear.x=0.12`, `angular.z=0.5`를 사용한다.
 - Gazebo 기준선의 목적은 실제 로봇 투입 전에 `/cmd_vel -> /odom -> TF -> RGB-D/IMU topic -> RTAB-Map` 흐름을 분리 검증하는 것이다.
 
 ## 용어
@@ -45,23 +47,29 @@ sudo apt install -y \
 
 ## 1. Gazebo 실행
 
-Debug box visual은 가장 안정적인 기준선이다.
+Housing 제거 STL visual이 기본값이다.
 
 ```bash
 ros2 launch trashbot_description gazebo_mari.launch.py
 ```
 
-Full STL visual 확인:
+Debug box visual이 필요할 때:
 
 ```bash
-ros2 launch trashbot_description gazebo_mari.launch.py use_mesh_visual:=true
+ros2 launch trashbot_description gazebo_mari.launch.py use_mesh_visual:=false
+```
+
+Full housing STL을 회귀 확인할 때:
+
+```bash
+ros2 launch trashbot_description gazebo_mari.launch.py \
+  mesh_file:=package://trashbot_description/meshes/mari_visual_mesh.stl
 ```
 
 카메라 테스트 world 실행:
 
 ```bash
 ros2 launch trashbot_description gazebo_mari.launch.py \
-  use_mesh_visual:=true \
   world:=$(pwd)/src/trashbot_description/worlds/mari_camera_test.world
 ```
 
@@ -69,6 +77,7 @@ ros2 launch trashbot_description gazebo_mari.launch.py \
 
 - `edge/hardware/cad/robot_model_exports/mari_gazebo/01_mari_gazebo_debug_box_visual_baseline.png`
 - `edge/hardware/cad/robot_model_exports/mari_gazebo/02_mari_gazebo_full_stl_visual_success.png`
+- `edge/hardware/cad/robot_model_exports/mari_gazebo/03_mari_gazebo_without_housing_visual_success.png`
 
 ## 2. 키보드 조종
 
@@ -80,6 +89,14 @@ source /opt/ros/humble/setup.bash
 source install/setup.bash
 
 python3 src/trashbot_description/scripts/teleop_mari_keyboard.py
+```
+
+명시적으로 Mari 기준 속도를 고정할 때:
+
+```bash
+python3 src/trashbot_description/scripts/teleop_mari_keyboard.py \
+  --linear-speed 0.12 \
+  --angular-speed 0.5
 ```
 
 부드러운 움직임이 필요하면 publish rate를 높이고 가속도를 낮춘다.

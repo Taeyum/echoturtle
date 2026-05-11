@@ -34,15 +34,18 @@ base_link_z = 0.0252 m
 - visual mesh yaw/z-offset 보정 뒤 RViz2에서 Mari visual mesh와 sensor frame이 표시된다.
 - TF tree는 `base_footprint -> base_link -> chassis_link/camera_link/imu_link/gps_link` 구조로 확인됐다.
 - `scripts/test_mari_moving_tf.py`는 `map -> odom -> base_footprint`와 `/odom`을 발행해 움직임 확인을 할 수 있다.
-- Gazebo Classic launch 파일은 Mari debug-box/full-STL spawn 확인용으로 포함되어 있다.
+- Gazebo Classic launch 파일은 Mari/Duri housing 제거 STL spawn 확인용으로 포함되어 있다.
 - Gazebo sensor plugin은 시뮬레이션 `/odom`, `/imu/data`, RGB image, depth image, camera info topic을 발행한다.
 - `mari_rtabmap.launch.py`는 Mari Gazebo RGB-D baseline용 `rtabmap_launch` wrapper다.
 
-최신 Mari visual asset은 별도로 추적한다.
+최신 Mari/Duri visual asset은 별도로 추적한다.
 
 - `edge/hardware/cad/robot_model_exports/Mari.step`
 - `edge/hardware/cad/robot_model_exports/onshape_urdf_exports/`
 - `trashbot_description/meshes/mari_visual_mesh.stl`
+- `trashbot_description/meshes/mari_visual_mesh_without_housing.stl`
+- `trashbot_description/meshes/duri_visual_mesh.stl`
+- `trashbot_description/meshes/duri_visual_mesh_without_housing.stl`
 
 ## 프레임 초안
 
@@ -148,7 +151,7 @@ python3 src/trashbot_description/scripts/test_mari_cmd_vel_odom.py
 ```bash
 source /opt/ros/humble/setup.bash
 ros2 topic pub --rate 10 /cmd_vel geometry_msgs/msg/Twist \
-  "{linear: {x: 0.15}, angular: {z: 0.0}}"
+  "{linear: {x: 0.12}, angular: {z: 0.0}}"
 ```
 
 회전 명령:
@@ -164,14 +167,14 @@ ros2 topic pub --rate 10 /cmd_vel geometry_msgs/msg/Twist \
 
 ## 다음 수정
 
-- 먼저 `use_mesh_visual:=false`로 Gazebo GUI 표시를 확인하고, 그다음 `use_mesh_visual:=true`를 확인한다.
+- 기본 Gazebo visual은 housing 제거 STL이다. debug box는 `use_mesh_visual:=false`로 필요할 때만 확인한다.
 - Gazebo에서 `/cmd_vel -> /odom -> odom -> base_footprint` 흐름을 검증한다.
 - RTAB-Map을 연결하기 전에 시뮬레이션 sensor topic을 확인한다.
 - 전체 tracked-vehicle dynamics는 단순화하고, Gazebo baseline은 주로 TF, topic, VSLAM 통합 확인에 사용한다.
 
 ## Gazebo 기준선
 
-먼저 debug-box visual로 Gazebo Classic에 Mari를 띄운다.
+기본 housing 제거 STL visual로 Gazebo Classic에 Mari를 띄운다.
 
 ```bash
 cd /home/jetson/S14P31C205/edge/jetson/ros2_ws
@@ -182,10 +185,10 @@ source install/setup.bash
 ros2 launch trashbot_description gazebo_mari.launch.py
 ```
 
-full STL visual을 실행한다.
+debug-box visual을 확인할 때만 아래처럼 실행한다.
 
 ```bash
-ros2 launch trashbot_description gazebo_mari.launch.py use_mesh_visual:=true
+ros2 launch trashbot_description gazebo_mari.launch.py use_mesh_visual:=false
 ```
 
 다른 터미널에서 keyboard teleop을 실행한다.

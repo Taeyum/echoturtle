@@ -55,13 +55,13 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "use_mesh_visual",
-                default_value="false",
-                description="Use Duri STL visual. false matches the low-load mapping profile.",
+                default_value="true",
+                description="Use Duri shell-removed STL visual by default.",
             ),
             DeclareLaunchArgument(
                 "mesh_file",
-                default_value="package://trashbot_description/meshes/duri_visual_mesh.stl",
-                description="Duri visual mesh URI. Use duri_visual_mesh_without_housing.stl for shell-removed checks.",
+                default_value="package://trashbot_description/meshes/duri_visual_mesh_without_housing.stl",
+                description="Duri visual mesh URI. Defaults to the shell-removed STL.",
             ),
             DeclareLaunchArgument(
                 "sim_camera_update_rate",
