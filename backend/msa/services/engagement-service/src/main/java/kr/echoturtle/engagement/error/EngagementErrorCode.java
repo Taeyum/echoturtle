@@ -16,6 +16,8 @@ public enum EngagementErrorCode implements ErrorCode {
     INVALID_RAID_STATE(HttpStatus.UNPROCESSABLE_ENTITY, "ENG_002", "현재 상태에서 허용되지 않는 작업입니다"),
     /** 인증된 사용자가 해당 레이드를 관리할 권한이 없는 경우를 나타낸다. */
     FORBIDDEN(HttpStatus.FORBIDDEN, "ENG_003", "해당 레이드에 대한 권한이 없습니다"),
+    /** 요청 파라미터 값이 허용 범위를 벗어나거나 형식에 맞지 않는 경우를 나타낸다. */
+    INVALID_PARAMETER(HttpStatus.UNPROCESSABLE_ENTITY, "ENG_004", "요청 파라미터 값이 유효하지 않습니다"),
 
     /** 참여 정보를 찾을 수 없는 경우를 나타낸다. */
     PARTICIPATION_NOT_FOUND(HttpStatus.NOT_FOUND, "ENG_006", "참여 정보를 찾을 수 없습니다"),
