@@ -1,0 +1,80 @@
+### =====================================================
+### SSE - Ticket 발급
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@raidId = 019df194-2633-7d9c-8ad8-1f10b98cfdd4
+@otherRaidId = 019df194-2633-7d9c-8ad8-1f10b98cfdd5
+
+### 정상 발급 - 인증된 사용자
+POST {{host}}/api/v1/sse/tickets
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "raidId": "{{raidId}}"
+}
+
+> {%
+    client.test("SSE Ticket 정상 발급", function () {
+        client.assert(response.status === 201, "status must be 201");
+        client.assert(response.body.ticket !== undefined, "ticket is required");
+        client.assert(response.body.raidId === raidId, "raidId must match");
+        client.assert(response.body.ttlSeconds > 0, "ttlSeconds must be positive");
+        client.assert(response.body.expiresAt !== undefined, "expiresAt is required");
+    });
+
+    if (response.status === 201 && response.body.ticket) {
+        client.global.set("sseTicket", response.body.ticket);
+    }
+%}
+
+### raidId 누락 - 400 Bad Request
+POST {{host}}/api/v1/sse/tickets
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{}
+
+> {%
+    client.test("raidId 누락 시 400 반환", function () {
+        client.assert(response.status === 400, "status must be 400");
+    });
+%}
+
+### 인증 없음 - 401 Unauthorized
+POST {{host}}/api/v1/sse/tickets
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "raidId": "{{raidId}}"
+}
+
+> {%
+    client.test("인증 없음 시 401 반환", function () {
+        client.assert(response.status === 401, "status must be 401");
+    });
+%}
+
+### 다른 raid 발급 - 별도 raidId 에 대해서도 정상 발급 확인
+POST {{host}}/api/v1/sse/tickets
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "raidId": "{{otherRaidId}}"
+}
+
+> {%
+    client.test("다른 raidId 로 정상 발급", function () {
+        client.assert(response.status === 201, "status must be 201");
+        client.assert(response.body.raidId === otherRaidId, "raidId must match otherRaidId");
+        client.assert(response.body.ttlSeconds > 0, "ttlSeconds must be positive");
+        client.assert(response.body.expiresAt !== undefined, "expiresAt is required");
+    });
+%}

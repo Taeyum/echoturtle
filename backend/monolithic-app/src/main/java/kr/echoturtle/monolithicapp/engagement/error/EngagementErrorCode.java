@@ -52,7 +52,15 @@ public enum EngagementErrorCode implements ErrorCode {
     PARTICIPATION_ALREADY_COMPLETED_FOR_REAPPLY(
             HttpStatus.UNPROCESSABLE_ENTITY,
             "ENG_PART_005",
-            "완료된 참여는 다시 신청할 수 없습니다");
+            "완료된 참여는 다시 신청할 수 없습니다"),
+
+    /**
+     * SSE ticket이 유효하지 않거나 만료되었거나 이미 소비된 경우를 나타낸다.
+     *
+     * <p>EventSource는 Authorization 헤더 전달이 불가하므로 단기 1회용 ticket으로 인증하며,
+     * invalid/expired/already-consumed 세 가지 실패 케이스를 단일 403 코드로 통합한다.</p>
+     */
+    INVALID_SSE_TICKET(HttpStatus.FORBIDDEN, "ENG_120", "유효하지 않은 SSE ticket입니다");
 
     private final HttpStatus httpStatus;
     private final String code;
