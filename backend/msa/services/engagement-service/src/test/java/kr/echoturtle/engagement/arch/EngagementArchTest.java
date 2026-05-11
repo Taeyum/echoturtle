@@ -5,8 +5,9 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import kr.echoturtle.common.archunitrules.KafkaConsumerMustVerifyCeSource;
-import kr.echoturtle.common.archunitrules.LayerRules;
 import kr.echoturtle.common.archunitrules.NoSelfConsume;
+
+import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 
 /**
  * engagement-service 아키텍처 규칙 검증 테스트.
@@ -17,7 +18,8 @@ import kr.echoturtle.common.archunitrules.NoSelfConsume;
  *   <li>Rule 6: Consumer 는 ce_source 를 반드시 검증한다</li>
  * </ul>
  *
- * <p>api 계층은 Stage 3 (Controller 구현) 전까지 미존재 — allowEmptyShould 로 완화.</p>
+ * <p>engagement-service 는 Controller DTO 가 domain 타입(enum, 엔티티)을 직접 변환하는
+ * Adapter 패턴을 채택하므로 api → domain 방향의 참조를 허용한다.</p>
  *
  * @since 2026-05-11
  */
@@ -30,11 +32,22 @@ class EngagementArchTest {
     /**
      * 4계층 의존성 방향 강제 규칙.
      *
-     * <p>api 계층 미구현 시에도 검사를 통과할 수 있도록 allowEmptyShould 를 허용한다.</p>
+     * <p>api 계층은 Adapter 역할로 domain 타입을 직접 변환하므로 domain 접근을 허용한다.
+     * infrastructure 계층은 application 만 접근 가능하다.</p>
      */
     @ArchTest
-    static final ArchRule layered = LayerRules.forPackage("kr.echoturtle.engagement")
-            .allowEmptyShould(true);
+    static final ArchRule layered = layeredArchitecture()
+            .consideringAllDependencies()
+            .layer("api").definedBy("..api..")
+            .layer("application").definedBy("..application..")
+            .layer("domain").definedBy("..domain..")
+            .layer("infrastructure").definedBy("..infrastructure..")
+            .whereLayer("api").mayNotBeAccessedByAnyLayer()
+            .whereLayer("application").mayOnlyBeAccessedByLayers("api")
+            .whereLayer("domain").mayOnlyBeAccessedByLayers("api", "application", "infrastructure")
+            .whereLayer("infrastructure").mayOnlyBeAccessedByLayers("application")
+            .allowEmptyShould(true)
+            .as("kr.echoturtle.engagement — 4계층 의존성 방향 강제 (api→app→domain←infra, api→domain 직접 변환 허용)");
 
     /**
      * Kafka self-consume 금지 규칙.

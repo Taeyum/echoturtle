@@ -97,6 +97,38 @@ public class ParticipationService {
     }
 
     /**
+     * QR 코드를 검증하여 참여를 인증 처리한다 — raidId + userId 기반.
+     *
+     * <p>레이드 ID 와 사용자 ID 로 참여를 조회한 후 QR 토큰 해시를 검증한다.
+     * APPLIED → VERIFIED 전이를 수행한다.</p>
+     *
+     * @param raidId      레이드 ID
+     * @param userId      참여 사용자 ID
+     * @param qrTokenHash 사용된 QR 토큰 해시
+     * @param now         현재 시각
+     * @return 인증된 참여 엔티티
+     * @throws BusinessException 참여 미존재 (ENG_006), QR 토큰 재사용 (ENG_007)
+     * @since 2026-05-11
+     */
+    @Transactional
+    public EngagementParticipation markVerified(
+            final UUID raidId, final UUID userId, final String qrTokenHash, final OffsetDateTime now) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(userId, "userId must not be null");
+        Objects.requireNonNull(qrTokenHash, "qrTokenHash must not be null");
+
+        final EngagementParticipation participation = this.participationRepository.findByRaidIdAndUserId(raidId, userId)
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
+        try {
+            participation.markVerified(qrTokenHash, now);
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED, e);
+        }
+        log.info("참여 인증 완료 — raidId={}, userId={}", raidId, userId);
+        return participation;
+    }
+
+    /**
      * QR 코드를 검증하여 참여를 인증 처리한다 — APPLIED → VERIFIED 전이.
      *
      * @param participationId 참여 ID

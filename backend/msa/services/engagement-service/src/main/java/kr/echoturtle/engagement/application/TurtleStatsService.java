@@ -21,7 +21,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * 거북이 통계 서비스 — 포인트 적립, 통계 조회, 뱃지 보유 현황 조회를 담당한다.
+ * 거북이 통계 서비스 — 포인트 적립, 통계 조회, 뱃지 보유 ID 조회를 담당한다.
  *
  * <p>포인트 적립 시 Pessimistic Lock({@link TurtleStatsRepository#findByIdForUpdate})으로
  * 동시 업데이트를 제어하고 {@code @Version} Optimistic Lock 으로 이중 보호한다.</p>
@@ -91,21 +91,6 @@ public class TurtleStatsService {
     public List<TurtleStats> findTopByPoints(final int limit) {
         return this.turtleStatsRepository.findByOrderByTotalPointsDesc(
                 org.springframework.data.domain.PageRequest.of(0, Math.max(1, limit)));
-    }
-
-    /**
-     * 사용자의 뱃지 보유 현황을 조회한다 — 미획득 뱃지도 포함한다.
-     *
-     * <p>전체 뱃지 마스터를 {@code pointThreshold} 오름차순으로 조회한 뒤
-     * 사용자 보유 뱃지 Map 과 조합하여 보유 여부를 판정한다.</p>
-     *
-     * @param userId 사용자 ID
-     * @return 전체 뱃지 목록 (보유 여부 포함)
-     * @since 2026-05-11
-     */
-    public List<Badge> findAllBadgesWithOwnership(final UUID userId) {
-        Objects.requireNonNull(userId, "userId must not be null");
-        return this.badgeRepository.findAllByOrderByPointThresholdAsc();
     }
 
     /**

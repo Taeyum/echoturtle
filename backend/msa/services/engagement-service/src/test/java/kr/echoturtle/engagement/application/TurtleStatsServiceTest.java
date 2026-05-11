@@ -125,19 +125,24 @@ class TurtleStatsServiceTest {
         }
 
         @Test
-        @DisplayName("findAllBadgesWithOwnership — 전체 뱃지 목록을 포인트 임계값 오름차순으로 반환한다")
-        void findAllBadgesWithOwnership_returnsSortedBadges() {
+        @DisplayName("findOwnedBadgeMap — 사용자 보유 뱃지 ID 맵을 반환한다")
+        void findOwnedBadgeMap_returnsBadgeIdMap() {
             // given
-            final Badge b100 = badge(UUID.randomUUID(), 100);
-            final Badge b200 = badge(UUID.randomUUID(), 200);
-            when(badgeRepository.findAllByOrderByPointThresholdAsc()).thenReturn(List.of(b100, b200));
+            final UUID badgeId = UUID.randomUUID();
+            final UserBadge userBadge = UserBadge.builder()
+                    .id(UUID.randomUUID())
+                    .userId(USER_ID)
+                    .badgeId(badgeId)
+                    .build();
+            when(userBadgeRepository.findByUserIdOrderByAwardedAtDesc(USER_ID))
+                    .thenReturn(List.of(userBadge));
 
             // when
-            final List<Badge> result = turtleStatsService.findAllBadgesWithOwnership(USER_ID);
+            final var result = turtleStatsService.findOwnedBadgeMap(USER_ID);
 
             // then
-            assertThat(result).hasSize(2);
-            assertThat(result.get(0).getPointThreshold()).isLessThan(result.get(1).getPointThreshold());
+            assertThat(result).hasSize(1);
+            assertThat(result.get(badgeId)).isEqualTo(userBadge);
         }
 
         @Test
