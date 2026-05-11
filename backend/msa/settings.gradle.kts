@@ -29,4 +29,5 @@ include(
     ":services:mqtt-bridge-service",
     ":services:engagement-service",
     ":services:robot-collection-service",
+    ":services:chat-media-service",
 )
