@@ -69,12 +69,26 @@ Gazebo Classic을 사용한다. 이 프로젝트에서 확인한 Jetson arm64 Hu
 Gazebo Classic은 선택 기능으로 보고, 필요하면 Gazebo Sim / `ros_gz` 경로로
 옮긴다.
 
+## Nav2 의존성
+
+Duri Gazebo Nav2 smoke test를 실행할 때 Nav2와 map server 패키지를 사용한다.
+
+```bash
+sudo apt install -y \
+  ros-humble-nav2-bringup \
+  ros-humble-nav2-map-server \
+  ros-humble-nav2-lifecycle-manager \
+  ros-humble-nav2-rviz-plugins \
+  ros-humble-slam-toolbox
+```
+
 ## 빌드
 
 ```bash
 cd /home/jetson/S14P31C205/edge/jetson/ros2_ws
 source /opt/ros/humble/setup.bash
-colcon build --symlink-install --packages-select trashbot_description
+colcon build --symlink-install \
+  --packages-select trashbot_description trashbot_localization trashbot_navigation
 source install/setup.bash
 ```
 
