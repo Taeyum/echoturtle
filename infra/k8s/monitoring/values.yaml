@@ -183,8 +183,12 @@ additionalPrometheusRulesMap:
       - name: custom.pod.alerts
         rules:
           # 컨테이너 OOMKill 즉시 알림. 기본 KubePodCrashLooping은 빈도 기반이라 단발 OOM은 못 잡음. (#220)
+          # 두 메트릭 OR — last_terminated_reason은 재시작된 pod의 직전 종료 사유,
+          # terminated_reason은 현재 종료 상태(restartPolicy: Never처럼 재시작 안 하는 pod). 둘 다 잡아야 누락 없음. (#270)
           - alert: PodOOMKilled
-            expr: kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
+            expr: |
+              kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
+              or kube_pod_container_status_terminated_reason{reason="OOMKilled"} == 1
             for: 0m
             labels:
               severity: critical
