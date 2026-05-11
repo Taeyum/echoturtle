@@ -26,6 +26,7 @@ def generate_launch_description():
     duri_z = LaunchConfiguration("duri_z")
     duri_frame_prefix = LaunchConfiguration("duri_frame_prefix")
     duri_topic_prefix = LaunchConfiguration("duri_topic_prefix")
+    mari_mesh_file = LaunchConfiguration("mari_mesh_file")
     duri_mesh_file = LaunchConfiguration("duri_mesh_file")
 
     default_world = PathJoinSubstitution(
@@ -40,7 +41,16 @@ def generate_launch_description():
 
     mari_description = {
         "robot_description": ParameterValue(
-            Command(["xacro ", mari_model, " use_mesh_visual:=", use_mesh_visual]),
+            Command(
+                [
+                    "xacro ",
+                    mari_model,
+                    " use_mesh_visual:=",
+                    use_mesh_visual,
+                    " mesh_file:=",
+                    mari_mesh_file,
+                ]
+            ),
             value_type=str,
         ),
         "use_sim_time": use_sim_time,
@@ -176,8 +186,8 @@ def generate_launch_description():
             DeclareLaunchArgument("verbose", default_value="true", description="Print Gazebo debug logs."),
             DeclareLaunchArgument(
                 "use_mesh_visual",
-                default_value="false",
-                description="Use Mari and Duri STL visuals. false keeps the existing light mapping profile.",
+                default_value="true",
+                description="Use Mari and Duri shell-removed STL visuals by default.",
             ),
             # Kept for command compatibility with gazebo_mari_realsense_light.launch.py.
             # The current Mari xacro keeps these values internally.
@@ -226,8 +236,13 @@ def generate_launch_description():
                 description="ROS topic prefix for Duri Gazebo sensor and odometry topics.",
             ),
             DeclareLaunchArgument(
+                "mari_mesh_file",
+                default_value="package://trashbot_description/meshes/mari_visual_mesh_without_housing.stl",
+                description="Mari visual mesh URI for multi-robot Gazebo tests.",
+            ),
+            DeclareLaunchArgument(
                 "duri_mesh_file",
-                default_value="package://trashbot_description/meshes/duri_visual_mesh.stl",
+                default_value="package://trashbot_description/meshes/duri_visual_mesh_without_housing.stl",
                 description="Duri visual mesh URI for multi-robot Gazebo tests.",
             ),
             SetEnvironmentVariable("GAZEBO_MODEL_DATABASE_URI", ""),
