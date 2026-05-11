@@ -2,6 +2,9 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
+import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
+import kr.echoturtle.engagement.application.event.RaidCreatedEvent;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
 import kr.echoturtle.engagement.domain.Raid;
@@ -26,8 +29,8 @@ import java.util.UUID;
 /**
  * 레이드 라이프사이클 서비스 — 생성/수정/취소/활성화/완료 및 상태 전이를 담당한다.
  *
- * <p>Outbox event 발행은 다음 단계 Kafka Producer 연동 시점에 추가된다.
- * 본 단계에서는 트랜잭션 내 도메인 상태 전이만 수행한다.</p>
+ * <p>도메인 상태 전이 후 {@link EngagementEventPublisher}를 통해 Outbox 에 이벤트를 저장한다.
+ * 이벤트 저장은 Service 메서드의 {@code @Transactional} 안에서 원자적으로 수행된다.</p>
  *
  * @since 2026-05-11
  */
@@ -44,6 +47,7 @@ public class RaidService {
     private final EngagementParticipationRepository participationRepository;
     private final UuidV7Generator uuidV7Generator;
     private final Clock systemClock;
+    private final EngagementEventPublisher eventPublisher;
 
     /**
      * 레이드 ID 로 단건을 조회한다.
@@ -151,6 +155,9 @@ public class RaidService {
                 .endAt(endAt)
                 .build();
         this.raidRepository.save(raid);
+        this.eventPublisher.publish(new RaidCreatedEvent(
+                raid.getId(), raid.getRaidType(), raid.getCreatorId(),
+                raid.getScheduledAt(), raid.getEndAt(), OffsetDateTime.now(this.systemClock)));
         log.info("시민 레이드 생성 — raidId={}, creatorId={}", raid.getId(), creatorId);
         return raid;
     }
@@ -201,6 +208,9 @@ public class RaidService {
                 .endAt(endAt)
                 .build();
         this.raidRepository.save(raid);
+        this.eventPublisher.publish(new RaidCreatedEvent(
+                raid.getId(), raid.getRaidType(), raid.getCreatorId(),
+                raid.getScheduledAt(), raid.getEndAt(), OffsetDateTime.now(this.systemClock)));
         log.info("공식 레이드 생성 — raidId={}, creatorId={}", raid.getId(), creatorId);
         return raid;
     }
@@ -271,6 +281,7 @@ public class RaidService {
         } catch (final IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
+        this.eventPublisher.publish(new RaidActivatedEvent(raid.getId(), now));
         log.info("레이드 활성화 — raidId={}, requesterId={}", raidId, requesterId);
         return raid;
     }
@@ -322,6 +333,7 @@ public class RaidService {
         } catch (final IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
+        this.eventPublisher.publish(new RaidCompletedEvent(raid.getId(), raid.getRaidType(), now));
         log.info("레이드 완료 처리 — raidId={}, requesterId={}", raidId, requesterId);
     }
 

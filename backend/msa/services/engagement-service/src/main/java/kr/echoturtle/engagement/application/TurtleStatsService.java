@@ -2,6 +2,7 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.application.event.BadgeAwardedEvent;
 import kr.echoturtle.engagement.domain.Badge;
 import kr.echoturtle.engagement.domain.TurtleStats;
 import kr.echoturtle.engagement.domain.UserBadge;
@@ -14,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,6 +28,8 @@ import java.util.stream.Collectors;
  *
  * <p>포인트 적립 시 Pessimistic Lock({@link TurtleStatsRepository#findByIdForUpdate})으로
  * 동시 업데이트를 제어하고 {@code @Version} Optimistic Lock 으로 이중 보호한다.</p>
+ *
+ * <p>뱃지 수여 시 {@link EngagementEventPublisher}를 통해 {@link BadgeAwardedEvent}를 Outbox 에 저장한다.</p>
  *
  * @since 2026-05-11
  */
@@ -38,6 +43,8 @@ public class TurtleStatsService {
     private final BadgeRepository badgeRepository;
     private final UserBadgeRepository userBadgeRepository;
     private final UuidV7Generator uuidV7Generator;
+    private final EngagementEventPublisher eventPublisher;
+    private final Clock systemClock;
 
     /**
      * 사용자 ID 로 거북이 통계를 조회한다.
@@ -144,6 +151,11 @@ public class TurtleStatsService {
                 .filter(b -> eligibleBadgeIds.contains(b.getId()) && !ownedIds.contains(b.getId()))
                 .toList();
 
+        if (newBadges.isEmpty()) {
+            return List.of();
+        }
+
+        final OffsetDateTime awardedAt = OffsetDateTime.now(this.systemClock);
         for (final Badge badge : newBadges) {
             final UserBadge userBadge = UserBadge.builder()
                     .id(this.uuidV7Generator.next())
@@ -152,6 +164,8 @@ public class TurtleStatsService {
                     .raidId(raidId)
                     .build();
             this.userBadgeRepository.save(userBadge);
+            this.eventPublisher.publish(new BadgeAwardedEvent(
+                    userBadge.getId(), userId, badge.getId(), badge.getTitle(), awardedAt));
             log.info("뱃지 수여 — userId={}, badgeCode={}, raidId={}", userId, badge.getCode(), raidId);
         }
         return newBadges;

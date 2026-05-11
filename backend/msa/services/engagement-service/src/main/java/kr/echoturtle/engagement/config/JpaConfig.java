@@ -16,6 +16,12 @@ import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
  * <p>{@link DateTimeProvider} 빈을 등록하여 JPA Auditing 이 {@link OffsetDateTime} 타입을
  * 정상 처리하도록 한다.</p>
  *
+ * <p>{@code @EntityScan} / {@code @EnableJpaRepositories} 는 {@link JpaScanConfig} 에서
+ * engagement 도메인·persistence 패키지로 한정 선언한다. {@code common-event} 의
+ * {@code CommonEventOutboxAutoConfiguration} 이 자체 {@code @EnableJpaRepositories} 로
+ * {@code OutboxRepository} 를 등록하므로, 본 서비스는 {@code common-event} 패키지를 중복 스캔하지 않는다
+ * (중복 스캔 시 {@code BeanDefinitionOverrideException}).</p>
+ *
  * @since 2026-05-11
  */
 @Configuration
