@@ -56,6 +56,7 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
             raidLifecycleService.activateRaid(fixture.raidId(),
                     new RaidActor(fixture.managerId(), Set.of("ROLE_USER"), false));
 
+            awaitNotification(fixture.participantUserId(), "RAID_START:" + fixture.raidId());
             final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
                     fixture.participantUserId(),
                     "RAID_START:" + fixture.raidId()
@@ -98,6 +99,7 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
             raidLifecycleService.cancelRaid(fixture.raidId(),
                     new RaidActor(fixture.managerId(), Set.of("ROLE_USER"), false));
 
+            awaitNotification(fixture.participantUserId(), "RAID_CANCELLED:" + fixture.raidId());
             final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
                     fixture.participantUserId(),
                     "RAID_CANCELLED:" + fixture.raidId()
@@ -122,6 +124,8 @@ class NotificationProductionWiringTest extends AbstractIntegrationTest {
                     fixture.participantUserId()
             );
 
+            awaitNotification(fixture.participantUserId(),
+                    "PARTICIPATION_APPROVED:" + fixture.participation().getId());
             final boolean exists = notificationTestQueries.existsByUserIdAndDedupKey(
                     fixture.participantUserId(),
                     "PARTICIPATION_APPROVED:" + fixture.participation().getId()
