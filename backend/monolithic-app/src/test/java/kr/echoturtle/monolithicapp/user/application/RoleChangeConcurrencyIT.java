@@ -1,5 +1,6 @@
 package kr.echoturtle.monolithicapp.user.application;
 
+import kr.echoturtle.monolithicapp.iot._support.IotMongoTimeSeriesInitializer;
 import kr.echoturtle.monolithicapp.user.domain.AccountState;
 import kr.echoturtle.monolithicapp.user.domain.User;
 import kr.echoturtle.monolithicapp.user.domain.UserRole;
@@ -13,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -54,6 +56,15 @@ class RoleChangeConcurrencyIT {
                     .withPassword("test")
                     .withReuse(false);
 
+    @Container
+    static final MongoDBContainer mongo = new MongoDBContainer("mongo:7");
+
+    static {
+        postgres.start();
+        mongo.start();
+        IotMongoTimeSeriesInitializer.ensureCollection(mongo);
+    }
+
     /**
      * Testcontainers PostgreSQL 연결 정보를 Spring 컨텍스트에 주입한다.
      *
@@ -66,6 +77,8 @@ class RoleChangeConcurrencyIT {
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.data.mongodb.uri", mongo::getReplicaSetUrl);
+        registry.add("spring.data.mongodb.database", () -> "test");
     }
 
     @Autowired

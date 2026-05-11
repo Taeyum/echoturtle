@@ -11,6 +11,7 @@ import kr.echoturtle.monolithicapp.engagement.dto.QrVerifyRequest;
 import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.ParticipationRepository;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
+import kr.echoturtle.monolithicapp.iot._support.IotMongoTimeSeriesInitializer;
 import kr.echoturtle.monolithicapp.notification.application.port.NotificationProducerPort;
 import kr.echoturtle.monolithicapp.user.application.UserService;
 import kr.echoturtle.monolithicapp.user.dto.GuestProvisionCommand;
@@ -27,6 +28,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -58,6 +60,15 @@ class ParticipationServiceConcurrentVerifyIT {
             .withPassword("test")
             .withReuse(false);
 
+    @Container
+    static final MongoDBContainer mongo = new MongoDBContainer("mongo:7");
+
+    static {
+        postgres.start();
+        mongo.start();
+        IotMongoTimeSeriesInitializer.ensureCollection(mongo);
+    }
+
     @DynamicPropertySource
     static void overrideDataSourceProperties(final DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url",
@@ -65,6 +76,8 @@ class ParticipationServiceConcurrentVerifyIT {
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.data.mongodb.uri", mongo::getReplicaSetUrl);
+        registry.add("spring.data.mongodb.database", () -> "test");
     }
 
     @Autowired
