@@ -17,9 +17,7 @@ import kr.echoturtle.common.archunitrules.NoSelfConsume;
  *   <li>Rule 6: Consumer 는 ce_source 를 반드시 검증한다</li>
  * </ul>
  *
- * <p>skeleton 단계에서는 api/application/domain/infrastructure 패키지가 아직 없으므로
- * {@code allowEmptyShould(true)} 를 적용하여 미매칭 규칙을 PASS 처리한다.
- * Domain 단계(MR-2) 에서 레이어 패키지가 생기면 이 옵션을 제거한다.</p>
+ * <p>api 계층은 Stage 3 (Controller 구현) 전까지 미존재 — allowEmptyShould 로 완화.</p>
  *
  * @since 2026-05-11
  */
@@ -31,6 +29,8 @@ class EngagementArchTest {
 
     /**
      * 4계층 의존성 방향 강제 규칙.
+     *
+     * <p>api 계층 미구현 시에도 검사를 통과할 수 있도록 allowEmptyShould 를 허용한다.</p>
      */
     @ArchTest
     static final ArchRule layered = LayerRules.forPackage("kr.echoturtle.engagement")
