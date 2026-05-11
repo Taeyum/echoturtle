@@ -49,7 +49,9 @@ class OutboxReaderTest {
         void findUnpublishedChunk_delegatesToRepository() {
             // Given
             OutboxEntity outbox = OutboxEntity.create(
-                    "User", "agg-001", "user.promoted.v1", "{}", "agg-001", null, null,
+                    "User", "agg-001",
+                    "turtle.user.lifecycle.v1", "user.promoted.v1",
+                    "{}", "agg-001", null, null,
                     Clock.systemUTC());
             given(outboxRepository.findUnpublished(any(Pageable.class)))
                     .willReturn(List.of(outbox));

@@ -9,8 +9,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 
+import jakarta.persistence.QueryHint;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -104,4 +107,37 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
      * @since 2026-05-11
      */
     long countByStatus(RaidStatus status);
+
+    /**
+     * 지정 상태이면서 endAt 이 기준 시각보다 이전인 만료 레이드 ID 목록을 조회한다.
+     *
+     * <p>자동 완료/취소 스케줄러가 chunk 단위로 호출한다.
+     * ID 오름차순 정렬로 처리 순서를 결정론적으로 유지하여 운영 추적을 용이하게 한다.</p>
+     *
+     * @param status   필터링할 레이드 상태
+     * @param now      만료 기준 시각 (endAt &lt; now 조건)
+     * @param pageable chunk 크기 페이지 설정 (PageRequest.of(0, chunkSize))
+     * @return 만료된 레이드 ID 목록
+     * @since 2026-05-11
+     */
+    @Query("SELECT r.id FROM Raid r WHERE r.status = :status AND r.endAt < :now ORDER BY r.id ASC")
+    List<UUID> findExpiredRaidIdsByStatus(
+            @Param("status") RaidStatus status,
+            @Param("now") OffsetDateTime now,
+            Pageable pageable);
+
+    /**
+     * 스케줄러 자동 취소용 Pessimistic Write Lock 으로 단건 조회한다.
+     *
+     * <p>{@link #findByIdForUpdate} 와 동일한 Lock 이지만 timeout hint 를 명시적으로 선언한다.
+     * Lock 획득 순서를 ID 오름차순으로 통일하여 Deadlock 을 방지한다.</p>
+     *
+     * @param id 레이드 ID
+     * @return 잠금 획득된 레이드 Optional
+     * @since 2026-05-11
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+    @Query("select r from Raid r where r.id = :id")
+    Optional<Raid> findByIdForScheduledUpdate(@Param("id") UUID id);
 }

@@ -111,8 +111,10 @@ public class PollingOutboxRelay {
      * <ul>
      *   <li>{@code traceparent} / {@code correlation_id} — 분산 추적 컨텍스트 (OutboxEntity 컬럼에서 복원)</li>
      *   <li>{@code ce_id} / {@code ce_source} — CloudEvents Kafka Binding 1.0 envelope payload 에서 parse</li>
-     *   <li>{@code ce_type} — {@link OutboxEntity#getEventType()} 직접 사용 (envelope.type 과 동일 값으로 저장됨)</li>
+     *   <li>{@code ce_type} — {@link OutboxEntity#getEventType()} 직접 사용 (Kafka topic 과 독립된 이벤트 유형 식별자)</li>
      * </ul>
+     * ProducerRecord 의 topic 은 {@link OutboxEntity#getTopic()} 에서 결정되며,
+     * {@code ce_type} 헤더는 {@link OutboxEntity#getEventType()} 에서 독립적으로 결정된다.
      * {@code ce_*} header 는 downstream consumer 가 {@code @Header("ce_source")} required 검증을 수행할 때
      * message-conversion 단계에서 실패하지 않도록 하는 contract 정합 요건이다. payload 가 envelope JSON
      * 형식이 아니거나 {@code source} / {@code id} 필드가 누락된 경우 graceful 하게 skip + WARN 로그.</p>
@@ -122,10 +124,12 @@ public class PollingOutboxRelay {
      *         interrupt 가 발생한 경우 {@code false} (loop 중단 신호)
      */
     private boolean publishSingle(OutboxEntity outbox) {
+        final String topic = outbox.getTopic();
+        final String eventType = outbox.getEventType();
         // ── 1단계: Kafka 발행 (실패 / 성공 미관측 / 동기 예외 모두 catch)
         try {
             ProducerRecord<String, String> record = new ProducerRecord<>(
-                    outbox.getEventType(), outbox.getPartitionKey(), outbox.getPayload());
+                    topic, outbox.getPartitionKey(), outbox.getPayload());
             if (outbox.getTraceparent() != null) {
                 record.headers().add("traceparent",
                         outbox.getTraceparent().getBytes(StandardCharsets.UTF_8));
@@ -138,19 +142,19 @@ public class PollingOutboxRelay {
             this.kafkaTemplate.send(record).get(KAFKA_SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();                              // interrupt flag 복구
-            log.warn("Outbox 발행 중 interrupt: id={}, type={}",
-                    outbox.getId(), outbox.getEventType(), e);
+            log.warn("Outbox 발행 중 interrupt: id={}, topic={}, type={}",
+                    outbox.getId(), topic, eventType, e);
             return false;                                                    // loop 중단 신호
         } catch (ExecutionException | TimeoutException e) {
             // future 비동기 실패 또는 ack 미관측 — 다음 사이클 재시도 (at-least-once)
-            log.warn("Outbox 발행 실패 또는 성공 미관측: id={}, type={}",
-                    outbox.getId(), outbox.getEventType(), e);
+            log.warn("Outbox 발행 실패 또는 성공 미관측: id={}, topic={}, type={}",
+                    outbox.getId(), topic, eventType, e);
             return true;
         } catch (RuntimeException e) {
             // synchronous Kafka exception (metadata fetch / serialization /
             // buffer exhaustion / producer closed / CancellationException 등)
-            log.warn("Outbox 발행 요청 실패: id={}, type={}",
-                    outbox.getId(), outbox.getEventType(), e);
+            log.warn("Outbox 발행 요청 실패: id={}, topic={}, type={}",
+                    outbox.getId(), topic, eventType, e);
             return true;
         }
 
@@ -161,7 +165,7 @@ public class PollingOutboxRelay {
             // Kafka 에는 발행 성공 / DB mark 실패 → 다음 사이클에서 중복 발행 가능 (at-least-once)
             // DataAccessException 은 ObjectOptimisticLockingFailureException 을 포함한다
             log.warn("Outbox 발행은 성공했으나 published mark 실패. 다음 사이클 중복 발행 가능: "
-                    + "id={}, type={}", outbox.getId(), outbox.getEventType(), e);
+                    + "id={}, topic={}, type={}", outbox.getId(), topic, eventType, e);
         }
         return true;
     }
@@ -170,8 +174,11 @@ public class PollingOutboxRelay {
      * CloudEvents Kafka Binding 1.0 의 {@code ce_id} / {@code ce_source} / {@code ce_type} header 를
      * ProducerRecord 에 부착한다.
      *
-     * <p>{@code ce_type} 은 {@link OutboxEntity#getEventType()} 를 직접 사용한다 (저장 시 envelope.type 과
-     * 동일 값으로 복사됨). {@code ce_id} / {@code ce_source} 는 OutboxEntity 가 별도 컬럼으로 보관하지 않으므로
+     * <p>{@code ce_type} 은 {@link OutboxEntity#getEventType()} 를 직접 사용한다.
+     * {@link OutboxEntity#getTopic()} 이 ProducerRecord topic 으로 이미 사용되었으므로,
+     * {@code ce_type} 은 topic 과 독립적인 이벤트 유형 식별자다.</p>
+     *
+     * <p>{@code ce_id} / {@code ce_source} 는 OutboxEntity 가 별도 컬럼으로 보관하지 않으므로
      * payload 의 envelope JSON 을 parse 하여 추출한다.</p>
      *
      * <p>payload 가 envelope JSON 형식이 아니거나 필드가 누락된 경우 해당 header 만 skip 하며,
@@ -179,7 +186,7 @@ public class PollingOutboxRelay {
      * 수용 가능한 historical 동작과의 backward compatibility 를 유지하기 위함이다.</p>
      *
      * @param record 부착 대상 ProducerRecord
-     * @param outbox 원본 OutboxEntity (eventType 및 payload 출처)
+     * @param outbox 원본 OutboxEntity (eventType 은 ce_type, topic 은 ProducerRecord topic 으로 분리 사용됨)
      */
     private void attachCloudEventHeaders(ProducerRecord<String, String> record, OutboxEntity outbox) {
         if (outbox.getEventType() != null) {
