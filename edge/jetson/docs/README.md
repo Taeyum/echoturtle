@@ -19,6 +19,7 @@
 - [Mari URDF/RViz 가이드](guides/28_Jetson_Trashbot_URDF_RViz_Guide.md)
 - [Mari Gazebo 실행 가이드](modeling/Mari_Gazebo_Run_Guide.md)
 - [Duri Nav2 적용 분석](navigation/Duri_Nav2_Mari_Baseline_Transfer_Analysis.md)
+- [Duri Nav2 Gazebo bringup](navigation/Duri_Nav2_Gazebo_Bringup_Guide.md)
 
 ## 하드웨어와 배선
 
@@ -34,6 +35,7 @@
 ## 자율주행 / Nav2
 
 - [Duri Nav2 Mari 기준선 적용 분석](navigation/Duri_Nav2_Mari_Baseline_Transfer_Analysis.md)
+- [Duri Nav2 Gazebo bringup 가이드](navigation/Duri_Nav2_Gazebo_Bringup_Guide.md)
 
 ## 기록과 문제 노트
 
