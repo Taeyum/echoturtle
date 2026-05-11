@@ -84,6 +84,31 @@ base_footprint -> base_link
 /global_costmap/costmap
 ```
 
+## Goal Smoke Test
+
+`S14P31C205-1254` 기준으로는 RViz 클릭 대신 action goal을 직접 보내서 텍스트 증빙을 남긴다.
+
+```bash
+ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
+  "{pose: {header: {frame_id: 'map'}, pose: {position: {x: 0.6, y: 0.0, z: 0.0}, orientation: {w: 1.0}}}}" \
+  --feedback
+```
+
+성공 기준:
+
+- action 결과가 `Goal finished with status: SUCCEEDED`로 끝난다.
+- `/cmd_vel` 또는 `/cmd_vel_nav`에 0이 아닌 속도 명령이 기록된다.
+- `/odom` pose가 goal 전후로 변한다.
+- Nav2 lifecycle node가 테스트 후에도 `active [3]` 상태를 유지한다.
+
+증빙 위치:
+
+```text
+edge/jetson/assets/2026-05-11_duri_nav2_goal_smoke_test/
+```
+
+이번 테스트에서는 goal `x=0.6`에 대해 odom이 `x ~= 0.0`에서 `x ~= 0.404m`로 변했고, `xy_goal_tolerance: 0.20` 범위 안에 들어와 성공 처리됐다.
+
 ## 현재 제한
 
 - 이 bringup은 goal 주행 성공 판정용이 아니라 Nav2 stack 연결 smoke test다.
@@ -93,5 +118,5 @@ base_footprint -> base_link
 
 ## 다음 단계
 
-- `S14P31C205-1254`에서 RViz goal 또는 action goal을 넣어 `/cmd_vel` 발행과 `/odom` 변화를 확인한다.
-- goal 주행이 불안정하면 controller velocity, robot radius, map 크기, planner tolerance를 순서대로 조정한다.
+- goal 주행 품질을 높이려면 RViz에서 더 긴 목표를 반복 입력해 controller velocity, robot radius, map 크기, planner tolerance를 순서대로 조정한다.
+- 이후 실제 장애물 회피 검증에서는 D435i point cloud 기반 obstacle layer 연결을 추가한다.
