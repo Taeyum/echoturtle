@@ -69,7 +69,7 @@ class TurtleStatsRewardIntegrationTest extends EngagementIntegrationTestBase {
         // then — BadgeAwardedEvent Outbox 적재 (beforeEach 에서 deleteAll 후 검증)
         final List<OutboxEntity> badgeEvents = this.outboxRepository.findAll()
                 .stream()
-                .filter(e -> TurtleTopics.RAID_LIFECYCLE_V1.equals(e.getEventType()))
+                .filter(e -> TurtleTopics.RAID_LIFECYCLE_V1.equals(e.getTopic()))
                 .filter(e -> e.getAggregateType().equals("Badge"))
                 .toList();
         assertThat(badgeEvents).isNotEmpty();

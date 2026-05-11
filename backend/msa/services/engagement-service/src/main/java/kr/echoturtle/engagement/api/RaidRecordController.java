@@ -1,6 +1,8 @@
 package kr.echoturtle.engagement.api;
 
+import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse;
 import kr.echoturtle.engagement.api.dto.RaidRecordResponse;
+import kr.echoturtle.engagement.application.OfficialRecordQueryService;
 import kr.echoturtle.engagement.application.RaidRecordQueryService;
 import kr.echoturtle.engagement.domain.Raid;
 import lombok.RequiredArgsConstructor;
@@ -29,19 +31,24 @@ import java.util.UUID;
 public class RaidRecordController {
 
     private final RaidRecordQueryService raidRecordQueryService;
+    private final OfficialRecordQueryService officialRecordQueryService;
 
     /**
-     * 완료된 공식 레이드 기록을 단건 조회한다.
+     * 완료된 공식 레이드의 상세 기록을 조회한다.
+     *
+     * <p>raid 기본 정보, 참여자·수거 통계, 종류별 수거 수량, heatmap 을 단일 contract 로 반환하며
+     * monolithic-app 의 동일 경로 응답과 1:1 호환된다. Phase 1 에서는 iot/robotcollection 미연동으로
+     * collectionByType 과 heatmap.tiles 는 빈 배열로 반환한다.</p>
      *
      * @param raidId 레이드 ID
-     * @return 레이드 기록 응답
+     * @return 공식 레이드 상세 기록 응답
+     * @throws kr.echoturtle.common.web.BusinessException 레이드 미존재 또는 official·COMPLETED 가 아닌 경우 (ENG_001)
      * @since 2026-05-11
      */
     @GetMapping("/official/{raidId}")
-    public ResponseEntity<RaidRecordResponse> getOfficialRecord(
+    public ResponseEntity<OfficialRecordDetailResponse> getOfficialRecord(
             @PathVariable final UUID raidId) {
-        final Raid raid = this.raidRecordQueryService.findOfficialCompleted(raidId);
-        return ResponseEntity.ok(RaidRecordResponse.from(raid));
+        return ResponseEntity.ok(this.officialRecordQueryService.findOfficialDetail(raidId));
     }
 
     /**

@@ -78,8 +78,33 @@ class OutboxPublisherTest {
     class HappyPath {
 
         @Test
-        @DisplayName("정상 호출 시 OutboxEntity 가 repository 에 저장된다")
-        void publish_validEnvelope_savesOutboxEntity() {
+        @DisplayName("7인자 publish — topic 과 ce_type 이 독립적으로 OutboxEntity 에 저장된다")
+        void publish_withTopic_savesBothTopicAndEventType() {
+            // Given
+            ArgumentCaptor<OutboxEntity> captor = ArgumentCaptor.forClass(OutboxEntity.class);
+            final String topic = "turtle.raid.lifecycle.v1";
+
+            // When
+            publisher.publish(
+                    "Raid", "agg-raid-001", topic, envelope,
+                    "agg-raid-001", "traceparent-value", "corr-001"
+            );
+
+            // Then
+            verify(outboxRepository).save(captor.capture());
+            OutboxEntity saved = captor.getValue();
+            assertThat(saved.getAggregateType()).isEqualTo("Raid");
+            assertThat(saved.getAggregateId()).isEqualTo("agg-raid-001");
+            assertThat(saved.getTopic()).isEqualTo(topic);
+            assertThat(saved.getEventType()).isEqualTo("user.promoted.v1");
+            assertThat(saved.getPartitionKey()).isEqualTo("agg-raid-001");
+            assertThat(saved.getTraceparent()).isEqualTo("traceparent-value");
+            assertThat(saved.getCorrelationId()).isEqualTo("corr-001");
+        }
+
+        @Test
+        @DisplayName("6인자 publish (legacy) — envelope.type() 이 topic 과 eventType 에 모두 저장된다")
+        void publish_legacySignature_savesEnvelopeTypeAsTopic() {
             // Given
             ArgumentCaptor<OutboxEntity> captor = ArgumentCaptor.forClass(OutboxEntity.class);
 
@@ -94,6 +119,7 @@ class OutboxPublisherTest {
             OutboxEntity saved = captor.getValue();
             assertThat(saved.getAggregateType()).isEqualTo("User");
             assertThat(saved.getAggregateId()).isEqualTo("agg-001");
+            assertThat(saved.getTopic()).isEqualTo(envelope.type());
             assertThat(saved.getEventType()).isEqualTo("user.promoted.v1");
             assertThat(saved.getPartitionKey()).isEqualTo("agg-001");
             assertThat(saved.getTraceparent()).isEqualTo("traceparent-value");
@@ -137,8 +163,26 @@ class OutboxPublisherTest {
     class EdgeCase {
 
         @Test
-        @DisplayName("payload 에 이벤트 유형이 올바르게 매핑된다")
-        void publish_eventTypeFromEnvelope_matchesEntityEventType() {
+        @DisplayName("7인자 publish — topic 과 ce_type 이 다를 때 각각 독립 저장된다")
+        void publish_withTopic_topicAndEventTypeAreIndependent() {
+            // Given
+            ArgumentCaptor<OutboxEntity> captor = ArgumentCaptor.forClass(OutboxEntity.class);
+            final String topic = "turtle.raid.lifecycle.v1";
+            // envelope.type() 은 "user.promoted.v1" — topic 과 의도적으로 다른 값
+
+            // When
+            publisher.publish("Raid", "agg-001", topic, envelope, "agg-001", null, null);
+
+            // Then
+            verify(outboxRepository).save(captor.capture());
+            assertThat(captor.getValue().getTopic()).isEqualTo(topic);
+            assertThat(captor.getValue().getEventType()).isEqualTo(envelope.type());
+            assertThat(captor.getValue().getTopic()).isNotEqualTo(captor.getValue().getEventType());
+        }
+
+        @Test
+        @DisplayName("6인자 publish (legacy) — payload 에 이벤트 유형이 올바르게 매핑된다")
+        void publish_legacySignature_eventTypeFromEnvelope_matchesEntityEventType() {
             // Given
             ArgumentCaptor<OutboxEntity> captor = ArgumentCaptor.forClass(OutboxEntity.class);
 

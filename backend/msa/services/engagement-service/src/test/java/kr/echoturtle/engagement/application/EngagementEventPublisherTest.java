@@ -72,8 +72,8 @@ class EngagementEventPublisherTest {
     class HappyPath {
 
         @Test
-        @DisplayName("publish(RaidCreatedEvent) — RAID_LIFECYCLE_V1 topic 으로 OutboxPublisher 를 호출한다")
-        void publish_raidCreated_callsOutboxPublisherWithCorrectTopic() {
+        @DisplayName("publish(RaidCreatedEvent) — topic=RAID_LIFECYCLE_V1, ce_type=turtle.raid.created.v1 로 OutboxPublisher 를 호출한다")
+        void publish_raidCreated_callsOutboxPublisherWithCorrectTopicAndCeType() {
             // given
             final UUID eventId = UUID.randomUUID();
             stubClock();
@@ -81,6 +81,7 @@ class EngagementEventPublisherTest {
             final RaidCreatedEvent event = new RaidCreatedEvent(
                     UUID.randomUUID(), RaidType.CITIZEN, UUID.randomUUID(),
                     OffsetDateTime.now(), OffsetDateTime.now().plusHours(2), OffsetDateTime.now());
+            final ArgumentCaptor<String> topicCaptor = ArgumentCaptor.forClass(String.class);
             final ArgumentCaptor<CloudEventEnvelope> envelopeCaptor =
                     ArgumentCaptor.forClass(CloudEventEnvelope.class);
 
@@ -91,25 +92,28 @@ class EngagementEventPublisherTest {
             verify(outboxPublisher).publish(
                     eq("Raid"),
                     any(String.class),
+                    topicCaptor.capture(),
                     envelopeCaptor.capture(),
                     any(String.class),
                     eq(null),
                     eq(null)
             );
+            assertThat(topicCaptor.getValue()).isEqualTo(TurtleTopics.RAID_LIFECYCLE_V1);
             final CloudEventEnvelope captured = envelopeCaptor.getValue();
-            assertThat(captured.type()).isEqualTo(TurtleTopics.RAID_LIFECYCLE_V1);
+            assertThat(captured.type()).isEqualTo("turtle.raid.created.v1");
             assertThat(captured.source()).isEqualTo("/turtle/engagement-service");
             assertThat(captured.specversion()).isEqualTo(CloudEventEnvelope.SPEC_VERSION);
             assertThat(captured.data()).isEqualTo(event);
         }
 
         @Test
-        @DisplayName("publish(RaidActivatedEvent) — RAID_LIFECYCLE_V1 topic 으로 OutboxPublisher 를 호출한다")
-        void publish_raidActivated_callsOutboxPublisherWithCorrectTopic() {
+        @DisplayName("publish(RaidActivatedEvent) — topic=RAID_LIFECYCLE_V1, ce_type=turtle.raid.activated.v1 로 OutboxPublisher 를 호출한다")
+        void publish_raidActivated_callsOutboxPublisherWithCorrectTopicAndCeType() {
             // given
             stubClock();
             stubUuid(UUID.randomUUID());
             final RaidActivatedEvent event = new RaidActivatedEvent(UUID.randomUUID(), OffsetDateTime.now());
+            final ArgumentCaptor<String> topicCaptor = ArgumentCaptor.forClass(String.class);
             final ArgumentCaptor<CloudEventEnvelope> envelopeCaptor =
                     ArgumentCaptor.forClass(CloudEventEnvelope.class);
 
@@ -118,38 +122,43 @@ class EngagementEventPublisherTest {
 
             // then
             verify(outboxPublisher).publish(
-                    eq("Raid"), any(), envelopeCaptor.capture(), any(), eq(null), eq(null));
-            assertThat(envelopeCaptor.getValue().type()).isEqualTo(TurtleTopics.RAID_LIFECYCLE_V1);
+                    eq("Raid"), any(), topicCaptor.capture(), envelopeCaptor.capture(), any(), eq(null), eq(null));
+            assertThat(topicCaptor.getValue()).isEqualTo(TurtleTopics.RAID_LIFECYCLE_V1);
+            assertThat(envelopeCaptor.getValue().type()).isEqualTo("turtle.raid.activated.v1");
         }
 
         @Test
-        @DisplayName("publish(RaidCompletedEvent) — aggregateType=Raid, topic=RAID_LIFECYCLE_V1")
-        void publish_raidCompleted_correctAggregateType() {
+        @DisplayName("publish(RaidCompletedEvent) — aggregateType=Raid, topic=RAID_LIFECYCLE_V1, ce_type=turtle.raid.completed.v1")
+        void publish_raidCompleted_correctAggregateTypeAndCeType() {
             // given
             stubClock();
             stubUuid(UUID.randomUUID());
             final RaidCompletedEvent event = new RaidCompletedEvent(
                     UUID.randomUUID(), RaidType.OFFICIAL, OffsetDateTime.now());
             final ArgumentCaptor<String> aggregateTypeCaptor = ArgumentCaptor.forClass(String.class);
+            final ArgumentCaptor<CloudEventEnvelope> envelopeCaptor =
+                    ArgumentCaptor.forClass(CloudEventEnvelope.class);
 
             // when
             eventPublisher.publish(event);
 
             // then
             verify(outboxPublisher).publish(
-                    aggregateTypeCaptor.capture(), any(), any(), any(), eq(null), eq(null));
+                    aggregateTypeCaptor.capture(), any(), any(), envelopeCaptor.capture(), any(), eq(null), eq(null));
             assertThat(aggregateTypeCaptor.getValue()).isEqualTo("Raid");
+            assertThat(envelopeCaptor.getValue().type()).isEqualTo("turtle.raid.completed.v1");
         }
 
         @Test
-        @DisplayName("publish(ParticipationAppliedEvent) — PARTICIPATION_VERIFIED_V1 topic 으로 OutboxPublisher 를 호출한다")
-        void publish_participationApplied_callsOutboxPublisherWithCorrectTopic() {
+        @DisplayName("publish(ParticipationAppliedEvent) — topic=PARTICIPATION_VERIFIED_V1, ce_type=turtle.participation.applied.v1")
+        void publish_participationApplied_callsOutboxPublisherWithCorrectTopicAndCeType() {
             // given
             stubClock();
             stubUuid(UUID.randomUUID());
             final ParticipationAppliedEvent event = new ParticipationAppliedEvent(
                     UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                     ActorState.REGISTERED, OffsetDateTime.now());
+            final ArgumentCaptor<String> topicCaptor = ArgumentCaptor.forClass(String.class);
             final ArgumentCaptor<CloudEventEnvelope> envelopeCaptor =
                     ArgumentCaptor.forClass(CloudEventEnvelope.class);
 
@@ -158,18 +167,20 @@ class EngagementEventPublisherTest {
 
             // then
             verify(outboxPublisher).publish(
-                    eq("Participation"), any(), envelopeCaptor.capture(), any(), eq(null), eq(null));
-            assertThat(envelopeCaptor.getValue().type()).isEqualTo(TurtleTopics.PARTICIPATION_VERIFIED_V1);
+                    eq("Participation"), any(), topicCaptor.capture(), envelopeCaptor.capture(), any(), eq(null), eq(null));
+            assertThat(topicCaptor.getValue()).isEqualTo(TurtleTopics.PARTICIPATION_VERIFIED_V1);
+            assertThat(envelopeCaptor.getValue().type()).isEqualTo("turtle.participation.applied.v1");
         }
 
         @Test
-        @DisplayName("publish(ParticipationVerifiedEvent) — PARTICIPATION_VERIFIED_V1 topic 으로 OutboxPublisher 를 호출한다")
-        void publish_participationVerified_callsOutboxPublisherWithCorrectTopic() {
+        @DisplayName("publish(ParticipationVerifiedEvent) — topic=PARTICIPATION_VERIFIED_V1, ce_type=turtle.participation.verified.v1")
+        void publish_participationVerified_callsOutboxPublisherWithCorrectTopicAndCeType() {
             // given
             stubClock();
             stubUuid(UUID.randomUUID());
             final ParticipationVerifiedEvent event = new ParticipationVerifiedEvent(
                     UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), OffsetDateTime.now());
+            final ArgumentCaptor<String> topicCaptor = ArgumentCaptor.forClass(String.class);
             final ArgumentCaptor<CloudEventEnvelope> envelopeCaptor =
                     ArgumentCaptor.forClass(CloudEventEnvelope.class);
 
@@ -178,12 +189,13 @@ class EngagementEventPublisherTest {
 
             // then
             verify(outboxPublisher).publish(
-                    eq("Participation"), any(), envelopeCaptor.capture(), any(), eq(null), eq(null));
-            assertThat(envelopeCaptor.getValue().type()).isEqualTo(TurtleTopics.PARTICIPATION_VERIFIED_V1);
+                    eq("Participation"), any(), topicCaptor.capture(), envelopeCaptor.capture(), any(), eq(null), eq(null));
+            assertThat(topicCaptor.getValue()).isEqualTo(TurtleTopics.PARTICIPATION_VERIFIED_V1);
+            assertThat(envelopeCaptor.getValue().type()).isEqualTo("turtle.participation.verified.v1");
         }
 
         @Test
-        @DisplayName("publish(ParticipationCompletedEvent) — aggregateId=participationId, partitionKey=raidId")
+        @DisplayName("publish(ParticipationCompletedEvent) — aggregateId=participationId, partitionKey=raidId, ce_type=turtle.participation.completed.v1")
         void publish_participationCompleted_aggregateIdIsParticipationIdAndPartitionKeyIsRaidId() {
             // given
             stubClock();
@@ -194,6 +206,8 @@ class EngagementEventPublisherTest {
                     participationId, raidId, UUID.randomUUID(), 100, OffsetDateTime.now());
             final ArgumentCaptor<String> aggregateIdCaptor = ArgumentCaptor.forClass(String.class);
             final ArgumentCaptor<String> partitionKeyCaptor = ArgumentCaptor.forClass(String.class);
+            final ArgumentCaptor<CloudEventEnvelope> envelopeCaptor =
+                    ArgumentCaptor.forClass(CloudEventEnvelope.class);
 
             // when
             eventPublisher.publish(event);
@@ -201,14 +215,15 @@ class EngagementEventPublisherTest {
             // then
             verify(outboxPublisher).publish(
                     eq("Participation"), aggregateIdCaptor.capture(),
-                    any(), partitionKeyCaptor.capture(), eq(null), eq(null));
+                    any(), envelopeCaptor.capture(), partitionKeyCaptor.capture(), eq(null), eq(null));
             assertThat(aggregateIdCaptor.getValue()).isEqualTo(participationId.toString());
             assertThat(partitionKeyCaptor.getValue()).isEqualTo(raidId.toString());
+            assertThat(envelopeCaptor.getValue().type()).isEqualTo("turtle.participation.completed.v1");
         }
 
         @Test
-        @DisplayName("publish(BadgeAwardedEvent) — RAID_LIFECYCLE_V1 topic, aggregateId=userBadgeId, partitionKey=userId")
-        void publish_badgeAwarded_correctTopicAggregateIdAndPartitionKey() {
+        @DisplayName("publish(BadgeAwardedEvent) — topic=RAID_LIFECYCLE_V1, ce_type=turtle.badge.awarded.v1, aggregateId=userBadgeId, partitionKey=userId")
+        void publish_badgeAwarded_correctTopicCeTypeAggregateIdAndPartitionKey() {
             // given
             stubClock();
             final UUID userBadgeId = UUID.randomUUID();
@@ -216,6 +231,7 @@ class EngagementEventPublisherTest {
             stubUuid(UUID.randomUUID());
             final BadgeAwardedEvent event = new BadgeAwardedEvent(
                     userBadgeId, userId, UUID.randomUUID(), "테스트 뱃지", OffsetDateTime.now());
+            final ArgumentCaptor<String> topicCaptor = ArgumentCaptor.forClass(String.class);
             final ArgumentCaptor<CloudEventEnvelope> envelopeCaptor =
                     ArgumentCaptor.forClass(CloudEventEnvelope.class);
             final ArgumentCaptor<String> aggregateIdCaptor = ArgumentCaptor.forClass(String.class);
@@ -227,10 +243,12 @@ class EngagementEventPublisherTest {
             // then
             verify(outboxPublisher).publish(
                     eq("Badge"), aggregateIdCaptor.capture(),
-                    envelopeCaptor.capture(), partitionKeyCaptor.capture(), eq(null), eq(null));
+                    topicCaptor.capture(), envelopeCaptor.capture(),
+                    partitionKeyCaptor.capture(), eq(null), eq(null));
             assertThat(aggregateIdCaptor.getValue()).isEqualTo(userBadgeId.toString());
             assertThat(partitionKeyCaptor.getValue()).isEqualTo(userId.toString());
-            assertThat(envelopeCaptor.getValue().type()).isEqualTo(TurtleTopics.RAID_LIFECYCLE_V1);
+            assertThat(topicCaptor.getValue()).isEqualTo(TurtleTopics.RAID_LIFECYCLE_V1);
+            assertThat(envelopeCaptor.getValue().type()).isEqualTo("turtle.badge.awarded.v1");
         }
     }
 

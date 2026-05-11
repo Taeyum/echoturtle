@@ -9,6 +9,7 @@ import kr.echoturtle.engagement.application.event.ParticipationAppliedEvent;
 import kr.echoturtle.engagement.application.event.ParticipationCompletedEvent;
 import kr.echoturtle.engagement.application.event.ParticipationVerifiedEvent;
 import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
+import kr.echoturtle.engagement.application.event.RaidCancelledEvent;
 import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
 import kr.echoturtle.engagement.application.event.RaidCreatedEvent;
 import lombok.RequiredArgsConstructor;
@@ -42,15 +43,18 @@ import java.util.Objects;
  * </ul>
  * </p>
  *
- * <p><b>topic 매핑</b>:
+ * <p><b>topic / ce_type 매핑</b>:
  * <ul>
- *   <li>RaidCreatedEvent / RaidActivatedEvent / RaidCompletedEvent / BadgeAwardedEvent
- *       → {@link TurtleTopics#RAID_LIFECYCLE_V1}</li>
- *   <li>ParticipationAppliedEvent / ParticipationVerifiedEvent / ParticipationCompletedEvent
- *       → {@link TurtleTopics#PARTICIPATION_VERIFIED_V1}</li>
+ *   <li>RaidCreatedEvent — topic: {@link TurtleTopics#RAID_LIFECYCLE_V1}, ce_type: {@code turtle.raid.created.v1}</li>
+ *   <li>RaidActivatedEvent — topic: {@link TurtleTopics#RAID_LIFECYCLE_V1}, ce_type: {@code turtle.raid.activated.v1}</li>
+ *   <li>RaidCompletedEvent — topic: {@link TurtleTopics#RAID_LIFECYCLE_V1}, ce_type: {@code turtle.raid.completed.v1}</li>
+ *   <li>RaidCancelledEvent — topic: {@link TurtleTopics#RAID_LIFECYCLE_V1}, ce_type: {@code turtle.raid.cancelled.v1}</li>
+ *   <li>ParticipationAppliedEvent — topic: {@link TurtleTopics#PARTICIPATION_VERIFIED_V1}, ce_type: {@code turtle.participation.applied.v1}</li>
+ *   <li>ParticipationVerifiedEvent — topic: {@link TurtleTopics#PARTICIPATION_VERIFIED_V1}, ce_type: {@code turtle.participation.verified.v1}</li>
+ *   <li>ParticipationCompletedEvent — topic: {@link TurtleTopics#PARTICIPATION_VERIFIED_V1}, ce_type: {@code turtle.participation.completed.v1}</li>
+ *   <li>BadgeAwardedEvent — topic: {@link TurtleTopics#RAID_LIFECYCLE_V1} (임시), ce_type: {@code turtle.badge.awarded.v1}</li>
  * </ul>
- * CloudEventEnvelope.type 필드에 topic 이름을 그대로 사용하여
- * {@link kr.echoturtle.common.event.PollingOutboxRelay}가 ProducerRecord 생성 시 참조한다.</p>
+ * topic 과 ce_type 이 분리되어 consumer 는 같은 토픽 안에서 ce_type 으로 이벤트를 분기할 수 있다.</p>
  *
  * @since 2026-05-11
  */
@@ -60,6 +64,15 @@ import java.util.Objects;
 public class EngagementEventPublisher {
 
     private static final String SOURCE = "/turtle/engagement-service";
+
+    private static final String CE_TYPE_RAID_CREATED              = "turtle.raid.created.v1";
+    private static final String CE_TYPE_RAID_ACTIVATED            = "turtle.raid.activated.v1";
+    private static final String CE_TYPE_RAID_COMPLETED            = "turtle.raid.completed.v1";
+    private static final String CE_TYPE_RAID_CANCELLED            = "turtle.raid.cancelled.v1";
+    private static final String CE_TYPE_PARTICIPATION_APPLIED     = "turtle.participation.applied.v1";
+    private static final String CE_TYPE_PARTICIPATION_VERIFIED    = "turtle.participation.verified.v1";
+    private static final String CE_TYPE_PARTICIPATION_COMPLETED   = "turtle.participation.completed.v1";
+    private static final String CE_TYPE_BADGE_AWARDED             = "turtle.badge.awarded.v1";
 
     private final OutboxPublisher outboxPublisher;
     private final UuidV7Generator uuidV7Generator;
@@ -77,6 +90,7 @@ public class EngagementEventPublisher {
         Objects.requireNonNull(event, "event must not be null");
         this.doPublish(
                 TurtleTopics.RAID_LIFECYCLE_V1,
+                CE_TYPE_RAID_CREATED,
                 event.raidId().toString(),
                 event.raidId().toString(),
                 event);
@@ -95,6 +109,7 @@ public class EngagementEventPublisher {
         Objects.requireNonNull(event, "event must not be null");
         this.doPublish(
                 TurtleTopics.RAID_LIFECYCLE_V1,
+                CE_TYPE_RAID_ACTIVATED,
                 event.raidId().toString(),
                 event.raidId().toString(),
                 event);
@@ -113,6 +128,7 @@ public class EngagementEventPublisher {
         Objects.requireNonNull(event, "event must not be null");
         this.doPublish(
                 TurtleTopics.RAID_LIFECYCLE_V1,
+                CE_TYPE_RAID_COMPLETED,
                 event.raidId().toString(),
                 event.raidId().toString(),
                 event);
@@ -131,6 +147,7 @@ public class EngagementEventPublisher {
         Objects.requireNonNull(event, "event must not be null");
         this.doPublish(
                 TurtleTopics.PARTICIPATION_VERIFIED_V1,
+                CE_TYPE_PARTICIPATION_APPLIED,
                 event.participationId().toString(),
                 event.raidId().toString(),
                 event);
@@ -149,6 +166,7 @@ public class EngagementEventPublisher {
         Objects.requireNonNull(event, "event must not be null");
         this.doPublish(
                 TurtleTopics.PARTICIPATION_VERIFIED_V1,
+                CE_TYPE_PARTICIPATION_VERIFIED,
                 event.participationId().toString(),
                 event.raidId().toString(),
                 event);
@@ -167,10 +185,33 @@ public class EngagementEventPublisher {
         Objects.requireNonNull(event, "event must not be null");
         this.doPublish(
                 TurtleTopics.PARTICIPATION_VERIFIED_V1,
+                CE_TYPE_PARTICIPATION_COMPLETED,
                 event.participationId().toString(),
                 event.raidId().toString(),
                 event);
         log.debug("ParticipationCompletedEvent Outbox 저장 — participationId={}", event.participationId());
+    }
+
+    /**
+     * 레이드 취소 이벤트를 Outbox 에 저장한다.
+     *
+     * <p>자동 취소(SCHEDULED 만료) 와 수동 취소 모두 이 메서드를 사용한다.</p>
+     *
+     * @param event 레이드 취소 도메인 이벤트
+     * @throws org.springframework.transaction.IllegalTransactionStateException 호출자 트랜잭션이 없는 경우
+     * @since 2026-05-11
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void publish(final RaidCancelledEvent event) {
+        Objects.requireNonNull(event, "event must not be null");
+        this.doPublish(
+                TurtleTopics.RAID_LIFECYCLE_V1,
+                CE_TYPE_RAID_CANCELLED,
+                event.raidId().toString(),
+                event.raidId().toString(),
+                event);
+        log.debug("RaidCancelledEvent Outbox 저장 — raidId={}, participants={}",
+                event.raidId(), event.participantUserIds().size());
     }
 
     /**
@@ -189,6 +230,7 @@ public class EngagementEventPublisher {
         Objects.requireNonNull(event, "event must not be null");
         this.doPublish(
                 TurtleTopics.RAID_LIFECYCLE_V1,
+                CE_TYPE_BADGE_AWARDED,
                 event.userBadgeId().toString(),
                 event.userId().toString(),
                 event);
@@ -197,19 +239,21 @@ public class EngagementEventPublisher {
 
     private void doPublish(
             final String topic,
+            final String eventType,
             final String aggregateId,
             final String partitionKey,
             final Object payload) {
         final CloudEventEnvelope envelope = CloudEventEnvelope.of(
                 this.uuidV7Generator.next().toString(),
                 SOURCE,
-                topic,
+                eventType,
                 OffsetDateTime.now(this.systemClock),
                 payload
         );
         this.outboxPublisher.publish(
                 aggregateTypeFor(payload),
                 aggregateId,
+                topic,
                 envelope,
                 partitionKey,
                 null,
@@ -222,6 +266,7 @@ public class EngagementEventPublisher {
             case RaidCreatedEvent ignored -> "Raid";
             case RaidActivatedEvent ignored -> "Raid";
             case RaidCompletedEvent ignored -> "Raid";
+            case RaidCancelledEvent ignored -> "Raid";
             case ParticipationAppliedEvent ignored -> "Participation";
             case ParticipationVerifiedEvent ignored -> "Participation";
             case ParticipationCompletedEvent ignored -> "Participation";

@@ -3,7 +3,13 @@ package kr.echoturtle.engagement.api;
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.common.web.ProblemDetailFactory;
 import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
+import kr.echoturtle.engagement.application.OfficialRecordQueryService;
 import kr.echoturtle.engagement.application.RaidRecordQueryService;
+import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse;
+import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.Heatmap;
+import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.Summary;
+import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.UncollectedMetric;
+import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.UncollectedStatus;
 import kr.echoturtle.engagement.config.SecurityConfig;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
@@ -21,7 +27,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.Mockito.when;
@@ -55,6 +63,9 @@ class RaidRecordControllerTest {
     @MockitoBean
     RaidRecordQueryService raidRecordQueryService;
 
+    @MockitoBean
+    OfficialRecordQueryService officialRecordQueryService;
+
     // ─── Happy Path ────────────────────────────────────────────────────────────
 
     @Nested
@@ -62,16 +73,16 @@ class RaidRecordControllerTest {
     class HappyPath {
 
         @Test
-        @DisplayName("GET /official/{raidId} — 비인증 요청으로 공식 레이드 기록 200 반환")
+        @DisplayName("GET /official/{raidId} — 비인증 요청으로 공식 레이드 상세 200 반환")
         void getOfficialRecord_unauthenticated_returns200() throws Exception {
             final UUID raidId = UUID.randomUUID();
-            final Raid raid = buildCompletedRaid(raidId, RaidType.OFFICIAL);
-            when(raidRecordQueryService.findOfficialCompleted(raidId)).thenReturn(raid);
+            when(officialRecordQueryService.findOfficialDetail(raidId))
+                    .thenReturn(buildDetailResponse(raidId));
 
             mockMvc.perform(get("/api/v1/raid-records/official/{raidId}", raidId))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.raidId").value(raidId.toString()))
-                    .andExpect(jsonPath("$.raidType").value("OFFICIAL"))
+                    .andExpect(jsonPath("$.type").value("OFFICIAL"))
                     .andExpect(jsonPath("$.status").value("COMPLETED"));
         }
 
@@ -95,15 +106,16 @@ class RaidRecordControllerTest {
     class EdgeCase {
 
         @Test
-        @DisplayName("GET /official/{raidId} — photos 필드는 항상 빈 배열 반환 (photo-service 연동 전)")
-        void getOfficialRecord_photosAlwaysEmpty() throws Exception {
+        @DisplayName("GET /official/{raidId} — Phase 1 collectionByType / heatmap.tiles 빈 배열 반환")
+        void getOfficialRecord_phase1CollectionsEmpty() throws Exception {
             final UUID raidId = UUID.randomUUID();
-            final Raid raid = buildCompletedRaid(raidId, RaidType.OFFICIAL);
-            when(raidRecordQueryService.findOfficialCompleted(raidId)).thenReturn(raid);
+            when(officialRecordQueryService.findOfficialDetail(raidId))
+                    .thenReturn(buildDetailResponse(raidId));
 
             mockMvc.perform(get("/api/v1/raid-records/official/{raidId}", raidId))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.photos.length()").value(0));
+                    .andExpect(jsonPath("$.collectionByType.length()").value(0))
+                    .andExpect(jsonPath("$.heatmap.tiles.length()").value(0));
         }
     }
 
@@ -117,7 +129,7 @@ class RaidRecordControllerTest {
         @DisplayName("GET /official/{raidId} — 레이드 없으면 404 ProblemDetail 반환")
         void getOfficialRecord_notFound_returns404() throws Exception {
             final UUID raidId = UUID.randomUUID();
-            when(raidRecordQueryService.findOfficialCompleted(raidId))
+            when(officialRecordQueryService.findOfficialDetail(raidId))
                     .thenThrow(new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
 
             mockMvc.perform(get("/api/v1/raid-records/official/{raidId}", raidId))
@@ -143,6 +155,24 @@ class RaidRecordControllerTest {
             mockMvc.perform(get("/api/v1/raid-records/official/not-a-uuid"))
                     .andExpect(status().isBadRequest());
         }
+    }
+
+    private static OfficialRecordDetailResponse buildDetailResponse(final UUID raidId) {
+        return new OfficialRecordDetailResponse(
+                raidId,
+                RaidType.OFFICIAL,
+                RaidStatus.COMPLETED,
+                "완료된 레이드",
+                "설명",
+                null,
+                Instant.parse("2026-05-10T10:00:00Z"),
+                Instant.parse("2026-05-10T10:30:00Z"),
+                Instant.parse("2026-05-10T12:00:00Z"),
+                new Summary(0L, 0L,
+                        new UncollectedMetric(UncollectedStatus.NOT_AVAILABLE, null)),
+                new Heatmap(List.of()),
+                List.of()
+        );
     }
 
     private static Raid buildCompletedRaid(final UUID id, final RaidType type) {

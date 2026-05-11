@@ -13,13 +13,16 @@ import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
  * engagement-service 아키텍처 규칙 검증 테스트.
  *
  * <ul>
- *   <li>Rule 1: 4계층 의존성 방향 강제 (api→app→domain←infra)</li>
+ *   <li>Rule 1: 5계층 의존성 방향 강제 (api→app→domain←infra, scheduler→app/infra)</li>
  *   <li>Rule 5: Kafka self-consume 금지</li>
  *   <li>Rule 6: Consumer 는 ce_source 를 반드시 검증한다</li>
  * </ul>
  *
  * <p>engagement-service 는 Controller DTO 가 domain 타입(enum, 엔티티)을 직접 변환하는
  * Adapter 패턴을 채택하므로 api → domain 방향의 참조를 허용한다.</p>
+ *
+ * <p>scheduler 계층은 application + infrastructure 를 조합하여 스케줄링 처리를 담당하므로
+ * application + infrastructure + domain 접근을 허용한다.</p>
  *
  * @since 2026-05-11
  */
@@ -30,10 +33,11 @@ import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 class EngagementArchTest {
 
     /**
-     * 4계층 의존성 방향 강제 규칙.
+     * 5계층 의존성 방향 강제 규칙.
      *
      * <p>api 계층은 Adapter 역할로 domain 타입을 직접 변환하므로 domain 접근을 허용한다.
-     * infrastructure 계층은 application 만 접근 가능하다.</p>
+     * infrastructure 계층은 application 만 접근 가능하다.
+     * scheduler 계층은 application + infrastructure + domain 에 접근 가능하다.</p>
      */
     @ArchTest
     static final ArchRule layered = layeredArchitecture()
@@ -42,12 +46,14 @@ class EngagementArchTest {
             .layer("application").definedBy("..application..")
             .layer("domain").definedBy("..domain..")
             .layer("infrastructure").definedBy("..infrastructure..")
+            .layer("scheduler").definedBy("..scheduler..")
             .whereLayer("api").mayNotBeAccessedByAnyLayer()
-            .whereLayer("application").mayOnlyBeAccessedByLayers("api")
-            .whereLayer("domain").mayOnlyBeAccessedByLayers("api", "application", "infrastructure")
-            .whereLayer("infrastructure").mayOnlyBeAccessedByLayers("application")
+            .whereLayer("application").mayOnlyBeAccessedByLayers("api", "scheduler")
+            .whereLayer("domain").mayOnlyBeAccessedByLayers("api", "application", "infrastructure", "scheduler")
+            .whereLayer("infrastructure").mayOnlyBeAccessedByLayers("application", "scheduler")
+            .whereLayer("scheduler").mayNotBeAccessedByAnyLayer()
             .allowEmptyShould(true)
-            .as("kr.echoturtle.engagement — 4계층 의존성 방향 강제 (api→app→domain←infra, api→domain 직접 변환 허용)");
+            .as("kr.echoturtle.engagement — 5계층 의존성 방향 강제 (api→app→domain←infra, scheduler→app/infra)");
 
     /**
      * Kafka self-consume 금지 규칙.

@@ -86,10 +86,18 @@ class RaidLifecycleIntegrationTest extends EngagementIntegrationTestBase {
                 .toList();
         assertThat(newEvents).hasSize(3);
 
+        // topic 은 RAID_LIFECYCLE_V1, eventType(ce_type) 은 각 이벤트별 고유 값
+        final List<String> topics = newEvents.stream()
+                .map(OutboxEntity::getTopic)
+                .toList();
+        assertThat(topics).allMatch(t -> t.equals(TurtleTopics.RAID_LIFECYCLE_V1));
+
         final List<String> eventTypes = newEvents.stream()
                 .map(OutboxEntity::getEventType)
                 .toList();
-        assertThat(eventTypes).allMatch(t -> t.equals(TurtleTopics.RAID_LIFECYCLE_V1));
+        // ce_type 은 topic 과 달리 이벤트별로 고유해야 한다
+        assertThat(eventTypes).containsExactlyInAnyOrder(
+                "turtle.raid.created.v1", "turtle.raid.activated.v1", "turtle.raid.completed.v1");
     }
 
     @Test

@@ -61,7 +61,9 @@ class PollingOutboxRelayTest {
         this.relay = new PollingOutboxRelay(
                 this.outboxReader, this.publishedMarker, this.kafkaTemplate, this.objectMapper);
         this.outbox = OutboxEntity.create(
-                "User", "agg-001", "user.promoted.v1",
+                "User", "agg-001",
+                "turtle.user.lifecycle.v1",        // topic
+                "user.promoted.v1",                // ce_type (eventType)
                 envelopeJson("evt-001", "/turtle/user-service", "user.promoted.v1", "{\"userId\":\"agg-001\"}"),
                 "agg-001",
                 "00-traceid-spanid-01", "corr-001",
@@ -125,6 +127,29 @@ class PollingOutboxRelayTest {
         }
 
         @Test
+        @DisplayName("ProducerRecord 의 topic 은 outbox.getTopic() 과 같다 — eventType 이 아님")
+        @SuppressWarnings("unchecked")
+        void relay_producerRecordTopicEqualsOutboxTopic() throws Exception {
+            // Given
+            var future = org.mockito.Mockito.mock(java.util.concurrent.CompletableFuture.class);
+            given(outboxReader.findUnpublishedChunk()).willReturn(List.of(outbox));
+            given(kafkaTemplate.send(any(org.apache.kafka.clients.producer.ProducerRecord.class)))
+                    .willReturn(future);
+            given(future.get(PollingOutboxRelay.KAFKA_SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                    .willReturn(null);
+
+            // When
+            relay.relay();
+
+            // Then
+            ArgumentCaptor<org.apache.kafka.clients.producer.ProducerRecord<String, String>> captor =
+                    ArgumentCaptor.forClass(org.apache.kafka.clients.producer.ProducerRecord.class);
+            verify(kafkaTemplate).send(captor.capture());
+            assertThat(captor.getValue().topic()).isEqualTo(outbox.getTopic());
+            assertThat(captor.getValue().topic()).isEqualTo("turtle.user.lifecycle.v1");
+        }
+
+        @Test
         @DisplayName("ProducerRecord 에 traceparent / correlation_id / ce_id / ce_source / ce_type 5 header 가 부착된다")
         @SuppressWarnings("unchecked")
         void relay_attachesAllFiveCloudEventHeaders() throws Exception {
@@ -149,7 +174,9 @@ class PollingOutboxRelayTest {
             assertThat(headerValueAsString(record, "correlation_id")).isEqualTo("corr-001");
             assertThat(headerValueAsString(record, "ce_id")).isEqualTo("evt-001");
             assertThat(headerValueAsString(record, "ce_source")).isEqualTo("/turtle/user-service");
+            // ce_type 은 eventType (user.promoted.v1), topic (turtle.user.lifecycle.v1) 과 독립
             assertThat(headerValueAsString(record, "ce_type")).isEqualTo("user.promoted.v1");
+            assertThat(headerValueAsString(record, "ce_type")).isNotEqualTo(outbox.getTopic());
         }
 
         @Test
@@ -158,7 +185,9 @@ class PollingOutboxRelayTest {
         void relay_nonEnvelopePayload_attachesCeTypeOnlyAndPublishes() throws Exception {
             // Given
             OutboxEntity legacy = OutboxEntity.create(
-                    "User", "agg-001", "legacy.event.v1",
+                    "User", "agg-001",
+                    "turtle.user.lifecycle.v1",   // topic
+                    "legacy.event.v1",             // ce_type
                     "not-a-json-envelope", "agg-001",
                     null, null, Clock.systemUTC());
             var future = org.mockito.Mockito.mock(java.util.concurrent.CompletableFuture.class);
@@ -198,7 +227,8 @@ class PollingOutboxRelayTest {
         void relay_markerThrowsDataAccessException_continuesNextRow() throws Exception {
             // Given
             OutboxEntity second = OutboxEntity.create(
-                    "Raid", "agg-002", "raid.started.v1",
+                    "Raid", "agg-002",
+                    "turtle.raid.lifecycle.v1", "raid.started.v1",
                     "{}", "agg-002", null, null, Clock.systemUTC());
             var future = org.mockito.Mockito.mock(
                     java.util.concurrent.CompletableFuture.class);
@@ -247,7 +277,8 @@ class PollingOutboxRelayTest {
         void relay_interruptedException_noMarkerCallAndLoopStops() throws Exception {
             // Given — 두 레코드가 있지만 첫 번째에서 interrupt
             OutboxEntity second = OutboxEntity.create(
-                    "Raid", "agg-002", "raid.started.v1",
+                    "Raid", "agg-002",
+                    "turtle.raid.lifecycle.v1", "raid.started.v1",
                     "{}", "agg-002", null, null, Clock.systemUTC());
             var future = org.mockito.Mockito.mock(
                     java.util.concurrent.CompletableFuture.class);

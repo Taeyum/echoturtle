@@ -75,7 +75,7 @@ class ParticipationFlowIntegrationTest extends EngagementIntegrationTestBase {
         // Participation 이벤트는 aggregateType="Participation" 으로 필터 (aggregateId = participationId)
         final List<OutboxEntity> participationEvents = this.outboxRepository.findAll()
                 .stream()
-                .filter(e -> TurtleTopics.PARTICIPATION_VERIFIED_V1.equals(e.getEventType()))
+                .filter(e -> TurtleTopics.PARTICIPATION_VERIFIED_V1.equals(e.getTopic()))
                 .filter(e -> "Participation".equals(e.getAggregateType()))
                 .filter(e -> e.getAggregateId().equals(participation.getId().toString()))
                 .toList();
@@ -114,7 +114,7 @@ class ParticipationFlowIntegrationTest extends EngagementIntegrationTestBase {
 
         final List<OutboxEntity> completedEvents = this.outboxRepository.findAll()
                 .stream()
-                .filter(e -> TurtleTopics.PARTICIPATION_VERIFIED_V1.equals(e.getEventType()))
+                .filter(e -> TurtleTopics.PARTICIPATION_VERIFIED_V1.equals(e.getTopic()))
                 .filter(e -> "Participation".equals(e.getAggregateType()))
                 .filter(e -> e.getAggregateId().equals(participation.getId().toString()))
                 .filter(e -> e.getPublishedAt() == null)
