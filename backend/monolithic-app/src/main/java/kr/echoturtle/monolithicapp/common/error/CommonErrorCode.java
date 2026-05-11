@@ -23,6 +23,9 @@ public enum CommonErrorCode implements ErrorCode {
     /** 허용되지 않은 HTTP 메서드로 매핑된 엔드포인트를 호출. */
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "COMMON_405", "허용되지 않은 HTTP 메서드입니다"),
 
+    /** 지원하지 않는 미디어 타입으로 요청. */
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "COMMON_415", "지원하지 않는 미디어 타입입니다"),
+
     /** 서버 내부 오류. */
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다");
 

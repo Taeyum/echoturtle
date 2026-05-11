@@ -21,6 +21,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -311,6 +312,27 @@ public class GlobalExceptionHandler {
                 "요청한 리소스를 찾을 수 없습니다.", req);
         log.info("NoResourceFoundException: GET {}", req.getRequestURI());
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+    }
+
+    /**
+     * 지원하지 않는 Content-Type 요청을 415 ProblemDetail로 변환한다.
+     *
+     * <p>클라이언트가 {@code application/json} 이 아닌 Content-Type으로 요청하면
+     * Spring MVC가 {@link HttpMediaTypeNotSupportedException}을 던진다.
+     * 핸들러가 없으면 catch-all 500으로 마스킹되므로 명시 핸들러로 415를 반환한다.</p>
+     *
+     * @param ex  미지원 미디어 타입 예외
+     * @param req 요청
+     * @return 415 ProblemDetail 응답
+     * @since 2026-05
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ProblemDetail> handleUnsupportedMediaType(
+            final HttpMediaTypeNotSupportedException ex, final HttpServletRequest req) {
+        final ErrorCode ec = CommonErrorCode.UNSUPPORTED_MEDIA_TYPE;
+        final ProblemDetail body = this.problemDetailFactory.of(ec, ec.message(), req);
+        log.warn("HttpMediaTypeNotSupportedException: {} {}", ex.getContentType(), req.getRequestURI());
+        return ResponseEntity.status(ec.status()).body(body);
     }
 
     /**
