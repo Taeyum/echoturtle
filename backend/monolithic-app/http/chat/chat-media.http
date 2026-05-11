@@ -53,16 +53,15 @@ Content-Type: application/json
 %}
 
 ### 사진 업로드 확정 - USER 인증
-### 실제 파일 PUT 후 presigned 응답의 objectKey + 시민이 선택한 trashType 으로 호출한다.
-### trashType: CIGARETTE / BOTTLE_CAP / PLASTIC_BAG / PAPER / PLASTIC_BOTTLE / CAN / PLASTIC_CONTAINER / STYROFOAM / GLASS_BOTTLE
+### 실제 파일 PUT 후 presigned 응답의 objectKey 로 호출한다 (일반 활동 사진 confirm).
+### 쓰레기 종류별 사진 link 는 IoT/수거 이벤트 writer path 에서 별도 처리되므로 본 요청에 trashType 을 보내지 않는다.
 POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/confirm
 Origin: {{origin}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "objectKey": "{{photoObjectKey}}",
-  "trashType": "CIGARETTE"
+  "objectKey": "{{photoObjectKey}}"
 }
 
 ### 사진 갤러리 조회 - 공개
