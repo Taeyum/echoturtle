@@ -1,0 +1,204 @@
+package kr.echoturtle.engagement.application;
+
+import kr.echoturtle.common.domain.UuidV7Generator;
+import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.domain.ActorState;
+import kr.echoturtle.engagement.domain.EngagementParticipation;
+import kr.echoturtle.engagement.domain.ParticipationStatus;
+import kr.echoturtle.engagement.domain.Raid;
+import kr.echoturtle.engagement.domain.RaidStatus;
+import kr.echoturtle.engagement.error.EngagementErrorCode;
+import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
+import kr.echoturtle.engagement.infrastructure.persistence.RaidRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * 참여 서비스 — 신청/인증/취소/재신청 및 참여 이력 조회를 담당한다.
+ *
+ * <p>정원 초과 방지를 위해 {@link RaidRepository#findByIdForUpdate}로 Pessimistic Lock 을 획득한다.
+ * 참여자 판정은 APPLIED/VERIFIED 활성 상태 기반으로 수행한다.</p>
+ *
+ * @since 2026-05-11
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class ParticipationService {
+
+    private static final List<ParticipationStatus> ACTIVE_STATUSES =
+            List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED, ParticipationStatus.COMPLETED);
+
+    private final EngagementParticipationRepository participationRepository;
+    private final RaidRepository raidRepository;
+    private final UuidV7Generator uuidV7Generator;
+    private final Clock systemClock;
+
+    /**
+     * 레이드 참여를 신청한다.
+     *
+     * <p>정원 초과 여부 확인을 위해 Pessimistic Lock 으로 레이드를 조회한다.
+     * 취소 상태의 기존 참여가 있으면 재신청 처리한다.</p>
+     *
+     * @param raidId       레이드 ID
+     * @param userId       참여 사용자 ID
+     * @param actorState   참여 시점의 계정 상태 (BR-RAID-007 기준)
+     * @return 생성 또는 재신청된 참여 엔티티
+     * @throws BusinessException 레이드 미존재 (ENG_001), 정원 초과 (ENG_PART_002),
+     *                            레이드 상태 불가 (ENG_PART_003), 중복 참여 (ENG_PART_001)
+     * @since 2026-05-11
+     */
+    @Transactional
+    public EngagementParticipation apply(final UUID raidId, final UUID userId, final ActorState actorState) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(userId, "userId must not be null");
+        Objects.requireNonNull(actorState, "actorState must not be null");
+
+        final Raid raid = this.raidRepository.findByIdForUpdate(raidId)
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+        if (raid.getStatus() != RaidStatus.SCHEDULED) {
+            throw new BusinessException(EngagementErrorCode.RAID_NOT_OPEN);
+        }
+
+        final var existing = this.participationRepository.findByRaidIdAndUserId(raidId, userId);
+        if (existing.isPresent()) {
+            final EngagementParticipation part = existing.get();
+            if (part.getStatus() == ParticipationStatus.CANCELLED) {
+                this.checkCapacity(raidId, raid.getCapacity());
+                part.reapply();
+                log.info("참여 재신청 — participationId={}, raidId={}, userId={}", part.getId(), raidId, userId);
+                return part;
+            }
+            throw new BusinessException(EngagementErrorCode.DUPLICATE_PARTICIPATION);
+        }
+
+        this.checkCapacity(raidId, raid.getCapacity());
+        final EngagementParticipation participation = EngagementParticipation.builder()
+                .id(this.uuidV7Generator.next())
+                .raidId(raidId)
+                .userId(userId)
+                .actorStateAtCreation(actorState)
+                .build();
+        this.participationRepository.save(participation);
+        log.info("참여 신청 — participationId={}, raidId={}, userId={}, actorState={}",
+                participation.getId(), raidId, userId, actorState);
+        return participation;
+    }
+
+    /**
+     * QR 코드를 검증하여 참여를 인증 처리한다 — APPLIED → VERIFIED 전이.
+     *
+     * @param participationId 참여 ID
+     * @param qrTokenHash     사용된 QR 토큰 해시
+     * @return 인증된 참여 엔티티
+     * @throws BusinessException 참여 미존재 (ENG_006), 상태 전이 불가 (ENG_007)
+     * @since 2026-05-11
+     */
+    @Transactional
+    public EngagementParticipation verify(final UUID participationId, final String qrTokenHash) {
+        Objects.requireNonNull(participationId, "participationId must not be null");
+        Objects.requireNonNull(qrTokenHash, "qrTokenHash must not be null");
+
+        final EngagementParticipation participation = this.participationRepository.findByIdForUpdate(participationId)
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
+        try {
+            participation.markVerified(qrTokenHash, OffsetDateTime.now(this.systemClock));
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED, e);
+        }
+        log.info("참여 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());
+        return participation;
+    }
+
+    /**
+     * 참여를 취소 처리한다 — APPLIED|VERIFIED → CANCELLED 전이.
+     *
+     * @param participationId 참여 ID
+     * @param requesterId     요청자 ID (본인 확인)
+     * @throws BusinessException 참여 미존재 (ENG_006), 권한 없음 (ENG_003), 상태 전이 불가 (ENG_006)
+     * @since 2026-05-11
+     */
+    @Transactional
+    public void cancel(final UUID participationId, final UUID requesterId) {
+        Objects.requireNonNull(participationId, "participationId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final EngagementParticipation participation = this.participationRepository.findById(participationId)
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
+        if (!requesterId.equals(participation.getUserId())) {
+            throw new BusinessException(EngagementErrorCode.FORBIDDEN);
+        }
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        try {
+            participation.cancel(now);
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND, e);
+        }
+        log.info("참여 취소 — participationId={}, requesterId={}", participationId, requesterId);
+    }
+
+    /**
+     * 레이드 완료 정산 시 VERIFIED 참여를 COMPLETED 로 전이한다.
+     *
+     * @param raidId 레이드 ID
+     * @since 2026-05-11
+     */
+    @Transactional
+    public void completeAllVerified(final UUID raidId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        final List<EngagementParticipation> verified = this.participationRepository
+                .findByRaidIdAndStatusIn(raidId, List.of(ParticipationStatus.VERIFIED));
+        for (final EngagementParticipation p : verified) {
+            p.markCompleted(now);
+        }
+        log.info("참여 완료 정산 — raidId={}, completedCount={}", raidId, verified.size());
+    }
+
+    /**
+     * 사용자의 전체 참여 이력을 페이지 조회한다.
+     *
+     * @param userId   사용자 ID
+     * @param pageable 페이지 설정
+     * @return 참여 페이지
+     * @since 2026-05-11
+     */
+    public Page<EngagementParticipation> findByUserId(final UUID userId, final Pageable pageable) {
+        Objects.requireNonNull(userId, "userId must not be null");
+        return this.participationRepository.findByUserId(userId, pageable);
+    }
+
+    /**
+     * 특정 레이드의 활성 참여자가 주어진 사용자인지 확인한다.
+     *
+     * @param raidId 레이드 ID
+     * @param userId 사용자 ID
+     * @return 활성 참여자이면 true
+     * @since 2026-05-11
+     */
+    public boolean isActiveParticipant(final UUID raidId, final UUID userId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(userId, "userId must not be null");
+        return this.participationRepository.findByRaidIdAndUserId(raidId, userId)
+                .map(EngagementParticipation::isActive)
+                .orElse(false);
+    }
+
+    private void checkCapacity(final UUID raidId, final int capacity) {
+        final long count = this.participationRepository.countByRaidIdAndStatusIn(raidId, ACTIVE_STATUSES);
+        if (count >= capacity) {
+            throw new BusinessException(EngagementErrorCode.CAPACITY_EXCEEDED);
+        }
+    }
+}
