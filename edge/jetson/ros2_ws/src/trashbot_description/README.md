@@ -35,6 +35,7 @@ base_link_z = 0.0252 m
 - TF tree는 `base_footprint -> base_link -> chassis_link/camera_link/imu_link/gps_link` 구조로 확인됐다.
 - `scripts/test_mari_moving_tf.py`는 `map -> odom -> base_footprint`와 `/odom`을 발행해 움직임 확인을 할 수 있다.
 - Gazebo Classic launch 파일은 Mari/Duri housing 제거 STL spawn 확인용으로 포함되어 있다.
+- `gazebo_mari_duri_realsense_light.launch.py`는 Mari/Duri 동시 spawn과 topic/TF 분리 확인용으로 포함되어 있다.
 - Gazebo sensor plugin은 시뮬레이션 `/odom`, `/imu/data`, RGB image, depth image, camera info topic을 발행한다.
 - `mari_rtabmap.launch.py`는 Mari Gazebo RGB-D baseline용 `rtabmap_launch` wrapper다.
 
