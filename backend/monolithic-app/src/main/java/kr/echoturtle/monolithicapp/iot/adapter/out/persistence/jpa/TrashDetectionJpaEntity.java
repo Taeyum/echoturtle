@@ -82,6 +82,9 @@ public class TrashDetectionJpaEntity extends BaseEntity {
     @Column(name = "received_at", nullable = false)
     private OffsetDateTime receivedAt;
 
+    @Column(name = "raid_id")
+    private UUID raidId;
+
     @Builder
     private TrashDetectionJpaEntity(
             final UUID id,
@@ -100,7 +103,8 @@ public class TrashDetectionJpaEntity extends BaseEntity {
             final String detectionStatus,
             final String assignedRobot,
             final OffsetDateTime observedAt,
-            final OffsetDateTime receivedAt
+            final OffsetDateTime receivedAt,
+            final UUID raidId
     ) {
         this.id = id;
         this.trashId = trashId;
@@ -119,6 +123,7 @@ public class TrashDetectionJpaEntity extends BaseEntity {
         this.assignedRobot = assignedRobot;
         this.observedAt = observedAt;
         this.receivedAt = receivedAt;
+        this.raidId = raidId;
     }
 
     /**
@@ -150,6 +155,7 @@ public class TrashDetectionJpaEntity extends BaseEntity {
                 .assignedRobot(domain.getAssignedRobot())
                 .observedAt(domain.getObservedAt())
                 .receivedAt(OffsetDateTime.now())
+                .raidId(domain.getRaidId())
                 .build();
     }
 }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Camera, CheckCircle2, Globe, Lock, X } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -33,6 +33,16 @@ export default function UploadSheet({
   const [file, setFile] = useState<File | null>(null)
   const [visibility, setVisibility] = useState<Visibility>('PUBLIC')
   const [done, setDone] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    setPreview(null)
+    setFile(null)
+    setVisibility('PUBLIC')
+    setDone(false)
+    mutation.reset()
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }, [open])
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const nextFile = e.target.files?.[0]

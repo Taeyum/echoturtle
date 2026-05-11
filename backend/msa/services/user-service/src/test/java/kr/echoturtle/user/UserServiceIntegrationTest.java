@@ -1,0 +1,155 @@
+package kr.echoturtle.user;
+
+import java.util.UUID;
+import kr.echoturtle.common.event.OutboxPublisher;
+import kr.echoturtle.notification.application.service.NotificationCommandService;
+import kr.echoturtle.notification.application.service.NotificationQueryService;
+import kr.echoturtle.notification.infrastructure.persistence.NotificationPreferenceRepository;
+import kr.echoturtle.notification.infrastructure.persistence.NotificationRepository;
+import kr.echoturtle.user.application.UserCommandService;
+import kr.echoturtle.user.application.UserQueryService;
+import kr.echoturtle.user.domain.AccountState;
+import kr.echoturtle.user.domain.OAuthProvider;
+import kr.echoturtle.user.domain.User;
+import kr.echoturtle.user.infrastructure.persistence.UserRepository;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+/**
+ * user-service 통합 테스트.
+ *
+ * <p>Testcontainers PostgreSQL을 사용하여 Flyway → JPA → Repository → Service 전 계층을 검증한다.
+ * {@code withReuse(true)}로 CI 외 환경에서 컨테이너를 재사용한다.</p>
+ *
+ * @since 2026-05-10
+ */
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
+        "eureka.client.enabled=false",
+        "spring.cloud.discovery.enabled=false",
+        "spring.cloud.compatibility-verifier.enabled=false",
+        "echoturtle.event.outbox.enabled=false",
+        "echoturtle.event.kafka.producer.enabled=false",
+        "spring.kafka.bootstrap-servers=localhost:29092",
+        "spring.autoconfigure.exclude=" +
+            "org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration"
+    }
+)
+@Testcontainers
+@DisplayName("user-service 통합 테스트")
+class UserServiceIntegrationTest {
+
+    /**
+     * echoturtle.event.outbox.enabled=false 시 OutboxPublisher가 등록되지 않으므로 mock으로 제공한다.
+     * Notification 관련 JPA Repository도 DataSource 없이 mock으로 제공하여 context 로드를 보장한다.
+     */
+    @TestConfiguration
+    static class TestMockConfig {
+        @Bean
+        OutboxPublisher outboxPublisher() {
+            return mock(OutboxPublisher.class);
+        }
+
+        @Bean
+        NotificationRepository notificationRepository() {
+            return mock(NotificationRepository.class);
+        }
+
+        @Bean
+        NotificationPreferenceRepository notificationPreferenceRepository() {
+            return mock(NotificationPreferenceRepository.class);
+        }
+    }
+
+    @Container
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+        .withDatabaseName("turtle_test")
+        .withUsername("test_user")
+        .withPassword("test_password")
+        .withReuse(true);
+
+    @DynamicPropertySource
+    static void configureDataSource(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () ->
+            postgres.getJdbcUrl() + "?currentSchema=user_core&reWriteBatchedInserts=true");
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("spring.jpa.properties.hibernate.default_schema", () -> "user_core");
+        registry.add("spring.flyway.schemas", () -> "user_core");
+        registry.add("spring.flyway.default-schema", () -> "user_core");
+    }
+
+    @Autowired
+    private UserCommandService userCommandService;
+
+    @Autowired
+    private UserQueryService userQueryService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Test
+    @DisplayName("컨텍스트 로드 — 모든 빈이 정상 등록된다")
+    void contextLoads() {
+        assertThat(this.userCommandService).isNotNull();
+        assertThat(this.userQueryService).isNotNull();
+    }
+
+    @Test
+    @DisplayName("Flyway 마이그레이션 — user_core.users 테이블이 생성된다")
+    void flyway_creates_users_table() {
+        assertThat(this.userRepository).isNotNull();
+        long count = this.userRepository.count();
+        assertThat(count).isGreaterThanOrEqualTo(0L);
+    }
+
+    @Test
+    @DisplayName("Happy: createGuest → promote → findById 전체 흐름이 정상 동작한다")
+    void happy_full_flow_guest_to_registered() {
+        // given — 게스트 생성
+        User guest = this.userCommandService.createGuest();
+        UUID guestId = guest.getId();
+
+        assertThat(guest.getAccountState()).isEqualTo(AccountState.GUEST);
+
+        // when — 승격
+        User promoted = this.userCommandService.promoteOrCreate(
+            guestId, OAuthProvider.GOOGLE, "google_sub_" + UUID.randomUUID(), "통합테스트닉네임"
+        );
+
+        // then — 조회
+        User found = this.userQueryService.findById(guestId);
+        assertThat(found.getAccountState()).isEqualTo(AccountState.REGISTERED);
+        assertThat(found.getNickname()).isEqualTo("통합테스트닉네임");
+    }
+
+    @Test
+    @DisplayName("Happy: changeNickname이 DB에 영속된다")
+    void happy_changeNickname_persisted() {
+        // given
+        User guest = this.userCommandService.createGuest();
+        this.userCommandService.promoteOrCreate(
+            guest.getId(), OAuthProvider.KAKAO, "kakao_sub_" + UUID.randomUUID(), null
+        );
+
+        // when
+        this.userCommandService.changeNickname(guest.getId(), "변경된닉네임");
+
+        // then
+        User found = this.userQueryService.findById(guest.getId());
+        assertThat(found.getNickname()).isEqualTo("변경된닉네임");
+    }
+}

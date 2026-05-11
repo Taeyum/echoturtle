@@ -169,14 +169,20 @@ prometheus-node-exporter:
   service:
     portName: http-metrics
 
-# 기본 룰(KubePodCrashLooping, NodeMemoryHighUtilization, NodeFilesystemAlmostOutOfSpace 등)에
-# 우리 환경에 필요하지만 누락된 룰만 추가. Phase 5 운영 가시성용 (#220).
+# chart 기본 NodeMemoryHighUtilization은 90% 임계 — 운영 조기 경고로는 늦음.
+# 동명 커스텀 룰을 80% 임계로 교체하기 위해 비활성 (#267).
+defaultRules:
+  disabled:
+    NodeMemoryHighUtilization: true
+
+# 기본 룰(KubePodCrashLooping, NodeFilesystemAlmostOutOfSpace 등)에
+# 우리 환경에 필요하지만 누락된 룰만 추가. Phase 5 운영 가시성용.
 additionalPrometheusRulesMap:
   custom-pod-rules:
     groups:
       - name: custom.pod.alerts
         rules:
-          # 컨테이너 OOMKill 즉시 알림. 기본 KubePodCrashLooping은 빈도 기반이라 단발 OOM은 못 잡음.
+          # 컨테이너 OOMKill 즉시 알림. 기본 KubePodCrashLooping은 빈도 기반이라 단발 OOM은 못 잡음. (#220)
           - alert: PodOOMKilled
             expr: kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
             for: 0m
@@ -185,7 +191,7 @@ additionalPrometheusRulesMap:
             annotations:
               summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} OOMKilled"
               description: "컨테이너 {{ $labels.container }}가 메모리 한도 초과로 종료됨"
-          # 1시간 누적 재시작 >3회. 빈번한 재시작은 메모리/설정/의존성 문제 신호.
+          # 1시간 누적 재시작 >3회. 빈번한 재시작은 메모리/설정/의존성 문제 신호. (#220)
           - alert: PodHighRestartCount
             expr: increase(kube_pod_container_status_restarts_total[1h]) > 3
             for: 5m
@@ -194,3 +200,30 @@ additionalPrometheusRulesMap:
             annotations:
               summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} 재시작 빈발"
               description: "1시간에 {{ $value }}회 재시작 (>3 임계 초과)"
+  custom-node-rules:
+    groups:
+      - name: custom.node.alerts
+        rules:
+          # 노드 메모리 사용률 80% 임계 (chart 기본 90% 대체). 15분 지속 시 발화. (#267)
+          - alert: NodeMemoryHighUtilization
+            expr: 100 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes * 100) > 80
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: "노드 {{ $labels.instance }} 메모리 사용률 높음"
+              description: "메모리 사용률 80% 초과 (15분 지속). 현재 {{ $value | printf \"%.1f\" }}%"
+  custom-kafka-rules:
+    groups:
+      - name: custom.kafka.alerts
+        rules:
+          # Kafka consumer group lag > 1000 (5분 지속). kafka-exporter(별도 App, #267)가 노출하는
+          # kafka_consumergroup_lag 메트릭 사용. 토픽/파티션/컨슈머그룹 조합별로 평가됨.
+          - alert: KafkaConsumerLagHigh
+            expr: kafka_consumergroup_lag > 1000
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Kafka consumer {{ $labels.consumergroup }} lag {{ $value }} (>1000)"
+              description: "topic {{ $labels.topic }} partition {{ $labels.partition }} consumer group {{ $labels.consumergroup }}이 1000건 이상 뒤처짐 (5분 지속)"

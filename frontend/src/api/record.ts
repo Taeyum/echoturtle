@@ -5,9 +5,12 @@ import { fromApiVisibility, toApiVisibility } from './mappers/visibilityMapper'
 import type {
   ChatPhotoResponse,
   HeatmapDetailResponse,
+  OfficialRecordDetail,
   PagedResponse,
+  RecordTrashPhotoCursorResponse,
   RecordListItem,
   ShareResponse,
+  TrashReportType,
   Visibility,
 } from '@/types'
 
@@ -23,6 +26,9 @@ interface RawChatPhotoResponse {
   imageUrl: string
   visibility: 'PUBLIC' | 'RAID_ONLY'
   uploadedAt: string
+  uploaderNickname?: string | null
+  uploaderProfileImageUrl?: string | null
+  canDelete?: boolean
 }
 
 interface RawShareResponse {
@@ -96,6 +102,21 @@ export const recordApi = {
   getOfficialHeatmap: (raidId: string, params?: { trashType?: string }) =>
     apiClient.get<HeatmapDetailResponse>(`/heatmaps/${raidId}`, { params }),
 
+  getOfficialRecordDetail: (raidId: string) =>
+    apiClient.get<OfficialRecordDetail>(`/raid-records/official/${raidId}`),
+
+  getOfficialTrashPhotos: (
+    raidId: string,
+    params: { trashType: TrashReportType; cursor?: string | null; size?: number },
+  ) =>
+    apiClient.get<RecordTrashPhotoCursorResponse>(`/raid-records/official/${raidId}/trash-photos`, {
+      params: {
+        trashType: params.trashType,
+        cursor: params.cursor || undefined,
+        size: params.size ?? 20,
+      },
+    }),
+
   getRaidPhotos: (raidId: string) =>
     apiClient
       .get<{ photos: RawChatPhotoResponse[] }>(`/chat/raids/${raidId}/photos`)
@@ -105,6 +126,9 @@ export const recordApi = {
           photos: r.data.photos.map((photo) => ({
             ...photo,
             visibility: fromApiVisibility(photo.visibility),
+            uploaderNickname: photo.uploaderNickname ?? '알 수 없음',
+            uploaderProfileImageUrl: photo.uploaderProfileImageUrl ?? null,
+            canDelete: photo.canDelete ?? false,
           })),
         },
       })),
@@ -130,6 +154,9 @@ export const recordApi = {
 
   getPhotoBlob: (imageUrl: string) =>
     apiClient.get<Blob>(imageUrl, { responseType: 'blob' }),
+
+  deleteRaidPhoto: (raidId: string, photoId: string) =>
+    apiClient.delete<void>(`/chat/raids/${raidId}/photos/${photoId}`),
 
   uploadRaidPhoto: async (raidId: string, file: File, visibility: Visibility) => {
     const { data: presigned } = await apiClient.post<ChatPhotoPresignedResponse>(
@@ -158,6 +185,9 @@ export const recordApi = {
     return {
       ...confirmed,
       visibility: fromApiVisibility(confirmed.visibility),
+      uploaderNickname: confirmed.uploaderNickname ?? '알 수 없음',
+      uploaderProfileImageUrl: confirmed.uploaderProfileImageUrl ?? null,
+      canDelete: confirmed.canDelete ?? true,
     } satisfies ChatPhotoResponse
   },
 }

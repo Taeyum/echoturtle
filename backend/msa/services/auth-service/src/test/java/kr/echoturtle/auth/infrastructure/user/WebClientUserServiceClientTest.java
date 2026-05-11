@@ -1,0 +1,179 @@
+package kr.echoturtle.auth.infrastructure.user;
+
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+/**
+ * {@link WebClientUserServiceClient} HTTP serialization 계약 검증 테스트.
+ *
+ * <p>MockRestServiceServer 를 RestClient.Builder 에 바인딩하여 실제 JSON field name·header 직렬화를
+ * 검증한다. Mock 기반 단위 테스트에서 잡히지 않는 contract drift 를 조기에 감지하는 것이 목적이다.</p>
+ *
+ * <p>검증 대상 contract:</p>
+ * <ul>
+ *   <li>Request body: {@code guestId}, {@code provider}, {@code externalId}, {@code nickname}</li>
+ *   <li>Request header: {@code X-Turtle-Internal-Service: auth-service}</li>
+ *   <li>Response body: {@code userId}, {@code role}, {@code accountState}</li>
+ * </ul>
+ *
+ * @since 2026-05-10
+ */
+@DisplayName("WebClientUserServiceClient HTTP serialization 계약 검증")
+class WebClientUserServiceClientTest {
+
+    private MockRestServiceServer server;
+    private WebClientUserServiceClient client;
+
+    @BeforeEach
+    void setUp() {
+        final RestClient.Builder builder = RestClient.builder()
+                .baseUrl("http://user-service");
+        this.server = MockRestServiceServer.bindTo(builder).build();
+        this.client = new WebClientUserServiceClient(builder.build());
+    }
+
+    // ── Happy Path (40%) ────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("Happy Path: 정상 요청/응답 직렬화")
+    class HappyPath {
+
+        @Test
+        @DisplayName("promoteOrCreate 가 보내는 request JSON field 가 Auth canonical contract 와 일치한다")
+        void request_jsonFields_areGuestIdAndExternalId() {
+            // Given
+            final UUID guestId = UUID.randomUUID();
+            final UUID expectedUserId = UUID.randomUUID();
+
+            server.expect(requestTo("http://user-service/internal/users/promote"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("X-Turtle-Internal-Service", "auth-service"))
+                    .andExpect(jsonPath("$.guestId").value(guestId.toString()))
+                    .andExpect(jsonPath("$.provider").value("KAKAO"))
+                    .andExpect(jsonPath("$.externalId").value("kakao-12345"))
+                    .andExpect(jsonPath("$.nickname").value("닉네임"))
+                    .andRespond(withSuccess("""
+                            {"userId": "%s", "role": "USER", "accountState": "REGISTERED"}
+                            """.formatted(expectedUserId), MediaType.APPLICATION_JSON));
+
+            // When
+            final UserContext result = client.promoteOrCreate(guestId, "KAKAO", "kakao-12345", "닉네임");
+
+            // Then
+            server.verify();
+            assertThat(result.userId()).isEqualTo(expectedUserId);
+        }
+
+        @Test
+        @DisplayName("response 의 userId field 가 UserContext.userId 로 deserialize 된다")
+        void response_userId_deserializesIntoUserContext() {
+            // Given
+            final UUID expectedUserId = UUID.randomUUID();
+
+            server.expect(requestTo("http://user-service/internal/users/promote"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andRespond(withSuccess("""
+                            {"userId": "%s", "role": "USER", "accountState": "REGISTERED"}
+                            """.formatted(expectedUserId), MediaType.APPLICATION_JSON));
+
+            // When
+            final UserContext result = client.promoteOrCreate(null, "GOOGLE", "google-999", "테스트");
+
+            // Then
+            server.verify();
+            assertThat(result.userId()).isEqualTo(expectedUserId);
+            assertThat(result.role()).isEqualTo("USER");
+            assertThat(result.accountState()).isEqualTo("REGISTERED");
+        }
+    }
+
+    // ── Edge Case (30%) ─────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("Edge Case: 경계 조건")
+    class EdgeCase {
+
+        @Test
+        @DisplayName("guestId 가 null 이면 JSON 에 null 로 직렬화된다")
+        void request_nullGuestId_serializesAsNull() {
+            // Given
+            final UUID expectedUserId = UUID.randomUUID();
+
+            server.expect(requestTo("http://user-service/internal/users/promote"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(jsonPath("$.guestId").doesNotExist())
+                    .andRespond(withSuccess("""
+                            {"userId": "%s", "role": "USER", "accountState": "REGISTERED"}
+                            """.formatted(expectedUserId), MediaType.APPLICATION_JSON));
+
+            // When
+            final UserContext result = client.promoteOrCreate(null, "GOOGLE", "google-001", "홍길동");
+
+            // Then
+            server.verify();
+            assertThat(result.userId()).isEqualTo(expectedUserId);
+        }
+    }
+
+    // ── Negative Test (30%) ─────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("Negative Test: contract drift 및 오류 상황")
+    class NegativeTest {
+
+        @Test
+        @DisplayName("response 에 옛 contract 필드 id 만 있고 userId 가 없으면 UserServiceUnavailableException 이 발생한다 (contract drift 즉시 차단)")
+        void response_legacyIdField_throwsUnavailableException() {
+            // Given — 옛 contract: { "id": "...", "role": "USER", "accountState": "REGISTERED" }
+            // userId field 가 없으므로 deserialization 시 PromoteResponse.userId() 가 null 이 된다.
+            // 이 상태에서 JWT subject 가 null UUID 로 발급되는 사고를 막기 위해 즉시 예외를 던져야 한다.
+            final UUID legacyId = UUID.randomUUID();
+
+            server.expect(requestTo("http://user-service/internal/users/promote"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andRespond(withSuccess("""
+                            {"id": "%s", "role": "USER", "accountState": "REGISTERED"}
+                            """.formatted(legacyId), MediaType.APPLICATION_JSON));
+
+            // When / Then
+            assertThatThrownBy(() ->
+                    client.promoteOrCreate(null, "GOOGLE", "google-002", "테스터"))
+                    .isInstanceOf(UserServiceUnavailableException.class)
+                    .hasMessageContaining("userId");
+
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("user-service 가 5xx 응답하면 UserServiceUnavailableException 이 발생한다")
+        void request_serverError_throwsUnavailableException() {
+            // Given
+            server.expect(requestTo("http://user-service/internal/users/promote"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andRespond(withServerError());
+
+            // When / Then
+            assertThatThrownBy(() ->
+                    client.promoteOrCreate(UUID.randomUUID(), "KAKAO", "kakao-500", "사용자"))
+                    .isInstanceOf(UserServiceUnavailableException.class);
+
+            server.verify();
+        }
+    }
+}

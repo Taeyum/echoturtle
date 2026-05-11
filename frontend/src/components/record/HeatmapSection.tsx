@@ -16,9 +16,11 @@ export default function HeatmapSection({ center, points, className = 'h-[220px]'
   const [ready, setReady] = useState(false)
   const [error, setError] = useState(false)
 
-  // 지도 초기화 (마운트 1회)
   useEffect(() => {
-    if (!isKakaoKeySet()) { setError(true); return }
+    if (!isKakaoKeySet()) {
+      setError(true)
+      return
+    }
     loadKakaoVisualization()
       .then(() => {
         if (!containerRef.current || mapRef.current) return
@@ -31,13 +33,11 @@ export default function HeatmapSection({ center, points, className = 'h-[220px]'
         setReady(true)
       })
       .catch(() => setError(true))
-  }, [])
+  }, [center.lat, center.lng])
 
-  // 히트맵 데이터 갱신 (points 변경 시)
   useEffect(() => {
     if (!ready || !mapRef.current) return
 
-    // 기존 히트맵 제거
     if (heatmapRef.current) {
       heatmapRef.current.setMap(null)
       heatmapRef.current = null
@@ -56,47 +56,46 @@ export default function HeatmapSection({ center, points, className = 'h-[220px]'
     })
   }, [ready, points])
 
-  // 에러 폴백 (API 키 없는 경우)
   if (error) {
     return (
-      <div className={`relative ${className} bg-[#c8e6c4] overflow-hidden`}>
+      <div className={`relative overflow-hidden bg-[#c8e6c4] ${className}`}>
         <FallbackBlobs />
-        <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur rounded-xl px-3 py-1.5 shadow-sm">
-          <span className="text-[11px] font-bold text-gray-500">지도 키 미설정</span>
+        <MapAtmosphere />
+        <div className="absolute bottom-3 left-3 rounded-full bg-white/88 px-3 py-1.5 shadow-sm backdrop-blur-xl">
+          <span className="text-[11px] font-black text-slate-500">지도 키 미설정</span>
         </div>
       </div>
     )
   }
 
   return (
-    <div className={`relative ${className} overflow-hidden`}>
-      {/* 카카오 지도 컨테이너 */}
-      <div ref={containerRef} className="w-full h-full" />
+    <div className={`relative overflow-hidden ${className}`}>
+      <div ref={containerRef} className="h-full w-full" />
+      <MapAtmosphere />
 
-      {/* 로딩 */}
       {!ready && (
-        <div className="absolute inset-0 bg-gray-100 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-2">
-            <span className="text-[32px] animate-bounce">🐢</span>
-            <p className="text-[11px] font-semibold text-gray-400">히트맵 로딩 중...</p>
+        <div className="absolute inset-0 flex items-center justify-center bg-slate-100/80 backdrop-blur-sm">
+          <div className="rounded-2xl bg-white/78 px-4 py-3 text-center shadow-[0_12px_28px_rgba(15,23,42,0.08)]">
+            <p className="text-[12px] font-black text-slate-500">히트맵을 불러오는 중</p>
           </div>
         </div>
       )}
 
-      {/* 범례 */}
       {ready && (
         <>
-          <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur rounded-xl px-3 py-1.5 shadow-sm pointer-events-none">
-            <span className="text-[11px] font-bold text-gray-700">
+          <div className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-white/88 px-3 py-1.5 shadow-sm backdrop-blur-xl">
+            <span className="text-[11px] font-black text-slate-700">
               {points.length > 0 ? `수거 지점 ${points.length}곳` : '데이터 없음'}
             </span>
           </div>
-          <div className="absolute bottom-3 right-3 bg-white/95 backdrop-blur rounded-xl px-3 py-1.5 flex gap-3 shadow-sm pointer-events-none">
-            <span className="flex items-center gap-1 text-[10px] font-bold text-gray-600">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-500/80" />밀집
+          <div className="pointer-events-none absolute bottom-3 right-3 flex gap-2 rounded-full bg-white/88 px-3 py-1.5 shadow-sm backdrop-blur-xl">
+            <span className="flex items-center gap-1 text-[10px] font-black text-slate-600">
+              <span className="h-2.5 w-2.5 rounded-full bg-red-500/80" />
+              밀집
             </span>
-            <span className="flex items-center gap-1 text-[10px] font-bold text-gray-600">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-300/80" />낮음
+            <span className="flex items-center gap-1 text-[10px] font-black text-slate-600">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-300/80" />
+              낮음
             </span>
           </div>
         </>
@@ -105,22 +104,42 @@ export default function HeatmapSection({ center, points, className = 'h-[220px]'
   )
 }
 
-// API 키 없을 때 가짜 블롭 (기존 UI 재사용)
+function MapAtmosphere() {
+  return (
+    <>
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-slate-900/10" />
+      <div className="pointer-events-none absolute inset-x-[-12%] bottom-[-18px] h-20 rounded-[50%] bg-white/20 blur-xl" />
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.08]"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 18% 24%, rgba(15,118,110,.35) 0 2px, transparent 2px), radial-gradient(circle at 72% 58%, rgba(14,165,233,.35) 0 2px, transparent 2px)',
+          backgroundSize: '52px 52px',
+        }}
+      />
+    </>
+  )
+}
+
 function FallbackBlobs() {
   return (
     <>
-      <div className="absolute inset-0 opacity-[0.07]" style={{
-        backgroundImage: 'linear-gradient(rgba(0,0,0,.2) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.2) 1px,transparent 1px)',
-        backgroundSize: '32px 32px',
-      }} />
-      <div className="absolute w-[100px] h-[100px] rounded-full bg-red-500/40 blur-2xl" style={{ top: '8%', left: '8%' }} />
-      <div className="absolute w-[70px] h-[70px] rounded-full bg-amber-400/40 blur-xl" style={{ top: '40%', left: '45%' }} />
-      <div className="absolute w-[50px] h-[50px] rounded-full bg-amber-400/35 blur-xl" style={{ top: '8%', left: '55%' }} />
-      <div className="absolute w-[40px] h-[40px] rounded-full bg-amber-300/30 blur-lg" style={{ top: '60%', left: '18%' }} />
-      <div className="absolute left-0 right-0 h-[3px] bg-white/40 rounded-full" style={{ top: '40%' }} />
-      <div className="absolute left-0 right-0 h-[3px] bg-white/40 rounded-full" style={{ top: '68%' }} />
-      <div className="absolute top-0 bottom-0 w-[3px] bg-white/40 rounded-full" style={{ left: '30%' }} />
-      <div className="absolute top-0 bottom-0 w-[3px] bg-white/40 rounded-full" style={{ left: '65%' }} />
+      <div
+        className="absolute inset-0 opacity-[0.07]"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(0,0,0,.2) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.2) 1px,transparent 1px)',
+          backgroundSize: '32px 32px',
+        }}
+      />
+      <div className="absolute h-[100px] w-[100px] rounded-full bg-red-500/40 blur-2xl" style={{ top: '8%', left: '8%' }} />
+      <div className="absolute h-[70px] w-[70px] rounded-full bg-amber-400/40 blur-xl" style={{ top: '40%', left: '45%' }} />
+      <div className="absolute h-[50px] w-[50px] rounded-full bg-amber-400/35 blur-xl" style={{ top: '8%', left: '55%' }} />
+      <div className="absolute h-[40px] w-[40px] rounded-full bg-amber-300/30 blur-lg" style={{ top: '60%', left: '18%' }} />
+      <div className="absolute left-0 right-0 h-[3px] rounded-full bg-white/40" style={{ top: '40%' }} />
+      <div className="absolute left-0 right-0 h-[3px] rounded-full bg-white/40" style={{ top: '68%' }} />
+      <div className="absolute top-0 bottom-0 w-[3px] rounded-full bg-white/40" style={{ left: '30%' }} />
+      <div className="absolute top-0 bottom-0 w-[3px] rounded-full bg-white/40" style={{ left: '65%' }} />
     </>
   )
 }

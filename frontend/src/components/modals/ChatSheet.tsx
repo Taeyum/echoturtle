@@ -11,6 +11,7 @@ import { CHAT_GRACE_HOURS, isRaidChatClosed } from '@/utils/raidTiming'
 
 function relativeTime(iso: string) {
   const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+  if (diff >= 1440) return `${Math.floor(diff / 1440)}일 전`
   if (diff < 1) return '방금'
   if (diff < 60) return `${diff}분 전`
   return `${Math.floor(diff / 60)}시간 전`
@@ -18,6 +19,15 @@ function relativeTime(iso: string) {
 
 function isPhotoMessageContent(content: string) {
   return content.includes('/chat/raids/') && content.includes('/photos/')
+}
+
+function chatRelativeTime(iso: string) {
+  const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+  if (diff < 1) return '방금'
+  if (diff < 60) return `${diff}분 전`
+  const hours = Math.floor(diff / 60)
+  if (hours < 24) return `${hours}시간 전`
+  return `${Math.floor(hours / 24)}일 전`
 }
 
 function ChatAvatar({
@@ -264,7 +274,7 @@ export default function ChatSheet({ open, raid, onClose }: Props) {
                               {msg.content}
                             </div>
                           )}
-                          <p className="mt-1 text-[10px] font-medium text-gray-400">{relativeTime(msg.sentAt)}</p>
+                          <p className="mt-1 text-[10px] font-medium text-gray-400">{chatRelativeTime(msg.sentAt)}</p>
                         </div>
                       </div>
                     )

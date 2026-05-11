@@ -8,12 +8,12 @@ export const HOST_START_WINDOW_MINUTES = 30
 export const CHAT_GRACE_HOURS = 6
 
 function formatDurationMs(ms: number) {
-  const totalMinutes = Math.max(0, Math.floor(ms / MINUTE_MS))
-  const hours = Math.floor(totalMinutes / 60)
-  const minutes = totalMinutes % 60
+  const totalMinutes = Math.max(0, Math.ceil(ms / MINUTE_MS))
 
-  if (hours > 0) return `${hours}시간 ${minutes}분`
-  return `${minutes}분`
+  if (totalMinutes >= 60) {
+    return `${Math.max(1, Math.round(totalMinutes / 60))}시간`
+  }
+  return `${totalMinutes}분`
 }
 
 function toTime(value?: string | null) {
@@ -27,9 +27,6 @@ export function getStartDiffMs(scheduledAt: string, now = Date.now()) {
   return new Date(scheduledAt).getTime() - now
 }
 
-// server SoT — raid.expired 는 backend Raid.isExpiredAt() 결과 (endAt < now && status != COMPLETED && status != CANCELLED).
-// ACTIVE 라도 endAt 경과 시 expired=true 가 올 수 있다 (COMPLETED transition 직전 윈도우). UI 는 만료로 표시한다.
-// COMPLETED / CANCELLED 는 만료 표시에서 제외한다 (이미 종료 상태).
 export function isRaidExpired(raid: Raid) {
   if (raid.status === 'COMPLETED' || raid.status === 'CANCELLED') return false
   return raid.expired === true
@@ -67,5 +64,5 @@ export function getStartCountdownLabel(scheduledAt: string, now = Date.now()) {
   if (diff >= 0) {
     return formatDurationMs(diff)
   }
-  return `${formatDurationMs(Math.abs(diff))} 지남`
+  return `${formatDurationMs(Math.abs(diff))} 지연`
 }

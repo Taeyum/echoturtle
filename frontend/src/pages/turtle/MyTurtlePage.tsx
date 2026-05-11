@@ -4,9 +4,10 @@ import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Settings } from 'lucide-react'
 import { participationApi } from '@/api/participation'
+import { raidApi } from '@/api/raid'
 import { turtleApi } from '@/api/turtle'
 import { toCumulativeRanking, toMyTurtle, toTurtleActivities, toTurtleBadges } from '@/api/mappers/turtleMapper'
-import { POINTS, TURTLE_STAGES } from '@/constants/turtle'
+import { localizeBadgeText, POINTS, TURTLE_STAGES } from '@/constants/turtle'
 import { ROUTES } from '@/constants/routes'
 import { useAuthStore } from '@/stores/useAuthStore'
 import TurtleIcon from '@/components/common/TurtleIcon'
@@ -58,7 +59,7 @@ function badgeCategoryDisplayLabel(category: string) {
 }
 
 function formatBadgeDescription(description: string) {
-  return description
+  return localizeBadgeText(description)
     .replaceAll('첫 레이드', '첫 플로깅')
     .replaceAll('시민 클린업', '에코 플로깅')
 }
@@ -118,6 +119,11 @@ export default function MyTurtlePage() {
     queryFn: () => participationApi.getMyHistory({ page: 0, size: 200 }).then((r) => r.data),
   })
 
+  const createdRaidsQuery = useQuery({
+    queryKey: ['me', 'created-raids', 'turtle-summary'],
+    queryFn: () => raidApi.getMyRaids({ type: 'CITIZEN', page: 0 }),
+  })
+
   if (turtleQuery.isLoading) return <TurtleSkeleton />
 
   if (turtleQuery.isError) {
@@ -131,9 +137,10 @@ export default function MyTurtlePage() {
 
   const activities = activitiesQuery.data ?? []
   const badges = badgesQuery.data ?? []
-  const participationCount = participationHistoryQuery.data?.items
-    .filter((item) => item.status !== 'CANCELLED')
-    .length ?? 0
+  const participationItems = participationHistoryQuery.data?.items.filter((item) => item.status !== 'CANCELLED') ?? []
+  const participatedRaidIds = new Set(participationItems.map((item) => item.raidId))
+  const hostedOnlyCount = createdRaidsQuery.data?.items.filter((raid) => !participatedRaidIds.has(raid.raidId)).length ?? 0
+  const participationCount = participationItems.length + hostedOnlyCount
   const expPercent = turtle.nextLevelExp > 0
     ? Math.min((turtle.currentExp / turtle.nextLevelExp) * 100, 100)
     : 0
@@ -523,7 +530,7 @@ function ActivitySection({
           activities.map((activity, index) => (
             <div key={activity.activityId} className={`flex items-center gap-3 py-3 ${index > 0 ? 'border-t border-white/45' : ''}`}>
               <div className={`h-2 w-2 flex-shrink-0 rounded-full ${index < 2 ? 'bg-emerald-500' : 'bg-sky-300'}`} />
-              <span className="flex-1 text-[12px] font-semibold text-slate-700">{formatActivityDescription(activity.description)}</span>
+              <span className="flex-1 text-[12px] font-semibold text-slate-700">{formatActivityDescription(localizeBadgeText(activity.description))}</span>
               <span className="text-[12px] font-extrabold text-emerald-600">+{activity.points}</span>
               <span className="w-14 text-right text-[10px] font-medium text-slate-400">{formatTimeAgo(activity.createdAt)}</span>
             </div>

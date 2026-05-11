@@ -418,7 +418,7 @@ public class RaidLifecycleService {
 
         final Raid raid = this.requireManagedRaid(raidId, actor);
         final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
-        if (!raid.canCancelAt(now)) {
+        if (!raid.canCancelAt(now) && !raid.isDelayedAt(now)) {
             throw new BusinessException(EngagementErrorCode.CANCELLATION_DEADLINE_PASSED);
         }
         try {

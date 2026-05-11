@@ -1,0 +1,363 @@
+package kr.echoturtle.engagement.application;
+
+import kr.echoturtle.common.domain.UuidV7Generator;
+import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.domain.EngagementParticipation;
+import kr.echoturtle.engagement.domain.ParticipationStatus;
+import kr.echoturtle.engagement.domain.Raid;
+import kr.echoturtle.engagement.domain.RaidStatus;
+import kr.echoturtle.engagement.domain.RaidType;
+import kr.echoturtle.engagement.error.EngagementErrorCode;
+import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
+import kr.echoturtle.engagement.infrastructure.persistence.RaidRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * 레이드 라이프사이클 서비스 — 생성/수정/취소/활성화/완료 및 상태 전이를 담당한다.
+ *
+ * <p>Outbox event 발행은 다음 단계 Kafka Producer 연동 시점에 추가된다.
+ * 본 단계에서는 트랜잭션 내 도메인 상태 전이만 수행한다.</p>
+ *
+ * @since 2026-05-11
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class RaidService {
+
+    private static final List<ParticipationStatus> ACTIVE_STATUSES =
+            List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED, ParticipationStatus.COMPLETED);
+
+    private final RaidRepository raidRepository;
+    private final EngagementParticipationRepository participationRepository;
+    private final UuidV7Generator uuidV7Generator;
+    private final Clock systemClock;
+
+    /**
+     * 레이드 ID 로 단건을 조회한다.
+     *
+     * @param raidId 레이드 ID
+     * @return 레이드 엔티티
+     * @throws BusinessException 레이드를 찾을 수 없는 경우 (ENG_001)
+     * @since 2026-05-11
+     */
+    public Raid findById(final UUID raidId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        return this.raidRepository.findById(raidId)
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+    }
+
+    /**
+     * COMPLETED 상태의 레이드를 유형 조건으로 단건 조회한다.
+     *
+     * @param raidId 레이드 ID
+     * @param type   레이드 유형
+     * @return COMPLETED 상태 레이드 엔티티
+     * @throws BusinessException 레이드 미존재 또는 COMPLETED 가 아닌 경우 (ENG_001)
+     * @since 2026-05-11
+     */
+    public Raid findCompletedById(final UUID raidId, final RaidType type) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(type, "type must not be null");
+        final Raid raid = this.raidRepository.findById(raidId)
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+        if (raid.getStatus() != RaidStatus.COMPLETED || raid.getRaidType() != type) {
+            throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
+        }
+        return raid;
+    }
+
+    /**
+     * 레이드 유형별 목록을 페이지 조회한다.
+     *
+     * @param type     레이드 유형
+     * @param pageable 페이지 설정
+     * @return 레이드 페이지
+     * @since 2026-05-11
+     */
+    public Page<Raid> findByType(final RaidType type, final Pageable pageable) {
+        Objects.requireNonNull(type, "type must not be null");
+        return this.raidRepository.findByRaidType(type, pageable);
+    }
+
+    /**
+     * 특정 생성자의 시민 레이드 목록을 페이지 조회한다.
+     *
+     * @param creatorId 생성자 ID
+     * @param pageable  페이지 설정
+     * @return 시민 레이드 페이지
+     * @since 2026-05-11
+     */
+    public Page<Raid> findMyRaids(final UUID creatorId, final Pageable pageable) {
+        Objects.requireNonNull(creatorId, "creatorId must not be null");
+        return this.raidRepository.findByCreatorIdAndRaidType(creatorId, RaidType.CITIZEN, pageable);
+    }
+
+    /**
+     * 시민 레이드를 생성한다.
+     *
+     * @param creatorId   생성자 ID
+     * @param title       제목
+     * @param description 설명
+     * @param locationName 장소명
+     * @param locationLat  위도
+     * @param locationLng  경도
+     * @param capacity    정원
+     * @param scheduledAt 예정 일시
+     * @param endAt       종료 일시
+     * @return 생성된 레이드 엔티티
+     * @since 2026-05-11
+     */
+    @Transactional
+    public Raid createCitizenRaid(
+            final UUID creatorId,
+            final String title,
+            final String description,
+            final String locationName,
+            final Double locationLat,
+            final Double locationLng,
+            final Integer capacity,
+            final OffsetDateTime scheduledAt,
+            final OffsetDateTime endAt) {
+        Objects.requireNonNull(creatorId, "creatorId must not be null");
+        Objects.requireNonNull(title, "title must not be null");
+        Objects.requireNonNull(scheduledAt, "scheduledAt must not be null");
+        this.validateScheduleWindow(scheduledAt, endAt);
+
+        final Raid raid = Raid.builder()
+                .id(this.uuidV7Generator.next())
+                .raidType(RaidType.CITIZEN)
+                .creatorId(creatorId)
+                .status(RaidStatus.SCHEDULED)
+                .title(title)
+                .description(description)
+                .locationName(locationName)
+                .locationLat(locationLat)
+                .locationLng(locationLng)
+                .capacity(capacity)
+                .scheduledAt(scheduledAt)
+                .endAt(endAt)
+                .build();
+        this.raidRepository.save(raid);
+        log.info("시민 레이드 생성 — raidId={}, creatorId={}", raid.getId(), creatorId);
+        return raid;
+    }
+
+    /**
+     * 공식 레이드를 생성한다 — ADMIN/SUPER_ADMIN 역할만 가능하다.
+     *
+     * @param creatorId   생성자 ID
+     * @param title       제목
+     * @param description 설명
+     * @param locationName 장소명
+     * @param locationLat  위도
+     * @param locationLng  경도
+     * @param capacity    정원
+     * @param scheduledAt 예정 일시
+     * @param endAt       종료 일시
+     * @return 생성된 레이드 엔티티
+     * @since 2026-05-11
+     */
+    @Transactional
+    public Raid createOfficialRaid(
+            final UUID creatorId,
+            final String title,
+            final String description,
+            final String locationName,
+            final Double locationLat,
+            final Double locationLng,
+            final Integer capacity,
+            final OffsetDateTime scheduledAt,
+            final OffsetDateTime endAt) {
+        Objects.requireNonNull(creatorId, "creatorId must not be null");
+        Objects.requireNonNull(title, "title must not be null");
+        Objects.requireNonNull(scheduledAt, "scheduledAt must not be null");
+        this.validateScheduleWindow(scheduledAt, endAt);
+
+        final Raid raid = Raid.builder()
+                .id(this.uuidV7Generator.next())
+                .raidType(RaidType.OFFICIAL)
+                .creatorId(creatorId)
+                .status(RaidStatus.SCHEDULED)
+                .title(title)
+                .description(description)
+                .locationName(locationName)
+                .locationLat(locationLat)
+                .locationLng(locationLng)
+                .capacity(capacity)
+                .scheduledAt(scheduledAt)
+                .endAt(endAt)
+                .build();
+        this.raidRepository.save(raid);
+        log.info("공식 레이드 생성 — raidId={}, creatorId={}", raid.getId(), creatorId);
+        return raid;
+    }
+
+    /**
+     * 시민 레이드 정보를 수정한다.
+     *
+     * @param raidId       레이드 ID
+     * @param requesterId  수정 요청자 ID (소유자 검증)
+     * @param title        새 제목 (null 이면 변경 없음)
+     * @param description  새 설명 (null 이면 변경 없음)
+     * @param locationName 새 장소명 (null 이면 변경 없음)
+     * @param locationLat  새 위도 (null 이면 변경 없음)
+     * @param locationLng  새 경도 (null 이면 변경 없음)
+     * @param capacity     새 정원 (null 이면 변경 없음)
+     * @param scheduledAt  새 예정 일시 (null 이면 변경 없음)
+     * @param endAt        새 종료 일시 (null 이면 변경 없음)
+     * @return 수정된 레이드 엔티티
+     * @throws BusinessException 레이드 미존재 (ENG_001) 또는 권한 없음 (ENG_003)
+     * @since 2026-05-11
+     */
+    @Transactional
+    public Raid updateCitizenRaid(
+            final UUID raidId,
+            final UUID requesterId,
+            final String title,
+            final String description,
+            final String locationName,
+            final Double locationLat,
+            final Double locationLng,
+            final Integer capacity,
+            final OffsetDateTime scheduledAt,
+            final OffsetDateTime endAt) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+        this.validateScheduleWindow(scheduledAt, endAt);
+
+        final Raid raid = this.requireOwnedRaid(raidId, requesterId);
+        raid.updateCitizenInfo(title, description, locationName, locationLat, locationLng, capacity, scheduledAt, endAt);
+        log.info("레이드 수정 — raidId={}, requesterId={}", raidId, requesterId);
+        return raid;
+    }
+
+    /**
+     * 레이드를 활성화한다 — SCHEDULED → ACTIVE 상태 전이.
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @return 활성화된 레이드 엔티티
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003), 활성화 시점 아님 (ENG_013), 상태 전이 불가 (ENG_002)
+     * @since 2026-05-11
+     */
+    @Transactional
+    public Raid activateRaid(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaidForUpdate(raidId, requesterId);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (raid.isExpiredAt(now)) {
+            throw new BusinessException(EngagementErrorCode.RAID_EXPIRED);
+        }
+        if (!raid.canActivateAt(now)) {
+            throw new BusinessException(EngagementErrorCode.ACTIVATION_NOT_READY);
+        }
+        try {
+            raid.activate(now);
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
+        }
+        log.info("레이드 활성화 — raidId={}, requesterId={}", raidId, requesterId);
+        return raid;
+    }
+
+    /**
+     * 레이드를 취소한다 — SCHEDULED|ACTIVE → CANCELLED 상태 전이.
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003), 취소 마감 경과 (ENG_014)
+     * @since 2026-05-11
+     */
+    @Transactional
+    public void cancelRaid(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaid(raidId, requesterId);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (!raid.canCancelAt(now) && !raid.isDelayedAt(now)) {
+            throw new BusinessException(EngagementErrorCode.CANCELLATION_DEADLINE_PASSED);
+        }
+        try {
+            raid.cancel(now);
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
+        }
+        log.info("레이드 취소 — raidId={}, requesterId={}", raidId, requesterId);
+    }
+
+    /**
+     * 레이드를 완료 처리한다 — ACTIVE → COMPLETED 상태 전이.
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003), 상태 전이 불가 (ENG_002)
+     * @since 2026-05-11
+     */
+    @Transactional
+    public void completeRaid(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaidForUpdate(raidId, requesterId);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        try {
+            raid.complete(now);
+            raid.clearActiveQrToken();
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
+        }
+        log.info("레이드 완료 처리 — raidId={}, requesterId={}", raidId, requesterId);
+    }
+
+    /**
+     * 레이드의 활성 참여자 수를 단건 조회한다.
+     *
+     * @param raidId 레이드 ID
+     * @return 활성 참여자 수
+     * @since 2026-05-11
+     */
+    public long countActiveParticipants(final UUID raidId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        return this.participationRepository.countByRaidIdAndStatusIn(raidId, ACTIVE_STATUSES);
+    }
+
+    private Raid requireOwnedRaid(final UUID raidId, final UUID requesterId) {
+        final Raid raid = this.raidRepository.findById(raidId)
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+        if (!requesterId.equals(raid.getCreatorId())) {
+            throw new BusinessException(EngagementErrorCode.FORBIDDEN);
+        }
+        return raid;
+    }
+
+    private Raid requireOwnedRaidForUpdate(final UUID raidId, final UUID requesterId) {
+        final Raid raid = this.raidRepository.findByIdForUpdate(raidId)
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+        if (!requesterId.equals(raid.getCreatorId())) {
+            throw new BusinessException(EngagementErrorCode.FORBIDDEN);
+        }
+        return raid;
+    }
+
+    private void validateScheduleWindow(final OffsetDateTime scheduledAt, final OffsetDateTime endAt) {
+        if (scheduledAt != null && endAt != null && !endAt.isAfter(scheduledAt)) {
+            throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE);
+        }
+    }
+}

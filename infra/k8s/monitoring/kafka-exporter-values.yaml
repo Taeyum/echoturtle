@@ -1,0 +1,28 @@
+# prometheus-kafka-exporter chart values (#267)
+# - kafka(Node-B, role: db, kafka-svc.data.svc.cluster.local:9092)에 PLAINTEXT 접속
+# - ServiceMonitor 자동 등록 → kube-prometheus-stack이 자동 scrape
+# - 노출 메트릭: kafka_consumergroup_lag, kafka_topic_partition_current_offset 등
+
+# kafka broker 주소 (우리 환경: Phase 2에서 만든 kafka StatefulSet의 Service)
+kafkaServer:
+  - kafka-svc.data.svc.cluster.local:9092
+
+# Node-B(role: db, kafka와 같은 노드)에 배치 — kafka와 같은 노드라 네트워크 hop 최소
+nodeSelector:
+  role: db
+
+# kube-prometheus-stack이 자동 scrape하도록 ServiceMonitor 생성
+prometheus:
+  serviceMonitor:
+    enabled: true
+    namespace: monitoring
+    interval: 30s
+
+# 리소스 — Go 바이너리라 가벼움
+resources:
+  requests:
+    memory: "32Mi"
+    cpu: "10m"
+  limits:
+    memory: "64Mi"
+    cpu: "100m"

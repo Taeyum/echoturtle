@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.robotdevice.infrastructure.persistence;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import kr.echoturtle.monolithicapp.robotdevice.domain.RobotDevice;
 import kr.echoturtle.monolithicapp.robotdevice.domain.RobotDeviceStatus;
@@ -31,4 +32,15 @@ public interface RobotDeviceRepository extends JpaRepository<RobotDevice, UUID> 
      * @return 조건을 만족하는 로봇 디바이스 목록 (없으면 빈 리스트)
      */
     List<RobotDevice> findByCurrentRaidIdAndStatus(UUID currentRaidId, RobotDeviceStatus status);
+
+    /**
+     * 하드웨어 시리얼 번호로 로봇 디바이스를 조회한다.
+     *
+     * <p>IoT MQTT 흐름의 {@code device_id} 를 robotdevice 도메인의 {@code serial_number} 와 매칭한다.
+     *
+     * @param serialNumber 제조사 부여 고유 시리얼 번호
+     * @return 매칭 로봇 디바이스. 없으면 빈 Optional
+     * @since 2026-05-08
+     */
+    Optional<RobotDevice> findBySerialNumber(String serialNumber);
 }
