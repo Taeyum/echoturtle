@@ -18,6 +18,7 @@
 - [D435i ROS2 토픽 파이프라인](guides/29_D435i_ROS2_Topic_Pipeline_Guide.md)
 - [Mari URDF/RViz 가이드](guides/28_Jetson_Trashbot_URDF_RViz_Guide.md)
 - [Mari Gazebo 실행 가이드](modeling/Mari_Gazebo_Run_Guide.md)
+- [Duri Nav2 적용 분석](navigation/Duri_Nav2_Mari_Baseline_Transfer_Analysis.md)
 
 ## 하드웨어와 배선
 
@@ -29,6 +30,10 @@
 - [Mari URDF/Xacro 준비 체크리스트](modeling/Mari_URDF_Xacro_Preparation_Checklist.md)
 - [Mari Gazebo 실행 가이드](modeling/Mari_Gazebo_Run_Guide.md)
 - [Mari Gazebo baseline이 필요한 이유](modeling/Why_Mari_Gazebo_Baseline_Is_Needed.md)
+
+## 자율주행 / Nav2
+
+- [Duri Nav2 Mari 기준선 적용 분석](navigation/Duri_Nav2_Mari_Baseline_Transfer_Analysis.md)
 
 ## 기록과 문제 노트
 
