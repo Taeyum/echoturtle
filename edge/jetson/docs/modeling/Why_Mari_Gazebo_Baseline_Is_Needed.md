@@ -77,6 +77,7 @@ Gazebo GUI에서 Mari 외형 또는 디버그용 단순 body가 보인다.
 ```
 
 이 단계는 `2026-04-28` 기준으로 해소됐다. Gazebo GUI에서 debug box visual과 full STL visual을 모두 확인했다.
+`2026-05-11` 기준 기본 Gazebo/RViz visual은 housing 제거 STL로 통일했다.
 
 따라서 오늘은 full STL을 고집하기보다 아래 순서로 분리한다.
 
@@ -139,10 +140,11 @@ Gazebo GUI에서 Mari visual 또는 debug box visual이 보이는 상태를 만�
 
 - `base_footprint -> base_link -> chassis_link/camera_link/imu_link/gps_link` TF 확인
 - `mari_visual_mesh.stl` yaw/z offset 보정
+- `mari_visual_mesh_without_housing.stl` 기본 visual 적용
 - `map -> odom -> base_footprint` 동적 TF 테스트
 - `/cmd_vel` 기반 간이 odom 테스트 스크립트 추가
 
-따라서 지금 가장 실용적인 다음 작업은 full STL GUI 상태에서 같은 `/cmd_vel` 주행을 반복 확인하고, pitch와 미끄러짐이 크면 collision/friction/virtual wheel 파라미터를 튜닝하는 것이다.
+따라서 지금 가장 실용적인 다음 작업은 housing 제거 STL GUI 상태에서 같은 `/cmd_vel` 주행을 반복 확인하고, pitch와 미끄러짐이 크면 collision/friction/virtual wheel 파라미터를 튜닝하는 것이다.
 
 ## 최종적으로 Gazebo baseline이 주는 이점
 

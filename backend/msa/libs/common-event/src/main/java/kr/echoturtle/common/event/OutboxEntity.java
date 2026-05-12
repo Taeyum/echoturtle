@@ -29,6 +29,10 @@ import static lombok.AccessLevel.PROTECTED;
  * {@code @Version} 은 DB update 충돌만 감지할 뿐, Kafka 중복 발행을 방지하지 않는다.
  * Consumer 는 CloudEvent {@code id} 기반 idempotency 를 반드시 구현해야 한다.</p>
  *
+ * <p><b>topic / eventType 분리</b>: {@code topic} 은 Kafka ProducerRecord 가 발행될 대상 토픽이고,
+ * {@code eventType} 은 CloudEvents {@code ce_type} 헤더에 담기는 이벤트 유형 식별자다.
+ * 두 값은 독립적으로 관리되며, 동일한 토픽 안에서 여러 이벤트 유형을 분기할 수 있다.</p>
+ *
  * <p><b>outbox_events schema 책임</b>: 본 라이브러리는 {@code outbox_events} 테이블 schema 를 가정한다.
  * 각 서비스의 Flyway migration 으로 schema 를 적용해야 하며, 라이브러리가 schema 를 자동 생성하지 않는다.</p>
  *
@@ -59,7 +63,19 @@ public class OutboxEntity {
     private String aggregateId;
 
     /**
-     * 이벤트 유형 식별자 (예: "user.promoted.v1").
+     * Kafka 발행 대상 토픽 이름 (예: "turtle.raid.lifecycle.v1").
+     *
+     * <p>{@code eventType} 과 독립적으로 관리된다. {@link PollingOutboxRelay} 가
+     * ProducerRecord 생성 시 이 값을 topic 으로 사용한다.</p>
+     */
+    @Column(name = "topic", nullable = false, length = 200)
+    private String topic;
+
+    /**
+     * CloudEvents {@code ce_type} 헤더 값 (예: "turtle.raid.created.v1").
+     *
+     * <p>동일 토픽 안에서 이벤트 유형을 분기하기 위한 식별자다.
+     * {@code topic} 과 의미가 분리되어 consumer 가 같은 토픽 내 서로 다른 이벤트를 구별할 수 있다.</p>
      */
     @Column(name = "event_type", nullable = false, length = 200)
     private String eventType;
@@ -108,9 +124,13 @@ public class OutboxEntity {
      *
      * <p>{@code createdAt} 은 {@link Clock} 으로 결정되어 테스트에서 고정 시각 검증이 가능하다.</p>
      *
+     * <p>{@code topic} 은 Kafka ProducerRecord 의 대상 토픽이며, {@code eventType} 은
+     * CloudEvents {@code ce_type} 헤더 값이다. 두 값은 독립적으로 지정해야 한다.</p>
+     *
      * @param aggregateType  Aggregate 타입 이름
      * @param aggregateId    Aggregate 루트 식별자
-     * @param eventType      이벤트 유형 식별자
+     * @param topic          Kafka 발행 대상 토픽 이름
+     * @param eventType      CloudEvents {@code ce_type} 이벤트 유형 식별자
      * @param payload        CloudEventEnvelope JSON 페이로드
      * @param partitionKey   Kafka 파티션 키
      * @param traceparent    W3C Trace Context 값 (null 허용)
@@ -121,6 +141,7 @@ public class OutboxEntity {
     public static OutboxEntity create(
             String aggregateType,
             String aggregateId,
+            String topic,
             String eventType,
             String payload,
             String partitionKey,
@@ -131,6 +152,7 @@ public class OutboxEntity {
         OutboxEntity entity = new OutboxEntity();
         entity.aggregateType = aggregateType;
         entity.aggregateId = aggregateId;
+        entity.topic = topic;
         entity.eventType = eventType;
         entity.payload = payload;
         entity.partitionKey = partitionKey;

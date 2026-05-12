@@ -15,6 +15,7 @@ def generate_launch_description():
     pause = LaunchConfiguration("pause")
     verbose = LaunchConfiguration("verbose")
     use_mesh_visual = LaunchConfiguration("use_mesh_visual")
+    mesh_file = LaunchConfiguration("mesh_file")
     use_sim_time = LaunchConfiguration("use_sim_time")
     entity_name = LaunchConfiguration("entity_name")
 
@@ -27,7 +28,16 @@ def generate_launch_description():
 
     robot_description = {
         "robot_description": ParameterValue(
-            Command(["xacro ", model, " use_mesh_visual:=", use_mesh_visual]),
+            Command(
+                [
+                    "xacro ",
+                    model,
+                    " use_mesh_visual:=",
+                    use_mesh_visual,
+                    " mesh_file:=",
+                    mesh_file,
+                ]
+            ),
             value_type=str,
         ),
         "use_sim_time": use_sim_time,
@@ -118,8 +128,8 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "use_mesh_visual",
-                default_value="false",
-                description="Use Mari STL visual. false uses a simple box for Gazebo visibility baseline.",
+                default_value="true",
+                description="Use Mari STL visual. Defaults to the shell-removed mesh for visual validation.",
             ),
             DeclareLaunchArgument(
                 "use_sim_time",
@@ -130,6 +140,11 @@ def generate_launch_description():
                 "entity_name",
                 default_value="mari",
                 description="Gazebo entity name.",
+            ),
+            DeclareLaunchArgument(
+                "mesh_file",
+                default_value="package://trashbot_description/meshes/mari_visual_mesh_without_housing.stl",
+                description="Mari visual mesh URI. Defaults to the shell-removed STL.",
             ),
             SetEnvironmentVariable("GAZEBO_MODEL_DATABASE_URI", ""),
             gzserver,

@@ -4,7 +4,9 @@
 
 - Duri URDF/Xacro는 RViz2에서 full mesh와 sensor TF 정렬을 확인했다.
 - Gazebo Classic에서는 full housing mesh와 without housing mesh 모두 spawn 확인을 마쳤다.
-- 검증 증빙은 `edge/hardware/cad/robot_model_exports/duri_view/`와 `edge/hardware/cad/robot_model_exports/duri_gazebo/`에 보관한다.
+- 현재 기본 visual은 without housing STL로 통일한다.
+- Duri 단독 `/cmd_vel` smoke test와 Mari/Duri 동시 spawn topic/TF 분리 검증을 마쳤다.
+- 검증 증빙은 `edge/hardware/cad/robot_model_exports/duri_view/`, `edge/hardware/cad/robot_model_exports/duri_gazebo/`, `edge/hardware/cad/robot_model_exports/mari_duri_gazebo/`에 보관한다.
 
 ## 현재 상태
 
@@ -14,7 +16,7 @@
   - mesh z offset은 `chassis_mesh_z=0.0` 기준이다.
 - `trashbot_description/meshes/`
   - `duri_visual_mesh.stl`
-  - `duri_visual_mesh_without_housing.stl`
+  - `duri_visual_mesh_without_housing.stl` 기본값
 - `trashbot_description/launch/`
   - `gazebo_duri.launch.py`
   - `gazebo_duri_realsense_light.launch.py`
@@ -35,15 +37,20 @@
   - `edge/hardware/cad/robot_model_exports/duri_gazebo/05_duri_gazebo_without_housing_spawn_check.png`
   - `edge/hardware/cad/robot_model_exports/duri_gazebo/06_duri_ros2_topic_list_gazebo_spawn_check.txt`
   - `edge/hardware/cad/robot_model_exports/duri_gazebo/07_duri_tf_tree_gazebo_spawn_check.pdf`
+- Mari/Duri 동시 Gazebo 증빙:
+  - `edge/hardware/cad/robot_model_exports/mari_duri_gazebo/README.md`
+  - `edge/hardware/cad/robot_model_exports/mari_duri_gazebo/01_mari_duri_topic_list_multi_gazebo.txt`
+  - `edge/hardware/cad/robot_model_exports/mari_duri_gazebo/05_mari_duri_tf_tree_multi_gazebo.pdf`
+  - `edge/hardware/cad/robot_model_exports/mari_duri_gazebo/06_mari_cmd_vel_only_odom_separation.txt`
+  - `edge/hardware/cad/robot_model_exports/mari_duri_gazebo/07_duri_cmd_vel_only_odom_separation.txt`
 
 ## 재실행 문서
 
 - [Duri_Gazebo_Run_Guide.md](../modeling/Duri_Gazebo_Run_Guide.md)
+- [Mari_Duri_Multi_Gazebo_Run_Guide.md](../modeling/Mari_Duri_Multi_Gazebo_Run_Guide.md)
 
 ## 다음 작업
 
-1. Duri `/cmd_vel` 직진/회전 smoke test를 실행한다.
-2. Mari/Duri 동시 spawn launch에서 topic namespace와 TF prefix를 최종 확인한다.
-3. 현재 브랜치가 RTAB-Map 멀티세션 브랜치이므로, Duri 모델링/Gazebo 작업용 Jira/브랜치로 변경 범위를 분리한다.
-4. 분리된 브랜치에서 build, xacro, Gazebo spawn 검증 결과를 MR 설명에 반영한다.
-
+1. Mari/Duri 동시 Gazebo 결과를 `S14P31C205-1001` MR 설명에 반영한다.
+2. 필요하면 GUI 모드로 같은 launch를 실행해 두 로봇의 실제 spawn 위치를 캡처한다.
+3. Nav2나 RTAB-Map을 붙이기 전에는 두 TF tree가 공통 `map`/`world` frame을 공유해야 하는지 별도 설계로 결정한다.

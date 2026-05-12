@@ -9,6 +9,7 @@ def generate_launch_description():
     world = LaunchConfiguration("world")
     gui = LaunchConfiguration("gui")
     use_mesh_visual = LaunchConfiguration("use_mesh_visual")
+    mesh_file = LaunchConfiguration("mesh_file")
     sim_camera_update_rate = LaunchConfiguration("sim_camera_update_rate")
     sim_camera_width = LaunchConfiguration("sim_camera_width")
     sim_camera_height = LaunchConfiguration("sim_camera_height")
@@ -36,6 +37,7 @@ def generate_launch_description():
             "world": world,
             "gui": gui,
             "use_mesh_visual": use_mesh_visual,
+            "mesh_file": mesh_file,
             "sim_camera_width": sim_camera_width,
             "sim_camera_height": sim_camera_height,
             "sim_camera_update_rate": sim_camera_update_rate,
@@ -57,8 +59,13 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "use_mesh_visual",
-                default_value="false",
-                description="Use Mari STL visual. false matches the low-load mapping profile.",
+                default_value="true",
+                description="Use Mari shell-removed STL visual by default.",
+            ),
+            DeclareLaunchArgument(
+                "mesh_file",
+                default_value="package://trashbot_description/meshes/mari_visual_mesh_without_housing.stl",
+                description="Mari visual mesh URI. Defaults to the shell-removed STL.",
             ),
             DeclareLaunchArgument(
                 "sim_camera_update_rate",

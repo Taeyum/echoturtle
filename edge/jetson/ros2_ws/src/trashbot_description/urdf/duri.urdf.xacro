@@ -7,7 +7,7 @@
   <xacro:arg name="sim_camera_visualize" default="false"/>
   <xacro:arg name="frame_prefix" default=""/>
   <xacro:arg name="topic_prefix" default=""/>
-  <xacro:arg name="mesh_file" default="package://trashbot_description/meshes/duri_visual_mesh.stl"/>
+  <xacro:arg name="mesh_file" default="package://trashbot_description/meshes/duri_visual_mesh_without_housing.stl"/>
   <xacro:property name="visual_mesh_file" value="$(arg mesh_file)"/>
 
   <!--

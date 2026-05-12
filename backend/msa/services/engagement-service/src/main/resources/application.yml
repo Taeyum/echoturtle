@@ -111,6 +111,10 @@ echoturtle:
   security:
     trusted-header-stripping:
       enabled: true
+  common:
+    infra:
+      scheduling:
+        enabled: true
 
 ---
 spring:
@@ -164,3 +168,7 @@ echoturtle:
   security:
     trusted-header-stripping:
       enabled: true
+  common:
+    infra:
+      scheduling:
+        enabled: true

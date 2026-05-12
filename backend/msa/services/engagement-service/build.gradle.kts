@@ -44,10 +44,15 @@ dependencies {
     implementation("net.javacrumbs.shedlock:shedlock-spring:6.9.1")
     implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:6.9.1")
 
+    // JSpecify null safety 어노테이션
+    implementation("org.jspecify:jspecify:1.0.0")
+
     // 테스트
+    testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.springframework.kafka:spring-kafka-test")
     testImplementation("org.testcontainers:postgresql")
     testImplementation("org.testcontainers:kafka")
     testImplementation("org.testcontainers:junit-jupiter")
+    testImplementation("org.awaitility:awaitility:4.2.0")
     testImplementation(project(":libs:common-archunit-rules"))
 }

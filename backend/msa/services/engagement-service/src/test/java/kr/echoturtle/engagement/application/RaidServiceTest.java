@@ -2,6 +2,9 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
+import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
+import kr.echoturtle.engagement.application.event.RaidCreatedEvent;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
@@ -46,6 +49,9 @@ class RaidServiceTest {
     @Mock
     Clock systemClock;
 
+    @Mock
+    EngagementEventPublisher eventPublisher;
+
     @InjectMocks
     RaidService raidService;
 
@@ -71,13 +77,15 @@ class RaidServiceTest {
         }
 
         @Test
-        @DisplayName("createCitizenRaid — 시민 레이드를 저장하고 반환한다")
-        void createCitizenRaid_validArgs_savesAndReturns() {
+        @DisplayName("createCitizenRaid — 시민 레이드를 저장하고 RaidCreatedEvent 를 Outbox 에 저장한다")
+        void createCitizenRaid_validArgs_savesAndPublishesEvent() {
             // given
             final UUID creatorId = UUID.randomUUID();
             final UUID newId = UUID.randomUUID();
             when(uuidV7Generator.next()).thenReturn(newId);
             when(raidRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(systemClock.instant()).thenReturn(java.time.Instant.now());
+            when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
             final OffsetDateTime scheduledAt = OffsetDateTime.now().plusHours(4);
             final OffsetDateTime endAt = scheduledAt.plusHours(2);
 
@@ -90,16 +98,19 @@ class RaidServiceTest {
             assertThat(result.getRaidType()).isEqualTo(RaidType.CITIZEN);
             assertThat(result.getCreatorId()).isEqualTo(creatorId);
             verify(raidRepository).save(any(Raid.class));
+            verify(eventPublisher).publish(any(RaidCreatedEvent.class));
         }
 
         @Test
-        @DisplayName("createOfficialRaid — 공식 레이드를 저장하고 반환한다")
-        void createOfficialRaid_validArgs_savesAndReturns() {
+        @DisplayName("createOfficialRaid — 공식 레이드를 저장하고 RaidCreatedEvent 를 Outbox 에 저장한다")
+        void createOfficialRaid_validArgs_savesAndPublishesEvent() {
             // given
             final UUID creatorId = UUID.randomUUID();
             final UUID newId = UUID.randomUUID();
             when(uuidV7Generator.next()).thenReturn(newId);
             when(raidRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(systemClock.instant()).thenReturn(java.time.Instant.now());
+            when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
             final OffsetDateTime scheduledAt = OffsetDateTime.now().plusHours(4);
             final OffsetDateTime endAt = scheduledAt.plusHours(2);
 
@@ -110,6 +121,7 @@ class RaidServiceTest {
             // then
             assertThat(result.getRaidType()).isEqualTo(RaidType.OFFICIAL);
             assertThat(result.getStatus()).isEqualTo(RaidStatus.SCHEDULED);
+            verify(eventPublisher).publish(any(RaidCreatedEvent.class));
         }
 
         @Test
@@ -140,6 +152,8 @@ class RaidServiceTest {
             // given
             when(uuidV7Generator.next()).thenReturn(UUID.randomUUID());
             when(raidRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(systemClock.instant()).thenReturn(java.time.Instant.now());
+            when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
             final OffsetDateTime scheduledAt = OffsetDateTime.now().plusHours(4);
             final OffsetDateTime endAt = scheduledAt.plusHours(2);
 
@@ -149,6 +163,26 @@ class RaidServiceTest {
 
             // then
             assertThat(result.getCapacity()).isEqualTo(30);
+        }
+
+        @Test
+        @DisplayName("activateRaid — SCHEDULED 레이드를 활성화하고 RaidActivatedEvent 를 Outbox 에 저장한다")
+        void activateRaid_scheduled_activatesAndPublishesEvent() {
+            // given
+            final UUID creatorId = UUID.randomUUID();
+            final UUID raidId = UUID.randomUUID();
+            final OffsetDateTime scheduledAt = OffsetDateTime.now().minusMinutes(10);
+            final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED, creatorId, scheduledAt);
+            when(raidRepository.findByIdForUpdate(raidId)).thenReturn(Optional.of(raid));
+            when(systemClock.instant()).thenReturn(java.time.Instant.now());
+            when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
+
+            // when
+            final Raid result = raidService.activateRaid(raidId, creatorId);
+
+            // then
+            assertThat(result.getStatus()).isEqualTo(RaidStatus.ACTIVE);
+            verify(eventPublisher).publish(any(RaidActivatedEvent.class));
         }
 
         @Test
@@ -183,6 +217,25 @@ class RaidServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(EngagementErrorCode.RAID_NOT_FOUND));
+        }
+        @Test
+        @DisplayName("completeRaid — ACTIVE 레이드를 완료하고 RaidCompletedEvent 를 Outbox 에 저장한다")
+        void completeRaid_active_completesAndPublishesEvent() {
+            // given
+            final UUID creatorId = UUID.randomUUID();
+            final UUID raidId = UUID.randomUUID();
+            final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.ACTIVE, creatorId,
+                    OffsetDateTime.now().minusHours(1));
+            when(raidRepository.findByIdForUpdate(raidId)).thenReturn(Optional.of(raid));
+            when(systemClock.instant()).thenReturn(java.time.Instant.now());
+            when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
+
+            // when
+            raidService.completeRaid(raidId, creatorId);
+
+            // then
+            assertThat(raid.getStatus()).isEqualTo(RaidStatus.COMPLETED);
+            verify(eventPublisher).publish(any(RaidCompletedEvent.class));
         }
     }
 

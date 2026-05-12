@@ -1,0 +1,5 @@
+=== Mari xacro full-housing mesh ===
+package://trashbot_description/meshes/mari_visual_mesh.stl
+
+=== Duri xacro full-housing mesh ===
+package://trashbot_description/meshes/duri_visual_mesh.stl

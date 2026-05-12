@@ -1,6 +1,7 @@
 package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
+import kr.echoturtle.engagement.application.event.BadgeAwardedEvent;
 import kr.echoturtle.engagement.domain.Badge;
 import kr.echoturtle.engagement.domain.TurtleStats;
 import kr.echoturtle.engagement.domain.UserBadge;
@@ -16,6 +17,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -48,6 +52,12 @@ class TurtleStatsServiceTest {
 
     @Mock
     UuidV7Generator uuidV7Generator;
+
+    @Mock
+    EngagementEventPublisher eventPublisher;
+
+    @Mock
+    Clock systemClock;
 
     @InjectMocks
     TurtleStatsService turtleStatsService;
@@ -125,24 +135,29 @@ class TurtleStatsServiceTest {
         }
 
         @Test
-        @DisplayName("findAllBadgesWithOwnership — 전체 뱃지 목록을 포인트 임계값 오름차순으로 반환한다")
-        void findAllBadgesWithOwnership_returnsSortedBadges() {
+        @DisplayName("findOwnedBadgeMap — 사용자 보유 뱃지 ID 맵을 반환한다")
+        void findOwnedBadgeMap_returnsBadgeIdMap() {
             // given
-            final Badge b100 = badge(UUID.randomUUID(), 100);
-            final Badge b200 = badge(UUID.randomUUID(), 200);
-            when(badgeRepository.findAllByOrderByPointThresholdAsc()).thenReturn(List.of(b100, b200));
+            final UUID badgeId = UUID.randomUUID();
+            final UserBadge userBadge = UserBadge.builder()
+                    .id(UUID.randomUUID())
+                    .userId(USER_ID)
+                    .badgeId(badgeId)
+                    .build();
+            when(userBadgeRepository.findByUserIdOrderByAwardedAtDesc(USER_ID))
+                    .thenReturn(List.of(userBadge));
 
             // when
-            final List<Badge> result = turtleStatsService.findAllBadgesWithOwnership(USER_ID);
+            final var result = turtleStatsService.findOwnedBadgeMap(USER_ID);
 
             // then
-            assertThat(result).hasSize(2);
-            assertThat(result.get(0).getPointThreshold()).isLessThan(result.get(1).getPointThreshold());
+            assertThat(result).hasSize(1);
+            assertThat(result.get(badgeId)).isEqualTo(userBadge);
         }
 
         @Test
-        @DisplayName("awardEligibleBadges — 임계값 달성한 미보유 뱃지를 신규 수여한다")
-        void awardEligibleBadges_eligible_awardsNewBadges() {
+        @DisplayName("awardEligibleBadges — 임계값 달성한 미보유 뱃지를 신규 수여하고 BadgeAwardedEvent 를 Outbox 에 저장한다")
+        void awardEligibleBadges_eligible_awardsAndPublishesEvent() {
             // given
             final UUID badgeId = UUID.randomUUID();
             final Badge badge = badge(badgeId, 100);
@@ -153,6 +168,8 @@ class TurtleStatsServiceTest {
                     .thenReturn(List.of());
             when(uuidV7Generator.next()).thenReturn(newBadgeRecordId);
             when(userBadgeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
 
             // when
             final List<Badge> awarded = turtleStatsService.awardEligibleBadges(USER_ID, 150, null);
@@ -161,6 +178,7 @@ class TurtleStatsServiceTest {
             assertThat(awarded).hasSize(1);
             assertThat(awarded.get(0).getId()).isEqualTo(badgeId);
             verify(userBadgeRepository).save(any(UserBadge.class));
+            verify(eventPublisher).publish(any(BadgeAwardedEvent.class));
         }
     }
 
@@ -186,8 +204,8 @@ class TurtleStatsServiceTest {
         }
 
         @Test
-        @DisplayName("awardEligibleBadges — 이미 보유한 뱃지는 수여 대상에서 제외한다")
-        void awardEligibleBadges_alreadyOwned_excludesFromAward() {
+        @DisplayName("awardEligibleBadges — 이미 보유한 뱃지는 수여 대상에서 제외하고 이벤트를 발행하지 않는다")
+        void awardEligibleBadges_alreadyOwned_excludesAndNoEvent() {
             // given
             final UUID badgeId = UUID.randomUUID();
             final Badge badge = badge(badgeId, 100);
@@ -208,6 +226,7 @@ class TurtleStatsServiceTest {
             // then
             assertThat(awarded).isEmpty();
             verify(userBadgeRepository, never()).save(any());
+            verify(eventPublisher, never()).publish(any(BadgeAwardedEvent.class));
         }
 
         @Test

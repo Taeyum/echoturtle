@@ -2,7 +2,7 @@ package kr.echoturtle.monolithicapp.chatmedia.photo.api;
 
 import jakarta.validation.Valid;
 import kr.echoturtle.monolithicapp.chatmedia.error.ChatErrorCode;
-import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.ConfirmRequest;
+import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.ConfirmPhotoRequest;
 import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PhotoCursorResponse;
 import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PhotoResponse;
 import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PresignRequest;
@@ -116,13 +116,13 @@ public class ChatPhotoController {
             @PathVariable final UUID raidId,
             @PathVariable final UUID photoId,
             @AuthenticationPrincipal final Object rawPrincipal,
-            @Valid @RequestBody final ConfirmRequest request
+            @Valid @RequestBody final ConfirmPhotoRequest request
     ) {
         if (!(rawPrincipal instanceof UserPrincipal principal)) {
             throw new BusinessException(ChatErrorCode.CHAT_GUEST_NOT_ALLOWED);
         }
         final PhotoResponse response = this.photoConfirmService.confirm(
-                raidId, photoId, principal.userId(), request.objectKey(), request.trashType());
+                raidId, photoId, principal.userId(), request.objectKey());
         return ResponseEntity.ok(response);
     }
 
