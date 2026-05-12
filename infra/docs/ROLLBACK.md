@@ -266,7 +266,7 @@ Phase 6에서 cert-manager(k8s)를 도입할 때:
 - [x] `~/nginx/default.conf` 백업 → `~/nginx/default.conf.pre-msa-20260511`
 - [x] `.env-prod` 백업 → `final_infra/.env-prod.pre-msa-20260511` (레포 외부, secret 디렉토리)
 - [x] `~/nginx/freeze-record.txt` 작성 (이미지 ID, 포트, 마운트, 볼륨 목록)
-- [x] 본 문서 작성 (`infra/ROLLBACK.md`)
+- [x] 본 문서 작성 (`infra/docs/ROLLBACK.md`)
 - [ ] (Phase 6 진행 중) DB 백업 정책 추가 — pg_dump / mongodump 스케줄링
 
 ---
