@@ -10,6 +10,9 @@ spring:
   cloud:
     discovery:
       enabled: false
+  data:
+    mongodb:
+      uuid-representation: standard
   jpa:
     open-in-view: false
     properties:
@@ -41,6 +44,10 @@ echoturtle:
   security:
     trusted-header-stripping:
       enabled: false
+  common:
+    infra:
+      mongo:
+        enabled: true
 
 ---
 spring:
@@ -61,6 +68,7 @@ spring:
   data:
     mongodb:
       uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/echoturtle_chat}
+      uuid-representation: standard
 
   jpa:
     properties:
@@ -118,6 +126,7 @@ spring:
   data:
     mongodb:
       uri: ${SPRING_DATA_MONGODB_URI}
+      uuid-representation: standard
 
   jpa:
     properties:
