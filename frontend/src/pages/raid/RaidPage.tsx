@@ -29,6 +29,27 @@ function dDay(d: string) {
   return getStartCountdownLabel(d)
 }
 
+function getRaidStatusBadge(raid: Raid, now = Date.now()) {
+  if (raid.status === 'ACTIVE') {
+    return {
+      label: '진행 중',
+      className: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100',
+    }
+  }
+
+  if (isRaidDelayed(raid, now)) {
+    return {
+      label: '지연됨',
+      className: 'bg-amber-50 text-amber-700 ring-1 ring-amber-100',
+    }
+  }
+
+  return {
+    label: `예정 · 시작까지 ${getStartCountdownLabel(raid.scheduledAt, now)}`,
+    className: 'bg-sky-50 text-sky-700 ring-1 ring-sky-100',
+  }
+}
+
 function formatTime(d: string) {
   return new Date(d).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
 }
@@ -102,6 +123,7 @@ function RaidCard({
 }) {
   const isActive = raid.status === 'ACTIVE'
   const isDelayed = isRaidDelayed(raid)
+  const statusBadge = getRaidStatusBadge(raid)
   const progress = raid.targetCount > 0 ? Math.min((raid.participantCount / raid.targetCount) * 100, 100) : 0
 
   return (
@@ -115,11 +137,9 @@ function RaidCard({
     >
       <div className="mb-2 flex items-center gap-2">
         <span
-          className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-            isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
-          }`}
+          className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusBadge.className}`}
         >
-          {isActive ? '진행 중' : isDelayed ? '지연됨' : `예정 · ${dDay(raid.scheduledAt)}`}
+          {isActive || isDelayed ? statusBadge.label : `예정 · ${dDay(raid.scheduledAt)}`}
         </span>
         {type === 'CITIZEN' && raid.hostNickname && (
           <span className="ml-auto text-[10px] font-semibold text-slate-400">by {raid.hostNickname}</span>
@@ -599,7 +619,9 @@ export default function RaidPage() {
 
               {activeOfficial.length > 0 && (
                 <section className="space-y-3">
-                  <h3 className="px-1 text-[13px] font-extrabold text-slate-900">진행 중</h3>
+                  <h3 className="inline-flex items-center rounded-full border border-emerald-200/70 bg-emerald-50 px-3 py-1 text-[12px] font-extrabold text-emerald-700">
+                    진행 중
+                  </h3>
                   {activeOfficial.map((raid, i) => (
                     <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
                       <RaidCard
@@ -646,7 +668,9 @@ export default function RaidPage() {
 
               {scheduledOfficial.length > 0 && (
                 <>
-                  <h3 className="mt-2 px-1 text-[13px] font-extrabold text-slate-900">예정된 터틀 플로깅</h3>
+                  <h3 className="mt-2 inline-flex items-center rounded-full border border-sky-200/70 bg-sky-50 px-3 py-1 text-[12px] font-extrabold text-sky-700">
+                    예정된 터틀 플로깅
+                  </h3>
                   {scheduledOfficial.map((raid, i) => (
                     <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
                       <RaidCard
@@ -813,15 +837,9 @@ export default function RaidPage() {
                       >
                         <div className="mb-1.5 flex items-center gap-2">
                           <span
-                            className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                              raid.status === 'ACTIVE' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'
-                            }`}
+                            className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${getRaidStatusBadge(raid, now).className}`}
                           >
-                            {raid.status === 'ACTIVE'
-                              ? '오늘 진행 중'
-                              : isRaidDelayed(raid, now)
-                                ? '지연됨'
-                                : `예정 · 시작까지 ${getStartCountdownLabel(raid.scheduledAt, now)}`}
+                            {getRaidStatusBadge(raid, now).label}
                           </span>
                           <span className={`ml-auto text-[10px] font-extrabold ${participationStatus === 'HOST' ? 'text-primary-600' : 'text-emerald-600'}`}>
                             {participationStatus === 'HOST' ? '주최자' : '신청 완료'}
@@ -867,9 +885,6 @@ export default function RaidPage() {
                       </motion.div>
                       ))}
 
-                      {delayedMyRaids.length > 0 && (
-                        <div className="mb-2 px-1 pt-1 text-[12px] font-extrabold text-amber-700">지연됨</div>
-                      )}
                       {delayedMyRaids.map(({ raid, participationStatus }, i) => (
                         <motion.div
                           key={raid.raidId}
@@ -881,7 +896,9 @@ export default function RaidPage() {
                           className="mb-2.5 cursor-pointer rounded-[24px] border border-white/45 bg-white/56 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.08)] backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98]"
                         >
                           <div className="mb-1.5 flex items-center gap-2">
-                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">지연됨</span>
+                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${getRaidStatusBadge(raid, now).className}`}>
+                              {getRaidStatusBadge(raid, now).label}
+                            </span>
                             <span className={`ml-auto text-[10px] font-extrabold ${participationStatus === 'HOST' ? 'text-primary-600' : 'text-emerald-600'}`}>
                               {participationStatus === 'HOST' ? '주최자' : '신청 완료'}
                             </span>
@@ -905,8 +922,8 @@ export default function RaidPage() {
                           className="mb-2.5 cursor-pointer rounded-[24px] border border-white/45 bg-white/56 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.08)] backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98]"
                         >
                           <div className="mb-1.5 flex items-center gap-2">
-                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
-                              예정 · 시작까지 {getStartCountdownLabel(raid.scheduledAt, now)}
+                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${getRaidStatusBadge(raid, now).className}`}>
+                              {getRaidStatusBadge(raid, now).label}
                             </span>
                             <span className={`ml-auto text-[10px] font-extrabold ${participationStatus === 'HOST' ? 'text-primary-600' : 'text-emerald-600'}`}>
                               {participationStatus === 'HOST' ? '주최자' : '신청 완료'}

@@ -24,7 +24,8 @@ public class ShareMapImageController {
             "map1.daum.net",
             "map2.daum.net",
             "map3.daum.net",
-            "map4.daum.net"
+            "map4.daum.net",
+            "map.daum.net"
     );
 
     private final RestClient restClient;
