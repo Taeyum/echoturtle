@@ -15,6 +15,25 @@ import org.springframework.data.repository.query.Param;
 public interface TrashDetectionJpaRepository extends JpaRepository<TrashDetectionJpaEntity, UUID> {
 
     /**
+     * SSE Last-Event-ID replay 대상 row 를 조회한다.
+     *
+     * <p>지정 레이드 내에서 {@code lastId} 보다 큰 id를 가지며 {@code excludedStatus} 가 아닌
+     * 검출 row 를 id 오름차순으로 최대 100건 반환한다.
+     * 호출 측은 {@code excludedStatus} 에 {@code "LOST"} 를 전달해야 한다.</p>
+     *
+     * @param raidId         레이드 ID
+     * @param lastId         마지막으로 수신한 검출 ID (이 값보다 큰 id만 조회)
+     * @param excludedStatus 제외할 detection_status 값 (호출 측에서 {@code "LOST"} 전달)
+     * @return id 오름차순 최대 100건
+     * @since 2026-05
+     */
+    List<TrashDetectionJpaEntity> findTop100ByRaidIdAndIdGreaterThanAndDetectionStatusNotOrderByIdAsc(
+            UUID raidId,
+            UUID lastId,
+            String excludedStatus
+    );
+
+    /**
      * 특정 raid 의 9 종 class 별 detection 카운트를 집계하여 내림차순으로 반환한다.
      *
      * <p>{@code detection_status='LOST'} 는 제외하고, {@code raid_id IS NULL} 인 raid 미연결 detection 도

@@ -9,6 +9,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.freeze.FreezingArchRule;
 import kr.echoturtle.monolithicapp.auth.application.RoleChangeTokenRevoker;
 import kr.echoturtle.monolithicapp.engagement.application.port.UserNicknameLookupPort;
+import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.jpa.replay.TrashDetectionReplayAdapter;
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa.CurrentRaidLookupAdapter;
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa.TrashDetectionStreamQueryAdapter;
 import kr.echoturtle.monolithicapp.user.application.EngagementUserNicknameLookupAdapter;
@@ -110,6 +111,17 @@ class ArchitectureTest {
                     // IoT detection row 를 engagement SSE payload 로 변환하는 cross-module query adapter.
                     .ignoreDependency(
                             JavaClass.Predicates.equivalentTo(TrashDetectionStreamQueryAdapter.class),
+                            JavaClass.Predicates.resideInAnyPackage("..engagement.application..")
+                    )
+                    // engagement replay adapter 는 iot JPA repository / entity 를 직접 사용하고
+                    // engagement application port(RaidTrashDetectionReplayPort) 를 구현한다.
+                    // TrashDetectionStreamQueryAdapter 와 동일한 cross-module persistence adapter 패턴이다.
+                    .ignoreDependency(
+                            JavaClass.Predicates.equivalentTo(TrashDetectionReplayAdapter.class),
+                            JavaClass.Predicates.resideInAnyPackage("..iot.adapter.out.persistence.jpa..")
+                    )
+                    .ignoreDependency(
+                            JavaClass.Predicates.equivalentTo(TrashDetectionReplayAdapter.class),
                             JavaClass.Predicates.resideInAnyPackage("..engagement.application..")
                     )
                     // chatmedia.photo 의 응답 DTO 는 domain enum (PhotoVisibility) 과 domain 엔티티 (Photo) 를 직접 참조한다.
