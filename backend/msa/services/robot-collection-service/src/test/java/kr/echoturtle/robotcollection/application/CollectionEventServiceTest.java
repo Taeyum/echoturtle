@@ -91,12 +91,12 @@ class CollectionEventServiceTest {
                     .thenAnswer(inv -> inv.getArgument(0));
 
             // when
-            final CollectionEvent result = service.recordCitizenReport(
+            final CollectionEvent result = service.recordRobotCollection(
                     userId, null, TrashType.GLASS, 1, null, now);
 
             // then
             assertThat(result).isNotNull();
-            assertThat(result.getSource()).isEqualTo(CollectionSource.CITIZEN_REPORT);
+            assertThat(result.getSource()).isEqualTo(CollectionSource.ROBOT_AUTO);
             assertThat(result.getTrashType()).isEqualTo(TrashType.GLASS);
         }
 
@@ -292,10 +292,10 @@ class CollectionEventServiceTest {
         }
 
         @Test
-        @DisplayName("recordCitizenReport 에 userId 가 null 이면 NullPointerException 이 발생한다")
+        @DisplayName("recordRobotCollection 에 userId 가 null 이면 NullPointerException 이 발생한다")
         void 시민_신고_userId_null_예외() {
             assertThatThrownBy(() ->
-                    service.recordCitizenReport(
+                    service.recordRobotCollection(
                             null, null, TrashType.METAL, 1, null, OffsetDateTime.now()))
                     .isInstanceOf(NullPointerException.class)
                     .hasMessageContaining("userId");
@@ -340,7 +340,7 @@ class CollectionEventServiceTest {
         @DisplayName("위도 범위를 벗어나면 IllegalArgumentException 이 발생한다")
         void 위도_범위_초과_예외() {
             assertThatThrownBy(() ->
-                    service.recordCitizenReport(
+                    service.recordRobotCollection(
                             UUID.randomUUID(), null, TrashType.PLASTIC, 1, null, OffsetDateTime.now(), 91.0, 126.9780))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("latitude");
