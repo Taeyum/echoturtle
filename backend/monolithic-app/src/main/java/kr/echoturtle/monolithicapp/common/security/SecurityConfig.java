@@ -126,6 +126,7 @@ public class SecurityConfig {
                                 "/api/v1/chat/raids/{raidId}/photos",
                                 "/api/v1/chat/raids/{raidId}/photos/{photoId}/binary",
                                 "/api/v1/participations/{participationId}/share-card",
+                                "/api/v1/share/map-image",
                                 "/api/v1/robot-devices/active-positions",
                                 "/api/v1/robot-collections/today-stats",
                                 "/api/v1/heatmaps/{raidId}"
