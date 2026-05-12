@@ -2,7 +2,7 @@
 # EchoTurtle GitLab CI Pipeline
 # - 10 services (Spring 9 + Python 1) build/test/docker push
 # - release 브랜치 머지 시 매니페스트 image tag sed 자동 교체 → ArgoCD sync
-# - 잠정값 / placeholder 정책은 infra/CICD.md 참조
+# - 잠정값 / placeholder 정책은 infra/docs/CICD.md 참조
 # ============================================================
 
 variables:
