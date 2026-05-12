@@ -169,4 +169,4 @@ curl -sI https://grafana.echoturtle.kr -k | head -5
 - `project_hsts_rampup.md` — HSTS 1d→30d→1y 격상 일정 + 5개 무사고 검증 항목
 - `docker_bind_mount_inode_trap.md` — nginx config `sed -i` 후 컨테이너 미반영 함정
 - `argocd_local_access.md` — argocd/grafana subdomain cert 통합 SAN 구조
-- `infra/ROLLBACK.md` — cert 사고 시 4단계 롤백 시나리오
+- `infra/docs/ROLLBACK.md` — cert 사고 시 4단계 롤백 시나리오
