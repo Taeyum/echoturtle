@@ -11,6 +11,7 @@ import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
 import kr.echoturtle.monolithicapp.engagement.application.port.in.SubscribeRaidTrashStreamUseCase;
 import kr.echoturtle.monolithicapp.engagement.application.port.out.SseTicketStorePort;
 import kr.echoturtle.monolithicapp.engagement.application.port.out.SseTicketStorePort.TicketPayload;
+import kr.echoturtle.monolithicapp.engagement.application.sse.metrics.SseMetrics;
 import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -89,11 +90,14 @@ class RaidTrashDetectionSseControllerTest {
     private SseTicketStorePort ticketStore;
 
     @MockitoBean
+    private SseMetrics sseMetrics;
+
+    @MockitoBean
     private ExpireRefreshCookieProvider expireRefreshCookieProvider;
 
     @BeforeEach
     void resetMocks() {
-        reset(this.subscribeUseCase, this.ticketStore);
+        reset(this.subscribeUseCase, this.ticketStore, this.sseMetrics);
     }
 
     /**
@@ -154,6 +158,7 @@ class RaidTrashDetectionSseControllerTest {
             mockMvc.perform(asyncDispatch(mvcResult))
                     .andExpect(status().isOk())
                     .andExpect(header().string("X-Accel-Buffering", "no"));
+            verify(sseMetrics).incrementTicketsConsumed();
         }
 
         @Test
@@ -297,6 +302,7 @@ class RaidTrashDetectionSseControllerTest {
                             .queryParam("ticket", "ticket")
                             .accept(MediaType.TEXT_EVENT_STREAM))
                     .andExpect(status().isForbidden());
+            verify(sseMetrics).incrementTicketsConsumed();
         }
 
         @Test

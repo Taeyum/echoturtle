@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.jpa.replay;
 
 import kr.echoturtle.monolithicapp.engagement.application.port.out.RaidTrashDetectionReplayPort.ReplayItem;
+import kr.echoturtle.monolithicapp.engagement.application.sse.metrics.SseMetrics;
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa.TrashDetectionJpaEntity;
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa.TrashDetectionJpaRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +40,9 @@ class TrashDetectionReplayAdapterTest {
     @Mock
     private TrashDetectionJpaRepository repository;
 
+    @Mock
+    private SseMetrics sseMetrics;
+
     @InjectMocks
     private TrashDetectionReplayAdapter adapter;
 
@@ -70,6 +74,7 @@ class TrashDetectionReplayAdapterTest {
             assertThat(result.get(0).eventId()).isEqualTo(nextId.toString());
             assertThat(result.get(0).payload().raidId()).isEqualTo(raidId);
             assertThat(result.get(0).payload().detectionId()).isEqualTo(nextId);
+            verify(sseMetrics).incrementReplayCalls(true);
         }
 
         @Test
@@ -159,6 +164,7 @@ class TrashDetectionReplayAdapterTest {
 
             // then
             assertThat(result).isEmpty();
+            verify(sseMetrics).incrementReplayCalls(false);
         }
     }
 
@@ -178,6 +184,7 @@ class TrashDetectionReplayAdapterTest {
 
             // then
             assertThat(result).isEmpty();
+            verify(sseMetrics).incrementReplayCalls(false);
             verify(repository, never()).findTop100ByRaidIdAndIdGreaterThanAndDetectionStatusNotOrderByIdAsc(
                     any(), any(), any());
         }

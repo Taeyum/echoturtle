@@ -16,6 +16,7 @@ import kr.echoturtle.monolithicapp.engagement.api.sse.RaidTrashDetectionSseContr
 import kr.echoturtle.monolithicapp.engagement.application.port.in.SubscribeRaidTrashStreamUseCase;
 import kr.echoturtle.monolithicapp.engagement.application.port.out.SseTicketStorePort;
 import kr.echoturtle.monolithicapp.engagement.application.port.out.SseTicketStorePort.TicketPayload;
+import kr.echoturtle.monolithicapp.engagement.application.sse.metrics.SseMetrics;
 import kr.echoturtle.monolithicapp.user.application.UserService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -75,6 +76,9 @@ class RaidTrashStreamSecurityIntegrationTest {
 
     @MockitoBean
     private SseTicketStorePort ticketStore;
+
+    @MockitoBean
+    private SseMetrics sseMetrics;
 
     @MockitoBean
     private GuestSessionService guestSessionService;
