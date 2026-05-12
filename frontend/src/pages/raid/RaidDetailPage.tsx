@@ -12,6 +12,7 @@ import {
   Pencil,
   Play,
   QrCode,
+  Share2,
   Square,
   Target,
   UserRound,
@@ -38,6 +39,7 @@ import {
   isRaidExpired,
 } from '@/utils/raidTiming'
 import { isKakaoKeySet, loadKakaoBasicMap } from '@/utils/kakaoMap'
+import { createRaidInstagramShareImage } from '@/utils/instagramShareImage'
 import backgroundPng from '@/assets/background.png'
 
 const fadeUp = {
@@ -81,6 +83,9 @@ export default function RaidDetailPage() {
   const [showHostQr, setShowHostQr] = useState(false)
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null)
   const [applyDone, setApplyDone] = useState(false)
+  const [shareCopied, setShareCopied] = useState(false)
+  const [showShareSheet, setShowShareSheet] = useState(false)
+  const [instagramSharing, setInstagramSharing] = useState(false)
   const now = useLiveNow(30_000)
 
   const { data: raid } = useQuery<Raid>({
@@ -275,6 +280,128 @@ export default function RaidDetailPage() {
     queryClient.invalidateQueries({ queryKey: ['participation', String(id)] })
   }
 
+  async function loadKakaoSdk() {
+    const kakaoKey = (import.meta.env.VITE_KAKAO_JAVASCRIPT_KEY || import.meta.env.VITE_KAKAO_MAP_KEY) as string | undefined
+    if (!kakaoKey) return null
+    if (window.Kakao?.isInitialized()) return window.Kakao
+
+    await new Promise<void>((resolve, reject) => {
+      const existing = document.querySelector<HTMLScriptElement>('script[data-kakao-sdk="true"]')
+      if (existing) {
+        existing.addEventListener('load', () => resolve(), { once: true })
+        existing.addEventListener('error', () => reject(new Error('KAKAO_SDK_LOAD_FAILED')), { once: true })
+        return
+      }
+
+      const script = document.createElement('script')
+      script.src = 'https://developers.kakao.com/sdk/js/kakao.min.js'
+      script.async = true
+      script.dataset.kakaoSdk = 'true'
+      script.onload = () => resolve()
+      script.onerror = () => reject(new Error('KAKAO_SDK_LOAD_FAILED'))
+      document.head.appendChild(script)
+    })
+
+    if (!window.Kakao) return null
+    if (!window.Kakao.isInitialized()) window.Kakao.init(kakaoKey)
+    return window.Kakao
+  }
+
+  async function handleRaidShare() {
+    if (!raid) return
+    const targetRaid = raid
+    const url = `${window.location.origin}${buildRoute.raidDetail(targetRaid.raidId)}`
+    const shareText = `${formatTimeRange(targetRaid.scheduledAt, targetRaid.endsAt)} · ${targetRaid.location}에서 함께 플로깅해요.`
+    try {
+      const kakao = await loadKakaoSdk()
+      if (!kakao) {
+        await navigator.clipboard.writeText(`${targetRaid.title} ${url}`)
+        setShareCopied(true)
+        setTimeout(() => setShareCopied(false), 2000)
+        return
+      }
+
+      kakao.Share.sendDefault({
+        objectType: 'feed',
+        content: {
+          title: targetRaid.title,
+          description: shareText,
+          imageUrl: `${window.location.origin}/favicon.png`,
+          link: {
+            mobileWebUrl: url,
+            webUrl: url,
+          },
+        },
+        itemContent: {
+          profileText: 'EchoTurtle',
+          titleImageText: '에코 플로깅',
+          items: [
+            { item: '일시', itemOp: formatTimeRange(targetRaid.scheduledAt, targetRaid.endsAt) },
+            { item: '장소', itemOp: targetRaid.location },
+            { item: '인원', itemOp: `${targetRaid.participantCount}/${targetRaid.targetCount}명` },
+          ],
+        },
+        buttons: [
+          {
+            title: '플로깅 보러가기',
+            link: {
+              mobileWebUrl: url,
+              webUrl: url,
+            },
+          },
+        ],
+      })
+    } catch {
+      await navigator.clipboard.writeText(`${targetRaid.title} ${url}`)
+      setShareCopied(true)
+      setTimeout(() => setShareCopied(false), 2000)
+    }
+  }
+
+  async function handleInstagramShare() {
+    if (!raid) return
+    setInstagramSharing(true)
+    const url = `${window.location.origin}${buildRoute.raidDetail(raid.raidId)}`
+    const instagramText = `${raid.title}\n${raid.location}에서 함께 에코 플로깅해요.\n${url}`
+    try {
+      await navigator.clipboard.writeText(instagramText)
+      setShareCopied(true)
+      setTimeout(() => setShareCopied(false), 2500)
+    } catch {
+      // Some browsers block clipboard writes during file sharing. Sharing still continues.
+    }
+    try {
+      const imageFile = await createRaidInstagramShareImage(raid, timeStr, remainingLabel)
+      if (navigator.canShare?.({ files: [imageFile] })) {
+        await navigator.share({
+          title: raid.title,
+          url,
+          text: instagramText,
+          files: [imageFile],
+        })
+        return
+      }
+
+      const imageUrl = URL.createObjectURL(imageFile)
+      const link = document.createElement('a')
+      link.href = imageUrl
+      link.download = imageFile.name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(imageUrl)
+      setShareCopied(true)
+      setTimeout(() => setShareCopied(false), 2500)
+    } catch {
+      await navigator.clipboard.writeText(instagramText)
+      setShareCopied(true)
+      setTimeout(() => setShareCopied(false), 2500)
+    } finally {
+      setInstagramSharing(false)
+      setShowShareSheet(false)
+    }
+  }
+
   return (
     <div
       className="relative flex min-h-full flex-col overflow-hidden bg-[#eef9f5]"
@@ -334,6 +461,14 @@ export default function RaidDetailPage() {
                     <span>{remainingCaption} {remainingLabel}</span>
                   </span>
                 )}
+                  <button
+                    type="button"
+                    onClick={() => setShowShareSheet(true)}
+                    aria-label="플로깅 공유하기"
+                  className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/80 text-slate-600 shadow-[0_8px_22px_rgba(15,23,42,0.06)] backdrop-blur-xl active:scale-95"
+                >
+                  <Share2 size={15} />
+                </button>
                 <span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-extrabold text-emerald-700 shadow-[0_8px_22px_rgba(15,23,42,0.06)]">
                   {isActive ? '진행 중' : isScheduled ? (isDelayed ? '지연됨' : '예정') : '종료'}
                 </span>
@@ -663,6 +798,38 @@ export default function RaidDetailPage() {
           )}
         </motion.div>
 
+        <motion.div
+          variants={fadeUp}
+          initial="hidden"
+          animate="visible"
+          custom={6}
+          className="hidden"
+        >
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            type="button"
+            onClick={handleRaidShare}
+            className="w-full rounded-[20px] border border-yellow-200 bg-[#FEE500] py-3 text-[13px] font-extrabold text-[#3A1D1D] shadow-[0_10px_24px_rgba(15,23,42,0.06)]"
+          >
+            <span className="flex items-center justify-center gap-2">
+              <Share2 size={15} />
+              플로깅 공유하기
+            </span>
+          </motion.button>
+          <AnimatePresence>
+            {shareCopied && (
+              <motion.p
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                className="mt-2 text-center text-[11px] font-bold text-slate-500"
+              >
+                카카오 공유를 열 수 없어 링크를 복사했어요.
+              </motion.p>
+            )}
+          </AnimatePresence>
+        </motion.div>
+
         {false && isHost && (
           <motion.div
             variants={fadeUp}
@@ -705,6 +872,76 @@ export default function RaidDetailPage() {
             <Check size={16} className="text-emerald-300" />
             참여 신청이 완료됐어요
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {shareCopied && (
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 30 }}
+            className="fixed bottom-24 left-0 right-0 z-40 mx-auto flex w-fit items-center gap-2 rounded-full bg-slate-900 px-5 py-3 text-[13px] font-semibold text-white shadow-float"
+          >
+            <Share2 size={16} className="text-yellow-300" />
+            공유 이미지 저장 또는 링크 복사가 완료됐어요.
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showShareSheet && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm"
+              onClick={() => setShowShareSheet(false)}
+            />
+            <motion.div
+              initial={{ opacity: 0, y: 28 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 28 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+              className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-[430px] rounded-t-[28px] border border-white/70 bg-white p-5 shadow-[0_-18px_52px_rgba(15,23,42,0.18)]"
+            >
+              <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200" />
+              <div className="mb-4">
+                <p className="text-[17px] font-black text-slate-950">플로깅 공유하기</p>
+                <p className="mt-1 text-[12px] font-semibold text-slate-400">공유할 플랫폼을 선택해주세요.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowShareSheet(false)
+                    void handleRaidShare()
+                  }}
+                  className="flex flex-col items-center justify-center gap-2 rounded-[20px] border border-[#F0D800] bg-[#FEE500] py-5 text-[#3A1D1D] active:scale-[0.98]"
+                >
+                  <MessageCircle size={28} />
+                  <span className="text-[13px] font-black">카카오톡 공유하기</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleInstagramShare}
+                  disabled={instagramSharing}
+                  className="flex flex-col items-center justify-center gap-2 rounded-[20px] border border-pink-100 bg-gradient-to-br from-fuchsia-500 via-pink-500 to-orange-400 py-5 text-white active:scale-[0.98]"
+                >
+                  <Share2 size={28} />
+                  <span className="text-[13px] font-black">{instagramSharing ? '이미지 만드는 중' : '인스타로 공유하기'}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShareSheet(false)}
+                className="mt-3 w-full rounded-[18px] bg-slate-100 py-3 text-[13px] font-bold text-slate-500 active:scale-[0.98]"
+              >
+                닫기
+              </button>
+            </motion.div>
+          </>
         )}
       </AnimatePresence>
 
