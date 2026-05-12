@@ -1,3 +1,4 @@
+Class <kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.JpaRaidAccessAuthorizer> implements interface <kr.echoturtle.monolithicapp.engagement.application.port.out.RaidAccessAuthorizer> in (JpaRaidAccessAuthorizer.java:0)
 Class <kr.echoturtle.monolithicapp.auth.infrastructure.oauth.GoogleOAuthClient> implements interface <kr.echoturtle.monolithicapp.auth.application.OAuthClient> in (GoogleOAuthClient.java:0)
 Class <kr.echoturtle.monolithicapp.auth.infrastructure.oauth.KakaoOAuthClient> implements interface <kr.echoturtle.monolithicapp.auth.application.OAuthClient> in (KakaoOAuthClient.java:0)
 Class <kr.echoturtle.monolithicapp.notification.infrastructure.ratelimit.NotificationRateLimiter> implements interface <kr.echoturtle.monolithicapp.notification.application.port.RateLimiterPort> in (NotificationRateLimiter.java:0)
