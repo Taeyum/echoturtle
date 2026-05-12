@@ -5,9 +5,11 @@ import math
 import sys
 
 import rclpy
+from geometry_msgs.msg import TransformStamped
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from std_msgs.msg import Int64MultiArray
+from tf2_ros import TransformBroadcaster
 
 
 def normalize_angle(angle):
@@ -17,6 +19,14 @@ def normalize_angle(angle):
 def yaw_to_quaternion(yaw):
     half = yaw * 0.5
     return 0.0, 0.0, math.sin(half), math.cos(half)
+
+
+def as_bool(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return bool(value)
 
 
 class EncoderTicksToWheelOdom(Node):
@@ -33,6 +43,7 @@ class EncoderTicksToWheelOdom(Node):
         self.child_frame_id = self.declare_parameter(
             "child_frame_id", "base_footprint"
         ).value
+        self.publish_tf = as_bool(self.declare_parameter("publish_tf", False).value)
 
         self.ticks_per_revolution = float(
             self.declare_parameter("ticks_per_revolution", 1560.0).value
@@ -119,6 +130,7 @@ class EncoderTicksToWheelOdom(Node):
         self.rejected_samples = 0
 
         self.publisher = self.create_publisher(Odometry, self.output_topic, 10)
+        self.tf_broadcaster = TransformBroadcaster(self) if self.publish_tf else None
         self.subscription = self.create_subscription(
             Int64MultiArray,
             self.input_topic,
@@ -136,7 +148,8 @@ class EncoderTicksToWheelOdom(Node):
             f"right_scale={self.right_distance_scale:.4f}, "
             f"max_tick_delta={self.max_tick_delta}, "
             f"max_v={self.max_linear_velocity_mps:.2f} m/s, "
-            f"max_w={self.max_angular_velocity_radps:.2f} rad/s)"
+            f"max_w={self.max_angular_velocity_radps:.2f} rad/s, "
+            f"publish_tf={self.publish_tf})"
         )
 
     def encoder_callback(self, msg):
@@ -273,6 +286,19 @@ class EncoderTicksToWheelOdom(Node):
         odom.twist.covariance[35] = self.twist_covariance_yaw
 
         self.publisher.publish(odom)
+        if self.tf_broadcaster is not None:
+            transform = TransformStamped()
+            transform.header.stamp = odom.header.stamp
+            transform.header.frame_id = self.frame_id
+            transform.child_frame_id = self.child_frame_id
+            transform.transform.translation.x = self.x
+            transform.transform.translation.y = self.y
+            transform.transform.translation.z = 0.0
+            transform.transform.rotation.x = qx
+            transform.transform.rotation.y = qy
+            transform.transform.rotation.z = qz
+            transform.transform.rotation.w = qw
+            self.tf_broadcaster.sendTransform(transform)
 
 
 def main():

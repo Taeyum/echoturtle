@@ -1,0 +1,5 @@
+/cmd_vel [geometry_msgs/msg/Twist]
+/motor/encoder_ticks [std_msgs/msg/Int64MultiArray]
+/odom [nav_msgs/msg/Odometry]
+/parameter_events [rcl_interfaces/msg/ParameterEvent]
+/rosout [rcl_interfaces/msg/Log]

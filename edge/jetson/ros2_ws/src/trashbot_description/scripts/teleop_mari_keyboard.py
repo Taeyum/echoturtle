@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keyboard teleoperation for Mari through geometry_msgs/Twist."""
+"""Keyboard teleoperation for Mari/Duri through geometry_msgs/Twist."""
 
 import argparse
 import select
@@ -74,7 +74,7 @@ def make_twist(linear_x: float, angular_z: float) -> Twist:
 
 class MariKeyboardTeleop(Node):
     def __init__(self, args):
-        super().__init__("mari_keyboard_teleop")
+        super().__init__(args.node_name)
         self.args = args
         self.publisher = self.create_publisher(Twist, args.cmd_vel_topic, 10)
         self.linear_speed = args.linear_speed
@@ -243,8 +243,9 @@ Smoothing:
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Publish /cmd_vel from keyboard input for Mari Gazebo manual driving."
+        description="Publish /cmd_vel from keyboard input for Mari/Duri manual driving."
     )
+    parser.add_argument("--node-name", default="mari_keyboard_teleop")
     parser.add_argument("--cmd-vel-topic", default="/cmd_vel")
     parser.add_argument("--linear-speed", type=float, default=0.12)
     parser.add_argument("--angular-speed", type=float, default=0.5)

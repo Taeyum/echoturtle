@@ -1,0 +1,81 @@
+# Topic rates
+2026-05-12T16:20:59+09:00
+
+## /imu/data
+average rate: 96.090
+	min: 0.000s max: 0.079s std dev: 0.01652s window: 97
+average rate: 96.962
+	min: 0.000s max: 0.079s std dev: 0.01520s window: 195
+average rate: 97.270
+	min: 0.000s max: 0.079s std dev: 0.01583s window: 293
+average rate: 98.106
+	min: 0.000s max: 0.079s std dev: 0.01530s window: 396
+average rate: 96.414
+	min: 0.000s max: 0.079s std dev: 0.01555s window: 489
+average rate: 97.996
+	min: 0.000s max: 0.079s std dev: 0.01549s window: 596
+average rate: 97.983
+	min: 0.000s max: 0.079s std dev: 0.01547s window: 695
+
+## /imu/mag
+average rate: 94.596
+	min: 0.000s max: 0.053s std dev: 0.01437s window: 99
+average rate: 94.872
+	min: 0.000s max: 0.060s std dev: 0.01476s window: 195
+average rate: 98.031
+	min: 0.000s max: 0.060s std dev: 0.01449s window: 300
+average rate: 97.268
+	min: 0.000s max: 0.062s std dev: 0.01464s window: 395
+average rate: 97.562
+	min: 0.000s max: 0.085s std dev: 0.01448s window: 495
+average rate: 98.449
+	min: 0.000s max: 0.085s std dev: 0.01463s window: 598
+
+## /scan
+average rate: 28.938
+	min: 0.000s max: 0.098s std dev: 0.03141s window: 29
+average rate: 28.763
+	min: 0.000s max: 0.129s std dev: 0.03443s window: 59
+average rate: 28.847
+	min: 0.000s max: 0.129s std dev: 0.03475s window: 90
+average rate: 27.942
+	min: 0.000s max: 0.147s std dev: 0.03577s window: 119
+average rate: 28.044
+	min: 0.000s max: 0.147s std dev: 0.03525s window: 148
+average rate: 27.671
+	min: 0.000s max: 0.147s std dev: 0.03553s window: 174
+
+## /mari/filtered_depth_points
+
+## /camera/camera/color/image_raw
+WARNING: topic [/camera/camera/color/image_raw] does not appear to be published yet
+average rate: 7.401
+	min: 0.058s max: 0.341s std dev: 0.08438s window: 9
+average rate: 7.209
+	min: 0.058s max: 0.341s std dev: 0.07359s window: 16
+average rate: 6.865
+	min: 0.055s max: 0.341s std dev: 0.07679s window: 23
+average rate: 6.766
+	min: 0.055s max: 0.341s std dev: 0.07401s window: 30
+average rate: 6.879
+	min: 0.052s max: 0.341s std dev: 0.07239s window: 38
+
+## /camera/camera/aligned_depth_to_color/image_raw
+average rate: 9.765
+	min: 0.036s max: 0.182s std dev: 0.04096s window: 11
+average rate: 10.645
+	min: 0.036s max: 0.182s std dev: 0.03179s window: 23
+average rate: 10.061
+	min: 0.036s max: 0.182s std dev: 0.03197s window: 32
+average rate: 9.996
+	min: 0.036s max: 0.182s std dev: 0.03185s window: 43
+average rate: 9.962
+	min: 0.036s max: 0.182s std dev: 0.03431s window: 53
+average rate: 10.251
+	min: 0.030s max: 0.182s std dev: 0.03311s window: 65
+failed to initialize wait set: the given context is not valid, either rcl_init() was not called or rcl_shutdown() was called., at ./src/rcl/wait.c:130
+
+## /camera/camera/depth/color/points
+
+## /odom
+WARNING: topic [/odom] does not appear to be published yet
