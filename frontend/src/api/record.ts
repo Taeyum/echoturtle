@@ -155,6 +155,9 @@ export const recordApi = {
   getPhotoBlob: (imageUrl: string) =>
     apiClient.get<Blob>(imageUrl, { responseType: 'blob' }),
 
+  getRaidPhotoBlob: (raidId: string, photoId: string) =>
+    apiClient.get<Blob>(`/chat/raids/${raidId}/photos/${photoId}/binary`, { responseType: 'blob' }),
+
   deleteRaidPhoto: (raidId: string, photoId: string) =>
     apiClient.delete<void>(`/chat/raids/${raidId}/photos/${photoId}`),
 

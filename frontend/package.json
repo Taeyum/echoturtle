@@ -17,11 +17,13 @@
   "dependencies": {
     "@stomp/stompjs": "^7.3.0",
     "@tanstack/react-query": "^5.99.0",
+    "@types/matter-js": "^0.20.2",
     "@types/three": "^0.183.1",
     "axios": "^1.15.0",
     "framer-motion": "^12.38.0",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.8.0",
+    "matter-js": "^0.20.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
