@@ -81,7 +81,7 @@ public class RobotCollectionEventPublisher {
      * 수거 기록 이벤트 Kafka 페이로드.
      *
      * @param collectionId  수거 이벤트 UUID
-     * @param source        수거 출처 (ROBOT_AUTO/CITIZEN_REPORT)
+     * @param source        수거 출처 (ROBOT_AUTO 단일)
      * @param trashType     쓰레기 유형
      * @param count         수거 개수
      * @param collectedAt   수거 발생 시각 (UTC)

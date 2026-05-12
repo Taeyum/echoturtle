@@ -79,10 +79,10 @@ class CollectionEventServiceTest {
         }
 
         @Test
-        @DisplayName("시민 신고 이벤트가 CITIZEN_REPORT source로 저장된다")
-        void 시민_신고_이벤트_정상_저장() {
+        @DisplayName("쓰레기 유형이 GLASS 인 수거 이벤트가 정상 저장된다")
+        void 유리_수거_이벤트_정상_저장() {
             // given
-            final UUID userId = UUID.randomUUID();
+            final UUID robotId = UUID.randomUUID();
             final UUID generatedId = UUID.randomUUID();
             final OffsetDateTime now = OffsetDateTime.now();
 
@@ -92,7 +92,7 @@ class CollectionEventServiceTest {
 
             // when
             final CollectionEvent result = service.recordRobotCollection(
-                    userId, null, TrashType.GLASS, 1, null, now);
+                    robotId, null, TrashType.GLASS, 1, null, now);
 
             // then
             assertThat(result).isNotNull();
@@ -289,16 +289,6 @@ class CollectionEventServiceTest {
                             UUID.randomUUID(), null, TrashType.GLASS, 1, null, null))
                     .isInstanceOf(NullPointerException.class)
                     .hasMessageContaining("collectedAt");
-        }
-
-        @Test
-        @DisplayName("recordRobotCollection 에 userId 가 null 이면 NullPointerException 이 발생한다")
-        void 시민_신고_userId_null_예외() {
-            assertThatThrownBy(() ->
-                    service.recordRobotCollection(
-                            null, null, TrashType.METAL, 1, null, OffsetDateTime.now()))
-                    .isInstanceOf(NullPointerException.class)
-                    .hasMessageContaining("userId");
         }
 
         @Test
