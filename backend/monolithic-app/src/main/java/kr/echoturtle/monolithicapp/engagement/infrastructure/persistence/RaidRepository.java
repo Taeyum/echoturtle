@@ -144,6 +144,16 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
      */
     long countByStatus(RaidStatus status);
 
+    /**
+     * 지정 레이드가 해당 사용자에 의해 생성되었는지 확인한다.
+     *
+     * @param id        레이드 ID
+     * @param creatorId 생성자 ID
+     * @return 생성자가 일치하면 true
+     * @since 2026-05
+     */
+    boolean existsByIdAndCreatorId(UUID id, UUID creatorId);
+
     @Query("""
             select r.id
             from Raid r

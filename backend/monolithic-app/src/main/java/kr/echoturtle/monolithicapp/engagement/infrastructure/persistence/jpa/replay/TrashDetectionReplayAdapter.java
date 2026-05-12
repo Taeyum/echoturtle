@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.jpa.re
 
 import kr.echoturtle.monolithicapp.engagement.application.port.out.RaidTrashDetectionReplayPort;
 import kr.echoturtle.monolithicapp.engagement.application.sse.TrashDetectionStreamPayload;
+import kr.echoturtle.monolithicapp.engagement.application.sse.metrics.SseMetrics;
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa.TrashDetectionJpaEntity;
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa.TrashDetectionJpaRepository;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class TrashDetectionReplayAdapter implements RaidTrashDetectionReplayPort
     private static final String EXCLUDED_STATUS = "LOST";
 
     private final TrashDetectionJpaRepository repository;
+    private final SseMetrics sseMetrics;
 
     /**
      * 지정 레이드에서 {@code lastEventId} 이후 미수신 검출 이벤트를 최대 100건 반환한다.
@@ -53,6 +55,7 @@ public class TrashDetectionReplayAdapter implements RaidTrashDetectionReplayPort
     @Override
     public List<ReplayItem> findAfter(final UUID raidId, final String lastEventId) {
         if (raidId == null || lastEventId == null || lastEventId.isBlank()) {
+            this.sseMetrics.incrementReplayCalls(false);
             return List.of();
         }
         final UUID lastDetectionId;
@@ -60,14 +63,22 @@ public class TrashDetectionReplayAdapter implements RaidTrashDetectionReplayPort
             lastDetectionId = UUID.fromString(lastEventId);
         } catch (final IllegalArgumentException e) {
             log.debug("Last-Event-ID 파싱 실패 — replay 건너뜀 raidId={} lastEventId={}", raidId, lastEventId);
+            this.sseMetrics.incrementReplayCalls(false);
             return List.of();
         }
-        final List<TrashDetectionJpaEntity> rows = this.repository
-                .findTop100ByRaidIdAndIdGreaterThanAndDetectionStatusNotOrderByIdAsc(
-                        raidId, lastDetectionId, EXCLUDED_STATUS);
-        return rows.stream()
-                .map(this::toReplayItem)
-                .toList();
+        try {
+            final List<TrashDetectionJpaEntity> rows = this.repository
+                    .findTop100ByRaidIdAndIdGreaterThanAndDetectionStatusNotOrderByIdAsc(
+                            raidId, lastDetectionId, EXCLUDED_STATUS);
+            final List<ReplayItem> items = rows.stream()
+                    .map(this::toReplayItem)
+                    .toList();
+            this.sseMetrics.incrementReplayCalls(!items.isEmpty());
+            return items;
+        } catch (final RuntimeException e) {
+            this.sseMetrics.incrementReplayCalls(false);
+            throw e;
+        }
     }
 
     private ReplayItem toReplayItem(final TrashDetectionJpaEntity entity) {

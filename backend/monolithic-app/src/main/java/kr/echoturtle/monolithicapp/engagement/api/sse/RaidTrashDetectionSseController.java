@@ -4,6 +4,7 @@ import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.engagement.application.port.in.SubscribeRaidTrashStreamUseCase;
 import kr.echoturtle.monolithicapp.engagement.application.port.out.SseTicketStorePort;
 import kr.echoturtle.monolithicapp.engagement.application.port.out.SseTicketStorePort.TicketPayload;
+import kr.echoturtle.monolithicapp.engagement.application.sse.metrics.SseMetrics;
 import kr.echoturtle.monolithicapp.engagement.error.EngagementErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -35,6 +36,7 @@ public class RaidTrashDetectionSseController {
 
     private final SseTicketStorePort ticketStore;
     private final SubscribeRaidTrashStreamUseCase subscribeUseCase;
+    private final SseMetrics sseMetrics;
 
     /**
      * 레이드 쓰레기 탐지 실시간 스트림에 구독한다.
@@ -60,6 +62,7 @@ public class RaidTrashDetectionSseController {
     ) {
         final TicketPayload payload = this.ticketStore.consume(ticket)
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.INVALID_SSE_TICKET));
+        this.sseMetrics.incrementTicketsConsumed();
 
         if (!raidId.equals(payload.raidId())) {
             throw new BusinessException(EngagementErrorCode.INVALID_SSE_TICKET);

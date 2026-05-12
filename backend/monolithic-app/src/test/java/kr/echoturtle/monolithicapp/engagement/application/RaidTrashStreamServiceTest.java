@@ -19,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -328,6 +329,27 @@ class RaidTrashStreamServiceTest {
             verify(emitter).completeWithError(any(IllegalStateException.class));
             verify(emitterRegistry).deregister(eq(raidId), eq(connectionId));
         }
+
+        @Test
+        @DisplayName("초기 connected comment 전송 중 IllegalStateException 이 발생하면 registry 에서 연결을 정리한다")
+        void sendConnectedComment_illegalStateException_deregistersConnection() throws Throwable {
+            final UUID raidId = UUID.randomUUID();
+            final UUID connectionId = UUID.randomUUID();
+            final SseConnection connection = mock(SseConnection.class);
+            final SseEmitter emitter = mock(SseEmitter.class);
+            final IllegalStateException failure = new IllegalStateException("emitter completed");
+            given(connection.getConnectionId()).willReturn(connectionId);
+            given(connection.getEmitter()).willReturn(emitter);
+            doThrow(failure).when(connection).send(any(SseEmitter.SseEventBuilder.class));
+
+            assertThatThrownBy(() -> invokeSendConnectedComment(raidId, connection))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("failed to initialize SSE connection")
+                    .hasCause(failure);
+
+            verify(emitter).completeWithError(failure);
+            verify(emitterRegistry).deregister(raidId, connectionId);
+        }
     }
 
     // =========================================================================
@@ -351,5 +373,16 @@ class RaidTrashStreamServiceTest {
                 "replayMissedDetections", UUID.class, SseConnection.class, String.class);
         method.setAccessible(true);
         method.invoke(this.service, raidId, connection, lastEventId);
+    }
+
+    private void invokeSendConnectedComment(final UUID raidId, final SseConnection connection) throws Throwable {
+        final Method method = RaidTrashStreamService.class.getDeclaredMethod(
+                "sendConnectedComment", UUID.class, SseConnection.class);
+        method.setAccessible(true);
+        try {
+            method.invoke(this.service, raidId, connection);
+        } catch (final InvocationTargetException e) {
+            throw e.getCause();
+        }
     }
 }

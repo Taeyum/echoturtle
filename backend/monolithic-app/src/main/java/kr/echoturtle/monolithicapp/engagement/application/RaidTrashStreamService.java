@@ -103,13 +103,7 @@ public class RaidTrashStreamService implements SubscribeRaidTrashStreamUseCase {
             log.warn("SSE connection error raidId={} connectionId={} userId={} error={}", raidId, connectionId, userId, ex.getMessage());
         });
 
-        try {
-            connection.send(SseEmitter.event().comment("connected"));
-        } catch (final IOException e) {
-            this.emitterRegistry.deregister(raidId, connectionId);
-            emitter.completeWithError(e);
-            throw new IllegalStateException("failed to initialize SSE connection", e);
-        }
+        this.sendConnectedComment(raidId, connection);
 
         // replay 백필: lastEventId 가 있으면 미수신 구간 이벤트를 순서대로 전송
         if (lastEventId != null && !lastEventId.isBlank()) {
@@ -166,5 +160,21 @@ public class RaidTrashStreamService implements SubscribeRaidTrashStreamUseCase {
                     raidId, connectionId);
         }
         this.emitterRegistry.deregister(raidId, connectionId);
+    }
+
+    private void sendConnectedComment(final UUID raidId, final SseConnection connection) {
+        final UUID connectionId = connection.getConnectionId();
+        try {
+            connection.send(SseEmitter.event().comment("connected"));
+        } catch (final IOException | IllegalStateException e) {
+            this.emitterRegistry.deregister(raidId, connectionId);
+            try {
+                connection.getEmitter().completeWithError(e);
+            } catch (final RuntimeException ignored) {
+                log.trace("SSE initialization cleanup completeWithError ignored raidId={} connectionId={}",
+                        raidId, connectionId);
+            }
+            throw new IllegalStateException("failed to initialize SSE connection", e);
+        }
     }
 }
