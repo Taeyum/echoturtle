@@ -68,6 +68,16 @@ export interface RawHostQrSessionResponse {
   expiresAt?: string | null
 }
 
+export type CitizenRaidExploreSort = 'LATEST' | 'DISTANCE' | 'PARTICIPANTS'
+
+export interface CitizenRaidLocationStats {
+  totalCount: number
+  activeCount: number
+  scheduledCount: number
+  raids: Raid[]
+  hotRaids: Raid[]
+}
+
 function toHostQrSession(raw: RawHostQrSessionResponse): HostQrSession {
   return {
     raidId: raw.raidId,
@@ -90,6 +100,37 @@ export const raidApi = {
   getCitizenRaids: (params?: { status?: string; page?: number; size?: number }): Promise<PagedResponse<Raid>> =>
     apiClient
       .get<PageResponse<RawRaidResponse>>('/raids/citizen', { params })
+      .then((r) => {
+        const page = toPagedResponse(r.data)
+        return { ...page, items: page.items.map(toRaid) }
+      }),
+
+  getCitizenLocationStats: (): Promise<CitizenRaidLocationStats> =>
+    apiClient
+      .get<{
+        totalCount: number
+        activeCount: number
+        scheduledCount: number
+        raids: RawRaidResponse[]
+        hotRaids: RawRaidResponse[]
+      }>('/raids/citizen/location-stats')
+      .then((r) => ({
+        totalCount: r.data.totalCount,
+        activeCount: r.data.activeCount,
+        scheduledCount: r.data.scheduledCount,
+        raids: r.data.raids.map(toRaid),
+        hotRaids: r.data.hotRaids.map(toRaid),
+      })),
+
+  exploreCitizenRaids: (params?: {
+    sort?: CitizenRaidExploreSort
+    lat?: number
+    lng?: number
+    page?: number
+    size?: number
+  }): Promise<PagedResponse<Raid>> =>
+    apiClient
+      .get<PageResponse<RawRaidResponse>>('/raids/citizen/explore', { params })
       .then((r) => {
         const page = toPagedResponse(r.data)
         return { ...page, items: page.items.map(toRaid) }

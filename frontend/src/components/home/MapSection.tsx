@@ -84,6 +84,7 @@ export default function MapSection({ turtles, cleanupLocation }: Props) {
   const overlaysRef = useRef<any[]>([])
   const myOverlayRef = useRef<any>(null)
   const cleanupOverlayRef = useRef<any>(null)
+  const cleanupCenterKeyRef = useRef<string | null>(null)
 
   const [mapReady, setMapReady] = useState(false)
   const [loadError, setLoadError] = useState(false)
@@ -97,7 +98,9 @@ export default function MapSection({ turtles, cleanupLocation }: Props) {
     loadKakaoMapSDK()
       .then(() => {
         if (!containerRef.current || mapRef.current) return
-        const defaultCenter = turtles[0]
+        const defaultCenter = cleanupLocation && cleanupLocation.lat !== 0 && cleanupLocation.lng !== 0
+          ? new window.kakao.maps.LatLng(cleanupLocation.lat, cleanupLocation.lng)
+          : turtles[0]
           ? new window.kakao.maps.LatLng(turtles[0].lat, turtles[0].lng)
           : new window.kakao.maps.LatLng(35.1531, 129.1185)
         mapRef.current = new window.kakao.maps.Map(containerRef.current, {
@@ -136,16 +139,27 @@ export default function MapSection({ turtles, cleanupLocation }: Props) {
       cleanupOverlayRef.current = null
     }
 
-    if (!cleanupLocation || cleanupLocation.lat === 0 || cleanupLocation.lng === 0) return
+    if (!cleanupLocation || cleanupLocation.lat === 0 || cleanupLocation.lng === 0) {
+      cleanupCenterKeyRef.current = null
+      return
+    }
 
+    const latlng = new window.kakao.maps.LatLng(cleanupLocation.lat, cleanupLocation.lng)
     cleanupOverlayRef.current = new window.kakao.maps.CustomOverlay({
-      position: new window.kakao.maps.LatLng(cleanupLocation.lat, cleanupLocation.lng),
+      position: latlng,
       content: CLEANUP_LOCATION_HTML,
       xAnchor: 0.5,
       yAnchor: 1,
     })
     cleanupOverlayRef.current.setMap(mapRef.current)
-  }, [cleanupLocation, mapReady])
+
+    const cleanupCenterKey = `${cleanupLocation.lat}:${cleanupLocation.lng}`
+    if (cleanupCenterKeyRef.current !== cleanupCenterKey) {
+      cleanupCenterKeyRef.current = cleanupCenterKey
+      mapRef.current.setCenter(latlng)
+      mapRef.current.setLevel(4)
+    }
+  }, [cleanupLocation?.lat, cleanupLocation?.lng, mapReady])
 
   const handleMyLocation = useCallback(() => {
     if (!navigator.geolocation || !mapRef.current) return

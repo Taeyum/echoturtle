@@ -3,6 +3,8 @@ package kr.echoturtle.engagement.api;
 import jakarta.validation.Valid;
 import kr.echoturtle.common.security.UserPrincipal;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.api.dto.CitizenRaidLocationStatsResponse;
+import kr.echoturtle.engagement.api.dto.CitizenRaidSort;
 import kr.echoturtle.engagement.api.dto.RaidRequest;
 import kr.echoturtle.engagement.api.dto.RaidResponse;
 import kr.echoturtle.engagement.application.RaidService;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
@@ -87,6 +90,20 @@ public class RaidController {
                 this.raidService.findByType(RaidType.CITIZEN, pageable)
                         .map(RaidResponse.Summary::from);
         return ResponseEntity.ok(page);
+    }
+
+    @GetMapping("/citizen/location-stats")
+    public ResponseEntity<CitizenRaidLocationStatsResponse> getCitizenLocationStats() {
+        return ResponseEntity.ok(this.raidService.findCitizenLocationStats());
+    }
+
+    @GetMapping("/citizen/explore")
+    public ResponseEntity<Page<RaidResponse.Card>> exploreCitizenRaids(
+            @RequestParam(defaultValue = "LATEST") final CitizenRaidSort sort,
+            @RequestParam(required = false) final Double lat,
+            @RequestParam(required = false) final Double lng,
+            @PageableDefault(size = 20) final Pageable pageable) {
+        return ResponseEntity.ok(this.raidService.exploreCitizenRaids(sort, lat, lng, pageable));
     }
 
     /**

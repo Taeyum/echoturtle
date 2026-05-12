@@ -49,6 +49,18 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
      */
     Page<Raid> findByRaidTypeAndStatus(RaidType raidType, RaidStatus status, Pageable pageable);
 
+    @Query("""
+            SELECT r
+            FROM Raid r
+            WHERE r.raidType = :raidType
+              AND r.status IN :statuses
+              AND (r.endAt IS NULL OR r.endAt > :now)
+            """)
+    List<Raid> findVisibleByRaidTypeAndStatusIn(
+            @Param("raidType") RaidType raidType,
+            @Param("statuses") List<RaidStatus> statuses,
+            @Param("now") OffsetDateTime now);
+
     /**
      * 상태로 조회하여 시작 일시 내림차순으로 반환한다.
      *

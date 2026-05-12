@@ -1,7 +1,10 @@
 server:
   service:
     type: ClusterIP
-  insecure: true
+  # chart 9.5.11에서 spec.server.insecure는 effective 안 함 → configs.params로 대체 (#281)
+  # Phase 6 S1' 작업 시 ArgoCD HTTPS 무한 redirect 루프(ERR_TOO_MANY_REDIRECTS) 발견 →
+  # nginx+Traefik이 이미 TLS 종단하므로 ArgoCD 자체 HTTPS 강제 비활성 필요
+  insecure: true   # legacy (chart 9.5.11 미지원이지만 호환성으로 보존)
   resources:
     requests:
       memory: "256Mi"
@@ -9,6 +12,11 @@ server:
       memory: "512Mi"
   nodeSelector:
     role: app
+
+# argocd-cmd-params-cm configmap을 통해 server flags 주입 (chart 9.5.11 표준 방식)
+configs:
+  params:
+    server.insecure: "true"
 
 controller:
   # application-controller가 monitoring App(118 리소스) + 11개 App 트리 처리 시 working set
