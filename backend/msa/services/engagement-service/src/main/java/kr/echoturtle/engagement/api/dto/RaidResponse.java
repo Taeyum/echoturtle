@@ -121,4 +121,50 @@ public final class RaidResponse {
             );
         }
     }
+
+    public record Card(
+            UUID raidId,
+            RaidType type,
+            RaidStatus status,
+            String title,
+            String description,
+            String locationName,
+            Double locationLat,
+            Double locationLng,
+            Integer capacity,
+            Integer currentParticipants,
+            OffsetDateTime scheduledAt,
+            OffsetDateTime startAt,
+            OffsetDateTime endAt,
+            OffsetDateTime cancelledAt,
+            UUID creatorId,
+            String creatorNickname,
+            boolean expired
+    ) {
+        public static Card from(
+                final Raid raid,
+                final int currentParticipants,
+                final String creatorNickname,
+                final OffsetDateTime now) {
+            return new Card(
+                    raid.getId(),
+                    raid.getRaidType(),
+                    raid.getStatus(),
+                    raid.getTitle(),
+                    raid.getDescription(),
+                    raid.getLocationName(),
+                    raid.getLocationLat(),
+                    raid.getLocationLng(),
+                    raid.getCapacity(),
+                    currentParticipants,
+                    raid.getScheduledAt(),
+                    raid.getStartAt(),
+                    raid.getEndAt(),
+                    raid.getCancelledAt(),
+                    raid.getCreatorId(),
+                    creatorNickname,
+                    raid.isExpiredAt(now)
+            );
+        }
+    }
 }

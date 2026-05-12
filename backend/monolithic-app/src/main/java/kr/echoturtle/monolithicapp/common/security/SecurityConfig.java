@@ -104,6 +104,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/raids/official",
                                 "/api/v1/raids/citizen",
+                                "/api/v1/raids/citizen/location-stats",
+                                "/api/v1/raids/citizen/explore",
                                 "/api/v1/raids/home/active",
                                 "/api/v1/raids/home/idle",
                                 "/api/v1/home/active",

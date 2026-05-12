@@ -32,8 +32,8 @@ function loadSDK(libraries: string): Promise<void> {
 
 export function loadKakaoBasicMap(): Promise<void> {
   if (_basicPromise) return _basicPromise
-  if (window.kakao?.maps?.Map) return (_basicPromise = Promise.resolve())
-  _basicPromise = loadSDK('').catch((err) => {
+  if (window.kakao?.maps?.Map && window.kakao?.maps?.services) return (_basicPromise = Promise.resolve())
+  _basicPromise = loadSDK('services').catch((err) => {
     _basicPromise = null
     console.error('[KakaoMap] basic SDK load failed:', err)
     throw err

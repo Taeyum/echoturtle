@@ -13,6 +13,7 @@ import RecordListPage       from '@/pages/record/RecordListPage'
 import RecordDetailPage     from '@/pages/record/RecordDetailPage'
 import UserRecordDetailPage from '@/pages/record/UserRecordDetailPage'
 import RaidPage             from '@/pages/raid/RaidPage'
+import RaidExplorePage      from '@/pages/raid/RaidExplorePage'
 import RaidDetailPage       from '@/pages/raid/RaidDetailPage'
 import RaidCreatePage       from '@/pages/raid/RaidCreatePage'
 import MyTurtlePage         from '@/pages/turtle/MyTurtlePage'
@@ -136,6 +137,7 @@ function Layout() {
           <Route path={ROUTES.RECORD_DETAIL} element={<RecordDetailPage />} />
           <Route path={ROUTES.USER_RECORD}   element={<UserRecordDetailPage />} />
           <Route path={ROUTES.RAID}          element={<RaidPage />} />
+          <Route path={ROUTES.RAID_EXPLORE}  element={<RaidExplorePage />} />
           <Route path={ROUTES.RAID_DETAIL}   element={<RaidDetailPage />} />
           <Route path={ROUTES.SHARE}         element={<QrSharePage />} />
           <Route path={ROUTES.LOGIN}         element={<LoginPage />} />
