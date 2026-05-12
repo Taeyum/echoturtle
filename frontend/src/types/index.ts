@@ -208,7 +208,7 @@ export interface OfficialRecordDetail {
     name: string
     lat: number
     lng: number
-  }
+  } | null
   scheduledAt: string
   startAt: string | null
   endAt: string | null
@@ -238,8 +238,8 @@ export interface RecordTrashPhotoCursorResponse {
   trashType: TrashReportType
   photos: Array<{
     photoId: string
-    imageUrl: string
-    thumbnailUrl: string | null
+    objectKey: string
+    contentType: string
     visibility: 'PUBLIC' | 'RAID_ONLY'
     uploadedAt: string
   }>
