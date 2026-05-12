@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -32,4 +33,23 @@ public interface TrashDetectionJpaRepository extends JpaRepository<TrashDetectio
             ORDER BY cnt DESC
             """, nativeQuery = true)
     List<Object[]> aggregateByRaidClassId(@Param("raidId") UUID raidId);
+
+    /**
+     * SSE relay 대상 쓰레기 검출 row 를 조회한다.
+     *
+     * <p>{@code raid_id IS NULL} 은 진행 중인 레이드에 연결되지 않은 검출이므로 제외한다.
+     * {@code LOST} 상태는 수거 대상 검출 이벤트가 아니므로 제외한다.</p>
+     *
+     * @param detectionId 쓰레기 검출 ID
+     * @return relay 대상 row
+     * @since 2026-05
+     */
+    @Query("""
+            SELECT td
+            FROM TrashDetectionJpaEntity td
+            WHERE td.id = :detectionId
+              AND td.raidId IS NOT NULL
+              AND td.detectionStatus <> 'LOST'
+            """)
+    Optional<TrashDetectionJpaEntity> findStreamPayloadCandidateById(@Param("detectionId") UUID detectionId);
 }

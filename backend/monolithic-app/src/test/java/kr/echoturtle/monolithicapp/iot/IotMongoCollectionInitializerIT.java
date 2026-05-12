@@ -3,11 +3,12 @@ package kr.echoturtle.monolithicapp.iot;
 import com.mongodb.client.MongoDatabase;
 import kr.echoturtle.monolithicapp.iot._support.IotMongoTimeSeriesInitializer;
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.mongo.IotMongoCollectionInitializer;
-import lombok.extern.slf4j.Slf4j;
 import org.bson.Document;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -39,12 +40,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *
  * @since 2026-05
  */
-@Slf4j
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
 @ActiveProfiles("test")
 @DisplayName("IoT MongoDB Collection Initializer 통합 테스트")
 class IotMongoCollectionInitializerIT {
+
+    private static final Logger log = LoggerFactory.getLogger(IotMongoCollectionInitializerIT.class);
 
     @Container
     static final PostgreSQLContainer<?> postgres =
