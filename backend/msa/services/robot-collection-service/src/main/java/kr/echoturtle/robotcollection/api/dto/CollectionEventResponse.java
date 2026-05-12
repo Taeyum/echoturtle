@@ -15,8 +15,7 @@ import java.util.UUID;
  *
  * @param id          수거 이벤트 UUID
  * @param raidId      연관 레이드 ID. 레이드 외 수거 시 null
- * @param robotId     수거 로봇 디바이스 ID. CITIZEN_REPORT 시 null
- * @param userId      신고 시민 사용자 ID. ROBOT_AUTO 시 null
+ * @param robotId     수거 로봇 디바이스 ID. IoT 로봇 자동 수거 시 반드시 존재
  * @param source      수거 출처
  * @param trashType   수거된 쓰레기 유형
  * @param count       수거 개수
@@ -28,7 +27,6 @@ public record CollectionEventResponse(
         UUID id,
         UUID raidId,
         UUID robotId,
-        UUID userId,
         CollectionSource source,
         TrashType trashType,
         Integer count,
@@ -47,7 +45,6 @@ public record CollectionEventResponse(
                 event.getId(),
                 event.getRaidId(),
                 event.getRobotId(),
-                event.getUserId(),
                 event.getSource(),
                 event.getTrashType(),
                 event.getCount(),

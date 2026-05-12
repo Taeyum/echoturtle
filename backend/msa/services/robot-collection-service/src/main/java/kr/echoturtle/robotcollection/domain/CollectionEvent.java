@@ -21,7 +21,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 수거 이벤트 Aggregate 루트 — 로봇 자동 수거 또는 시민 신고 수거가 발생할 때마다 생성된다.
+ * 수거 이벤트 Aggregate 루트 — IoT 로봇 자동 수거가 발생할 때마다 생성된다.
  *
  * <p>V001 schema {@code robot_collection.collection_events} 테이블에 매핑된다.
  * PK(UUID)는 {@code UuidV7Generator}로 application-side에서 발급 후 빌더에 전달해야 한다.</p>
@@ -29,13 +29,12 @@ import java.util.UUID;
  * <p>불변식:
  * <ul>
  *   <li>{@code source = ROBOT_AUTO} 이면 {@code robotId} 가 반드시 존재한다.</li>
- *   <li>{@code source = CITIZEN_REPORT} 이면 {@code userId} 가 반드시 존재한다.</li>
  *   <li>{@code count} 는 1 이상이어야 한다.</li>
  * </ul>
  * </p>
  *
- * <p>다른 서비스의 Aggregate({@code raid}, {@code robot_device}, {@code user})는
- * opaque UUID reference({@code raidId}, {@code robotId}, {@code userId})로만 참조한다.
+ * <p>다른 서비스의 Aggregate({@code raid}, {@code robot_device})는
+ * opaque UUID reference({@code raidId}, {@code robotId})로만 참조한다.
  * cross-domain {@code @ManyToOne}/@OneToMany/cascade 는 금지한다.</p>
  *
  * @since 2026-05-12
@@ -66,20 +65,12 @@ public class CollectionEvent extends BaseEntity {
     private UUID raidId;
 
     /**
-     * 수거를 수행한 로봇 디바이스 ID. {@code CITIZEN_REPORT} 시 {@code null} 허용.
+     * 수거를 수행한 로봇 디바이스 ID. 로봇 자동 수거 이벤트 발생 시 반드시 존재한다.
      * robot-device-service 소유 — opaque UUID reference.
      */
     @JdbcTypeCode(SqlTypes.UUID)
     @Column(name = "robot_id", columnDefinition = "uuid")
     private UUID robotId;
-
-    /**
-     * 신고한 시민 사용자 ID. {@code ROBOT_AUTO} 시 {@code null} 허용.
-     * user-service 소유 — opaque UUID reference.
-     */
-    @JdbcTypeCode(SqlTypes.UUID)
-    @Column(name = "user_id", columnDefinition = "uuid")
-    private UUID userId;
 
     /**
      * 수거 출처. NOT NULL.
@@ -128,8 +119,7 @@ public class CollectionEvent extends BaseEntity {
      *
      * @param id          이벤트 UUID. null 이면 {@link NullPointerException}
      * @param raidId      레이드 ID. 레이드 외 수거 시 null 허용
-     * @param robotId     로봇 디바이스 ID. CITIZEN_REPORT 시 null 허용
-     * @param userId      시민 사용자 ID. ROBOT_AUTO 시 null 허용
+     * @param robotId     로봇 디바이스 ID. IoT 로봇 자동 수거 이벤트 시 반드시 존재
      * @param source      수거 출처
      * @param trashType   쓰레기 유형
      * @param count       수거 개수. null 이면 1
@@ -143,7 +133,6 @@ public class CollectionEvent extends BaseEntity {
             final UUID id,
             final UUID raidId,
             final UUID robotId,
-            final UUID userId,
             final CollectionSource source,
             final TrashType trashType,
             final Integer count,
@@ -153,7 +142,6 @@ public class CollectionEvent extends BaseEntity {
         this.id = Objects.requireNonNull(id, "CollectionEvent.id는 UuidV7Generator로 반드시 발급해야 합니다.");
         this.raidId = raidId;
         this.robotId = robotId;
-        this.userId = userId;
         this.source = Objects.requireNonNull(source, "source는 null일 수 없습니다.");
         this.trashType = Objects.requireNonNull(trashType, "trashType은 null일 수 없습니다.");
         this.count = count != null ? count : 1;
@@ -166,15 +154,12 @@ public class CollectionEvent extends BaseEntity {
     /**
      * 도메인 불변식을 검증한다.
      *
-     * @throws IllegalArgumentException source-actor 일관성 위반 시, 또는 count 가 1 미만 시
+     * @throws IllegalArgumentException robotId 부재 시, 또는 count 가 1 미만 시
      * @since 2026-05-12
      */
     private void validate() {
-        if (this.source == CollectionSource.ROBOT_AUTO && this.robotId == null) {
-            throw new IllegalArgumentException("ROBOT_AUTO 수거는 robotId가 반드시 필요합니다.");
-        }
-        if (this.source == CollectionSource.CITIZEN_REPORT && this.userId == null) {
-            throw new IllegalArgumentException("CITIZEN_REPORT 수거는 userId가 반드시 필요합니다.");
+        if (this.robotId == null) {
+            throw new IllegalArgumentException("robotId는 null일 수 없습니다.");
         }
         if (this.count < 1) {
             throw new IllegalArgumentException("count는 1 이상이어야 합니다. 실제값: " + this.count);

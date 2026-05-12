@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * robot-collection-service 통합 테스트.
  *
- * <p>Testcontainers PostgreSQL 로 실제 Flyway V001~V004 마이그레이션을 검증하고,
+ * <p>Testcontainers PostgreSQL 로 실제 Flyway V001~V005 마이그레이션을 검증하고,
  * Repository → Service → Controller end-to-end 흐름을 테스트한다.</p>
  *
  * <p>Kafka 의존성이 있는 OutboxPublisher 는 테스트 프로파일에서 비활성화되므로
@@ -108,7 +108,7 @@ class CollectionEventIntegrationTest {
         }
 
         @Test
-        @DisplayName("Flyway V001~V004 적용 후 collection_events 테이블이 조회된다")
+        @DisplayName("Flyway V001~V005 적용 후 collection_events 테이블이 조회된다")
         void collection_events_테이블_조회() {
             final long count = collectionEventRepository.count();
             assertThat(count).isGreaterThanOrEqualTo(0);
@@ -258,8 +258,7 @@ class CollectionEventIntegrationTest {
         @Test
         @DisplayName("ROBOT_AUTO source 인데 robotId 가 null 이면 IllegalArgumentException 이 발생한다")
         void robot_auto_robotId_null_예외() {
-            // CITIZEN_REPORT 에 userId=null 을 전달하면 불변식 위반
-            // → Service 레이어에서 NullPointerException 이 선행 발생
+            // robotId=null 을 전달하면 Service 레이어에서 NullPointerException 이 선행 발생
             assertThatThrownBy(() ->
                     collectionEventService.recordRobotCollection(
                             null, null, TrashType.PLASTIC, 1, null, OffsetDateTime.now()))
