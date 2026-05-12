@@ -11,6 +11,8 @@ import kr.echoturtle.monolithicapp.engagement.domain.RaidStatus;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.dto.CreateRaidRequest;
 import kr.echoturtle.monolithicapp.engagement.dto.CitizenRecordDetailResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.CitizenRaidLocationStatsResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.CitizenRaidSort;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionMetaResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
@@ -29,12 +31,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.Comparator;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -196,6 +200,54 @@ public class RaidLifecycleService {
         final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         final Map<UUID, Long> counts = this.batchCount(page);
         final Map<UUID, String> nicknames = this.resolveNicknames(page);
+        return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId()), now));
+    }
+
+    public CitizenRaidLocationStatsResponse findCitizenLocationStats() {
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        final List<Raid> raids = this.findVisibleCitizenRaids(now);
+        final Map<UUID, Long> counts = this.batchCount(raids);
+        final Map<UUID, String> nicknames = this.resolveNicknames(raids);
+        final List<RaidResponse> responses = raids.stream()
+                .map(r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId()), now))
+                .toList();
+        final List<RaidResponse> hotRaids = responses.stream()
+                .sorted(Comparator.comparing(RaidResponse::currentParticipants).reversed()
+                        .thenComparing(RaidResponse::scheduledAt))
+                .limit(2)
+                .toList();
+        final int activeCount = (int) responses.stream().filter(r -> r.status() == RaidStatus.ACTIVE).count();
+        final int scheduledCount = (int) responses.stream().filter(r -> r.status() == RaidStatus.SCHEDULED).count();
+        return new CitizenRaidLocationStatsResponse(responses.size(), activeCount, scheduledCount, responses, hotRaids);
+    }
+
+    public PageResponse<RaidResponse> exploreCitizenRaids(
+            final CitizenRaidSort sort,
+            final Double lat,
+            final Double lng,
+            final Pageable pageable) {
+        Objects.requireNonNull(pageable, "pageable must not be null");
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        final List<Raid> raids = this.findVisibleCitizenRaids(now);
+        final Map<UUID, Long> counts = this.batchCount(raids);
+        final Map<UUID, String> nicknames = this.resolveNicknames(raids);
+        final CitizenRaidSort resolvedSort = sort != null ? sort : CitizenRaidSort.LATEST;
+        final Comparator<Raid> comparator = switch (resolvedSort) {
+            case PARTICIPANTS -> Comparator
+                    .<Raid, Long>comparing(r -> counts.getOrDefault(r.getId(), 0L))
+                    .reversed()
+                    .thenComparing(Raid::getScheduledAt);
+            case DISTANCE -> lat != null && lng != null
+                    ? Comparator
+                            .comparingDouble((Raid r) -> this.distanceKm(lat, lng, r.getLocationLat(), r.getLocationLng()))
+                            .thenComparing(Raid::getScheduledAt)
+                    : Comparator.comparing(Raid::getScheduledAt).reversed();
+            case LATEST -> Comparator.comparing(Raid::getScheduledAt).reversed();
+        };
+        final List<Raid> sorted = raids.stream().sorted(comparator).toList();
+        final int start = Math.min((int) pageable.getOffset(), sorted.size());
+        final int end = Math.min(start + pageable.getPageSize(), sorted.size());
+        final Page<Raid> page = new PageImpl<>(sorted.subList(start, end), pageable, sorted.size());
         return PageResponse.of(page, r -> RaidResponse.from(r, counts.getOrDefault(r.getId(), 0L).intValue(), nicknames.get(r.getCreatorId()), now));
     }
 
@@ -496,6 +548,21 @@ public class RaidLifecycleService {
         return result;
     }
 
+    private Map<UUID, Long> batchCount(final List<Raid> raids) {
+        if (raids.isEmpty()) {
+            return Map.of();
+        }
+        final List<UUID> raidIds = raids.stream()
+                .map(Raid::getId)
+                .toList();
+        final List<Object[]> rows = this.participationRepository.countGroupByRaidId(raidIds, ACTIVE_STATUSES);
+        final Map<UUID, Long> result = new HashMap<>(rows.size());
+        for (final Object[] row : rows) {
+            result.put((UUID) row[0], ((Number) row[1]).longValue());
+        }
+        return result;
+    }
+
     /**
      * 단건 레이드의 현재 활성 참여자 수를 조회한다.
      *
@@ -586,5 +653,36 @@ public class RaidLifecycleService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         return this.userNicknameLookupPort.findNicknamesByUserIds(creatorIds);
+    }
+
+    private Map<UUID, String> resolveNicknames(final List<Raid> raids) {
+        if (raids.isEmpty()) return Map.of();
+        final Collection<UUID> creatorIds = raids.stream()
+                .map(Raid::getCreatorId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return this.userNicknameLookupPort.findNicknamesByUserIds(creatorIds);
+    }
+
+    private List<Raid> findVisibleCitizenRaids(final OffsetDateTime now) {
+        return this.raidRepository.findVisibleByRaidTypeAndStatusIn(
+                RaidType.CITIZEN,
+                List.of(RaidStatus.ACTIVE, RaidStatus.SCHEDULED),
+                now
+        );
+    }
+
+    private double distanceKm(final double lat, final double lng, final Double targetLat, final Double targetLng) {
+        if (targetLat == null || targetLng == null || targetLat == 0 || targetLng == 0) {
+            return Double.POSITIVE_INFINITY;
+        }
+        final double earthRadiusKm = 6371.0;
+        final double dLat = Math.toRadians(targetLat - lat);
+        final double dLng = Math.toRadians(targetLng - lng);
+        final double lat1 = Math.toRadians(lat);
+        final double lat2 = Math.toRadians(targetLat);
+        final double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 }

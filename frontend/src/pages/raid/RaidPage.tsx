@@ -11,6 +11,7 @@ import BottomSheet from '@/components/common/BottomSheet'
 import LoginPromptSheet from '@/components/common/LoginPromptSheet'
 import QrScannerSheet from '@/components/modals/QrScannerSheet'
 import QrCertModal from '@/components/modals/QrCertModal'
+import PloggingLocationMap from '@/components/record/PloggingLocationMap'
 import type { PagedResponse, Raid, RaidType, VerifyResponse } from '@/types'
 import type { ParticipationHistoryItem } from '@/types/participation'
 import { getCalendarDayDiff, isTodayDate } from '@/utils/format'
@@ -419,9 +420,9 @@ export default function RaidPage() {
     queryKey: ['raids', 'all'],
     queryFn: () => raidApi.getOfficialRaids({ page: 0, size: 50 }),
   })
-  const { data: userData } = useQuery<PagedResponse<Raid>>({
-    queryKey: ['user-raids', 'all'],
-    queryFn: () => raidApi.getCitizenRaids({ page: 0, size: 50 }),
+  const { data: userLocationStats } = useQuery({
+    queryKey: ['user-raids', 'location-stats'],
+    queryFn: () => raidApi.getCitizenLocationStats(),
   })
   const { data: myData } = useQuery({
     queryKey: ['me', 'raids'],
@@ -435,7 +436,7 @@ export default function RaidPage() {
   })
 
   const officialRaids = officialData?.items ?? []
-  const userRaids = userData?.items ?? []
+  const userRaids = userLocationStats?.raids ?? []
   const raidLookup = new Map<string, Raid>([...officialRaids, ...userRaids].map((raid) => [raid.raidId, raid]))
   const myParticipations = myData?.items ?? []
   const appliedRaidIds = new Set(
@@ -494,6 +495,10 @@ export default function RaidPage() {
   const activeUser = visibleUserRaids.filter((r) => r.status === 'ACTIVE')
   const delayedUser = visibleUserRaids.filter((r) => r.status === 'SCHEDULED' && isRaidDelayed(r, now))
   const scheduledUser = visibleUserRaids.filter((r) => r.status === 'SCHEDULED' && !isRaidDelayed(r, now))
+  const mappableUserRaids = [...activeUser, ...delayedUser, ...scheduledUser]
+  const hotUserRaids = (userLocationStats?.hotRaids ?? [...mappableUserRaids])
+    .sort((a, b) => b.participantCount - a.participantCount || Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))
+    .slice(0, 2)
 
   return (
     <div
@@ -703,67 +708,43 @@ export default function RaidPage() {
                 </motion.button>
               </div>
 
+              <PloggingLocationMap
+                raids={mappableUserRaids}
+                onOpenRaid={(raid) => navigate(buildRoute.raidDetail(raid.raidId))}
+              />
+
               <div className="space-y-3 px-4 py-4">
-                {activeUser.length > 0 && (
-                  <>
-                    <h3 className="px-1 text-[13px] font-extrabold text-slate-900">진행 중</h3>
-                    {activeUser.map((raid, i) => (
-                      <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
-                        <RaidCard
-                          raid={raid}
-                          type="CITIZEN"
-                          isHost={raid.hostUserId === currentUserId}
-                          isApplied={appliedRaidIds.has(raid.raidId)}
-                          onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
-                          onApply={() => handleApply(raid.raidId, 'CITIZEN')}
-                          onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
-                        />
-                      </motion.div>
-                    ))}
-                  </>
-                )}
+                <div className="flex items-center justify-between px-1">
+                  <h3 className="text-[13px] font-extrabold text-slate-900">인기 에코 플로깅</h3>
+                  <span className="text-[11px] font-bold text-slate-400">{mappableUserRaids.length}건</span>
+                </div>
 
-                {delayedUser.length > 0 && (
-                  <>
-                    <h3 className="mt-2 px-1 text-[13px] font-extrabold text-amber-700">지연됨</h3>
-                    {delayedUser.map((raid, i) => (
-                      <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={activeUser.length + i}>
-                        <RaidCard
-                          raid={raid}
-                          type="CITIZEN"
-                          isHost={raid.hostUserId === currentUserId}
-                          isApplied={appliedRaidIds.has(raid.raidId)}
-                          onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
-                          onApply={() => handleApply(raid.raidId, 'CITIZEN')}
-                          onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
-                        />
-                      </motion.div>
-                    ))}
-                  </>
-                )}
-
-                {scheduledUser.length > 0 && (
-                  <>
-                    <h3 className="mt-2 px-1 text-[13px] font-extrabold text-slate-900">예정된 에코 플로깅</h3>
-                    {scheduledUser.map((raid, i) => (
-                      <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
-                        <RaidCard
-                          raid={raid}
-                          type="CITIZEN"
-                          isHost={raid.hostUserId === currentUserId}
-                          isApplied={appliedRaidIds.has(raid.raidId)}
-                          onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
-                          onApply={() => handleApply(raid.raidId, 'CITIZEN')}
-                          onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
-                        />
-                      </motion.div>
-                    ))}
-                  </>
-                )}
-
-                {activeUser.length === 0 && delayedUser.length === 0 && scheduledUser.length === 0 && (
+                {hotUserRaids.length > 0 ? (
+                  hotUserRaids.map((raid, i) => (
+                    <motion.div key={raid.raidId} variants={fadeIn} initial="hidden" animate="visible" custom={i}>
+                      <RaidCard
+                        raid={raid}
+                        type="CITIZEN"
+                        isHost={raid.hostUserId === currentUserId}
+                        isApplied={appliedRaidIds.has(raid.raidId)}
+                        onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onApply={() => handleApply(raid.raidId, 'CITIZEN')}
+                        onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                      />
+                    </motion.div>
+                  ))
+                ) : (
                   <EmptyState imageSrc="/not_scheduled.png" />
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => navigate(ROUTES.RAID_EXPLORE)}
+                  className="w-full rounded-[20px] border border-white/55 bg-white/70 py-3 text-[13px] font-extrabold text-emerald-700 shadow-[0_12px_26px_rgba(15,23,42,0.06)] backdrop-blur-xl"
+                >
+                  플로깅 전체 보기 -&gt;
+                </button>
+
               </div>
             </motion.div>
           )}

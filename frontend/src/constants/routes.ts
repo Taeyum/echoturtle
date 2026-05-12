@@ -5,6 +5,7 @@ export const ROUTES = {
   RECORD_DETAIL:     '/record/:id',
   USER_RECORD:       '/record/user/:id',
   RAID:              '/raid',
+  RAID_EXPLORE:      '/raid/explore',
   RAID_DETAIL:       '/raid/:id',
   RAID_CREATE:       '/raid/create',
   RAID_EDIT:         '/raid/:id/edit',
