@@ -14,6 +14,11 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * <p>JPA Auditing({@code @EnableJpaAuditing})은 {@code JpaConfig}에서
  * 활성화한다 — {@code @DataJpaTest} 슬라이스 테스트와의 빈 충돌 방지를 위해 분리한다.</p>
  *
+ * <p>{@code @EntityScan} / {@code @EnableJpaRepositories} 는 {@code JpaScanConfig} 에서
+ * engagement 도메인·persistence 패키지로 한정 선언한다. {@code @WebMvcTest} 슬라이스 테스트는
+ * {@code TypeExcludeFilter} 로 {@code JpaScanConfig} 를 제외하여 JPA 스캔 설정이 비활성화되므로
+ * 슬라이스 컨텍스트 로드가 안전하다.</p>
+ *
  * <p>{@code @EnableScheduling} — {@link kr.echoturtle.common.event.PollingOutboxRelay}
  * Outbox 폴링 스케줄러 활성화.</p>
  *

@@ -1,0 +1,9 @@
+/duri/duri_planar_move
+/duri/duri_robot_state_publisher
+/duri_imu_sensor
+/duri_rgbd_camera_controller
+/gazebo
+/mari_imu_sensor
+/mari_planar_move
+/mari_rgbd_camera_controller
+/mari_robot_state_publisher

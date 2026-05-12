@@ -20,8 +20,9 @@ spring:
       # notif       | user-service (내부 통합)     | /api/v1/notifications/**
       # rdev        | robot-device-service        | /api/v1/robot-devices/**
       # eng         | engagement-service          | /api/v1/raids/**, /api/v1/raid-records/**
-      #             |                             | /api/v1/participation/**, /api/v1/rewards/**
-      #             |                             | /api/v1/qr/**, /api/v1/turtle/**, /api/v1/badges/**
+      #             |                             | /api/v1/participations/**, /api/v1/participation/**
+      #             |                             | /api/v1/rewards/**, /api/v1/qr/**
+      #             |                             | /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/badges/**
       # rcoll       | robot-collection-service    | /api/v1/heatmap/**, /api/v1/collections/**
       #             |                             | /api/v1/trash-summary/**
       # chat        | chat-media-service          | /api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
@@ -52,7 +53,7 @@ spring:
         - id: eng
           uri: lb://engagement-service
           predicates:
-            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/badges/**
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/badges/**
 
         - id: rcoll
           uri: lb://robot-collection-service
@@ -169,7 +170,7 @@ spring:
         - id: eng
           uri: http://engagement-service:8080
           predicates:
-            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/badges/**
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/badges/**
 
         - id: rcoll
           uri: http://robot-collection-service:8080

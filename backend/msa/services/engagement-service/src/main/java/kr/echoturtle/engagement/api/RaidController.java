@@ -1,0 +1,253 @@
+package kr.echoturtle.engagement.api;
+
+import jakarta.validation.Valid;
+import kr.echoturtle.common.security.UserPrincipal;
+import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.api.dto.RaidRequest;
+import kr.echoturtle.engagement.api.dto.RaidResponse;
+import kr.echoturtle.engagement.application.RaidService;
+import kr.echoturtle.engagement.domain.Raid;
+import kr.echoturtle.engagement.domain.RaidType;
+import kr.echoturtle.engagement.error.EngagementErrorCode;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.net.URI;
+import java.util.UUID;
+
+/**
+ * 레이드 CRUD 및 상태 전이 엔드포인트를 제공한다.
+ *
+ * <p>시민 레이드 — 인증된 모든 사용자가 생성 가능.
+ * 공식 레이드 — ADMIN/SUPER_ADMIN 역할만 생성 가능.</p>
+ *
+ * @since 2026-05-11
+ */
+@RestController
+@RequestMapping("/api/v1/raids")
+@RequiredArgsConstructor
+public class RaidController {
+
+    private final RaidService raidService;
+
+    /**
+     * 레이드 단건을 조회한다.
+     *
+     * @param raidId 레이드 ID
+     * @return 레이드 상세 응답
+     * @throws BusinessException 레이드 미존재 시 (ENG_001)
+     * @since 2026-05-11
+     */
+    @GetMapping("/{raidId}")
+    public ResponseEntity<RaidResponse.Detail> getRaid(@PathVariable final UUID raidId) {
+        final Raid raid = this.raidService.findById(raidId);
+        return ResponseEntity.ok(RaidResponse.Detail.from(raid));
+    }
+
+    /**
+     * 공식 레이드 목록을 페이지 조회한다.
+     *
+     * @param pageable 페이지 설정
+     * @return 공식 레이드 목록 페이지
+     * @since 2026-05-11
+     */
+    @GetMapping("/official")
+    public ResponseEntity<Page<RaidResponse.Summary>> listOfficialRaids(
+            @PageableDefault(size = 20) final Pageable pageable) {
+        final Page<RaidResponse.Summary> page =
+                this.raidService.findByType(RaidType.OFFICIAL, pageable)
+                        .map(RaidResponse.Summary::from);
+        return ResponseEntity.ok(page);
+    }
+
+    /**
+     * 시민 레이드 목록을 페이지 조회한다.
+     *
+     * @param pageable 페이지 설정
+     * @return 시민 레이드 목록 페이지
+     * @since 2026-05-11
+     */
+    @GetMapping("/citizen")
+    public ResponseEntity<Page<RaidResponse.Summary>> listCitizenRaids(
+            @PageableDefault(size = 20) final Pageable pageable) {
+        final Page<RaidResponse.Summary> page =
+                this.raidService.findByType(RaidType.CITIZEN, pageable)
+                        .map(RaidResponse.Summary::from);
+        return ResponseEntity.ok(page);
+    }
+
+    /**
+     * 내가 생성한 시민 레이드 목록을 조회한다.
+     *
+     * @param principal 인증된 사용자 principal
+     * @param pageable  페이지 설정
+     * @return 내 시민 레이드 목록 페이지
+     * @since 2026-05-11
+     */
+    @GetMapping("/my")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<Page<RaidResponse.Summary>> listMyRaids(
+            @AuthenticationPrincipal final UserPrincipal principal,
+            @PageableDefault(size = 20) final Pageable pageable) {
+        final Page<RaidResponse.Summary> page =
+                this.raidService.findMyRaids(principal.userId(), pageable)
+                        .map(RaidResponse.Summary::from);
+        return ResponseEntity.ok(page);
+    }
+
+    /**
+     * 시민 레이드를 생성한다.
+     *
+     * @param principal 인증된 사용자 principal
+     * @param request   생성 요청 DTO
+     * @return 생성된 레이드 응답 (201 Created)
+     * @since 2026-05-11
+     */
+    @PostMapping("/citizen")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<RaidResponse.Detail> createCitizenRaid(
+            @AuthenticationPrincipal final UserPrincipal principal,
+            @Valid @RequestBody final RaidRequest.Create request) {
+        final Raid raid = this.raidService.createCitizenRaid(
+                principal.userId(),
+                request.title(),
+                request.description(),
+                request.locationName(),
+                request.locationLat(),
+                request.locationLng(),
+                request.capacity(),
+                request.scheduledAt(),
+                request.endAt()
+        );
+        return ResponseEntity
+                .created(URI.create("/api/v1/raids/" + raid.getId()))
+                .body(RaidResponse.Detail.from(raid));
+    }
+
+    /**
+     * 공식 레이드를 생성한다 — ADMIN/SUPER_ADMIN 역할만 가능하다.
+     *
+     * @param principal 인증된 관리자 principal
+     * @param request   생성 요청 DTO
+     * @return 생성된 레이드 응답 (201 Created)
+     * @since 2026-05-11
+     */
+    @PostMapping("/official")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<RaidResponse.Detail> createOfficialRaid(
+            @AuthenticationPrincipal final UserPrincipal principal,
+            @Valid @RequestBody final RaidRequest.Create request) {
+        final Raid raid = this.raidService.createOfficialRaid(
+                principal.userId(),
+                request.title(),
+                request.description(),
+                request.locationName(),
+                request.locationLat(),
+                request.locationLng(),
+                request.capacity(),
+                request.scheduledAt(),
+                request.endAt()
+        );
+        return ResponseEntity
+                .created(URI.create("/api/v1/raids/" + raid.getId()))
+                .body(RaidResponse.Detail.from(raid));
+    }
+
+    /**
+     * 시민 레이드 정보를 수정한다 — 소유자만 가능하다.
+     *
+     * @param raidId    레이드 ID
+     * @param principal 인증된 사용자 principal
+     * @param request   수정 요청 DTO
+     * @return 수정된 레이드 응답
+     * @throws BusinessException 레이드 미존재 (ENG_001) 또는 권한 없음 (ENG_003)
+     * @since 2026-05-11
+     */
+    @PatchMapping("/citizen/{raidId}")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<RaidResponse.Detail> updateCitizenRaid(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal,
+            @RequestBody final RaidRequest.Update request) {
+        final Raid raid = this.raidService.updateCitizenRaid(
+                raidId,
+                principal.userId(),
+                request.title(),
+                request.description(),
+                request.locationName(),
+                request.locationLat(),
+                request.locationLng(),
+                request.capacity(),
+                request.scheduledAt(),
+                request.endAt()
+        );
+        return ResponseEntity.ok(RaidResponse.Detail.from(raid));
+    }
+
+    /**
+     * 레이드를 활성화한다 — SCHEDULED → ACTIVE 상태 전이.
+     *
+     * @param raidId    레이드 ID
+     * @param principal 인증된 사용자 principal
+     * @return 활성화된 레이드 응답
+     * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003), 상태 전이 불가 (ENG_002)
+     * @since 2026-05-11
+     */
+    @PostMapping("/{raidId}/start")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<RaidResponse.Detail> startRaid(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        final Raid raid = this.raidService.activateRaid(raidId, principal.userId());
+        return ResponseEntity.ok(RaidResponse.Detail.from(raid));
+    }
+
+    /**
+     * 레이드를 취소한다.
+     *
+     * @param raidId    레이드 ID
+     * @param principal 인증된 사용자 principal
+     * @return 204 No Content
+     * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003)
+     * @since 2026-05-11
+     */
+    @DeleteMapping("/{raidId}")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<Void> cancelRaid(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        this.raidService.cancelRaid(raidId, principal.userId());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 레이드를 완료 처리한다 — ACTIVE → COMPLETED 상태 전이.
+     *
+     * @param raidId    레이드 ID
+     * @param principal 인증된 사용자 principal
+     * @return 204 No Content
+     * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003), 상태 전이 불가 (ENG_002)
+     * @since 2026-05-11
+     */
+    @PostMapping("/{raidId}/complete")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<Void> completeRaid(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        this.raidService.completeRaid(raidId, principal.userId());
+        return ResponseEntity.noContent().build();
+    }
+}

@@ -1,12 +1,13 @@
 package kr.echoturtle.engagement.config;
 
-import kr.echoturtle.common.security.GuestAuthentication;
 import kr.echoturtle.common.security.TrustedHeaderStrippingFilter;
-import kr.echoturtle.common.security.UserAuthentication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -30,6 +31,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  * @since 2026-05-11
  */
 @Configuration
+@EnableMethodSecurity
+@ConditionalOnWebApplication(type = Type.SERVLET)
 public class SecurityConfig {
 
     /**
@@ -67,6 +70,7 @@ public class SecurityConfig {
                                 "/api/v1/raid-records/citizen",
                                 "/api/v1/raid-records/citizen/{raidId}",
                                 "/api/v1/rankings/cumulative",
+                                "/api/v1/turtle-stats/ranking",
                                 "/api/v1/badges"
                         ).permitAll()
                         // 그 외 모든 endpoint 는 인증 필요

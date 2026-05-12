@@ -14,5 +14,21 @@ public enum ActorState {
     GUEST,
 
     /** 가입 완료 회원 — 보상 지급 대상. */
-    REGISTERED
+    REGISTERED;
+
+    /**
+     * Gateway 가 주입하는 X-Account-State 헤더 값을 ActorState 로 변환한다.
+     *
+     * <p>"GUEST" 값이면 {@link #GUEST}, 그 외 모든 값(null 포함)은 {@link #REGISTERED} 로 매핑한다.</p>
+     *
+     * @param accountState Gateway 에서 주입된 계정 상태 문자열 (null 허용)
+     * @return 해당하는 ActorState
+     * @since 2026-05-11
+     */
+    public static ActorState fromAccountState(final String accountState) {
+        if ("GUEST".equalsIgnoreCase(accountState)) {
+            return GUEST;
+        }
+        return REGISTERED;
+    }
 }
