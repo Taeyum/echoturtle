@@ -1,7 +1,13 @@
 # ============================================================
-# EchoTurtle GitLab CI Pipeline
-# - 10 services (Spring 9 + Python 1) build/test/docker push
-# - release 브랜치 머지 시 매니페스트 image tag sed 자동 교체 → ArgoCD sync
+# EchoTurtle GitLab CI Pipeline (MSA, Phase 6 #293 정합)
+# - BE 폴더 구조: backend/msa/{services, infrastructure, libs}
+# - Gradle multi-module (rootProject.name = "msa")
+# - 8 docker build 대상: services 7 + infrastructure/gateway-service 1
+# - discovery-server: build/test만 (local-only, prod 미배포)
+# - libs/build.gradle.kts/settings.gradle.kts 변경 시 모든 서비스 fan-out 트리거
+# - ECR prefix: echoturtle-<service> (group: kr.echoturtle 일관)
+# - docker stage 전체 placeholder (BE Dockerfile 추가 후 Phase B 별도 이슈에서 활성화)
+# - release 브랜치 머지 시 ArgoCD Image Updater가 ECR polling으로 매니페스트 patch
 # - 잠정값 / placeholder 정책은 infra/docs/CICD.md 참조
 # ============================================================
 
@@ -12,7 +18,7 @@ variables:
 
 # ------------------------------------------------------------
 # Workflow rules
-# - MR 이벤트는 트리거 X (트러블슈팅 #12 — 이슈 #6 MR 파이프라인 반복 실패 회피)
+# - MR 이벤트는 트리거 X (트러블슈팅 #12)
 # - infra/** 변경은 트리거 X (ArgoCD 전담, 무한루프 방지)
 # - dev / release branch + 코드 영역 변경 시만 트리거
 # ------------------------------------------------------------
@@ -41,25 +47,29 @@ stages:
 # deploy stage 제거 — ArgoCD Image Updater가 ECR polling으로 매니페스트 patch 담당 (#135)
 
 # ============================================================
-# Spring Boot 9 services — anchor 템플릿
+# Spring Boot — anchor 템플릿 (multi-module gradle)
 # ============================================================
+# 각 job 변수:
+#   SERVICE_NAME    : ECR 이미지/로깅용 (예: auth-service)
+#   SERVICE_PATH    : backend/msa/ 기준 상대 경로 (예: services/auth-service)
+#   GRADLE_MODULE   : gradle task prefix (예: services:auth-service)
 
 .spring-build:
   stage: build
   image: gradle:8-jdk21
   script:
-    - cd backend/$SERVICE
-    - gradle build -x test
+    - cd backend/msa
+    - ./gradlew :$GRADLE_MODULE:bootJar -x test
   artifacts:
     paths:
-      - backend/$SERVICE/build/
+      - backend/msa/$SERVICE_PATH/build/libs/
 
 .spring-test:
   stage: test
   image: gradle:8-jdk21
   script:
-    - cd backend/$SERVICE
-    - gradle test
+    - cd backend/msa
+    - ./gradlew :$GRADLE_MODULE:test
 
 .spring-docker:
   stage: docker
@@ -70,239 +80,367 @@ stages:
     - apk add --no-cache aws-cli
     - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_URL
   script:
-    - docker build -t $ECR_URL/turtle-$SERVICE:$CI_COMMIT_SHORT_SHA backend/$SERVICE/
-    - docker push $ECR_URL/turtle-$SERVICE:$CI_COMMIT_SHORT_SHA
+    - docker build -t $ECR_URL/echoturtle-$SERVICE_NAME:$CI_COMMIT_SHORT_SHA backend/msa/$SERVICE_PATH/
+    - docker push $ECR_URL/echoturtle-$SERVICE_NAME:$CI_COMMIT_SHORT_SHA
 
 # ------------------------------------------------------------
-# auth-service
+# auth-service (services/)
 # ------------------------------------------------------------
 build-auth-service-dev:
   extends: .spring-build
-  variables: { SERVICE: auth-service }
+  variables:
+    SERVICE_NAME: auth-service
+    SERVICE_PATH: services/auth-service
+    GRADLE_MODULE: services:auth-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/auth-service/**]
+      changes:
+        - backend/msa/services/auth-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 test-auth-service-dev:
   extends: .spring-test
-  variables: { SERVICE: auth-service }
+  variables:
+    SERVICE_NAME: auth-service
+    SERVICE_PATH: services/auth-service
+    GRADLE_MODULE: services:auth-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/auth-service/**]
+      changes:
+        - backend/msa/services/auth-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 docker-auth-service-release:
   extends: .spring-docker
-  variables: { SERVICE: auth-service }
+  variables:
+    SERVICE_NAME: auth-service
+    SERVICE_PATH: services/auth-service
   rules:
-    - if: '$CI_COMMIT_BRANCH == "release"'
-      changes: [backend/auth-service/**]
+    - when: never   # Phase B (BE Dockerfile 추가 후 별도 이슈에서 활성화)
 
 # ------------------------------------------------------------
-# user-service
+# user-service (services/)
 # ------------------------------------------------------------
 build-user-service-dev:
   extends: .spring-build
-  variables: { SERVICE: user-service }
+  variables:
+    SERVICE_NAME: user-service
+    SERVICE_PATH: services/user-service
+    GRADLE_MODULE: services:user-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/user-service/**]
+      changes:
+        - backend/msa/services/user-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 test-user-service-dev:
   extends: .spring-test
-  variables: { SERVICE: user-service }
+  variables:
+    SERVICE_NAME: user-service
+    SERVICE_PATH: services/user-service
+    GRADLE_MODULE: services:user-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/user-service/**]
+      changes:
+        - backend/msa/services/user-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 docker-user-service-release:
   extends: .spring-docker
-  variables: { SERVICE: user-service }
+  variables:
+    SERVICE_NAME: user-service
+    SERVICE_PATH: services/user-service
   rules:
-    - if: '$CI_COMMIT_BRANCH == "release"'
-      changes: [backend/user-service/**]
+    - when: never   # Phase B
 
 # ------------------------------------------------------------
-# engagement-service
+# engagement-service (services/)
 # ------------------------------------------------------------
 build-engagement-service-dev:
   extends: .spring-build
-  variables: { SERVICE: engagement-service }
+  variables:
+    SERVICE_NAME: engagement-service
+    SERVICE_PATH: services/engagement-service
+    GRADLE_MODULE: services:engagement-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/engagement-service/**]
+      changes:
+        - backend/msa/services/engagement-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 test-engagement-service-dev:
   extends: .spring-test
-  variables: { SERVICE: engagement-service }
+  variables:
+    SERVICE_NAME: engagement-service
+    SERVICE_PATH: services/engagement-service
+    GRADLE_MODULE: services:engagement-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/engagement-service/**]
+      changes:
+        - backend/msa/services/engagement-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 docker-engagement-service-release:
   extends: .spring-docker
-  variables: { SERVICE: engagement-service }
+  variables:
+    SERVICE_NAME: engagement-service
+    SERVICE_PATH: services/engagement-service
   rules:
-    - if: '$CI_COMMIT_BRANCH == "release"'
-      changes: [backend/engagement-service/**]
+    - when: never   # Phase B
 
 # ------------------------------------------------------------
-# chat-media-service
+# chat-media-service (services/)
 # ------------------------------------------------------------
 build-chat-media-service-dev:
   extends: .spring-build
-  variables: { SERVICE: chat-media-service }
+  variables:
+    SERVICE_NAME: chat-media-service
+    SERVICE_PATH: services/chat-media-service
+    GRADLE_MODULE: services:chat-media-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/chat-media-service/**]
+      changes:
+        - backend/msa/services/chat-media-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 test-chat-media-service-dev:
   extends: .spring-test
-  variables: { SERVICE: chat-media-service }
+  variables:
+    SERVICE_NAME: chat-media-service
+    SERVICE_PATH: services/chat-media-service
+    GRADLE_MODULE: services:chat-media-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/chat-media-service/**]
+      changes:
+        - backend/msa/services/chat-media-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 docker-chat-media-service-release:
   extends: .spring-docker
-  variables: { SERVICE: chat-media-service }
+  variables:
+    SERVICE_NAME: chat-media-service
+    SERVICE_PATH: services/chat-media-service
   rules:
-    - if: '$CI_COMMIT_BRANCH == "release"'
-      changes: [backend/chat-media-service/**]
+    - when: never   # Phase B
 
 # ------------------------------------------------------------
-# robot-device-service
+# robot-device-service (services/)
 # ------------------------------------------------------------
 build-robot-device-service-dev:
   extends: .spring-build
-  variables: { SERVICE: robot-device-service }
+  variables:
+    SERVICE_NAME: robot-device-service
+    SERVICE_PATH: services/robot-device-service
+    GRADLE_MODULE: services:robot-device-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/robot-device-service/**]
+      changes:
+        - backend/msa/services/robot-device-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 test-robot-device-service-dev:
   extends: .spring-test
-  variables: { SERVICE: robot-device-service }
+  variables:
+    SERVICE_NAME: robot-device-service
+    SERVICE_PATH: services/robot-device-service
+    GRADLE_MODULE: services:robot-device-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/robot-device-service/**]
+      changes:
+        - backend/msa/services/robot-device-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 docker-robot-device-service-release:
   extends: .spring-docker
-  variables: { SERVICE: robot-device-service }
+  variables:
+    SERVICE_NAME: robot-device-service
+    SERVICE_PATH: services/robot-device-service
   rules:
-    - if: '$CI_COMMIT_BRANCH == "release"'
-      changes: [backend/robot-device-service/**]
+    - when: never   # Phase B
 
 # ------------------------------------------------------------
-# robot-collection-service
+# robot-collection-service (services/)
 # ------------------------------------------------------------
 build-robot-collection-service-dev:
   extends: .spring-build
-  variables: { SERVICE: robot-collection-service }
+  variables:
+    SERVICE_NAME: robot-collection-service
+    SERVICE_PATH: services/robot-collection-service
+    GRADLE_MODULE: services:robot-collection-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/robot-collection-service/**]
+      changes:
+        - backend/msa/services/robot-collection-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 test-robot-collection-service-dev:
   extends: .spring-test
-  variables: { SERVICE: robot-collection-service }
+  variables:
+    SERVICE_NAME: robot-collection-service
+    SERVICE_PATH: services/robot-collection-service
+    GRADLE_MODULE: services:robot-collection-service
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/robot-collection-service/**]
+      changes:
+        - backend/msa/services/robot-collection-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 docker-robot-collection-service-release:
   extends: .spring-docker
-  variables: { SERVICE: robot-collection-service }
+  variables:
+    SERVICE_NAME: robot-collection-service
+    SERVICE_PATH: services/robot-collection-service
   rules:
-    - if: '$CI_COMMIT_BRANCH == "release"'
-      changes: [backend/robot-collection-service/**]
+    - when: never   # Phase B
 
 # ------------------------------------------------------------
-# vision-report-service (Java orchestrator)
-# Python vision-model은 별도 placeholder (when: never)
+# mqtt-bridge-service (services/)
 # ------------------------------------------------------------
+build-mqtt-bridge-service-dev:
+  extends: .spring-build
+  variables:
+    SERVICE_NAME: mqtt-bridge-service
+    SERVICE_PATH: services/mqtt-bridge-service
+    GRADLE_MODULE: services:mqtt-bridge-service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - backend/msa/services/mqtt-bridge-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+
+test-mqtt-bridge-service-dev:
+  extends: .spring-test
+  variables:
+    SERVICE_NAME: mqtt-bridge-service
+    SERVICE_PATH: services/mqtt-bridge-service
+    GRADLE_MODULE: services:mqtt-bridge-service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - backend/msa/services/mqtt-bridge-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+
+docker-mqtt-bridge-service-release:
+  extends: .spring-docker
+  variables:
+    SERVICE_NAME: mqtt-bridge-service
+    SERVICE_PATH: services/mqtt-bridge-service
+  rules:
+    - when: never   # Phase B
+
+# ------------------------------------------------------------
+# gateway-service (infrastructure/) — Spring Cloud Gateway, prod 진입점
+# ------------------------------------------------------------
+build-gateway-service-dev:
+  extends: .spring-build
+  variables:
+    SERVICE_NAME: gateway-service
+    SERVICE_PATH: infrastructure/gateway-service
+    GRADLE_MODULE: infrastructure:gateway-service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - backend/msa/infrastructure/gateway-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+
+test-gateway-service-dev:
+  extends: .spring-test
+  variables:
+    SERVICE_NAME: gateway-service
+    SERVICE_PATH: infrastructure/gateway-service
+    GRADLE_MODULE: infrastructure:gateway-service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - backend/msa/infrastructure/gateway-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+
+docker-gateway-service-release:
+  extends: .spring-docker
+  variables:
+    SERVICE_NAME: gateway-service
+    SERVICE_PATH: infrastructure/gateway-service
+  rules:
+    - when: never   # Phase B
+
+# ------------------------------------------------------------
+# discovery-server (infrastructure/) — Eureka, local-only
+# prod 미배포 — build/test만, docker 영구 skip (K8s Service DNS가 대체)
+# ------------------------------------------------------------
+build-discovery-server-dev:
+  extends: .spring-build
+  variables:
+    SERVICE_NAME: discovery-server
+    SERVICE_PATH: infrastructure/discovery-server
+    GRADLE_MODULE: infrastructure:discovery-server
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - backend/msa/infrastructure/discovery-server/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+
+test-discovery-server-dev:
+  extends: .spring-test
+  variables:
+    SERVICE_NAME: discovery-server
+    SERVICE_PATH: infrastructure/discovery-server
+    GRADLE_MODULE: infrastructure:discovery-server
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - backend/msa/infrastructure/discovery-server/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+# docker stage: 영구 skip (local-only)
+
+# ============================================================
+# vision-report-service — Phase 2 reserved (Epic 09)
+# BE 일정에 등장. 디렉토리 생성 시 활성화 (별도 이슈)
+# ============================================================
 build-vision-report-service-dev:
-  extends: .spring-build
-  variables: { SERVICE: vision-report-service }
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/vision-report-service/**]
-
-test-vision-report-service-dev:
-  extends: .spring-test
-  variables: { SERVICE: vision-report-service }
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/vision-report-service/**]
-
-docker-vision-report-service-release:
-  extends: .spring-docker
-  variables: { SERVICE: vision-report-service }
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "release"'
-      changes: [backend/vision-report-service/**]
-
-# ------------------------------------------------------------
-# api-gateway
-# ------------------------------------------------------------
-build-api-gateway-dev:
-  extends: .spring-build
-  variables: { SERVICE: api-gateway }
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/api-gateway/**]
-
-test-api-gateway-dev:
-  extends: .spring-test
-  variables: { SERVICE: api-gateway }
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/api-gateway/**]
-
-docker-api-gateway-release:
-  extends: .spring-docker
-  variables: { SERVICE: api-gateway }
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "release"'
-      changes: [backend/api-gateway/**]
-
-# ------------------------------------------------------------
-# mqtt-bridge
-# ------------------------------------------------------------
-build-mqtt-bridge-dev:
-  extends: .spring-build
-  variables: { SERVICE: mqtt-bridge }
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/mqtt-bridge/**]
-
-test-mqtt-bridge-dev:
-  extends: .spring-test
-  variables: { SERVICE: mqtt-bridge }
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes: [backend/mqtt-bridge/**]
-
-docker-mqtt-bridge-release:
-  extends: .spring-docker
-  variables: { SERVICE: mqtt-bridge }
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "release"'
-      changes: [backend/mqtt-bridge/**]
-
-# ============================================================
-# Python vision-model — placeholder (when: never)
-# BE 디렉토리/Dockerfile 확정 후 활성화. 잠정 backend/vision-model-service/
-# ============================================================
-build-vision-model-dev:
   stage: build
-  image: python:3.11
+  image: gradle:8-jdk21
   rules:
     - when: never
   script:
-    - echo "vision-model placeholder — activate when BE confirms directory/Dockerfile"
+    - echo "vision-report-service placeholder — Phase 2 reserved (Epic 09)"
 
-docker-vision-model-release:
+docker-vision-report-service-release:
   stage: docker
   image: docker:24
   services:
@@ -310,7 +448,7 @@ docker-vision-model-release:
   rules:
     - when: never
   script:
-    - echo "vision-model placeholder"
+    - echo "vision-report-service placeholder — Phase 2 reserved"
 
 # ============================================================
 # Frontend — placeholder (when: never)
