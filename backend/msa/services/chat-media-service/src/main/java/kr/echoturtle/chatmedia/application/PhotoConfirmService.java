@@ -4,6 +4,7 @@ import kr.echoturtle.chatmedia.domain.Photo;
 import kr.echoturtle.chatmedia.domain.TrashPhoto;
 import kr.echoturtle.chatmedia.domain.TrashType;
 import kr.echoturtle.chatmedia.error.ChatMediaErrorCode;
+import kr.echoturtle.chatmedia.infrastructure.kafka.ChatMediaEventPublisher;
 import kr.echoturtle.chatmedia.infrastructure.persistence.PhotoRepository;
 import kr.echoturtle.chatmedia.infrastructure.persistence.TrashPhotoRepository;
 import kr.echoturtle.common.domain.UuidV7Generator;
@@ -12,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -21,7 +23,9 @@ import java.util.UUID;
  * 사진 쓰레기 종류 link 확정 서비스.
  *
  * <p>클라이언트가 S3 업로드 완료 후 쓰레기 종류({@link TrashType}) 를 지정하여 확정하는 UseCase 를 담당한다.
- * 확정 시 {@code Photo.confirmed=true} 로 변경하고 {@link TrashPhoto} link 를 저장한다.</p>
+ * 확정 시 {@code Photo.confirmed=true} 로 변경하고 {@link TrashPhoto} link 를 저장한다.
+ * 같은 JPA transaction 안에서 {@link ChatMediaEventPublisher#publishPhotoConfirmed} 를 호출해
+ * outbox INSERT 까지 원자적으로 처리한다.</p>
  *
  * <h3>멱등성 정책</h3>
  * <ul>
@@ -30,12 +34,9 @@ import java.util.UUID;
  *   <li>다른 trashType 으로 재확정: 의미론적 충돌 — {@link ChatMediaErrorCode#PHOTO_CONFIRM_TRASH_TYPE_CONFLICT} 발생.</li>
  * </ul>
  *
- * <p>Spring {@code @Transactional} 은 사용하지 않는다. chat-media-service 는 JPA 와 MongoDB 를 함께
- * 의존하므로 기본 transaction manager 가 JPA 로 선택될 수 있고, 이 경우 Mongo write 원자성을 보장하지 못한 채
- * PostgreSQL connection 만 점유하게 된다. 본 use case 는 duplicate key 재조회 보상 로직으로 멱등성과
- * trashType 충돌 정책을 보장한다.</p>
- *
- * <p>Kafka publish 는 본 서비스 범위 외(Task 006). TrashPhoto 저장까지만 담당한다.</p>
+ * <p>쓰기 메서드는 {@link Transactional} 로 PostgreSQL JPA transaction 을 시작한다.
+ * Mongo write 원자성은 {@code @Transactional} 로 보장되지 않으며 duplicate key 재조회 보상 로직과
+ * unique compound index 가 멱등성과 trashType 충돌 정책을 책임진다.</p>
  *
  * @since 2026-05-12
  */
@@ -47,6 +48,7 @@ public class PhotoConfirmService {
     private final PhotoRepository photoRepository;
     private final TrashPhotoRepository trashPhotoRepository;
     private final UuidV7Generator uuidV7Generator;
+    private final ChatMediaEventPublisher eventPublisher;
 
     /**
      * 사진 업로드를 쓰레기 종류와 함께 확정하고 TrashPhoto link 를 저장한다.
@@ -65,8 +67,10 @@ public class PhotoConfirmService {
      *                           photoId 불일치 시 ({@link ChatMediaErrorCode#PHOTO_ID_MISMATCH}),
      *                           다른 trashType 으로 재확정 시 ({@link ChatMediaErrorCode#PHOTO_CONFIRM_TRASH_TYPE_CONFLICT})
      * @throws IllegalArgumentException trashType 이 null 인 경우
+     * @throws org.springframework.transaction.IllegalTransactionStateException outbox publish 시 트랜잭션 없는 경우 (내부 오류)
      * @since 2026-05-12
      */
+    @Transactional
     public Photo confirm(
             final UUID raidId,
             final UUID photoId,
@@ -97,6 +101,7 @@ public class PhotoConfirmService {
         final Photo saved = this.photoRepository.save(photo);
 
         saveTrashPhotoLink(raidId, saved.getId(), trashType);
+        this.eventPublisher.publishPhotoConfirmed(saved, trashType);
 
         log.debug("사진 쓰레기 confirm 완료 — photoId={}, raidId={}, trashType={}", saved.getId(), raidId, trashType);
         return saved;
