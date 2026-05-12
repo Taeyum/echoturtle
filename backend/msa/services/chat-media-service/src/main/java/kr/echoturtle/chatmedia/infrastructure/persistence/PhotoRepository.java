@@ -2,6 +2,7 @@ package kr.echoturtle.chatmedia.infrastructure.persistence;
 
 import kr.echoturtle.chatmedia.domain.Photo;
 import kr.echoturtle.chatmedia.domain.PhotoVisibility;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
 import java.util.List;
@@ -11,64 +12,71 @@ import java.util.UUID;
 /**
  * 사진 MongoDB Repository.
  *
- * <p>hasNext 정확 판정을 위해 pageSize 보다 1건 더 fetch(Top21) 하는 커서 페이지네이션을 사용한다.
- * UUIDv7 ID 기반 {@code _id < cursor} 조건이 시간 역순과 일치한다.</p>
+ * <p>hasNext 정확 판정을 위해 pageSize + 1 건을 fetch 하는 커서 페이지네이션을 사용한다.
+ * UUIDv7 ID 기반 {@code _id &lt; cursor} 조건이 시간 역순과 일치한다.
+ * Pageable 파라미터로 fetch size 를 동적으로 지정하여 Controller {@code size} 파라미터와 정합한다.</p>
  *
  * @since 2026-05-12
  */
 public interface PhotoRepository extends MongoRepository<Photo, String> {
 
     /**
-     * 지정된 레이드의 확정된 최신 사진 21건을 ID 내림차순으로 조회한다.
+     * 지정된 레이드의 확정된 사진 목록을 ID 내림차순으로 조회한다.
      *
      * @param raidId    레이드 ID
      * @param confirmed 확정 여부 (true: 업로드 완료된 사진만)
-     * @return 사진 목록 (최대 21건)
+     * @param pageable  페이지 설정 (size = pageSize + 1 로 hasNext 판정)
+     * @return 사진 목록 (최대 pageable.getPageSize() 건)
      * @since 2026-05-12
      */
-    List<Photo> findTop21ByRaidIdAndConfirmedOrderByIdDesc(UUID raidId, boolean confirmed);
+    List<Photo> findByRaidIdAndConfirmedOrderByIdDesc(UUID raidId, boolean confirmed, Pageable pageable);
 
     /**
-     * 지정된 레이드의 특정 공개 범위 사진 21건을 ID 내림차순으로 조회한다.
+     * 지정된 레이드의 특정 공개 범위 사진 목록을 ID 내림차순으로 조회한다.
      *
      * @param raidId     레이드 ID
      * @param confirmed  확정 여부
      * @param visibility 공개 범위
-     * @return 사진 목록 (최대 21건)
+     * @param pageable   페이지 설정 (size = pageSize + 1 로 hasNext 판정)
+     * @return 사진 목록 (최대 pageable.getPageSize() 건)
      * @since 2026-05-12
      */
-    List<Photo> findTop21ByRaidIdAndConfirmedAndVisibilityOrderByIdDesc(
+    List<Photo> findByRaidIdAndConfirmedAndVisibilityOrderByIdDesc(
             UUID raidId,
             boolean confirmed,
-            PhotoVisibility visibility
+            PhotoVisibility visibility,
+            Pageable pageable
     );
 
     /**
-     * 지정된 레이드에서 커서(ID) 이전의 확정된 사진 21건을 ID 내림차순으로 조회한다.
+     * 지정된 레이드에서 커서(ID) 이전의 확정된 사진 목록을 ID 내림차순으로 조회한다.
      *
      * @param raidId    레이드 ID
      * @param confirmed 확정 여부 (true: 업로드 완료된 사진만)
      * @param cursor    마지막으로 수신한 사진의 ID (UUIDv7 문자열)
-     * @return 커서 이전 사진 목록 (최대 21건)
+     * @param pageable  페이지 설정 (size = pageSize + 1 로 hasNext 판정)
+     * @return 커서 이전 사진 목록 (최대 pageable.getPageSize() 건)
      * @since 2026-05-12
      */
-    List<Photo> findTop21ByRaidIdAndConfirmedAndIdLessThanOrderByIdDesc(UUID raidId, boolean confirmed, String cursor);
+    List<Photo> findByRaidIdAndConfirmedAndIdLessThanOrderByIdDesc(UUID raidId, boolean confirmed, String cursor, Pageable pageable);
 
     /**
-     * 지정된 레이드에서 커서(ID) 이전의 특정 공개 범위 사진 21건을 ID 내림차순으로 조회한다.
+     * 지정된 레이드에서 커서(ID) 이전의 특정 공개 범위 사진 목록을 ID 내림차순으로 조회한다.
      *
      * @param raidId     레이드 ID
      * @param confirmed  확정 여부
      * @param visibility 공개 범위
      * @param cursor     마지막으로 수신한 사진의 ID (UUIDv7 문자열)
-     * @return 커서 이전 사진 목록 (최대 21건)
+     * @param pageable   페이지 설정 (size = pageSize + 1 로 hasNext 판정)
+     * @return 커서 이전 사진 목록 (최대 pageable.getPageSize() 건)
      * @since 2026-05-12
      */
-    List<Photo> findTop21ByRaidIdAndConfirmedAndVisibilityAndIdLessThanOrderByIdDesc(
+    List<Photo> findByRaidIdAndConfirmedAndVisibilityAndIdLessThanOrderByIdDesc(
             UUID raidId,
             boolean confirmed,
             PhotoVisibility visibility,
-            String cursor
+            String cursor,
+            Pageable pageable
     );
 
     /**

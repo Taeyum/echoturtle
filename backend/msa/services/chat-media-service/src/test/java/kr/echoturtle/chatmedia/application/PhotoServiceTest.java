@@ -13,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.Instant;
 import java.util.Collections;
@@ -59,17 +60,18 @@ class PhotoServiceTest {
     class ListPhotos {
 
         @Test
-        @DisplayName("RAID_ONLY 권한 있음 + 첫 페이지: 전체 사진 21건 이하 반환")
+        @DisplayName("RAID_ONLY 권한 있음 + 첫 페이지: 전체 사진 반환")
         void canReadRaidOnly_firstPage_returnsAllPhotos() {
             final UUID raidId = UUID.randomUUID();
             final List<Photo> expected = List.of(createPhoto("id1", raidId));
-            given(photoRepository.findTop21ByRaidIdAndConfirmedOrderByIdDesc(raidId, true))
+            final PageRequest pageable = PageRequest.ofSize(21);
+            given(photoRepository.findByRaidIdAndConfirmedOrderByIdDesc(raidId, true, pageable))
                     .willReturn(expected);
 
-            final List<Photo> result = photoService.listPhotos(raidId, true, null);
+            final List<Photo> result = photoService.listPhotos(raidId, true, null, 21);
 
             assertThat(result).isEqualTo(expected);
-            then(photoRepository).should().findTop21ByRaidIdAndConfirmedOrderByIdDesc(raidId, true);
+            then(photoRepository).should().findByRaidIdAndConfirmedOrderByIdDesc(raidId, true, pageable);
         }
 
         @Test
@@ -78,10 +80,11 @@ class PhotoServiceTest {
             final UUID raidId = UUID.randomUUID();
             final String cursor = "cursor-id";
             final List<Photo> expected = List.of(createPhoto("id2", raidId));
-            given(photoRepository.findTop21ByRaidIdAndConfirmedAndIdLessThanOrderByIdDesc(raidId, true, cursor))
+            final PageRequest pageable = PageRequest.ofSize(11);
+            given(photoRepository.findByRaidIdAndConfirmedAndIdLessThanOrderByIdDesc(raidId, true, cursor, pageable))
                     .willReturn(expected);
 
-            final List<Photo> result = photoService.listPhotos(raidId, true, cursor);
+            final List<Photo> result = photoService.listPhotos(raidId, true, cursor, 11);
 
             assertThat(result).isEqualTo(expected);
         }
@@ -91,10 +94,11 @@ class PhotoServiceTest {
         void cannotReadRaidOnly_firstPage_returnsPublicOnly() {
             final UUID raidId = UUID.randomUUID();
             final List<Photo> expected = Collections.emptyList();
-            given(photoRepository.findTop21ByRaidIdAndConfirmedAndVisibilityOrderByIdDesc(
-                    raidId, true, PhotoVisibility.PUBLIC)).willReturn(expected);
+            final PageRequest pageable = PageRequest.ofSize(21);
+            given(photoRepository.findByRaidIdAndConfirmedAndVisibilityOrderByIdDesc(
+                    raidId, true, PhotoVisibility.PUBLIC, pageable)).willReturn(expected);
 
-            final List<Photo> result = photoService.listPhotos(raidId, false, null);
+            final List<Photo> result = photoService.listPhotos(raidId, false, null, 21);
 
             assertThat(result).isEmpty();
         }
@@ -104,10 +108,11 @@ class PhotoServiceTest {
         void cannotReadRaidOnly_withCursor_returnsPublicCursorPage() {
             final UUID raidId = UUID.randomUUID();
             final String cursor = "cursor-id";
-            given(photoRepository.findTop21ByRaidIdAndConfirmedAndVisibilityAndIdLessThanOrderByIdDesc(
-                    raidId, true, PhotoVisibility.PUBLIC, cursor)).willReturn(List.of());
+            final PageRequest pageable = PageRequest.ofSize(21);
+            given(photoRepository.findByRaidIdAndConfirmedAndVisibilityAndIdLessThanOrderByIdDesc(
+                    raidId, true, PhotoVisibility.PUBLIC, cursor, pageable)).willReturn(List.of());
 
-            final List<Photo> result = photoService.listPhotos(raidId, false, cursor);
+            final List<Photo> result = photoService.listPhotos(raidId, false, cursor, 21);
 
             assertThat(result).isEmpty();
         }
@@ -115,7 +120,7 @@ class PhotoServiceTest {
         @Test
         @DisplayName("raidId 가 null 이면 NullPointerException 발생")
         void nullRaidId_throwsNPE() {
-            assertThatThrownBy(() -> photoService.listPhotos(null, true, null))
+            assertThatThrownBy(() -> photoService.listPhotos(null, true, null, 21))
                     .isInstanceOf(NullPointerException.class);
         }
     }

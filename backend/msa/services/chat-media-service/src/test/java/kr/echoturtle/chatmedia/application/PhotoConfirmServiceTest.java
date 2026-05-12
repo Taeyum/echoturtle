@@ -5,6 +5,7 @@ import kr.echoturtle.chatmedia.domain.PhotoVisibility;
 import kr.echoturtle.chatmedia.domain.TrashPhoto;
 import kr.echoturtle.chatmedia.domain.TrashType;
 import kr.echoturtle.chatmedia.error.ChatMediaErrorCode;
+import kr.echoturtle.chatmedia.infrastructure.kafka.ChatMediaEventPublisher;
 import kr.echoturtle.chatmedia.infrastructure.persistence.PhotoRepository;
 import kr.echoturtle.chatmedia.infrastructure.persistence.TrashPhotoRepository;
 import kr.echoturtle.common.domain.UuidV7Generator;
@@ -51,6 +52,9 @@ class PhotoConfirmServiceTest {
     @Mock
     private UuidV7Generator uuidV7Generator;
 
+    @Mock
+    private ChatMediaEventPublisher eventPublisher;
+
     @InjectMocks
     private PhotoConfirmService photoConfirmService;
 
@@ -83,6 +87,7 @@ class PhotoConfirmServiceTest {
             assertThat(result.isConfirmed()).isTrue();
             then(photoRepository).should(times(1)).save(photo);
             then(trashPhotoRepository).should(times(1)).save(any(TrashPhoto.class));
+            then(eventPublisher).should(times(1)).publishPhotoConfirmed(photo, TrashType.CAN);
         }
 
         @Test
@@ -136,6 +141,7 @@ class PhotoConfirmServiceTest {
             assertThat(result.isConfirmed()).isTrue();
             then(photoRepository).should(never()).save(any());
             then(trashPhotoRepository).should(never()).save(any());
+            then(eventPublisher).should(never()).publishPhotoConfirmed(any(), any());
         }
 
         @Test
