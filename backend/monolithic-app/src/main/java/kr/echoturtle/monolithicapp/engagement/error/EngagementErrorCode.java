@@ -60,7 +60,14 @@ public enum EngagementErrorCode implements ErrorCode {
      * <p>EventSource는 Authorization 헤더 전달이 불가하므로 단기 1회용 ticket으로 인증하며,
      * invalid/expired/already-consumed 세 가지 실패 케이스를 단일 403 코드로 통합한다.</p>
      */
-    INVALID_SSE_TICKET(HttpStatus.FORBIDDEN, "ENG_120", "유효하지 않은 SSE ticket입니다");
+    INVALID_SSE_TICKET(HttpStatus.FORBIDDEN, "ENG_120", "유효하지 않은 SSE ticket입니다"),
+
+    /**
+     * 레이드 참여자가 아닌 사용자가 SSE 스트림 구독을 시도한 경우를 나타낸다.
+     *
+     * <p>ticket 인증은 통과했으나 해당 레이드의 참여 이력이 없는 경우에 발생한다.</p>
+     */
+    RAID_ACCESS_DENIED(HttpStatus.FORBIDDEN, "ENG_121", "레이드 구독 권한이 없습니다");
 
     private final HttpStatus httpStatus;
     private final String code;
