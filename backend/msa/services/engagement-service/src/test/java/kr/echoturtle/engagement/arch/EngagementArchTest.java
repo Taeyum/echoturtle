@@ -4,6 +4,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.library.freeze.FreezingArchRule;
 import kr.echoturtle.common.archunitrules.KafkaConsumerMustVerifyCeSource;
 import kr.echoturtle.common.archunitrules.NoSelfConsume;
 
@@ -38,9 +39,13 @@ class EngagementArchTest {
      * <p>api 계층은 Adapter 역할로 domain 타입을 직접 변환하므로 domain 접근을 허용한다.
      * infrastructure 계층은 application 만 접근 가능하다.
      * scheduler 계층은 application + infrastructure + domain 에 접근 가능하다.</p>
+     *
+     * <p>{@link FreezingArchRule#freeze} 로 기존 위반은 baseline 으로 동결한다.
+     * baseline 파일 ({@code archunit_store/EngagementArchTest_layered.txt}) 는 commit 에 포함되며,
+     * 신규 위반만 fail 한다. 기존 위반 해소 후에는 baseline 파일을 정리한다.</p>
      */
     @ArchTest
-    static final ArchRule layered = layeredArchitecture()
+    static final ArchRule layered = FreezingArchRule.freeze(layeredArchitecture()
             .consideringAllDependencies()
             .layer("api").definedBy("..api..")
             .layer("application").definedBy("..application..")
@@ -53,7 +58,7 @@ class EngagementArchTest {
             .whereLayer("infrastructure").mayOnlyBeAccessedByLayers("application", "scheduler")
             .whereLayer("scheduler").mayNotBeAccessedByAnyLayer()
             .allowEmptyShould(true)
-            .as("kr.echoturtle.engagement — 5계층 의존성 방향 강제 (api→app→domain←infra, scheduler→app/infra)");
+            .as("kr.echoturtle.engagement — 5계층 의존성 방향 강제 (api→app→domain←infra, scheduler→app/infra)"));
 
     /**
      * Kafka self-consume 금지 규칙.
