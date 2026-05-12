@@ -10,7 +10,8 @@ import type { HomeActiveResponse } from '@/types/home'
 
 export interface RawRaidResponse {
   raidId: string
-  type: RaidType
+  type?: RaidType
+  raidType?: RaidType
   status: RaidStatus
   title: string
   description?: string
@@ -23,7 +24,7 @@ export interface RawRaidResponse {
   startAt?: string
   endAt?: string
   cancelledAt?: string
-  expired: boolean
+  expired?: boolean
   creatorId?: string
   creatorNickname?: string | null
   participants?: Array<{
@@ -49,7 +50,7 @@ function toSafeNumber(value: number | null | undefined) {
 export function toRaid(raw: RawRaidResponse): Raid {
   return {
     raidId: raw.raidId,
-    raidType: raw.type,
+    raidType: raw.type ?? raw.raidType ?? 'CITIZEN',
     title: raw.title,
     description: raw.description ?? '',
     location: raw.locationName ?? '',
@@ -63,7 +64,7 @@ export function toRaid(raw: RawRaidResponse): Raid {
     participantCount: toSafeNumber(raw.currentParticipants),
     collectedCount: 0,
     uncollectedCount: 0,
-    expired: raw.expired,
+    expired: raw.expired ?? false,
     hostUserId: raw.creatorId ?? undefined,
     hostNickname: raw.creatorNickname ?? undefined,
   }
@@ -82,7 +83,7 @@ export function toCitizenRecordDetail(raw: RawRaidResponse): CitizenRecordDetail
     scheduledAt: raw.scheduledAt,
     endsAt: raw.endAt ?? null,
     participantCount: toSafeNumber(raw.currentParticipants),
-    expired: raw.expired,
+    expired: raw.expired ?? false,
     hostUserId: raw.creatorId ?? undefined,
     hostNickname: raw.creatorNickname ?? undefined,
     participants: raw.participants ?? [],

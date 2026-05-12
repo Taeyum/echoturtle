@@ -7,6 +7,8 @@ import kr.echoturtle.monolithicapp.engagement.application.HomeService;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.dto.CreateRaidRequest;
+import kr.echoturtle.monolithicapp.engagement.dto.CitizenRaidLocationStatsResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.CitizenRaidSort;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionMetaResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
@@ -66,6 +69,20 @@ public class RaidController {
     @GetMapping("/citizen")
     public PageResponse<RaidResponse> getCitizen(final Pageable pageable) {
         return this.raidLifecycleService.findByType(RaidType.CITIZEN, pageable);
+    }
+
+    @GetMapping("/citizen/location-stats")
+    public CitizenRaidLocationStatsResponse getCitizenLocationStats() {
+        return this.raidLifecycleService.findCitizenLocationStats();
+    }
+
+    @GetMapping("/citizen/explore")
+    public PageResponse<RaidResponse> exploreCitizen(
+            @RequestParam(defaultValue = "LATEST") final CitizenRaidSort sort,
+            @RequestParam(required = false) final Double lat,
+            @RequestParam(required = false) final Double lng,
+            final Pageable pageable) {
+        return this.raidLifecycleService.exploreCitizenRaids(sort, lat, lng, pageable);
     }
 
     /**

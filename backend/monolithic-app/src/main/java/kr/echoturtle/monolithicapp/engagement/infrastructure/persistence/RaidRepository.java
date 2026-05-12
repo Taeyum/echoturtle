@@ -86,6 +86,19 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
      */
     Page<Raid> findByCreatorIdAndRaidType(UUID creatorId, RaidType raidType, Pageable pageable);
 
+    @Query("""
+            select r
+            from Raid r
+            where r.raidType = :raidType
+              and r.status in :statuses
+              and (r.endAt is null or r.endAt > :now)
+            """)
+    List<Raid> findVisibleByRaidTypeAndStatusIn(
+            @Param("raidType") RaidType raidType,
+            @Param("statuses") List<RaidStatus> statuses,
+            @Param("now") OffsetDateTime now
+    );
+
     /**
      * 정원 체크용 Pessimistic Write Lock으로 단건 조회한다.
      *
