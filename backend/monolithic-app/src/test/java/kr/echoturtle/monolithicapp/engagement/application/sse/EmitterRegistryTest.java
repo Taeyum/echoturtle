@@ -101,6 +101,31 @@ class EmitterRegistryTest {
         void emptyRegistry_openConnectionCount_returnsZero() {
             assertThat(registry.openConnectionCount()).isZero();
         }
+
+        @Test
+        @DisplayName("getAllRaidIds는 register된 모든 raidId를 포함하는 snapshot Set을 반환한다")
+        void getAllRaidIds_returnsSnapshotOfAllRegisteredRaidIds() {
+            final UUID raidId1 = UUID.randomUUID();
+            final UUID raidId2 = UUID.randomUUID();
+            registry.register(raidId1, connection(UUID.randomUUID()));
+            registry.register(raidId2, connection(UUID.randomUUID()));
+
+            final java.util.Set<UUID> result = registry.getAllRaidIds();
+
+            assertThat(result).containsExactlyInAnyOrder(raidId1, raidId2);
+        }
+
+        @Test
+        @DisplayName("getAllRaidIds 반환 Set은 불변이다 — 수정 시 UnsupportedOperationException을 던진다")
+        void getAllRaidIds_returnedSetIsImmutable() {
+            final UUID raidId = UUID.randomUUID();
+            registry.register(raidId, connection(UUID.randomUUID()));
+
+            final java.util.Set<UUID> result = registry.getAllRaidIds();
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> result.add(UUID.randomUUID()))
+                    .isInstanceOf(UnsupportedOperationException.class);
+        }
     }
 
     // =========================================================================
@@ -147,6 +172,19 @@ class EmitterRegistryTest {
             final Map<UUID, SseConnection> result = registry.getByRaidId(unknownRaidId);
 
             assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("getAllRaidIds는 모든 연결이 deregister된 raidId를 포함하지 않는다")
+        void getAllRaidIds_afterAllDeregistered_doesNotContainRaidId() {
+            final UUID raidId = UUID.randomUUID();
+            final SseConnection conn = connection(UUID.randomUUID());
+            registry.register(raidId, conn);
+            registry.deregister(raidId, conn.getConnectionId());
+
+            final java.util.Set<UUID> result = registry.getAllRaidIds();
+
+            assertThat(result).doesNotContain(raidId);
         }
 
         @Test
