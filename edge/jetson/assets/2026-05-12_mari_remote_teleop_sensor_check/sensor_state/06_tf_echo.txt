@@ -1,0 +1,140 @@
+# TF echo
+2026-05-12T16:21:59+09:00
+
+## odom -> base_footprint
+[INFO] [1778570519.409100637] [tf2_echo]: Waiting for transform odom ->  base_footprint: Invalid frame ID "odom" passed to canTransform argument target_frame - frame does not exist
+[INFO] [1778570521.397077970] [tf2_echo]: Waiting for transform odom ->  base_footprint: Invalid frame ID "odom" passed to canTransform argument target_frame - frame does not exist
+[INFO] [1778570523.397074552] [tf2_echo]: Waiting for transform odom ->  base_footprint: Invalid frame ID "odom" passed to canTransform argument target_frame - frame does not exist
+[INFO] [1778570524.300351270] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+
+## base_footprint -> base_link
+[INFO] [1778570524.410855191] [tf2_echo]: Waiting for transform base_footprint ->  base_link: Invalid frame ID "base_footprint" passed to canTransform argument target_frame - frame does not exist
+At time 0.0
+- Translation: [0.000, 0.000, 0.025]
+- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.000, 1.000]
+- Rotation: in RPY (radian) [0.000, -0.000, 0.000]
+- Rotation: in RPY (degree) [0.000, -0.000, 0.000]
+- Matrix:
+  1.000  0.000  0.000  0.000
+  0.000  1.000  0.000  0.000
+  0.000  0.000  1.000  0.025
+  0.000  0.000  0.000  1.000
+At time 0.0
+- Translation: [0.000, 0.000, 0.025]
+- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.000, 1.000]
+- Rotation: in RPY (radian) [0.000, -0.000, 0.000]
+- Rotation: in RPY (degree) [0.000, -0.000, 0.000]
+- Matrix:
+  1.000  0.000  0.000  0.000
+  0.000  1.000  0.000  0.000
+  0.000  0.000  1.000  0.025
+  0.000  0.000  0.000  1.000
+At time 0.0
+- Translation: [0.000, 0.000, 0.025]
+- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.000, 1.000]
+- Rotation: in RPY (radian) [0.000, -0.000, 0.000]
+- Rotation: in RPY (degree) [0.000, -0.000, 0.000]
+- Matrix:
+  1.000  0.000  0.000  0.000
+  0.000  1.000  0.000  0.000
+  0.000  0.000  1.000  0.025
+  0.000  0.000  0.000  1.000
+At time 0.0
+- Translation: [0.000, 0.000, 0.025]
+- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.000, 1.000]
+- Rotation: in RPY (radian) [0.000, -0.000, 0.000]
+- Rotation: in RPY (degree) [0.000, -0.000, 0.000]
+- Matrix:
+  1.000  0.000  0.000  0.000
+  0.000  1.000  0.000  0.000
+  0.000  0.000  1.000  0.025
+  0.000  0.000  0.000  1.000
+[INFO] [1778570529.303241906] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+
+## base_link -> camera_link
+[INFO] [1778570529.416180919] [tf2_echo]: Waiting for transform base_link ->  camera_link: Invalid frame ID "base_link" passed to canTransform argument target_frame - frame does not exist
+At time 0.0
+- Translation: [0.128, -0.002, 0.112]
+- Rotation: in Quaternion (xyzw) [0.000, 0.216, 0.000, 0.976]
+- Rotation: in RPY (radian) [0.000, 0.436, 0.000]
+- Rotation: in RPY (degree) [0.000, 25.000, 0.000]
+- Matrix:
+  0.906  0.000  0.423  0.128
+  0.000  1.000  0.000 -0.002
+ -0.423  0.000  0.906  0.112
+  0.000  0.000  0.000  1.000
+At time 0.0
+- Translation: [0.128, -0.002, 0.112]
+- Rotation: in Quaternion (xyzw) [0.000, 0.216, 0.000, 0.976]
+- Rotation: in RPY (radian) [0.000, 0.436, 0.000]
+- Rotation: in RPY (degree) [0.000, 25.000, 0.000]
+- Matrix:
+  0.906  0.000  0.423  0.128
+  0.000  1.000  0.000 -0.002
+ -0.423  0.000  0.906  0.112
+  0.000  0.000  0.000  1.000
+At time 0.0
+- Translation: [0.128, -0.002, 0.112]
+- Rotation: in Quaternion (xyzw) [0.000, 0.216, 0.000, 0.976]
+- Rotation: in RPY (radian) [0.000, 0.436, 0.000]
+- Rotation: in RPY (degree) [0.000, 25.000, 0.000]
+- Matrix:
+  0.906  0.000  0.423  0.128
+  0.000  1.000  0.000 -0.002
+ -0.423  0.000  0.906  0.112
+  0.000  0.000  0.000  1.000
+At time 0.0
+- Translation: [0.128, -0.002, 0.112]
+- Rotation: in Quaternion (xyzw) [0.000, 0.216, 0.000, 0.976]
+- Rotation: in RPY (radian) [0.000, 0.436, 0.000]
+- Rotation: in RPY (degree) [0.000, 25.000, 0.000]
+- Matrix:
+  0.906  0.000  0.423  0.128
+  0.000  1.000  0.000 -0.002
+ -0.423  0.000  0.906  0.112
+  0.000  0.000  0.000  1.000
+[INFO] [1778570534.305677332] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+
+## base_link -> imu_link
+[INFO] [1778570534.416218623] [tf2_echo]: Waiting for transform base_link ->  imu_link: Invalid frame ID "base_link" passed to canTransform argument target_frame - frame does not exist
+At time 0.0
+- Translation: [-0.011, 0.022, 0.018]
+- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.000, 1.000]
+- Rotation: in RPY (radian) [0.000, -0.000, 0.000]
+- Rotation: in RPY (degree) [0.000, -0.000, 0.000]
+- Matrix:
+  1.000  0.000  0.000 -0.011
+  0.000  1.000  0.000  0.022
+  0.000  0.000  1.000  0.018
+  0.000  0.000  0.000  1.000
+At time 0.0
+- Translation: [-0.011, 0.022, 0.018]
+- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.000, 1.000]
+- Rotation: in RPY (radian) [0.000, -0.000, 0.000]
+- Rotation: in RPY (degree) [0.000, -0.000, 0.000]
+- Matrix:
+  1.000  0.000  0.000 -0.011
+  0.000  1.000  0.000  0.022
+  0.000  0.000  1.000  0.018
+  0.000  0.000  0.000  1.000
+At time 0.0
+- Translation: [-0.011, 0.022, 0.018]
+- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.000, 1.000]
+- Rotation: in RPY (radian) [0.000, -0.000, 0.000]
+- Rotation: in RPY (degree) [0.000, -0.000, 0.000]
+- Matrix:
+  1.000  0.000  0.000 -0.011
+  0.000  1.000  0.000  0.022
+  0.000  0.000  1.000  0.018
+  0.000  0.000  0.000  1.000
+At time 0.0
+- Translation: [-0.011, 0.022, 0.018]
+- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.000, 1.000]
+- Rotation: in RPY (radian) [0.000, -0.000, 0.000]
+- Rotation: in RPY (degree) [0.000, -0.000, 0.000]
+- Matrix:
+  1.000  0.000  0.000 -0.011
+  0.000  1.000  0.000  0.022
+  0.000  0.000  1.000  0.018
+  0.000  0.000  0.000  1.000
+[INFO] [1778570539.307931284] [rclcpp]: signal_handler(SIGINT/SIGTERM)
