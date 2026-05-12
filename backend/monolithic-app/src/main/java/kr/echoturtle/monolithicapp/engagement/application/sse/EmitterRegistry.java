@@ -118,6 +118,20 @@ public class EmitterRegistry {
     }
 
     /**
+     * 현재 레지스트리에 등록된 모든 레이드 ID의 snapshot을 반환한다.
+     *
+     * <p>반환 시점의 키 집합을 {@link java.util.Set#copyOf}로 복사하므로
+     * 이터레이션 도중 레지스트리가 변경되어도 ConcurrentModificationException이 발생하지 않는다.
+     * {@link SseHeartbeatScheduler}가 모든 레이드를 순회할 때 사용한다.</p>
+     *
+     * @return 현재 활성 레이드 ID의 불변 snapshot Set (비어있을 수 있음)
+     * @since 2026-05
+     */
+    public java.util.Set<UUID> getAllRaidIds() {
+        return java.util.Set.copyOf(this.registry.keySet());
+    }
+
+    /**
      * 전체 레지스트리의 활성 SSE 연결 총 수를 반환한다.
      *
      * @return 모든 레이드에 걸쳐 활성 연결의 합계
