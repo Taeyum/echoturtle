@@ -7,6 +7,7 @@
 #
 # 포트 매핑:
 #   - app    : 8080
+#   - mqtt   : 1883
 #   - postgres: 5432
 #   - redis  : 6379
 #   - mongo  : 27017
@@ -24,9 +25,15 @@ services:
     restart: unless-stopped
     env_file:
       - .env-dev
+    environment:
+      IOT_MQTT_BROKER_URI: ${IOT_MQTT_BROKER_URI:-tcp://mosquitto:1883}
+      IOT_MQTT_USERNAME: ${IOT_MQTT_USERNAME:-iot-server}
+      IOT_MQTT_PASSWORD: ${IOT_MQTT_PASSWORD:-iot-server-secret}
     ports:
       - "${SERVER_PORT:-8080}:8080"
     depends_on:
+      mosquitto:
+        condition: service_started
       postgres:
         condition: service_healthy
       redis:
@@ -43,6 +50,19 @@ services:
       timeout: 5s
       retries: 5
       start_period: 60s
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: echoturtle-mosquitto
+    restart: unless-stopped
+    ports:
+      - "${MQTT_PORT:-1883}:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-log:/mosquitto/log
+    networks:
+      - echoturtle-net
 
   postgres:
     image: postgres:16-alpine
@@ -143,6 +163,8 @@ services:
     restart: "no"
 
 volumes:
+  mosquitto-data:
+  mosquitto-log:
   postgres-data:
   redis-data:
   mongo-data:
