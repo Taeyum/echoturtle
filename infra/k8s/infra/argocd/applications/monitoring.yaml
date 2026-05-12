@@ -49,3 +49,11 @@ spec:
       namespace: monitoring
       jsonPointers:
         - /spec/template/metadata/annotations/checksum~1secret
+    # k8s가 ServiceMonitor relabel에 default `action: replace`를 채워 cosmetic OutOfSync 발생 (#284).
+    # chart 기본 ServiceMonitor(apiserver/coredns/etcd 등)들도 동일 패턴이라 jqPathExpressions로 일괄 흡수.
+    # 우리 git에 명시한 값과 일치하는 경우만 적용되므로 진짜 drift는 여전히 검출됨.
+    - group: monitoring.coreos.com
+      kind: ServiceMonitor
+      jqPathExpressions:
+        - '.spec.endpoints[]?.relabelings[]?.action'
+        - '.spec.endpoints[]?.metricRelabelings[]?.action'

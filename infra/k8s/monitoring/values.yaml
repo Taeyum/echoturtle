@@ -128,7 +128,9 @@ kubelet:
     # 2. Node-A endpoint의 __address__를 ExternalIP(3.36.131.103:10250)로 치환 (#223).
     #    3 endpoint(/metrics, /metrics/cadvisor, /metrics/probes) 모두 동일 ServiceMonitor를 공유.
     relabelings: &kubelet-nodea-relabel
+      # action: replace 명시 (k8s default 채움으로 인한 cosmetic OutOfSync 정리, #284)
       - sourceLabels: [__metrics_path__]
+        action: replace
         targetLabel: metrics_path
       - sourceLabels: [__meta_kubernetes_endpoint_node_name]
         regex: node-a
