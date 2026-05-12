@@ -1,3 +1,7 @@
+# ⚠️ flannel CNI(k3s 기본)는 NetworkPolicy를 enforce하지 않음.
+# 본 매니페스트는 정의만 존재하고 실제 격리 효과는 0.
+# Phase 7 CNI 교체(Calico/Cilium 후보) 후 enforce 시작 예정.
+# 자세한 내용: infra/CNI-NETWORKPOLICY.md (#287)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

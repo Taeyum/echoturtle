@@ -100,6 +100,11 @@ public class SecurityConfig {
                                 "^/api/v1/raids/" + UUID_PATTERN + "$",
                                 HttpMethod.GET.name()
                         )).permitAll()
+                        // SSE 스트림 — EventSource는 Authorization 헤더 미지원, ticket 기반 인증
+                        .requestMatchers(new RegexRequestMatcher(
+                                "^/api/v1/raids/" + UUID_PATTERN + "/trash-stream(?:\\?.*)?$",
+                                HttpMethod.GET.name()
+                        )).permitAll()
                         // 공개 GET — 조회 전용
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/raids/official",
@@ -121,6 +126,7 @@ public class SecurityConfig {
                                 "/api/v1/chat/raids/{raidId}/photos",
                                 "/api/v1/chat/raids/{raidId}/photos/{photoId}/binary",
                                 "/api/v1/participations/{participationId}/share-card",
+                                "/api/v1/share/map-image",
                                 "/api/v1/robot-devices/active-positions",
                                 "/api/v1/robot-collections/today-stats",
                                 "/api/v1/heatmaps/{raidId}"
