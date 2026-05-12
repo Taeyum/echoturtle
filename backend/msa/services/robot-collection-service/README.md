@@ -59,6 +59,7 @@ monolithic `robot_collection_event` → MSA `robot_collection.collection_events`
 | `collected_lat` + `collected_lng` | `location` | 두 값이 모두 non-null 이면 `ST_MakePoint(collected_lng, collected_lat)::GEOGRAPHY`, 하나라도 NULL 이면 `location = NULL` 로 적재 (좌표 부재 row 는 GIST 인덱스에서 자동 제외) |
 | `collected_at` | `collected_at` | 1:1 복사 |
 | `created_at` | `created_at` | 1:1 복사 |
+| (없음) | `updated_at` | 모노리스 source 에 별도 수정 시각이 없으므로 backfill 시 `created_at` 과 동일 값으로 적재하거나, 생략 시 V003 default `now()` 를 적용 |
 | (없음) | `source` | 모노리스 데이터는 로봇 수거이므로 `'ROBOT_AUTO'` 고정 |
 | (없음) | `user_id` | NULL (ROBOT_AUTO 행은 user_id nullable) |
 | (없음) | `weight_g` | NULL (모노리스에 없는 컬럼 — 향후 로봇 측에서 수집) |
