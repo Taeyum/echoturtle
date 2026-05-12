@@ -12,7 +12,7 @@ const NAV_ITEMS: { to: string; label: string; Icon: LucideIcon }[] = [
 
 export default function BottomNav() {
   return (
-    <nav className="safe-bottom fixed bottom-0 left-1/2 z-30 w-full max-w-[430px] -translate-x-1/2 border-t border-white/55 bg-white/82 shadow-[0_-14px_34px_rgba(15,23,42,0.12)] backdrop-blur-2xl">
+    <nav className="safe-bottom fixed bottom-0 left-1/2 z-30 w-full max-w-[430px] -translate-x-1/2 border-t border-slate-100 bg-white shadow-[0_-14px_34px_rgba(15,23,42,0.10)]">
       <ul className="flex px-2 py-1.5">
         {NAV_ITEMS.map(({ to, label, Icon }) => (
           <li key={to} className="flex-1">

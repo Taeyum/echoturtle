@@ -109,7 +109,7 @@ export default function RaidDetailPage() {
 
   const isHost = !!raid?.hostUserId && !!currentUserId && raid.hostUserId === currentUserId
 
-  const { data: myParticipation } = useMyParticipation(id ?? '')
+  const { data: myParticipation } = useMyParticipation(id ?? '', isLoggedIn)
   const participation = useRaidParticipation(id ?? '')
   const applyMutation = participation.apply
 
@@ -443,17 +443,20 @@ export default function RaidDetailPage() {
             initial="hidden"
             animate="visible"
             custom={0}
-            className="relative overflow-hidden rounded-[34px] border border-white/60 bg-white/56 p-5 shadow-[0_26px_70px_rgba(15,23,42,0.09)] backdrop-blur-2xl"
+            className="relative overflow-hidden rounded-[34px] border border-white/60 bg-white/56 p-4 shadow-[0_26px_70px_rgba(15,23,42,0.09)] backdrop-blur-2xl sm:p-5"
           >
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_0%,rgba(16,185,129,0.18),transparent_34%),radial-gradient(circle_at_100%_22%,rgba(56,189,248,0.2),transparent_34%)]" />
             <div className="relative">
-              <div className="mb-5 flex items-center justify-between gap-3">
+              <div className="mb-3 flex items-center justify-between gap-2.5 sm:mb-5 sm:gap-3">
                 <button
                   onClick={() => navigate(-1)}
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-white/70 text-slate-600 shadow-[0_8px_20px_rgba(15,23,42,0.06)] backdrop-blur-xl"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/70 text-slate-600 shadow-[0_8px_20px_rgba(15,23,42,0.06)] backdrop-blur-xl"
                 >
                   <ChevronLeft size={22} />
                 </button>
+                <p className="min-w-0 flex-1 truncate text-[16px] font-black tracking-[-0.035em] text-slate-950 sm:text-[17px]">
+                  {raid.title}
+                </p>
                 {false && remainingLabel && (
                   <span className="flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-extrabold text-slate-700 shadow-[0_8px_22px_rgba(15,23,42,0.06)]">
                     <span className="text-emerald-700">{isActive ? '진행 중' : isScheduled ? (isDelayed ? '지연됨' : '예정') : '종료'}</span>
@@ -465,7 +468,7 @@ export default function RaidDetailPage() {
                     type="button"
                     onClick={() => setShowShareSheet(true)}
                     aria-label="플로깅 공유하기"
-                  className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/80 text-slate-600 shadow-[0_8px_22px_rgba(15,23,42,0.06)] backdrop-blur-xl active:scale-95"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80 text-slate-600 shadow-[0_8px_22px_rgba(15,23,42,0.06)] backdrop-blur-xl active:scale-95"
                 >
                   <Share2 size={15} />
                 </button>
@@ -474,12 +477,9 @@ export default function RaidDetailPage() {
                 </span>
               </div>
 
-              <div className="flex items-end justify-between gap-5">
+              <div className="flex items-end justify-between gap-3 sm:gap-5">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[27px] font-black leading-[1.12] tracking-[-0.055em] text-slate-950">
-                    {raid.title}
-                  </p>
-                  <div className="mt-5 space-y-0.5">
+                  <div className="space-y-0.5">
                     <RaidLocationMap raid={raid} compact />
                     <div className="flex min-w-0 items-center gap-2 rounded-[16px] bg-white/72 px-3.5 py-2 text-[13px] font-bold text-slate-700">
                       <MapPin size={16} className="translate-y-[15px] shrink-0 text-emerald-600" />
@@ -499,18 +499,18 @@ export default function RaidDetailPage() {
                 </div>
               </div>
 
-              <div className="mt-3 grid grid-cols-3 gap-1.5">
-                <div className="flex min-h-[82px] flex-col items-center justify-start rounded-[18px] border border-white/35 bg-white/34 px-2 py-2.5 text-center shadow-[0_10px_24px_rgba(15,23,42,0.035)] backdrop-blur-md">
+              <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:mt-3">
+                <div className="flex min-h-[68px] flex-col items-center justify-start rounded-[18px] border border-white/35 bg-white/34 px-2 py-2 text-center shadow-[0_10px_24px_rgba(15,23,42,0.035)] backdrop-blur-md sm:min-h-[82px] sm:py-2.5">
                   <Users size={17} className="mb-1 text-emerald-600" />
                   <p className="h-6 text-[20px] font-black leading-6 text-emerald-600">{raid.participantCount}</p>
                   <p className="mt-0.5 text-[10px] font-extrabold text-slate-400">참여자</p>
                 </div>
-                <div className="flex min-h-[82px] flex-col items-center justify-start rounded-[18px] border border-white/35 bg-white/34 px-2 py-2.5 text-center shadow-[0_10px_24px_rgba(15,23,42,0.035)] backdrop-blur-md">
+                <div className="flex min-h-[68px] flex-col items-center justify-start rounded-[18px] border border-white/35 bg-white/34 px-2 py-2 text-center shadow-[0_10px_24px_rgba(15,23,42,0.035)] backdrop-blur-md sm:min-h-[82px] sm:py-2.5">
                   <Target size={17} className="mb-1 text-sky-600" />
                   <p className="h-6 text-[20px] font-black leading-6 text-slate-900">{raid.targetCount}</p>
                   <p className="mt-0.5 text-[10px] font-extrabold text-slate-400">목표 인원</p>
                 </div>
-                <div className="flex min-h-[82px] flex-col items-center justify-start rounded-[18px] border border-white/35 bg-white/34 px-2 py-2.5 text-center shadow-[0_10px_24px_rgba(15,23,42,0.035)] backdrop-blur-md">
+                <div className="flex min-h-[68px] flex-col items-center justify-start rounded-[18px] border border-white/35 bg-white/34 px-2 py-2 text-center shadow-[0_10px_24px_rgba(15,23,42,0.035)] backdrop-blur-md sm:min-h-[82px] sm:py-2.5">
                   <Clock3 size={17} className={`mb-1 ${isActive ? 'text-amber-500' : 'text-emerald-600'}`} />
                   <p className={`h-6 max-w-full truncate text-[16px] font-black leading-6 ${isActive ? 'text-amber-500' : 'text-slate-900'}`}>{remainingLabel}</p>
                   <p className="mt-0.5 text-[10px] font-extrabold text-slate-400">{remainingCaption}</p>
@@ -1115,7 +1115,7 @@ function RaidLocationMap({ raid, compact = false }: { raid: Raid; compact?: bool
         </button>
       </div>}
 
-      <div className={`relative overflow-hidden bg-emerald-50/70 ${compact ? 'h-[168px]' : 'h-[210px]'}`}>
+      <div className={`relative overflow-hidden bg-emerald-50/70 ${compact ? 'h-[clamp(112px,24vh,168px)]' : 'h-[clamp(150px,30vh,210px)]'}`}>
         <div ref={containerRef} className="h-full w-full" />
         <div className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(circle_at_22%_12%,rgba(34,197,94,0.10),transparent_34%)]" />
         {loadState !== 'ready' && (
