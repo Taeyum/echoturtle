@@ -24,7 +24,7 @@ const seedNotifications: NotificationDto[] = [
     type: 'RAID_END',
     title: '레이드가 종료되었어요',
     body: '참여한 레이드가 종료되어 결과를 확인할 수 있어요.',
-    linkUrl: '/record',
+    linkUrl: '/raid',
     isRead: false,
     readAt: null,
     createdAt: '2026-04-29T08:10:00Z',

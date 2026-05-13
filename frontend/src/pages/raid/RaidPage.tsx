@@ -85,9 +85,7 @@ function buildFallbackRaid(item: ParticipationHistoryItem): Raid {
 }
 
 function buildCompletedRecordRoute(raid: Raid) {
-  return raid.raidType === 'OFFICIAL'
-    ? buildRoute.recordDetail(raid.raidId)
-    : buildRoute.userRecord(raid.raidId)
+  return buildRoute.raidDetail(raid.raidId)
 }
 
 function formatEarnedPoints(earnedPoints: number | null | undefined) {
