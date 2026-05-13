@@ -1,20 +1,4 @@
-import { ROUTES, buildRoute } from '@/constants/routes'
-
 function normalizeInternalPath(pathname: string, suffix: string) {
-  if (pathname === ROUTES.RECORD_LIST) {
-    return `${ROUTES.RAID}${suffix}`
-  }
-
-  const userRecordMatch = pathname.match(/^\/record\/user\/([^/?#]+)$/)
-  if (userRecordMatch) {
-    return buildRoute.raidDetail(userRecordMatch[1])
-  }
-
-  const recordMatch = pathname.match(/^\/record\/([^/?#]+)$/)
-  if (recordMatch) {
-    return buildRoute.raidDetail(recordMatch[1])
-  }
-
   return `${pathname}${suffix}`
 }
 

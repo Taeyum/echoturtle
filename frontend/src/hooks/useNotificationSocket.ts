@@ -33,6 +33,17 @@ function parseNotificationCreated(frame: IMessage): NotificationDto | null {
   }
 }
 
+function invalidateRealtimeDomain(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
+  void queryClient.invalidateQueries({ queryKey: ['raids'] })
+  void queryClient.invalidateQueries({ queryKey: ['user-raids'] })
+  void queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
+  void queryClient.invalidateQueries({ queryKey: ['me', 'created-raids'] })
+  void queryClient.invalidateQueries({ queryKey: ['official-records'] })
+  void queryClient.invalidateQueries({ queryKey: ['citizen-records'] })
+  void queryClient.invalidateQueries({ queryKey: ['participation', 'my-history'] })
+}
+
 export function useNotificationSocket(enabled: boolean) {
   const accessToken = useAuthStore((s) => s.accessToken)
   const queryClient = useQueryClient()
@@ -63,6 +74,14 @@ export function useNotificationSocket(enabled: boolean) {
             void queryClient.invalidateQueries({ queryKey: ['turtles', 'me'] })
             void queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'activities'] })
             void queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'badges'] })
+          }
+          if (
+            notification.type === 'RAID_START' ||
+            notification.type === 'RAID_END' ||
+            notification.type === 'RAID_CANCELLED' ||
+            notification.type === 'PARTICIPATION_APPROVED'
+          ) {
+            invalidateRealtimeDomain(queryClient)
           }
         })
       },

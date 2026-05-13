@@ -86,12 +86,24 @@ export default function RecordListPage() {
         .map((item) => item.raidId),
     )
   }, [myHistory?.data.items])
+  const myOfficialRaidIds = useMemo(() => {
+    const items = myHistory?.data.items ?? []
+    return new Set(
+      items
+        .filter((item) => item.status !== 'CANCELLED' && item.raid.type === 'OFFICIAL')
+        .map((item) => item.raidId),
+    )
+  }, [myHistory?.data.items])
   const isLoading = tab === 'official' ? loadingOfficial : loadingUser
+  const filteredOfficialRaids = useMemo(() => {
+    if (!onlyMine || !currentUserId) return officialRaids
+    return officialRaids.filter((raid) => myOfficialRaidIds.has(raid.raidId))
+  }, [currentUserId, myOfficialRaidIds, officialRaids, onlyMine])
   const filteredUserRaids = useMemo(() => {
     if (!onlyMine || !currentUserId) return userRaids
     return userRaids.filter((raid) => raid.hostUserId === currentUserId || myCitizenRaidIds.has(raid.raidId))
   }, [currentUserId, myCitizenRaidIds, onlyMine, userRaids])
-  const raids = tab === 'official' ? officialRaids : filteredUserRaids
+  const raids = tab === 'official' ? filteredOfficialRaids : filteredUserRaids
 
   const totalCollected = officialRaids.reduce((s, r) => s + r.collectedCount, 0)
   const officialParticipants = officialRaids.reduce((s, r) => s + r.participantCount, 0)
@@ -111,19 +123,19 @@ export default function RecordListPage() {
   function updateRecordSearch(nextTab: 'official' | 'user', nextOnlyMine = onlyMine) {
     const next = new URLSearchParams()
     if (nextTab === 'user') next.set('tab', 'user')
-    if (nextTab === 'user' && nextOnlyMine) next.set('mine', '1')
+    if (nextOnlyMine) next.set('mine', '1')
     setSearchParams(next, { replace: true })
   }
 
   function handleTabChange(nextTab: 'official' | 'user') {
     setTab(nextTab)
-    updateRecordSearch(nextTab, nextTab === 'user' ? onlyMine : false)
+    updateRecordSearch(nextTab, onlyMine)
   }
 
   function handleOnlyMineToggle() {
     const nextOnlyMine = !onlyMine
     setOnlyMine(nextOnlyMine)
-    updateRecordSearch('user', nextOnlyMine)
+    updateRecordSearch(tab, nextOnlyMine)
   }
 
   return (
@@ -220,7 +232,7 @@ export default function RecordListPage() {
         ))}
       </div>
 
-      {tab === 'user' && currentUserId && (
+      {currentUserId && (
         <div className="relative z-10 mx-4 mt-3">
           <button
             type="button"
@@ -276,7 +288,12 @@ export default function RecordListPage() {
                     initial="hidden"
                     animate="visible"
                     custom={i}
-                    onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                    onClick={() => {
+                      if (tab === 'official') navigate(buildRoute.recordDetail(raid.raidId))
+                      else navigate(buildRoute.userRecord(raid.raidId), {
+                        state: { from: `/record?tab=user${onlyMine ? '&mine=1' : ''}` },
+                      })
+                    }}
                     className="w-full rounded-[22px] border border-white/55 bg-white/62 p-4 text-left shadow-[0_14px_34px_rgba(15,23,42,0.07)] backdrop-blur-xl transition-all active:scale-[0.985]"
                   >
                     <div className="flex items-start gap-3">

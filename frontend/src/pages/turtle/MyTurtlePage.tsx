@@ -101,7 +101,7 @@ export default function MyTurtlePage() {
 
   const activitiesQuery = useQuery({
     queryKey: ['turtles', 'me', 'activities'],
-    queryFn: () => turtleApi.getActivities({ limit: 10 }).then((r) => toTurtleActivities(r.data)),
+    queryFn: () => turtleApi.getActivities({ limit: 5 }).then((r) => toTurtleActivities(r.data)),
   })
 
   const badgesQuery = useQuery({
@@ -516,6 +516,8 @@ function ActivitySection({
   isLoading: boolean
   isError: boolean
 }) {
+  const visibleActivities = activities.slice(0, 5)
+
   return (
     <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={6}>
       <div className="mb-2 flex items-center justify-between px-1">
@@ -526,8 +528,8 @@ function ActivitySection({
       <div className="overflow-hidden rounded-[26px] border border-white/70 bg-white/82 px-4 py-2 shadow-[0_12px_30px_rgba(15,118,110,0.07)] backdrop-blur-xl">
         {isLoading && <p className="py-8 text-center text-[12px] font-medium text-slate-300">활동 기록을 불러오는 중이에요.</p>}
         {isError && <p className="py-8 text-center text-[12px] font-medium text-red-400">활동 기록을 불러오지 못했어요.</p>}
-        {!isLoading && !isError && activities.length > 0 ? (
-          activities.map((activity, index) => (
+        {!isLoading && !isError && visibleActivities.length > 0 ? (
+          visibleActivities.map((activity, index) => (
             <div key={activity.activityId} className={`flex items-center gap-3 py-3 ${index > 0 ? 'border-t border-white/45' : ''}`}>
               <div className={`h-2 w-2 flex-shrink-0 rounded-full ${index < 2 ? 'bg-emerald-500' : 'bg-sky-300'}`} />
               <span className="flex-1 text-[12px] font-semibold text-slate-700">{formatActivityDescription(localizeBadgeText(activity.description))}</span>
@@ -536,7 +538,7 @@ function ActivitySection({
             </div>
           ))
         ) : null}
-        {!isLoading && !isError && activities.length === 0 && (
+        {!isLoading && !isError && visibleActivities.length === 0 && (
           <p className="py-8 text-center text-[12px] font-medium text-slate-300">아직 활동 기록이 없어요.</p>
         )}
       </div>

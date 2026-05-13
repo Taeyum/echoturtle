@@ -189,7 +189,8 @@ class IotSynchronousCommitBoundaryIT {
                     null,
                     OffsetDateTime.now(ZoneOffset.UTC),
                     null,
-                    0.95
+                    0.95,
+                    null
             );
             final String topic = "turtle/" + DEVICE_ID + "/sensor/in";
 

@@ -85,7 +85,9 @@ function buildFallbackRaid(item: ParticipationHistoryItem): Raid {
 }
 
 function buildCompletedRecordRoute(raid: Raid) {
-  return buildRoute.raidDetail(raid.raidId)
+  return raid.raidType === 'OFFICIAL'
+    ? buildRoute.recordDetail(raid.raidId)
+    : buildRoute.userRecord(raid.raidId)
 }
 
 function formatEarnedPoints(earnedPoints: number | null | undefined) {
@@ -386,6 +388,9 @@ export default function RaidPage() {
       queryClient.invalidateQueries({ queryKey: ['raids'] })
       queryClient.invalidateQueries({ queryKey: ['user-raids'] })
       queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
+      queryClient.invalidateQueries({ queryKey: ['participation', 'my-history'] })
+      queryClient.invalidateQueries({ queryKey: ['turtles', 'me'] })
+      queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'activities'] })
       setTab('mine')
     },
   })
@@ -407,6 +412,7 @@ export default function RaidPage() {
       queryClient.invalidateQueries({ queryKey: ['raids'] })
       queryClient.invalidateQueries({ queryKey: ['user-raids'] })
       queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
+      queryClient.invalidateQueries({ queryKey: ['participation', 'my-history'] })
     },
   })
 
@@ -431,7 +437,13 @@ export default function RaidPage() {
     setScanTarget(null)
     setVerifyResult(result)
     queryClient.invalidateQueries({ queryKey: ['turtles', 'me'] })
+    queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'activities'] })
+    queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'badges'] })
+    queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
+    queryClient.invalidateQueries({ queryKey: ['raids'] })
+    queryClient.invalidateQueries({ queryKey: ['user-raids'] })
     queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
+    queryClient.invalidateQueries({ queryKey: ['participation', 'my-history'] })
   }
 
   const { data: officialData } = useQuery<PagedResponse<Raid>>({

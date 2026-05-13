@@ -59,6 +59,7 @@ class HomeControllerV2SliceTest {
         this.sampleResponse = new HomeActiveResponse(
                 false,
                 new HomeActiveResponse.TodayStats(10L, 0L),
+                new HomeActiveResponse.CumulativeStats(42L),
                 null,
                 List.of(),
                 "오늘도 시작해요"
@@ -80,6 +81,7 @@ class HomeControllerV2SliceTest {
                     .andExpect(jsonPath("$.hasActiveRaid").value(false))
                     .andExpect(jsonPath("$.todayStats.totalCollected").value(10))
                     .andExpect(jsonPath("$.todayStats.totalParticipants").value(0))
+                    .andExpect(jsonPath("$.cumulativeStats.officialCollectedCount").value(42))
                     .andExpect(jsonPath("$.activeRaid").doesNotExist())
                     .andExpect(jsonPath("$.robots").isArray())
                     .andExpect(jsonPath("$.mottoMessage").isString());

@@ -198,7 +198,8 @@ class IotMqttDispatcherTest {
                 null,
                 OffsetDateTime.now(),
                 null,
-                0.91
+                0.91,
+                null
         );
     }
 }

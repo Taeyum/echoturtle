@@ -35,6 +35,16 @@ public interface TrashDetectionRepository {
     List<Object[]> aggregateByRaidClassId(UUID raidId);
 
     /**
+     * 모든 공식 플로깅에 연결된 유효 감지 건수를 합산한다.
+     *
+     * <p>{@code detection_status='LOST'} row 와 공식 플로깅이 아닌 raid 는 제외한다.</p>
+     *
+     * @return 공식 플로깅 누적 수거 건수
+     * @since 2026-05
+     */
+    long countOfficialCollectedDetections();
+
+    /**
      * 특정 raid/class의 IoT 감지 이미지가 있는 detection 목록을 최신순으로 조회한다.
      *
      * @param raidId raid ID

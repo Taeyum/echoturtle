@@ -105,13 +105,21 @@ function useRealSocket({ initialTurtles = [], enabled = true }: Options) {
                 }
               : old,
         )
+        void queryClient.invalidateQueries({ queryKey: ['turtles', 'me'] })
+        void queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'activities'] })
       }
 
       if (event === SOCKET_EVENTS.RAID_STATUS_CHANGE) {
         const d = data as RaidStatusChangeData
         void d
-        queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
-        queryClient.invalidateQueries({ queryKey: ['raids'] })
+        void queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
+        void queryClient.invalidateQueries({ queryKey: ['raids'] })
+        void queryClient.invalidateQueries({ queryKey: ['user-raids'] })
+        void queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
+        void queryClient.invalidateQueries({ queryKey: ['me', 'created-raids'] })
+        void queryClient.invalidateQueries({ queryKey: ['official-records'] })
+        void queryClient.invalidateQueries({ queryKey: ['citizen-records'] })
+        void queryClient.invalidateQueries({ queryKey: ['participation', 'my-history'] })
       }
     },
     [initialTurtles, queryClient],
@@ -194,7 +202,7 @@ function useMockSocket({ initialTurtles = [], enabled = true }: Options) {
           lng: turtle.lng,
           category,
           todayStats: { totalCollected: countRef.current, totalParticipants: 32 },
-          motivationMessage: `오늘 거북이가 바다거북 ${countRef.current}마리를 지켰어요 🐢`,
+          motivationMessage: `오늘 거북이가 쓰레기 ${countRef.current}개를 수거했어요`,
           occurredAt: new Date().toISOString(),
         }
         setLastCollect(payload)
