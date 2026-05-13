@@ -79,10 +79,10 @@ class CollectionEventServiceTest {
         }
 
         @Test
-        @DisplayName("시민 신고 이벤트가 CITIZEN_REPORT source로 저장된다")
-        void 시민_신고_이벤트_정상_저장() {
+        @DisplayName("쓰레기 유형이 GLASS 인 수거 이벤트가 정상 저장된다")
+        void 유리_수거_이벤트_정상_저장() {
             // given
-            final UUID userId = UUID.randomUUID();
+            final UUID robotId = UUID.randomUUID();
             final UUID generatedId = UUID.randomUUID();
             final OffsetDateTime now = OffsetDateTime.now();
 
@@ -91,12 +91,12 @@ class CollectionEventServiceTest {
                     .thenAnswer(inv -> inv.getArgument(0));
 
             // when
-            final CollectionEvent result = service.recordCitizenReport(
-                    userId, null, TrashType.GLASS, 1, null, now);
+            final CollectionEvent result = service.recordRobotCollection(
+                    robotId, null, TrashType.GLASS, 1, null, now);
 
             // then
             assertThat(result).isNotNull();
-            assertThat(result.getSource()).isEqualTo(CollectionSource.CITIZEN_REPORT);
+            assertThat(result.getSource()).isEqualTo(CollectionSource.ROBOT_AUTO);
             assertThat(result.getTrashType()).isEqualTo(TrashType.GLASS);
         }
 
@@ -292,16 +292,6 @@ class CollectionEventServiceTest {
         }
 
         @Test
-        @DisplayName("recordCitizenReport 에 userId 가 null 이면 NullPointerException 이 발생한다")
-        void 시민_신고_userId_null_예외() {
-            assertThatThrownBy(() ->
-                    service.recordCitizenReport(
-                            null, null, TrashType.METAL, 1, null, OffsetDateTime.now()))
-                    .isInstanceOf(NullPointerException.class)
-                    .hasMessageContaining("userId");
-        }
-
-        @Test
         @DisplayName("findById 에 null 을 전달하면 NullPointerException 이 발생한다")
         void findById_null_예외() {
             assertThatThrownBy(() -> service.findById(null))
@@ -340,7 +330,7 @@ class CollectionEventServiceTest {
         @DisplayName("위도 범위를 벗어나면 IllegalArgumentException 이 발생한다")
         void 위도_범위_초과_예외() {
             assertThatThrownBy(() ->
-                    service.recordCitizenReport(
+                    service.recordRobotCollection(
                             UUID.randomUUID(), null, TrashType.PLASTIC, 1, null, OffsetDateTime.now(), 91.0, 126.9780))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("latitude");

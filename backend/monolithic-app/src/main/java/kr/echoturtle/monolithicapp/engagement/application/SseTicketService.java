@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.engagement.application.port.in.IssueSseTicketUseCase;
 import kr.echoturtle.monolithicapp.engagement.application.port.out.SseTicketStorePort;
+import kr.echoturtle.monolithicapp.engagement.application.sse.metrics.SseMetrics;
 import kr.echoturtle.monolithicapp.engagement.dto.SseTicketResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,7 @@ public class SseTicketService implements IssueSseTicketUseCase {
 
     private final SseTicketStorePort ticketStore;
     private final Clock clock;
+    private final SseMetrics sseMetrics;
 
     /**
      * 인증된 사용자에게 SSE 구독용 ticket을 발급한다.
@@ -42,6 +44,7 @@ public class SseTicketService implements IssueSseTicketUseCase {
             throw new IllegalArgumentException("userId and raidId are required for SSE ticket");
         }
         final String ticket = this.ticketStore.issue(userId, raidId, TICKET_TTL);
+        this.sseMetrics.incrementTicketsIssued();
         return new SseTicketResponse(ticket, raidId, computeExpiresAt(), TICKET_TTL.toSeconds());
     }
 

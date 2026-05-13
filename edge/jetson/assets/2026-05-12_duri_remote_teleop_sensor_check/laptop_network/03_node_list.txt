@@ -1,0 +1,12 @@
+# ROS node list
+2026-05-12T15:39:22+09:00
+WARNING: Be aware that there are nodes in the graph that share an exact name, which can have unintended side effects.
+/lifecycle_manager_navigation
+/lifecycle_manager_navigation
+/mari_map_builder_pointcloud_height_filter
+/mari_nav2_depth_row_to_laserscan
+/mari_nav2_depth_row_to_laserscan
+/mari_nav2_pointcloud_height_filter
+/mari_nav2_pointcloud_height_filter
+/robot_state_publisher
+/robot_state_publisher

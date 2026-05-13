@@ -8,6 +8,7 @@ import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -37,34 +38,39 @@ public class PhotoService {
      * 지정된 레이드의 확정된 사진 목록을 커서 페이지네이션으로 조회한다.
      *
      * <p>RAID_ONLY 사진 존재 여부에 따라 가시성을 필터링한다.
-     * canReadRaidOnly 가 false 이면 PUBLIC 사진만 반환한다.</p>
+     * canReadRaidOnly 가 false 이면 PUBLIC 사진만 반환한다.
+     * hasNext 판정을 위해 fetchSize = pageSize + 1 건을 fetch 하며, 호출자(Controller)가 +1 을 적용해 전달한다.</p>
      *
-     * @param raidId         레이드 ID
+     * @param raidId          레이드 ID
      * @param canReadRaidOnly RAID_ONLY 사진 조회 권한 여부
-     * @param cursor         마지막으로 수신한 사진 ID (null 이면 첫 페이지)
-     * @return 사진 목록 (최대 21건, hasNext 판정용)
+     * @param cursor          마지막으로 수신한 사진 ID (null 이면 첫 페이지)
+     * @param fetchSize       fetch 할 건수 (pageSize + 1)
+     * @return 사진 목록 (최대 fetchSize 건)
      * @since 2026-05-12
      */
     public List<Photo> listPhotos(
             final UUID raidId,
             final boolean canReadRaidOnly,
-            final String cursor
+            final String cursor,
+            final int fetchSize
     ) {
         Objects.requireNonNull(raidId, "raidId는 필수입니다");
 
+        final PageRequest pageable = PageRequest.ofSize(fetchSize);
+
         if (canReadRaidOnly) {
             if (cursor == null) {
-                return this.photoRepository.findTop21ByRaidIdAndConfirmedOrderByIdDesc(raidId, true);
+                return this.photoRepository.findByRaidIdAndConfirmedOrderByIdDesc(raidId, true, pageable);
             }
-            return this.photoRepository.findTop21ByRaidIdAndConfirmedAndIdLessThanOrderByIdDesc(raidId, true, cursor);
+            return this.photoRepository.findByRaidIdAndConfirmedAndIdLessThanOrderByIdDesc(raidId, true, cursor, pageable);
         }
 
         if (cursor == null) {
-            return this.photoRepository.findTop21ByRaidIdAndConfirmedAndVisibilityOrderByIdDesc(
-                    raidId, true, PhotoVisibility.PUBLIC);
+            return this.photoRepository.findByRaidIdAndConfirmedAndVisibilityOrderByIdDesc(
+                    raidId, true, PhotoVisibility.PUBLIC, pageable);
         }
-        return this.photoRepository.findTop21ByRaidIdAndConfirmedAndVisibilityAndIdLessThanOrderByIdDesc(
-                raidId, true, PhotoVisibility.PUBLIC, cursor);
+        return this.photoRepository.findByRaidIdAndConfirmedAndVisibilityAndIdLessThanOrderByIdDesc(
+                raidId, true, PhotoVisibility.PUBLIC, cursor, pageable);
     }
 
     /**

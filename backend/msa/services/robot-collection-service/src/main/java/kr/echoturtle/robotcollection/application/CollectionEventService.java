@@ -4,6 +4,7 @@ import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.robotcollection.domain.CollectionEvent;
 import kr.echoturtle.robotcollection.domain.CollectionSource;
 import kr.echoturtle.robotcollection.domain.TrashType;
+import kr.echoturtle.robotcollection.infrastructure.kafka.RobotCollectionEventPublisher;
 import kr.echoturtle.robotcollection.infrastructure.persistence.CollectionEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,6 +12,7 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,13 +22,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * 수거 이벤트 애플리케이션 서비스 — 로봇 자동 수거 및 시민 신고 수거 이벤트를 기록하고 조회한다.
+ * 수거 이벤트 애플리케이션 서비스 — IoT 로봇 자동 수거 이벤트를 기록하고 조회한다.
  *
  * <p>클래스 레벨 {@code @Transactional(readOnly = true)}가 적용된다.
  * 쓰기 메서드는 메서드 레벨 {@code @Transactional}로 readOnly 를 오버라이드한다.</p>
  *
- * <p>외부 API 호출 및 Kafka 이벤트 발행은 트랜잭션 밖에서 수행해야 한다.
- * 현재 버전에서는 도메인 이벤트 발행 연동이 없으며, 후속 이슈에서 Outbox 패턴으로 추가한다.</p>
+ * <p>쓰기 트랜잭션 완료 후 {@link RobotCollectionEventPublisher}
+ * 를 통해 Outbox 테이블에 이벤트를 원자적으로 삽입한다.
+ * Kafka 직접 발행은 트랜잭션 안에서 수행하지 않으며, {@code PollingOutboxRelay} 가 별도 사이클에서 처리한다.</p>
  *
  * @since 2026-05-12
  */
@@ -40,6 +43,12 @@ public class CollectionEventService {
 
     private final CollectionEventRepository repository;
     private final UuidV7Generator uuidV7Generator;
+
+    /**
+     * Outbox 패턴 활성화 시 주입된다. Outbox 비활성화(outbox.enabled=false) 환경에서는 null 허용.
+     */
+    @Autowired(required = false)
+    private RobotCollectionEventPublisher eventPublisher;
 
     /**
      * 로봇 자동 수거 이벤트를 저장한다.
@@ -110,80 +119,10 @@ public class CollectionEventService {
                 .build();
 
         final CollectionEvent saved = this.repository.save(event);
+        if (this.eventPublisher != null) {
+            this.eventPublisher.publishCollectionRecorded(saved);
+        }
         log.info("로봇 수거 이벤트 저장 완료 — id={}, robotId={}, raidId={}", saved.getId(), robotId, raidId);
-        return saved;
-    }
-
-    /**
-     * 시민 신고 수거 이벤트를 저장한다.
-     *
-     * <p>{@code CITIZEN_REPORT} source로 저장되며, {@code userId} 는 필수이다.</p>
-     *
-     * @param userId      신고한 시민 사용자 ID (not null)
-     * @param raidId      연관 레이드 ID. 레이드 외 수거 시 null 허용
-     * @param trashType   수거된 쓰레기 유형 (not null)
-     * @param count       수거 개수. null 이면 1 적용
-     * @param weightG     수거 무게(그램). nullable
-     * @param collectedAt 수거 발생 시각 UTC (not null)
-     * @return 저장된 수거 이벤트
-     * @throws NullPointerException     userId, trashType, collectedAt 중 하나가 null 인 경우
-     * @throws IllegalArgumentException CITIZEN_REPORT 불변식 위반 시 (userId null 방어)
-     * @since 2026-05-12
-     */
-    @Transactional
-    public CollectionEvent recordCitizenReport(
-            final UUID userId,
-            final UUID raidId,
-            final TrashType trashType,
-            final Integer count,
-            final Integer weightG,
-            final OffsetDateTime collectedAt) {
-        return this.recordCitizenReport(userId, raidId, trashType, count, weightG, collectedAt, null, null);
-    }
-
-    /**
-     * 시민 신고 수거 이벤트를 위치와 함께 저장한다.
-     *
-     * @param userId      신고한 시민 사용자 ID (not null)
-     * @param raidId      연관 레이드 ID. 레이드 외 수거 시 null 허용
-     * @param trashType   수거된 쓰레기 유형 (not null)
-     * @param count       수거 개수. null 이면 1 적용
-     * @param weightG     수거 무게(그램). nullable
-     * @param collectedAt 수거 발생 시각 UTC (not null)
-     * @param latitude    위도. longitude 와 함께 null 이거나 함께 값이 있어야 한다
-     * @param longitude   경도. latitude 와 함께 null 이거나 함께 값이 있어야 한다
-     * @return 저장된 수거 이벤트
-     * @since 2026-05-12
-     */
-    @Transactional
-    public CollectionEvent recordCitizenReport(
-            final UUID userId,
-            final UUID raidId,
-            final TrashType trashType,
-            final Integer count,
-            final Integer weightG,
-            final OffsetDateTime collectedAt,
-            final Double latitude,
-            final Double longitude) {
-        Objects.requireNonNull(userId, "userId는 null일 수 없습니다.");
-        Objects.requireNonNull(trashType, "trashType은 null일 수 없습니다.");
-        Objects.requireNonNull(collectedAt, "collectedAt은 null일 수 없습니다.");
-        final Point location = buildLocation(latitude, longitude);
-
-        final CollectionEvent event = CollectionEvent.builder()
-                .id(this.uuidV7Generator.next())
-                .userId(userId)
-                .raidId(raidId)
-                .source(CollectionSource.CITIZEN_REPORT)
-                .trashType(trashType)
-                .count(count)
-                .weightG(weightG)
-                .location(location)
-                .collectedAt(collectedAt)
-                .build();
-
-        final CollectionEvent saved = this.repository.save(event);
-        log.info("시민 신고 수거 이벤트 저장 완료 — id={}, userId={}, raidId={}", saved.getId(), userId, raidId);
         return saved;
     }
 

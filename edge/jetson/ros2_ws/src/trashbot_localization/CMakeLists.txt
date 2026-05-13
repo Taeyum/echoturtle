@@ -8,6 +8,8 @@ install(DIRECTORY config launch
 )
 
 install(PROGRAMS
+  scripts/cmd_vel_to_motor.py
+  scripts/encoder_ticks_publisher.py
   scripts/encoder_ticks_to_wheel_odom.py
   scripts/gazebo_odom_to_encoder_ticks.py
   scripts/gazebo_odom_to_wheel_odom.py

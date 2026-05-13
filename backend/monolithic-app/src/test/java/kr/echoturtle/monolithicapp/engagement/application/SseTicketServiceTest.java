@@ -1,6 +1,7 @@
 package kr.echoturtle.monolithicapp.engagement.application;
 
 import kr.echoturtle.monolithicapp.engagement.application.port.out.SseTicketStorePort;
+import kr.echoturtle.monolithicapp.engagement.application.sse.metrics.SseMetrics;
 import kr.echoturtle.monolithicapp.engagement.dto.SseTicketResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -21,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 /**
@@ -41,13 +43,16 @@ class SseTicketServiceTest {
     @Mock
     private SseTicketStorePort ticketStore;
 
+    @Mock
+    private SseMetrics sseMetrics;
+
     private Clock fixedClock;
     private SseTicketService service;
 
     @BeforeEach
     void setUp() {
         this.fixedClock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
-        this.service = new SseTicketService(this.ticketStore, this.fixedClock);
+        this.service = new SseTicketService(this.ticketStore, this.fixedClock, this.sseMetrics);
     }
 
     // =========================================================================
@@ -69,6 +74,7 @@ class SseTicketServiceTest {
             final SseTicketResponse result = service.issue(userId, raidId);
 
             assertThat(result.ticket()).isEqualTo("ticket-x");
+            verify(sseMetrics).incrementTicketsIssued();
         }
 
         @Test
@@ -230,6 +236,7 @@ class SseTicketServiceTest {
             assertThatThrownBy(() -> service.issue(userId, raidId))
                     .isInstanceOf(RuntimeException.class)
                     .hasMessageContaining("redis down");
+            verify(sseMetrics, never()).incrementTicketsIssued();
         }
     }
 }
