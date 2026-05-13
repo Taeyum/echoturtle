@@ -60,7 +60,7 @@ stages:
   # GRADLE_USER_HOME → hostPath /cache/gradle 공유 (values.yaml host_path volume, #304)
   # 첫 빌드 후 의존성 cache hit으로 후속 빌드 30초-1분 기대
   variables:
-    GRADLE_USER_HOME: /cache/gradle
+    GRADLE_USER_HOME: /cache/gradle/$CI_CONCURRENT_ID
   script:
     - cd backend/msa
     - chmod +x ./gradlew
@@ -73,7 +73,7 @@ stages:
   stage: test
   image: gradle:8-jdk21
   variables:
-    GRADLE_USER_HOME: /cache/gradle
+    GRADLE_USER_HOME: /cache/gradle/$CI_CONCURRENT_ID
   script:
     - cd backend/msa
     - chmod +x ./gradlew
