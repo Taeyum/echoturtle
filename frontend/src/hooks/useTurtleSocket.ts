@@ -225,7 +225,7 @@ function useMockSocket({ initialTurtles = [], enabled = true }: Options) {
   return { turtles: turtles ?? initialTurtles, lastCollect }
 }
 
-const USE_MOCK = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK_SOCKET !== 'false'
+const USE_MOCK = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK_SOCKET === 'true'
 
 export function useTurtleSocket(options: Options = {}) {
   const real = useRealSocket({ ...options, enabled: options.enabled && !USE_MOCK })

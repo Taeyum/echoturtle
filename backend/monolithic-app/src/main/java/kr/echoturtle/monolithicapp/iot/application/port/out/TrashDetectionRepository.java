@@ -33,4 +33,24 @@ public interface TrashDetectionRepository {
      * @since 2026-05-08
      */
     List<Object[]> aggregateByRaidClassId(UUID raidId);
+
+    /**
+     * 특정 raid/class의 IoT 감지 이미지가 있는 detection 목록을 최신순으로 조회한다.
+     *
+     * @param raidId raid ID
+     * @param classId IoT vision class id
+     * @param limit 최대 조회 개수
+     * @return IoT 감지 이미지 목록
+     * @since 2026-05
+     */
+    List<TrashDetectionPhotoView> findDetectionPhotosByRaidAndClassId(UUID raidId, int classId, int limit);
+
+    record TrashDetectionPhotoView(
+            UUID detectionId,
+            int classId,
+            String className,
+            String imageUrl,
+            java.time.OffsetDateTime observedAt
+    ) {
+    }
 }

@@ -2,7 +2,7 @@ import { apiClient } from './client'
 import { toPagedResponse, type PageResponse } from './mappers/pageMapper'
 import { toRaid, type RawRaidResponse } from './mappers/raidMapper'
 import { fromApiVisibility } from './mappers/visibilityMapper'
-import type { HostQrSession, Raid, PagedResponse } from '@/types'
+import type { HostQrSession, Raid, PagedResponse, RaidLiveTrashPhotoResponse, RaidLiveTrashStats } from '@/types'
 
 export interface ChatMessageListResponse {
   messages: Array<{
@@ -78,6 +78,13 @@ export interface CitizenRaidLocationStats {
   hotRaids: Raid[]
 }
 
+export interface SseTicketResponse {
+  ticket: string
+  raidId: string
+  expiresAt: string
+  ttlSeconds: number
+}
+
 function toHostQrSession(raw: RawHostQrSessionResponse): HostQrSession {
   return {
     raidId: raw.raidId,
@@ -138,6 +145,15 @@ export const raidApi = {
 
   getDetail: (raidId: string) =>
     apiClient.get<RawRaidResponse>(`/raids/${raidId}`).then((r) => ({ ...r, data: toRaid(r.data) })),
+
+  getLiveTrashStats: (raidId: string) =>
+    apiClient.get<RaidLiveTrashStats>(`/raids/${raidId}/trash-stats/live`),
+
+  getLiveTrashPhotos: (raidId: string, params: { classId: number; size?: number }) =>
+    apiClient.get<RaidLiveTrashPhotoResponse>(`/raids/${raidId}/trash-photos/live`, { params }),
+
+  issueSseTicket: (raidId: string) =>
+    apiClient.post<SseTicketResponse>('/sse/tickets', { raidId }),
 
   getHostQrSession: (raidId: string) =>
     apiClient.get<RawHostQrSessionResponse>(`/raids/${raidId}/host-qr`).then((r) => ({ ...r, data: toHostQrSession(r.data) })),

@@ -31,6 +31,7 @@ public final class TrashDetection {
     private String assignedRobot;
     private final OffsetDateTime observedAt;
     private final UUID raidId;
+    private final String imageUrl;
 
     /**
      * 모든 필드를 지정하여 TrashDetection 인스턴스를 생성한다.
@@ -61,7 +62,8 @@ public final class TrashDetection {
             final DetectionStatus status,
             final String assignedRobot,
             final OffsetDateTime observedAt,
-            final UUID raidId
+            final UUID raidId,
+            final String imageUrl
     ) {
         this.id = Objects.requireNonNull(id, "id must not be null");
         this.trashId = Objects.requireNonNull(trashId, "trashId must not be null");
@@ -75,6 +77,7 @@ public final class TrashDetection {
         this.assignedRobot = assignedRobot;
         this.observedAt = Objects.requireNonNull(observedAt, "observedAt must not be null");
         this.raidId = raidId;
+        this.imageUrl = imageUrl == null || imageUrl.isBlank() ? null : imageUrl;
     }
 
     /** @return 서버 측 UUIDv7 식별자 */
@@ -112,4 +115,7 @@ public final class TrashDetection {
 
     /** @return 수신 시점에 attach 된 raid 식별자 (raid 미연결 detection 이면 null) */
     public UUID getRaidId() { return this.raidId; }
+
+    /** @return IoT 감지 프레임 이미지 URL */
+    public String getImageUrl() { return this.imageUrl; }
 }
