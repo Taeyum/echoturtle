@@ -131,7 +131,8 @@ public class SecurityConfig {
                                 "/api/v1/share/map-image",
                                 "/api/v1/robot-devices/active-positions",
                                 "/api/v1/robot-collections/today-stats",
-                                "/api/v1/heatmaps/{raidId}"
+                                "/api/v1/heatmaps/{raidId}",
+                                "/api/v1/raids/{raidId}/trash-summary"
                         ).permitAll()
                         // 그 외는 인증 필요 (USER 또는 GUEST principal)
                         .anyRequest().authenticated())
