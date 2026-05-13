@@ -30,6 +30,9 @@ jetson/configs/sounds/**/*.mp3
 jetson/configs/sounds/**/*.wav
 jetson/configs/sounds/**/*.ogg
 
+# RTAB-Map local databases are large runtime artifacts.
+jetson/assets/**/*.db
+
 # Captured test images
 jetson/ai/captures/
 

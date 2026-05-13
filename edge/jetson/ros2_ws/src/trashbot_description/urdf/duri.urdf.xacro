@@ -5,6 +5,7 @@
   <xacro:arg name="sim_camera_width" default="424"/>
   <xacro:arg name="sim_camera_height" default="240"/>
   <xacro:arg name="sim_camera_visualize" default="false"/>
+  <xacro:arg name="camera_pitch" default="0.0"/>
   <xacro:arg name="frame_prefix" default=""/>
   <xacro:arg name="topic_prefix" default=""/>
   <xacro:arg name="mesh_file" default="package://trashbot_description/meshes/duri_visual_mesh_without_housing.stl"/>
@@ -34,7 +35,7 @@
   <xacro:property name="camera_y" value="0.0"/>
   <xacro:property name="camera_z" value="0.120895"/>
   <xacro:property name="camera_roll" value="0.0"/>
-  <xacro:property name="camera_pitch" value="0.0"/>
+  <xacro:property name="camera_pitch" value="$(arg camera_pitch)"/>
   <xacro:property name="camera_yaw" value="0.0"/>
   <xacro:property name="sim_camera_horizontal_fov" value="1.3962634"/>
   <xacro:property name="sim_camera_near_clip" value="0.10"/>

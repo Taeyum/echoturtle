@@ -1,0 +1,1 @@
+-rw-r--r-- 1 ssafy ssafy 161M May 12 21:18 /home/ssafy/.ros/rtabmap/gazebo_25deg_mari_single_session.db

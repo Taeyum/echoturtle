@@ -19,6 +19,7 @@ def generate_launch_description():
     sim_camera_width = LaunchConfiguration("sim_camera_width")
     sim_camera_height = LaunchConfiguration("sim_camera_height")
     sim_camera_visualize = LaunchConfiguration("sim_camera_visualize")
+    camera_pitch = LaunchConfiguration("camera_pitch")
     mari_model = LaunchConfiguration("mari_model")
     duri_model = LaunchConfiguration("duri_model")
     mari_y = LaunchConfiguration("mari_y")
@@ -49,6 +50,16 @@ def generate_launch_description():
                     use_mesh_visual,
                     " mesh_file:=",
                     mari_mesh_file,
+                    " sim_camera_update_rate:=",
+                    sim_camera_update_rate,
+                    " sim_camera_width:=",
+                    sim_camera_width,
+                    " sim_camera_height:=",
+                    sim_camera_height,
+                    " sim_camera_visualize:=",
+                    sim_camera_visualize,
+                    " camera_pitch:=",
+                    camera_pitch,
                 ]
             ),
             value_type=str,
@@ -71,6 +82,8 @@ def generate_launch_description():
                     sim_camera_height,
                     " sim_camera_visualize:=",
                     sim_camera_visualize,
+                    " camera_pitch:=",
+                    camera_pitch,
                     " mesh_file:=",
                     duri_mesh_file,
                     " frame_prefix:=",
@@ -189,27 +202,30 @@ def generate_launch_description():
                 default_value="true",
                 description="Use Mari and Duri shell-removed STL visuals by default.",
             ),
-            # Kept for command compatibility with gazebo_mari_realsense_light.launch.py.
-            # The current Mari xacro keeps these values internally.
             DeclareLaunchArgument(
                 "sim_camera_update_rate",
                 default_value="15",
-                description="Compatibility argument for RealSense light camera FPS.",
+                description="RealSense light matched camera FPS.",
             ),
             DeclareLaunchArgument(
                 "sim_camera_width",
                 default_value="424",
-                description="Compatibility argument for RealSense light image width.",
+                description="RealSense light matched RGB-D image width.",
             ),
             DeclareLaunchArgument(
                 "sim_camera_height",
                 default_value="240",
-                description="Compatibility argument for RealSense light image height.",
+                description="RealSense light matched RGB-D image height.",
             ),
             DeclareLaunchArgument(
                 "sim_camera_visualize",
                 default_value="false",
-                description="Compatibility argument for Gazebo camera visualization.",
+                description="Disable Gazebo camera visualization for lower render load.",
+            ),
+            DeclareLaunchArgument(
+                "camera_pitch",
+                default_value="0.0",
+                description="Mari and Duri camera_link pitch in radians. Use 0.436332 for 25 degrees.",
             ),
             DeclareLaunchArgument("use_sim_time", default_value="true", description="Use Gazebo time."),
             DeclareLaunchArgument(

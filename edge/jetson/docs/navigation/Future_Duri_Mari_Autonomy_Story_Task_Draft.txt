@@ -1,0 +1,608 @@
+# Future Duri-Mari Autonomy Story/Task Draft
+Date: 2026-05-12
+
+## Created Jira Issue Range
+
+아래 Story/Task는 Jira에 S14P31C205-1279 ~ S14P31C205-1327 범위로 생성되었다.
+Epic 후보 3개는 기존 자율주행 Epic 아래의 큰 Story 그룹 성격으로 관리한다.
+
+## Issue Mapping
+
+- S14P31C205-1279: Story 1 - Duri 쓰레기 흡입 가능성 판단
+- S14P31C205-1280: Task 1-1 - [EM] Gazebo 쓰레기 객체 및 suctionable 속성 정의
+- S14P31C205-1281: Task 1-2 - [AI] 쓰레기 흡입 가능/불가능 판단 mock inference topic 정의
+- S14P31C205-1282: Task 1-3 - [EM] Duri trash pose를 map frame으로 변환하는 노드 작성
+- S14P31C205-1283: Task 1-4 - [EM] Duri 흡입 action mock 및 성공/실패 상태 publish 검증
+- S14P31C205-1284: Task 1-5 - [EM] Duri 쓰레기 판단 및 흡입 smoke test 증빙 정리
+- S14P31C205-1285: Story 2 - Duri가 Mari에게 흡입 불가능 쓰레기 위치 전달
+- S14P31C205-1286: Task 2-1 - [EM] Duri unhandled trash event 메시지 정의
+- S14P31C205-1287: Task 2-2 - [EM] Duri unhandled trash pose를 Mari Nav2 goal로 변환하는 bridge 작성
+- S14P31C205-1288: Task 2-3 - [EM] RTAB-Map 멀티세션 기준 trash object 위치 저장/복원 검증
+- S14P31C205-1289: Task 2-4 - [EM] Duri-to-Mari 목표 전달 smoke test 및 증빙 정리
+- S14P31C205-1290: Story 3 - Mari가 쓰레기를 쓰레기통 위치까지 밀어내기
+- S14P31C205-1291: Task 3-1 - [EM] trash pose와 bin pose 기반 Mari push_start_pose 계산
+- S14P31C205-1292: Task 3-2 - [EM] Mari Nav2 기반 trash 접근 goal 주행 smoke test
+- S14P31C205-1293: Task 3-3 - [EM] Mari push-to-bin 저속 제어 action 작성
+- S14P31C205-1294: Task 3-4 - [EM] Gazebo 쓰레기 밀기 성공/실패 판정 기준 정의
+- S14P31C205-1295: Task 3-5 - [EM] Mari push-to-bin end-to-end 증빙 정리
+- S14P31C205-1296: Story 4 - 지도 기반 청소 경로 주행
+- S14P31C205-1297: Task 4-1 - [EM] RTAB-Map occupancy map 기반 청소 가능 영역 추출
+- S14P31C205-1298: Task 4-2 - [EM] 지도 기반 lawnmower waypoint 생성 노드 작성
+- S14P31C205-1299: Task 4-3 - [EM] Nav2 waypoint follower 기반 coverage path 주행 smoke test
+- S14P31C205-1300: Task 4-4 - [EM] coverage 주행 중 trash event interrupt/resume 정책 정의
+- S14P31C205-1301: Task 4-5 - [EM] Gazebo coverage cleaning 증빙 및 실행 가이드 정리
+- S14P31C205-1302: Story 5 - GPS/IMU compass/encoder 기반 야외 위치추정
+- S14P31C205-1303: Task 5-1 - [EM] GPS NavSatFix topic 수신 및 timestamp/frame 상태 점검
+- S14P31C205-1304: Task 5-2 - [EM] IMU compass yaw 기준 frame 및 covariance 설정 검증
+- S14P31C205-1305: Task 5-3 - [EM] encoder ticks 기반 wheel odometry outdoor 파라미터 점검
+- S14P31C205-1306: Task 5-4 - [EM] robot_localization local EKF 구성
+- S14P31C205-1307: Task 5-5 - [EM] navsat_transform_node 기반 GPS odometry 변환 구성
+- S14P31C205-1308: Task 5-6 - [EM] robot_localization global EKF 구성
+- S14P31C205-1309: Task 5-7 - [EM] map/odom/base_link TF 체인 및 Nav2 입력 topic 검증
+- S14P31C205-1310: Task 5-8 - [EM] 야외 직선/회전/왕복 주행 bag 수집 및 odometry drift 비교
+- S14P31C205-1311: Task 5-9 - [EM] GPS+IMU+encoder 기반 Nav2 outdoor smoke test 증빙 정리
+- S14P31C205-1312: Story 6 - 네트워크 불안정 환경의 trash event 저장/동기화
+- S14P31C205-1313: Task 6-1 - [EM] trash event 메시지 스키마 정의
+- S14P31C205-1314: Task 6-2 - [EM] Duri trash event local queue 저장소 작성
+- S14P31C205-1315: Task 6-3 - [EM] Mari trash event 수신 및 pending task 관리 노드 작성
+- S14P31C205-1316: Task 6-4 - [EM] GPS 좌표와 map pose를 함께 저장하는 event 변환 로직 작성
+- S14P31C205-1317: Task 6-5 - [EM] 네트워크 연결/단절 상태 감지 및 재동기화 정책 정의
+- S14P31C205-1318: Task 6-6 - [EM] ROS2 topic 기반 직접 공유 bridge 작성
+- S14P31C205-1319: Task 6-7 - [EM] 파일/DB 기반 offline sync smoke test
+- S14P31C205-1320: Task 6-8 - [EM] 야외 통신 불안정 상황별 운용 가이드 정리
+- S14P31C205-1321: Story 7 - Duri/Mari RTAB-Map 세션과 좌표 기준 동기화
+- S14P31C205-1322: Task 7-1 - [EM] Duri/Mari map_session_id 및 map frame 규칙 정의
+- S14P31C205-1323: Task 7-2 - [EM] GPS 기반 shared global frame 설계
+- S14P31C205-1324: Task 7-3 - [EM] map frame 간 pose 변환 정책 정의
+- S14P31C205-1325: Task 7-4 - [EM] RTAB-Map DB export/import 및 batch reuse 절차 정리
+- S14P31C205-1326: Task 7-5 - [EM] 공통 landmark 또는 시작점 기반 map alignment smoke test
+- S14P31C205-1327: Task 7-6 - [EM] Duri event pose를 Mari map pose로 변환하는 검증 노드 작성
+
+## Purpose
+
+이 문서는 앞으로 새롭게 생성할 Jira Epic/Story/Task 후보를 정리한다.
+현재 당장 구현한다는 의미가 아니라, 다음 선행 조건이 안정화된 뒤 순차적으로 진행할 백로그다.
+
+## 선행 조건
+
+1. Duri 또는 Mari가 실제 로봇 단독으로 안정적인 자율주행을 수행할 수 있어야 한다.
+2. RTAB-Map 단일 세션과 멀티세션이 Gazebo와 실제 환경에서 재현 가능해야 한다.
+3. 25도 하향 카메라 조건이 Gazebo와 실제 로봇 TF에서 동일하게 유지되어야 한다.
+4. encoder, IMU, GPS, camera topic의 frame/timestamp가 안정적으로 수집되어야 한다.
+5. 야외 네트워크가 불안정하거나 인터넷이 없는 상황에서도 로봇 간 작업 정보를 보존할 수 있어야 한다.
+
+## Why 25deg Camera Is Required
+
+25도 하향 카메라는 단순히 맵을 더 잘 만들기 위한 설정이 아니다.
+최종 목적은 쓰레기 처리 방식 판단이다.
+
+- Duri는 바닥 근처 쓰레기를 보고 흡입 가능한지 판단해야 한다.
+- 흡입 가능한 쓰레기면 Duri가 직접 흡입 동작을 수행한다.
+- 흡입 불가능한 쓰레기면 Duri가 그 위치를 기록하고 Mari에게 전달한다.
+- Mari는 전달받은 쓰레기 위치로 이동한 뒤 쓰레기통 위치까지 밀어낸다.
+- 전체 청소 효율을 위해 지도 기반 coverage route를 따라 청소해야 한다.
+
+## Terminology
+
+- RTAB-Map multisession: 이전에 만든 RTAB-Map DB를 다시 열어 새 주행 데이터를 이어 붙이는 방식.
+- coverage route: 청소 영역을 빠뜨리지 않기 위해 지도 위에 만든 반복 주행 경로.
+- trash event: Duri가 발견한 쓰레기 위치, 흡입 가능성, 상태를 담아 Mari에게 넘기는 작업 메시지.
+- local queue: 네트워크가 끊겨도 이벤트를 잃지 않도록 로봇 내부에 임시 저장하는 대기열.
+
+
+## Epic 1
+
+Epic
+- Title: Duri-Mari 협업 청소 자율주행
+- Summary: Duri가 쓰레기를 인식/분류하고, 흡입 불가능한 쓰레기는 Mari에게 전달하여 지도 기반으로 협업 청소를 수행한다.
+- Description:
+  - Duri는 25도 하향 카메라 기반으로 바닥 쓰레기를 관측한다.
+  - Duri는 흡입 가능한 쓰레기와 흡입 불가능한 쓰레기를 구분한다.
+  - 흡입 가능한 쓰레기는 Duri가 직접 처리한다.
+  - 흡입 불가능한 쓰레기는 위치를 Mari에게 전달한다.
+  - Mari는 전달받은 위치로 이동하여 쓰레기를 쓰레기통 위치까지 밀어낸다.
+  - 지도 기반 coverage route를 사용해 청소 효율을 높인다.
+
+
+## Story 1
+
+Story
+- Title: 운영자는 흡입 가능한 쓰레기를 Duri가 직접 처리하기 위하여 쓰레기의 흡입 가능성을 판단할 것이다.
+- Priority: High
+- Story Points: 8
+- Epic Link: Duri-Mari 협업 청소 자율주행
+- Description:
+  - 사용자 가치:
+    - Duri가 바닥 쓰레기를 무조건 흡입하려고 하지 않고, 흡입 가능한 대상만 직접 처리할 수 있다.
+  - 완료 조건:
+    - Gazebo 또는 실제 카메라 입력에서 쓰레기 후보를 감지한다.
+    - 쓰레기 후보에 suctionable true/false 상태를 부여한다.
+    - suctionable true인 경우 Duri 흡입 action 또는 mock action이 실행된다.
+    - suctionable false인 경우 trash event로 전환할 수 있다.
+- Rationale:
+  - 25도 카메라를 사용하는 직접적인 목적이므로 우선순위가 높다.
+  - 인식, 좌표 변환, action 상태 처리가 함께 필요하므로 8점으로 둔다.
+
+Tasks
+- [EM] Gazebo 쓰레기 객체 및 suctionable 속성 정의
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 1
+  - Description:
+    - Gazebo world에 흡입 가능/불가능 쓰레기 객체를 배치한다.
+    - 각 객체의 이름, 위치, 크기, 판단 기준을 문서화한다.
+
+- [AI] 쓰레기 흡입 가능/불가능 판단 mock inference topic 정의
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 1
+  - Description:
+    - 실제 모델이 준비되기 전까지 mock inference topic을 만든다.
+    - 입력은 RGB/depth 또는 객체 pose, 출력은 suctionable flag와 confidence로 둔다.
+
+- [EM] Duri trash pose를 map frame으로 변환하는 노드 작성
+  - Priority: High
+  - Story Points: 5
+  - Link: Story 1
+  - Description:
+    - camera frame에서 감지한 쓰레기 위치를 map frame 기준 pose로 변환한다.
+    - TF timestamp 불일치, frame 누락, covariance를 함께 점검한다.
+
+- [EM] Duri 흡입 action mock 및 성공/실패 상태 publish 검증
+  - Priority: Medium
+  - Story Points: 3
+  - Link: Story 1
+  - Description:
+    - 실제 흡입 장치 제어 전까지 mock action server를 구성한다.
+    - success, failed, timeout 상태를 publish한다.
+
+- [EM] Duri 쓰레기 판단 및 흡입 smoke test 증빙 정리
+  - Priority: Medium
+  - Story Points: 2
+  - Link: Story 1
+  - Description:
+    - topic list, TF, screenshot, rosbag 또는 로그를 assets에 저장한다.
+
+
+## Story 2
+
+Story
+- Title: 운영자는 흡입 불가능한 쓰레기를 처리하기 위하여 Duri가 Mari에게 쓰레기 위치를 전달할 것이다.
+- Priority: High
+- Story Points: 5
+- Epic Link: Duri-Mari 협업 청소 자율주행
+- Description:
+  - 사용자 가치:
+    - Duri가 직접 처리할 수 없는 쓰레기도 작업 대상에서 누락되지 않는다.
+  - 완료 조건:
+    - Duri가 suctionable false 쓰레기를 trash event로 생성한다.
+    - trash event에 map pose, GPS pose, session id, 상태값이 포함된다.
+    - Mari가 trash event를 받아 Nav2 goal 후보로 변환할 수 있다.
+- Rationale:
+  - Duri-Mari 협업의 핵심 연결부이므로 우선순위가 높다.
+  - 메시지 정의와 bridge 작성이 주 범위라 5점으로 둔다.
+
+Tasks
+- [EM] Duri unhandled trash event 메시지 정의
+  - Priority: High
+  - Story Points: 2
+  - Link: Story 2
+  - Description:
+    - trash_id, source_robot, suctionable, confidence, status를 포함한다.
+    - map pose, GPS pose, map_session_id, created_at을 포함한다.
+
+- [EM] Duri unhandled trash pose를 Mari Nav2 goal로 변환하는 bridge 작성
+  - Priority: High
+  - Story Points: 5
+  - Link: Story 2
+  - Description:
+    - Duri event pose를 Mari가 사용할 수 있는 goal pose로 변환한다.
+    - 같은 map frame일 때와 다른 map frame일 때를 구분한다.
+
+- [EM] RTAB-Map 멀티세션 기준 trash object 위치 저장/복원 검증
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 2
+  - Description:
+    - RTAB-Map DB 재사용 후 trash event pose가 같은 위치로 복원되는지 확인한다.
+    - loop closure가 실패한 경우 위치 신뢰도 제한을 문서화한다.
+
+- [EM] Duri-to-Mari 목표 전달 smoke test 및 증빙 정리
+  - Priority: Medium
+  - Story Points: 2
+  - Link: Story 2
+  - Description:
+    - Duri event publish, Mari event receive, goal 변환 결과를 저장한다.
+
+
+## Story 3
+
+Story
+- Title: 운영자는 흡입 불가능한 쓰레기를 치우기 위하여 Mari가 쓰레기를 쓰레기통 위치까지 밀어낼 것이다.
+- Priority: High
+- Story Points: 8
+- Epic Link: Duri-Mari 협업 청소 자율주행
+- Description:
+  - 사용자 가치:
+    - 흡입할 수 없는 쓰레기도 Mari가 물리적으로 처리할 수 있다.
+  - 완료 조건:
+    - trash pose와 bin pose를 기준으로 Mari의 접근 pose를 계산한다.
+    - Mari가 Nav2로 쓰레기 근처까지 이동한다.
+    - Mari가 저속 제어로 쓰레기를 쓰레기통 방향으로 밀어낸다.
+    - 성공/실패 판정 기준이 정의된다.
+- Rationale:
+  - 실제 물리 상호작용과 제어가 들어가므로 난이도가 높아 8점으로 둔다.
+
+Tasks
+- [EM] trash pose와 bin pose 기반 Mari push_start_pose 계산
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 3
+  - Description:
+    - 쓰레기 뒤쪽 접근 pose와 push 방향 yaw를 계산한다.
+
+- [EM] Mari Nav2 기반 trash 접근 goal 주행 smoke test
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 3
+  - Description:
+    - Mari가 쓰레기 앞/뒤 접근 지점까지 안정적으로 이동하는지 확인한다.
+
+- [EM] Mari push-to-bin 저속 제어 action 작성
+  - Priority: High
+  - Story Points: 5
+  - Link: Story 3
+  - Description:
+    - Nav2 goal 이후 저속 직진/보정 제어를 수행하는 action을 만든다.
+    - timeout과 emergency stop 조건을 포함한다.
+
+- [EM] Gazebo 쓰레기 밀기 성공/실패 판정 기준 정의
+  - Priority: Medium
+  - Story Points: 3
+  - Link: Story 3
+  - Description:
+    - 쓰레기와 쓰레기통 사이 거리, 최종 위치, 소요 시간을 기준으로 성공 조건을 정의한다.
+
+- [EM] Mari push-to-bin end-to-end 증빙 정리
+  - Priority: Medium
+  - Story Points: 2
+  - Link: Story 3
+  - Description:
+    - Gazebo 영상, topic log, final pose, 실패 케이스를 assets에 저장한다.
+
+
+## Story 4
+
+Story
+- Title: 운영자는 청소 효율을 높이기 위하여 지도 기반 청소 경로를 따라 로봇을 주행시킬 것이다.
+- Priority: High
+- Story Points: 8
+- Epic Link: Duri-Mari 협업 청소 자율주행
+- Description:
+  - 사용자 가치:
+    - 로봇이 임의로 움직이지 않고, 지도 기반으로 빠뜨리는 영역을 줄이며 청소한다.
+  - 완료 조건:
+    - RTAB-Map occupancy map에서 청소 가능한 영역을 추출한다.
+    - coverage waypoint를 생성한다.
+    - Nav2 waypoint follower로 주행한다.
+    - 주행 중 trash event가 발생하면 interrupt/resume 정책을 따른다.
+- Rationale:
+  - 경로 생성, Nav2 waypoint, 이벤트 개입 정책이 함께 필요해 8점으로 둔다.
+
+Tasks
+- [EM] RTAB-Map occupancy map 기반 청소 가능 영역 추출
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 4
+  - Description:
+    - occupied, free, unknown 영역을 분리하고 청소 가능 영역을 계산한다.
+
+- [EM] 지도 기반 lawnmower waypoint 생성 노드 작성
+  - Priority: High
+  - Story Points: 5
+  - Link: Story 4
+  - Description:
+    - 일정 간격의 왕복 청소 경로를 생성한다.
+    - 장애물과 inflation 영역은 회피한다.
+
+- [EM] Nav2 waypoint follower 기반 coverage path 주행 smoke test
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 4
+  - Description:
+    - 생성된 waypoint를 순서대로 따라가는지 확인한다.
+
+- [EM] coverage 주행 중 trash event interrupt/resume 정책 정의
+  - Priority: Medium
+  - Story Points: 3
+  - Link: Story 4
+  - Description:
+    - 쓰레기 발견 시 즉시 처리할지, 현재 waypoint 이후 처리할지 정책을 정한다.
+
+- [EM] Gazebo coverage cleaning 증빙 및 실행 가이드 정리
+  - Priority: Medium
+  - Story Points: 2
+  - Link: Story 4
+  - Description:
+    - 실행 명령어, RViz 화면, topic evidence를 문서화한다.
+
+
+## Epic 2
+
+Epic
+- Title: 야외 자율주행 위치추정 안정화
+- Summary: GPS, IMU compass, encoder를 결합해 야외 환경에서 로봇의 위치와 방향을 안정적으로 추정한다.
+- Description:
+  - 야외에서는 시각 정보와 RTAB-Map만으로 위치를 안정적으로 유지하기 어렵다.
+  - GPS, IMU compass, encoder odometry를 함께 사용해 Nav2가 사용할 수 있는 odometry와 TF를 만든다.
+  - RTAB-Map은 map/session 관리와 주변 구조 인식에 사용하고, 넓은 야외 위치 기준은 GPS 기반 global frame으로 보완한다.
+
+
+## Story 5
+
+Story
+- Title: 운영자는 야외 환경에서 로봇을 안정적으로 자율주행시키기 위하여 GPS, IMU compass, encoder 기반 위치 추정을 구성할 것이다.
+- Priority: High
+- Story Points: 8
+- Epic Link: 야외 자율주행 위치추정 안정화
+- Description:
+  - 사용자 가치:
+    - 야외에서 RTAB-Map이 흔들리거나 네트워크가 불안정해도 로봇의 대략적인 위치와 방향을 유지할 수 있다.
+  - 완료 조건:
+    - GPS NavSatFix, IMU yaw, encoder odometry가 수집된다.
+    - robot_localization local EKF와 global EKF 구성이 준비된다.
+    - map/odom/base_link TF 체인이 Nav2에서 사용 가능하다.
+- Rationale:
+  - 야외 자율주행의 선행 기반이므로 우선순위가 높다.
+  - 센서 융합과 TF 검증이 포함되어 8점으로 둔다.
+
+Tasks
+- [EM] GPS NavSatFix topic 수신 및 timestamp/frame 상태 점검
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 5
+  - Description:
+    - /gps/fix 수신률, covariance, frame_id, timestamp를 점검한다.
+
+- [EM] IMU compass yaw 기준 frame 및 covariance 설정 검증
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 5
+  - Description:
+    - /imu/data의 yaw 방향, magnetic north 기준, base_link 변환을 확인한다.
+
+- [EM] encoder ticks 기반 wheel odometry outdoor 파라미터 점검
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 5
+  - Description:
+    - wheel radius, track width, ticks_per_rev, 좌우 방향 보정을 실제 주행 기준으로 맞춘다.
+
+- [EM] robot_localization local EKF 구성
+  - Priority: High
+  - Story Points: 5
+  - Link: Story 5
+  - Description:
+    - encoder odometry와 IMU를 결합해 /odometry/local을 만든다.
+
+- [EM] navsat_transform_node 기반 GPS odometry 변환 구성
+  - Priority: High
+  - Story Points: 5
+  - Link: Story 5
+  - Description:
+    - NavSatFix를 로봇 좌표계에서 사용할 수 있는 odometry로 변환한다.
+
+- [EM] robot_localization global EKF 구성
+  - Priority: High
+  - Story Points: 5
+  - Link: Story 5
+  - Description:
+    - GPS odometry와 local odometry를 결합해 /odometry/global을 만든다.
+
+- [EM] map/odom/base_link TF 체인 및 Nav2 입력 topic 검증
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 5
+  - Description:
+    - Nav2가 사용하는 map, odom, base_link frame 연결을 확인한다.
+
+- [EM] 야외 직선/회전/왕복 주행 bag 수집 및 odometry drift 비교
+  - Priority: Medium
+  - Story Points: 5
+  - Link: Story 5
+  - Description:
+    - encoder only, encoder+IMU, GPS fusion 결과를 비교한다.
+
+- [EM] GPS+IMU+encoder 기반 Nav2 outdoor smoke test 증빙 정리
+  - Priority: Medium
+  - Story Points: 3
+  - Link: Story 5
+  - Description:
+    - RViz, topic echo, bag, 경로 오차를 assets에 저장한다.
+
+
+Epic 3
+======
+
+Epic
+- Title: 야외 로봇 간 오프라인 작업 동기화
+- Summary: 네트워크가 불안정하거나 인터넷이 없는 야외 환경에서도 Duri와 Mari가 작업 정보를 잃지 않고 공유한다.
+- Description:
+  - 야외에서는 두 로봇이 항상 같은 Wi-Fi 또는 같은 ROS_DOMAIN_ID 네트워크에 있을 수 없다.
+  - ROS2 discovery에만 의존하면 trash event와 map/session 정보를 놓칠 수 있다.
+  - 따라서 작은 작업 이벤트는 local queue에 저장하고, 연결 가능할 때 동기화하는 구조가 필요하다.
+
+
+## Story 6
+
+Story
+- Title: 운영자는 네트워크가 불안정한 야외 환경에서도 로봇 간 작업 정보를 공유하기 위하여 쓰레기 이벤트를 저장하고 동기화할 것이다.
+- Priority: High
+- Story Points: 8
+- Epic Link: 야외 로봇 간 오프라인 작업 동기화
+- Description:
+  - 사용자 가치:
+    - Duri와 Mari가 서로 떨어져 있어도 쓰레기 위치와 처리 상태를 잃지 않는다.
+  - 완료 조건:
+    - Duri가 trash event를 local queue에 저장한다.
+    - Mari가 동기화된 trash event를 pending task로 관리한다.
+    - 네트워크 연결/단절 상태에 따라 직접 전송 또는 지연 전송이 가능하다.
+- Rationale:
+  - 실제 야외 운용 리스크를 줄이는 핵심 구조이므로 우선순위가 높다.
+  - 메시지, 저장소, 동기화 정책이 포함되어 8점으로 둔다.
+
+Tasks
+- [EM] trash event 메시지 스키마 정의
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 6
+  - Description:
+    - trash_id, pose, GPS, map_session_id, status, confidence, timestamp를 정의한다.
+
+- [EM] Duri trash event local queue 저장소 작성
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 6
+  - Description:
+    - SQLite 또는 JSONL 기반으로 이벤트를 로컬 저장한다.
+    - pending, sent, acknowledged, failed 상태를 관리한다.
+
+- [EM] Mari trash event 수신 및 pending task 관리 노드 작성
+  - Priority: High
+  - Story Points: 5
+  - Link: Story 6
+  - Description:
+    - 수신된 event를 처리 대기 목록으로 관리한다.
+    - 중복 event와 stale event를 필터링한다.
+
+- [EM] GPS 좌표와 map pose를 함께 저장하는 event 변환 로직 작성
+  - Priority: High
+  - Story Points: 5
+  - Link: Story 6
+  - Description:
+    - 같은 map frame을 공유하지 못하는 경우를 대비해 GPS 좌표를 함께 저장한다.
+
+- [EM] 네트워크 연결/단절 상태 감지 및 재동기화 정책 정의
+  - Priority: Medium
+  - Story Points: 3
+  - Link: Story 6
+  - Description:
+    - 연결 가능, 불안정, 단절 상태에서 event 전송 방식을 정의한다.
+
+- [EM] ROS2 topic 기반 직접 공유 bridge 작성
+  - Priority: Medium
+  - Story Points: 3
+  - Link: Story 6
+  - Description:
+    - 같은 네트워크일 때는 ROS2 topic 또는 action으로 event를 바로 공유한다.
+
+- [EM] 파일/DB 기반 offline sync smoke test
+  - Priority: Medium
+  - Story Points: 3
+  - Link: Story 6
+  - Description:
+    - 네트워크가 끊긴 상태에서 event를 저장하고, 나중에 Mari로 동기화되는지 검증한다.
+
+- [EM] 야외 통신 불안정 상황별 운용 가이드 정리
+  - Priority: Medium
+  - Story Points: 2
+  - Link: Story 6
+  - Description:
+    - 같은 Wi-Fi, 핫스팟, 완전 오프라인, 사후 동기화 상황별 절차를 문서화한다.
+
+
+## Story 7
+
+Story
+- Title: 운영자는 서로 다른 로봇이 수집한 지도를 함께 사용하기 위하여 RTAB-Map 세션과 좌표 기준을 동기화할 것이다.
+- Priority: High
+- Story Points: 8
+- Epic Link: 야외 로봇 간 오프라인 작업 동기화
+- Description:
+  - 사용자 가치:
+    - Duri가 발견한 쓰레기 위치를 Mari가 자기 지도 위에서 사용할 수 있다.
+  - 완료 조건:
+    - Duri/Mari map_session_id 규칙이 정의된다.
+    - 같은 RTAB-Map DB를 공유하는 경우와 서로 다른 map frame을 쓰는 경우를 구분한다.
+    - GPS, 공통 시작점, landmark 기반 map alignment 방법을 검증한다.
+- Rationale:
+  - 멀티세션과 로봇 간 목표 전달을 연결하는 핵심 난점이므로 8점으로 둔다.
+
+Tasks
+- [EM] Duri/Mari map_session_id 및 map frame 규칙 정의
+  - Priority: High
+  - Story Points: 3
+  - Link: Story 7
+  - Description:
+    - session id, map id, robot id, DB 파일명 규칙을 정의한다.
+
+- [EM] GPS 기반 shared global frame 설계
+  - Priority: High
+  - Story Points: 5
+  - Link: Story 7
+  - Description:
+    - Duri와 Mari가 같은 지도 frame에 없을 때 GPS를 공통 기준으로 사용한다.
+
+- [EM] map frame 간 pose 변환 정책 정의
+  - Priority: High
+  - Story Points: 5
+  - Link: Story 7
+  - Description:
+    - Duri map pose를 Mari map pose로 바꾸는 조건과 실패 조건을 정의한다.
+
+- [EM] RTAB-Map DB export/import 및 batch reuse 절차 정리
+  - Priority: Medium
+  - Story Points: 3
+  - Link: Story 7
+  - Description:
+    - 네트워크가 없을 때 DB 파일을 사후 동기화하는 절차를 정리한다.
+
+- [EM] 공통 landmark 또는 시작점 기반 map alignment smoke test
+  - Priority: Medium
+  - Story Points: 5
+  - Link: Story 7
+  - Description:
+    - 두 로봇이 같은 landmark 또는 시작점을 기준으로 map alignment가 가능한지 확인한다.
+
+- [EM] Duri event pose를 Mari map pose로 변환하는 검증 노드 작성
+  - Priority: Medium
+  - Story Points: 5
+  - Link: Story 7
+  - Description:
+    - 입력 event와 변환 결과 pose를 비교하고 오차를 기록한다.
+
+
+## Recommended Execution Order
+
+1. 실제 로봇 단독 자율주행 안정화
+2. encoder + IMU + GPS 기반 outdoor localization 구성
+3. 25도 카메라 조건에서 RTAB-Map 단일 세션 안정화
+4. 25도 카메라 조건에서 RTAB-Map 멀티세션 안정화
+5. trash event 메시지와 local queue 정의
+6. Duri suctionable 판단 mock 작성
+7. Duri unhandled trash event publish
+8. Mari trash event receive 및 Nav2 goal 변환
+9. Mari push-to-bin 동작
+10. coverage route 기반 청소 경로 생성
+11. 네트워크 단절 상황의 offline sync 검증
+
+
+## This Week Scope Guidance
+
+이번 주 안에 모든 내용을 완성하는 것은 현실적으로 어렵다.
+이번 주에는 다음 정도가 현실적인 목표다.
+
+- Gazebo 25도 카메라 TF/RTAB-Map 검증 완료
+- Gazebo 25도 단일 세션 및 멀티세션 evidence 정리
+- 실제 로봇 센서 topic/TF/timestamp 점검
+- encoder odom, IMU, GPS를 묶을 outdoor localization 설계 초안 작성
+- trash event 메시지 초안과 offline sync 정책 초안 작성
+
+다음 스프린트 이후로 넘기는 것이 맞는 항목:
+
+- 실제 Duri 흡입 가능성 판단
+- 실제 흡입 장치 제어
+- Duri-to-Mari 실로봇 목표 전달
+- Mari push-to-bin 실물 동작
+- 야외 GPS 기반 멀티세션 map merge
+- 네트워크 단절 상태에서 양방향 작업 동기화 end-to-end
