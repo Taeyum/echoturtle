@@ -3,8 +3,9 @@ package kr.echoturtle.monolithicapp.iot._support;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoDatabase;
-import lombok.extern.slf4j.Slf4j;
 import org.bson.Document;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.testcontainers.containers.MongoDBContainer;
 
 import java.util.List;
@@ -20,8 +21,9 @@ import java.util.List;
  *
  * @since 2026-05
  */
-@Slf4j
 public final class IotMongoTimeSeriesInitializer {
+
+    private static final Logger log = LoggerFactory.getLogger(IotMongoTimeSeriesInitializer.class);
 
     private static final String COLLECTION = "iot_event_raw";
     private static final long TTL_SECONDS = 14L * 24 * 3600;

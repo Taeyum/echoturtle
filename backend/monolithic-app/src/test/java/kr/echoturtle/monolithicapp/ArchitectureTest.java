@@ -9,7 +9,9 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.library.freeze.FreezingArchRule;
 import kr.echoturtle.monolithicapp.auth.application.RoleChangeTokenRevoker;
 import kr.echoturtle.monolithicapp.engagement.application.port.UserNicknameLookupPort;
+import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.jpa.replay.TrashDetectionReplayAdapter;
 import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa.CurrentRaidLookupAdapter;
+import kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa.TrashDetectionStreamQueryAdapter;
 import kr.echoturtle.monolithicapp.user.application.EngagementUserNicknameLookupAdapter;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -100,6 +102,27 @@ class ArchitectureTest {
                     .ignoreDependency(
                             JavaClass.Predicates.equivalentTo(CurrentRaidLookupAdapter.class),
                             JavaClass.Predicates.resideInAnyPackage("..robotdevice.domain..", "..robotdevice.infrastructure..")
+                    )
+                    // engagement stream publisher 는 application port 와 in-memory SSE registry 를 구현 detail 로 사용한다.
+                    .ignoreDependency(
+                            JavaClass.Predicates.resideInAnyPackage("..engagement.infrastructure.stream.."),
+                            JavaClass.Predicates.resideInAnyPackage("..engagement.application..")
+                    )
+                    // IoT detection row 를 engagement SSE payload 로 변환하는 cross-module query adapter.
+                    .ignoreDependency(
+                            JavaClass.Predicates.equivalentTo(TrashDetectionStreamQueryAdapter.class),
+                            JavaClass.Predicates.resideInAnyPackage("..engagement.application..")
+                    )
+                    // engagement replay adapter 는 iot JPA repository / entity 를 직접 사용하고
+                    // engagement application port(RaidTrashDetectionReplayPort) 를 구현한다.
+                    // TrashDetectionStreamQueryAdapter 와 동일한 cross-module persistence adapter 패턴이다.
+                    .ignoreDependency(
+                            JavaClass.Predicates.equivalentTo(TrashDetectionReplayAdapter.class),
+                            JavaClass.Predicates.resideInAnyPackage("..iot.adapter.out.persistence.jpa..")
+                    )
+                    .ignoreDependency(
+                            JavaClass.Predicates.equivalentTo(TrashDetectionReplayAdapter.class),
+                            JavaClass.Predicates.resideInAnyPackage("..engagement.application..")
                     )
                     // chatmedia.photo 의 응답 DTO 는 domain enum (PhotoVisibility) 과 domain 엔티티 (Photo) 를 직접 참조한다.
                     // Jackson 직렬화 + API contract 안정성을 위한 모노리스 표준 패턴이며, 시그니처가 변경될 때마다 baseline 갱신을

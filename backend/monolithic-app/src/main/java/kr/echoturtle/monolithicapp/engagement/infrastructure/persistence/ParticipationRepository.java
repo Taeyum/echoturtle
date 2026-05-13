@@ -107,6 +107,20 @@ public interface ParticipationRepository extends JpaRepository<Participation, UU
     boolean existsByRaidIdAndUserId(UUID raidId, UUID userId);
 
     /**
+     * (raid_id, user_id) 조합의 지정 상태 참여 존재 여부를 확인한다.
+     *
+     * @param raidId   레이드 ID
+     * @param userId   사용자 ID
+     * @param statuses 허용 참여 상태 목록
+     * @return 지정 상태 참여 존재 여부
+     * @since 2026-05
+     */
+    boolean existsByRaidIdAndUserIdAndStatusIn(
+            UUID raidId,
+            UUID userId,
+            List<ParticipationStatus> statuses);
+
+    /**
      * 복수 레이드의 활성 참여자 수를 단일 GROUP BY 쿼리로 집계한다 — N+1 방지용 배치 조회.
      *
      * <p>단건 {@link #countByRaidIdAndStatusIn}을 반복 호출하는 대신 이 메서드로

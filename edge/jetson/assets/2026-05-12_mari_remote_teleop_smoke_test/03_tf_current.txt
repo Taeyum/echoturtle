@@ -1,0 +1,3 @@
+TF was not available before enabling encoder odometry TF broadcast.
+The final successful odom -> base_footprint evidence is stored in:
+10_tf_after_cmd_vel_tf_fix.txt

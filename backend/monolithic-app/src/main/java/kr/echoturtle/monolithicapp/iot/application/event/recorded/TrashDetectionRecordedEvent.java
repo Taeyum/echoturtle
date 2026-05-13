@@ -6,7 +6,8 @@ import java.util.UUID;
 /**
  * 쓰레기 검출 PG 커밋 완료 이벤트 — ReceiveTrashDetectionService 가 DB commit 직후 발행한다.
  *
- * <p>downstream consumer 는 {@code @TransactionalEventListener(AFTER_COMMIT)} 으로 소비해야 한다.
+ * <p>이미 {@code TransactionSynchronization.afterCommit()} 안에서 발행되므로
+ * downstream consumer 는 일반 {@code @EventListener} 로 소비한다.
  * DTO 를 포함하지 않으므로 외부 bounded context 로의 의존 전파가 없다.</p>
  *
  * @param detectionId PG 에 저장된 쓰레기 검출 UUIDv7 식별자

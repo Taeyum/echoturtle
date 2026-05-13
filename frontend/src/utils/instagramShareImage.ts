@@ -136,17 +136,6 @@ function canvasToBlob(canvas: HTMLCanvasElement) {
   })
 }
 
-function waitForImageLoad(img: HTMLImageElement) {
-  return new Promise<void>((resolve, reject) => {
-    if (img.complete && img.naturalWidth > 0) {
-      resolve()
-      return
-    }
-    img.onload = () => resolve()
-    img.onerror = () => reject(new Error('KAKAO_STATIC_MAP_IMAGE_LOAD_FAILED'))
-  })
-}
-
 function loadImageFromBlob(blob: Blob) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const url = URL.createObjectURL(blob)
@@ -161,6 +150,13 @@ function loadImageFromBlob(blob: Blob) {
     }
     img.src = url
   })
+}
+
+function normalizeKakaoMapSource(source: string) {
+  if (source.startsWith('http://map') && source.includes('.daum.net/')) {
+    return source.replace('http://', 'https://')
+  }
+  return source
 }
 
 async function getKakaoStaticMapSource(raid: Raid) {
@@ -193,7 +189,8 @@ async function getKakaoStaticMapSource(raid: Raid) {
       }, 3000)
 
       const pickImage = () => {
-        const found = container.querySelector<HTMLImageElement>('img[src]')
+        const images = Array.from(container.querySelectorAll<HTMLImageElement>('img[src]'))
+        const found = images.find((image) => image.src.includes('/map/imageservice') || image.src.includes('imageservice?'))
         if (!found) return false
         window.clearTimeout(deadline)
         observer.disconnect()
@@ -206,8 +203,7 @@ async function getKakaoStaticMapSource(raid: Raid) {
       pickImage()
     })
 
-    await waitForImageLoad(img)
-    return img.src
+    return normalizeKakaoMapSource(img.src)
   } finally {
     container.remove()
   }
