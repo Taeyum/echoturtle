@@ -11,6 +11,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.stereotype.Component;
 
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 /**
  * 수거 이벤트 Outbox 발행자 — 수거 이벤트 발생 시 Outbox 테이블에 원자적으로 삽입한다.
@@ -80,18 +81,26 @@ public class RobotCollectionEventPublisher {
     /**
      * 수거 기록 이벤트 Kafka 페이로드.
      *
+     * <p>engagement-service 의 raid trash summary projection consumer 가
+     * {@code raidId} + {@code trashType} 조합으로 집계한다.
+     * {@code raidId} 가 null 인 경우 레이드 외 수거이므로 consumer 측에서 skip 처리한다.</p>
+     *
      * @param collectionId  수거 이벤트 UUID
+     * @param raidId        연관 레이드 UUID. 레이드 외 수거 시 null
      * @param source        수거 출처 (ROBOT_AUTO 단일)
      * @param trashType     쓰레기 유형
      * @param count         수거 개수
+     * @param weightG       수거 무게(그램). 측정값 없으면 null
      * @param collectedAt   수거 발생 시각 (UTC)
      * @since 2026-05-12
      */
     public record CollectionRecordedPayload(
             String collectionId,
+            UUID raidId,
             String source,
             String trashType,
             Integer count,
+            Integer weightG,
             OffsetDateTime collectedAt
     ) {
 
@@ -104,9 +113,11 @@ public class RobotCollectionEventPublisher {
         public static CollectionRecordedPayload from(final CollectionEvent event) {
             return new CollectionRecordedPayload(
                     event.getId().toString(),
+                    event.getRaidId(),
                     event.getSource().name(),
                     event.getTrashType().name(),
                     event.getCount(),
+                    event.getWeightG(),
                     event.getCollectedAt()
             );
         }
