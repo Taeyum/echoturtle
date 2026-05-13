@@ -59,6 +59,7 @@ stages:
   image: gradle:8-jdk21
   script:
     - cd backend/msa
+    - chmod +x ./gradlew
     - ./gradlew :$GRADLE_MODULE:bootJar -x test
   artifacts:
     paths:
@@ -69,6 +70,7 @@ stages:
   image: gradle:8-jdk21
   script:
     - cd backend/msa
+    - chmod +x ./gradlew
     - ./gradlew :$GRADLE_MODULE:test
 
 .spring-docker:
