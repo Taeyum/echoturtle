@@ -13,6 +13,7 @@ import kr.echoturtle.user.domain.OAuthProvider;
 import kr.echoturtle.user.domain.User;
 import kr.echoturtle.user.infrastructure.persistence.UserRepository;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -49,6 +50,7 @@ import static org.mockito.Mockito.mock;
     }
 )
 @Testcontainers
+@Tag("integration")
 @DisplayName("user-service 통합 테스트")
 class UserServiceIntegrationTest {
 

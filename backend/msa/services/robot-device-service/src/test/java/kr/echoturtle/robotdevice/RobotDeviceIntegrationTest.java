@@ -7,6 +7,7 @@ import kr.echoturtle.robotdevice.domain.RobotDeviceStatus;
 import kr.echoturtle.robotdevice.infrastructure.persistence.RobotDeviceRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
@@ -29,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Testcontainers
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import(JpaConfig.class)
+@Tag("integration")
 @DisplayName("RobotDevice Repository 통합 테스트")
 class RobotDeviceIntegrationTest {
 

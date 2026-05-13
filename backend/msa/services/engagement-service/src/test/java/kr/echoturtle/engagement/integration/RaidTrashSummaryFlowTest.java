@@ -9,6 +9,7 @@ import kr.echoturtle.engagement.infrastructure.persistence.RaidTrashSummaryRepos
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -29,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * @since 2026-05-13
  */
+@Tag("integration")
 @DisplayName("RaidTrashSummary 처리 로직 통합 테스트")
 class RaidTrashSummaryFlowTest extends EngagementIntegrationTestBase {
 
