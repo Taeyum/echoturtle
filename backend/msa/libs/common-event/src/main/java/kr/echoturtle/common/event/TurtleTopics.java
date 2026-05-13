@@ -6,7 +6,7 @@ package kr.echoturtle.common.event;
  * <p>모든 서비스는 topic 이름을 하드코딩하지 않고 이 클래스의 상수를 참조해야 한다.
  * topic 이름 변경 시 이 클래스만 수정하면 전체 서비스에 일괄 적용된다.</p>
  *
- * <p>본 클래스는 {@code registry.yaml}의 {@code kafka_topics} 9 topic 만 상수화한 SSoT 이다.
+ * <p>본 클래스는 {@code registry.yaml}의 {@code kafka_topics} 를 상수화한 SSoT 이다.
  * 모든 상수는 {@code turtle.{domain}.{action}.v{version}} 패턴을 따른다.</p>
  *
  * <p><b>Kafka topic vs CloudEvents type</b>: 이 클래스의 상수는 Kafka broker destination 이다.
@@ -40,6 +40,16 @@ public final class TurtleTopics {
      * 사진 업로드 이벤트 토픽.
      */
     public static final String PHOTO_UPLOADED_V1 = "turtle.photo.uploaded.v1";
+
+    /**
+     * 사진 soft delete 이벤트 토픽.
+     */
+    public static final String PHOTO_DELETED_V1 = "turtle.photo.deleted.v1";
+
+    /**
+     * 사진 object storage 삭제 요청 이벤트 토픽.
+     */
+    public static final String PHOTO_STORAGE_DELETE_REQUESTED_V1 = "turtle.photo.storage-delete-requested.v1";
 
     /**
      * 레이드 참여 인증 이벤트 토픽.

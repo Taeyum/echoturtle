@@ -162,6 +162,10 @@ public class PhotoService {
         final Photo photo = this.photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey)
                 .orElseThrow(() -> new BusinessException(ChatMediaErrorCode.PHOTO_CONFIRM_NOT_FOUND));
 
+        if (!photo.isActive()) {
+            throw new BusinessException(ChatMediaErrorCode.PHOTO_CONFIRM_NOT_FOUND);
+        }
+
         if (!photo.getId().equals(photoId.toString())) {
             throw new BusinessException(ChatMediaErrorCode.PHOTO_ID_MISMATCH);
         }

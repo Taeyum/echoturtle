@@ -275,6 +275,29 @@ class PhotoConfirmServiceTest {
         }
 
         @Test
+        @DisplayName("삭제 요청된 photo confirm — PHOTO_CONFIRM_NOT_FOUND 예외")
+        void confirm_deleteRequestedPhoto_throwsNotFound() {
+            final UUID raidId = UUID.randomUUID();
+            final UUID uploaderId = UUID.randomUUID();
+            final UUID photoId = UUID.randomUUID();
+            final String objectKey = "raids/r/photos/p.jpg";
+            final Photo photo = createPendingPhoto(photoId.toString(), raidId, uploaderId);
+            photo.markDeleteRequested(uploaderId, Instant.now());
+
+            given(photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey))
+                    .willReturn(Optional.of(photo));
+
+            assertThatThrownBy(() ->
+                    photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey, TrashType.CAN))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ChatMediaErrorCode.PHOTO_CONFIRM_NOT_FOUND));
+            then(photoRepository).should(never()).save(any());
+            then(trashPhotoRepository).should(never()).save(any());
+            then(eventPublisher).should(never()).publishPhotoConfirmed(any(), any());
+        }
+
+        @Test
         @DisplayName("photoId 불일치 — PHOTO_ID_MISMATCH 예외")
         void confirm_photoIdMismatch_throwsMismatch() {
             final UUID raidId = UUID.randomUUID();

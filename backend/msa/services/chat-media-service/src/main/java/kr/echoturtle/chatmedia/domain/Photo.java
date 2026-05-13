@@ -47,6 +47,12 @@ public class Photo {
     /** presign 후 클라이언트가 실제 업로드를 완료했는지 여부. */
     private boolean confirmed;
 
+    private PhotoDeleteStatus deleteStatus;
+
+    private UUID deletedBy;
+
+    private Instant deletedAt;
+
     @Builder
     private Photo(
             final String id,
@@ -57,7 +63,10 @@ public class Photo {
             final long fileSize,
             final String contentType,
             final Instant uploadedAt,
-            final boolean confirmed
+            final boolean confirmed,
+            final PhotoDeleteStatus deleteStatus,
+            final UUID deletedBy,
+            final Instant deletedAt
     ) {
         this.id = id;
         this.raidId = raidId;
@@ -68,6 +77,9 @@ public class Photo {
         this.contentType = contentType;
         this.uploadedAt = uploadedAt;
         this.confirmed = confirmed;
+        this.deleteStatus = deleteStatus;
+        this.deletedBy = deletedBy;
+        this.deletedAt = deletedAt;
     }
 
     /**
@@ -102,6 +114,7 @@ public class Photo {
                 .contentType(contentType)
                 .uploadedAt(Instant.now())
                 .confirmed(false)
+                .deleteStatus(PhotoDeleteStatus.ACTIVE)
                 .build();
     }
 
@@ -124,5 +137,30 @@ public class Photo {
      */
     public boolean isRaidOnly() {
         return this.visibility == PhotoVisibility.RAID_ONLY;
+    }
+
+    /**
+     * 사진이 사용자 조회 대상인지 확인한다.
+     *
+     * @return 삭제되지 않은 사진이면 true
+     * @since 2026-05-13
+     */
+    public boolean isActive() {
+        return this.deleteStatus == null || this.deleteStatus == PhotoDeleteStatus.ACTIVE;
+    }
+
+    /**
+     * 사진을 soft delete 상태로 전환한다.
+     *
+     * <p>메타데이터는 즉시 조회에서 제외되고 object storage 삭제는 outbox worker 가 후속 처리한다.</p>
+     *
+     * @param requesterId 삭제 요청자 ID
+     * @param now         삭제 요청 시각
+     * @since 2026-05-13
+     */
+    public void markDeleteRequested(final UUID requesterId, final Instant now) {
+        this.deleteStatus = PhotoDeleteStatus.DELETE_REQUESTED;
+        this.deletedBy = requesterId;
+        this.deletedAt = now;
     }
 }

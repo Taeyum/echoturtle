@@ -51,6 +51,9 @@ dependencies {
     // Prometheus 메트릭
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
 
+    // JSpecify null safety 어노테이션
+    implementation("org.jspecify:jspecify:1.0.0")
+
     // Lombok
     compileOnly("org.projectlombok:lombok")
     annotationProcessor("org.projectlombok:lombok")

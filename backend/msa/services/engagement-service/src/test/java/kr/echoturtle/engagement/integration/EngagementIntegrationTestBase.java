@@ -7,15 +7,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
  * Engagement 서비스 Testcontainers 통합 테스트 베이스 클래스.
  *
- * <p>PostgreSQL 16 + Kafka 7.5 컨테이너를 정적으로 공유하여 테스트 간 재사용한다.
+ * <p>PostgreSQL 16 + Apache Kafka 4.1 컨테이너를 정적으로 공유하여 테스트 간 재사용한다.
  * {@link DynamicPropertySource} 로 datasource URL 과 Kafka bootstrap-servers 를
  * 런타임에 주입하여 실제 인프라와 동일한 환경에서 통합 검증을 수행한다.</p>
  *
@@ -61,11 +61,11 @@ public abstract class EngagementIntegrationTestBase {
             .withReuse(true);
 
     /**
-     * 공유 Confluent Platform Kafka 7.5.0 컨테이너.
+     * 공유 Apache Kafka 4.1.2 컨테이너.
      */
     @SuppressWarnings("resource")
     static final KafkaContainer KAFKA = new KafkaContainer(
-            DockerImageName.parse("confluentinc/cp-kafka:7.5.0"))
+            DockerImageName.parse("apache/kafka:4.1.2"))
             .withReuse(true);
 
     static {
