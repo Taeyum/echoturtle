@@ -9,6 +9,8 @@
 - 사진 업로드용 S3 Presigned URL 발급
 - 업로드 완료 confirm 처리 (`Photo.confirmed = true` 갱신)
 - 업로드 confirm 시 `trash_photos` 연계 링크 생성 (record-detail 종류별 사진 endpoint hint)
+- 사진 soft delete 및 storage cleanup 요청 이벤트 발행
+- 사진 목록/확정 응답의 업로더 프로필 및 삭제 권한(`canDelete`) 계산
 - 채팅 메시지 저장 및 조회 (cursor pagination)
 - 사진 / 메시지 도메인 이벤트 발행 (`turtle.photo.confirmed.v1`, `turtle.photo.deleted.v1`, `turtle.photo.storage-delete-requested.v1`)
 
@@ -149,12 +151,16 @@ record-detail 의 종류별 사진 endpoint (`/api/v1/raid-records/official/{rai
 
 ---
 
-## 후속 작업 (별도 MR)
+## 구현 현황
 
-본 skeleton MR 은 빌드 트리 + Mongo 의존성 + PG schema placeholder + Mongo document/service 기본 use case 를 다룬다. 다음 작업은 별도 MR 에서 진행한다.
+!270, !280, !290, !299 반영으로 chat-media-service 의 Phase 1 핵심 기능은 다음 범위까지 dev 에 머지됐다.
 
-- REST controller / DTO
-- Kafka producer/consumer + Outbox Relay (`turtle.photo.confirmed.v1` 등 토픽)
-- DELETE photo endpoint + soft delete + outbox storage cleanup (`turtle.photo.deleted.v1` + `turtle.photo.storage-delete-requested.v1` 두 토픽 분리)
-- `RaidPhotoPermissionPort` + projection + internal HTTP fallback (가시성 필터링 — 503 service degradation `CHAT_019 PHOTO_PERMISSION_UNAVAILABLE` 신설)
-- 내부 설계 문서의 Photo / ChatMessage 정의가 JPA `@Entity` 기준으로 작성되어 있어 architecture decision (Mongo Document) 과 불일치한다 — 내부 설계 문서 정정 필요 (별도 정합 작업)
+- Gradle 모듈, MongoDB document, PostgreSQL outbox/processed_events schema
+- 사진 presigned URL, confirm, list, DELETE soft delete API
+- `trash_photos` link 생성과 `(raidId, photoId)` unique index 기반 confirm 멱등성
+- `PhotoResponse` uploader profile / `canDelete` 필드
+- `RaidPhotoPermissionPort` + projection primary + engagement internal HTTP fallback
+- `turtle.photo.confirmed.v1`, `turtle.photo.deleted.v1`, `turtle.photo.storage-delete-requested.v1` outbox 발행
+- `http/chat-media-service.http` 기반 local direct smoke
+
+남은 작업은 Gateway/Eureka route smoke, cutover readiness/rollback runbook, Epic 10 contract diff/E2E 검증이다.
