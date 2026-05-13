@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { raidApi } from '@/api/raid'
 import { apiClient } from '@/api/client'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -93,6 +93,7 @@ function applyDetectedEvent(prev: RaidLiveTrashStats, payload: TrashDetectedPayl
 
 export function useRaidLiveTrashStats(raidId: string, enabled: boolean) {
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn())
+  const queryClient = useQueryClient()
   const [stats, setStats] = useState<RaidLiveTrashStats>(() => buildEmptyStats(raidId))
   const [lastDetected, setLastDetected] = useState<TrashDetectedPayload | null>(null)
   const [streamConnected, setStreamConnected] = useState(false)
@@ -135,6 +136,17 @@ export function useRaidLiveTrashStats(raidId: string, enabled: boolean) {
     let cancelled = false
     setStreamConnected(false)
 
+    const applyRealtimePayload = (payload: TrashDetectedPayload) => {
+      lastEventIdRef.current = payload.detectionId
+      setStats((prev) => applyDetectedEvent(prev, payload))
+      queryClient.setQueryData<RaidLiveTrashStats>(
+        ['raid', raidId, 'live-trash-stats'],
+        (prev) => applyDetectedEvent(prev ?? buildEmptyStats(raidId), payload),
+      )
+      void queryClient.invalidateQueries({ queryKey: ['raid', raidId, 'live-trash-photos', payload.classId] })
+      setLastDetected(payload)
+    }
+
     raidApi.issueSseTicket(raidId)
       .then((response) => {
         if (cancelled) return
@@ -153,9 +165,7 @@ export function useRaidLiveTrashStats(raidId: string, enabled: boolean) {
               observedAt: now,
               receivedAt: now,
             }
-            lastEventIdRef.current = payload.detectionId
-            setStats((prev) => applyDetectedEvent(prev, payload))
-            setLastDetected(payload)
+            applyRealtimePayload(payload)
           }, 1800)
           return
         }
@@ -170,9 +180,10 @@ export function useRaidLiveTrashStats(raidId: string, enabled: boolean) {
           const message = event as MessageEvent<string>
           const payload = JSON.parse(message.data) as TrashDetectedPayload
           if (payload.raidId !== raidId) return
-          lastEventIdRef.current = message.lastEventId || payload.detectionId
-          setStats((prev) => applyDetectedEvent(prev, payload))
-          setLastDetected(payload)
+          applyRealtimePayload({
+            ...payload,
+            detectionId: message.lastEventId || payload.detectionId,
+          })
         })
       })
       .catch(() => {
@@ -186,7 +197,7 @@ export function useRaidLiveTrashStats(raidId: string, enabled: boolean) {
       if (mockTimer) window.clearInterval(mockTimer)
       eventSource?.close()
     }
-  }, [enabled, isLoggedIn, raidId])
+  }, [enabled, isLoggedIn, queryClient, raidId])
 
   const sortedStats = useMemo<RaidLiveTrashStats>(() => ({
     ...stats,

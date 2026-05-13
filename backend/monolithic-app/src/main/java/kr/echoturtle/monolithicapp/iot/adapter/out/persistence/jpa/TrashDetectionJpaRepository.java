@@ -53,6 +53,15 @@ public interface TrashDetectionJpaRepository extends JpaRepository<TrashDetectio
             """, nativeQuery = true)
     List<Object[]> aggregateByRaidClassId(@Param("raidId") UUID raidId);
 
+    @Query(value = """
+            SELECT COUNT(*)
+            FROM trash_detection td
+            JOIN engagement_raid r ON r.id = td.raid_id
+            WHERE r.raid_type = 'OFFICIAL'
+              AND td.detection_status <> 'LOST'
+            """, nativeQuery = true)
+    long countOfficialCollectedDetections();
+
     List<TrashDetectionJpaEntity> findTop50ByRaidIdAndClassIdAndImageUrlIsNotNullAndDetectionStatusNotOrderByObservedAtDesc(
             UUID raidId,
             int classId,

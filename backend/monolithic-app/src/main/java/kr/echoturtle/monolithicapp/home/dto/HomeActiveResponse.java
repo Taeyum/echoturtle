@@ -17,6 +17,7 @@ import java.util.UUID;
 public record HomeActiveResponse(
         boolean hasActiveRaid,
         TodayStats todayStats,
+        CumulativeStats cumulativeStats,
         ActiveRaidSummary activeRaid,
         List<RobotSummary> robots,
         String mottoMessage
@@ -29,6 +30,14 @@ public record HomeActiveResponse(
      * @param totalParticipants 오늘 활성 참여자 수
      */
     public record TodayStats(long totalCollected, long totalParticipants) {
+    }
+
+    /**
+     * 공식 플로깅 기준 누적 통계 요약.
+     *
+     * @param officialCollectedCount 공식 플로깅에 연결된 누적 수거 건수
+     */
+    public record CumulativeStats(long officialCollectedCount) {
     }
 
     /**

@@ -361,6 +361,7 @@ export interface HomeStatus {
 export interface HomeSummary {
   mode: 'today' | 'total'
   collectedCount: number
+  officialCollectedCount?: number
   participantCount: number
   uncollectedCount?: number
 }

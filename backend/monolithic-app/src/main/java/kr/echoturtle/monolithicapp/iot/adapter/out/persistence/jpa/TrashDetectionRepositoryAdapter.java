@@ -43,6 +43,11 @@ public class TrashDetectionRepositoryAdapter implements TrashDetectionRepository
     }
 
     @Override
+    public long countOfficialCollectedDetections() {
+        return this.jpaRepository.countOfficialCollectedDetections();
+    }
+
+    @Override
     public List<TrashDetectionPhotoView> findDetectionPhotosByRaidAndClassId(
             final UUID raidId,
             final int classId,

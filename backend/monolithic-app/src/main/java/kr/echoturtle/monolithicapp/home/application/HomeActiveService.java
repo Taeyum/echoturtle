@@ -9,6 +9,7 @@ import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRep
 import kr.echoturtle.monolithicapp.home.domain.motto.MottoPolicy;
 import kr.echoturtle.monolithicapp.home.domain.motto.MottoPolicy.MottoContext;
 import kr.echoturtle.monolithicapp.home.dto.HomeActiveResponse;
+import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
 import kr.echoturtle.monolithicapp.robotcollection.application.CollectionStatsService;
 import kr.echoturtle.monolithicapp.robotcollection.dto.TodayStatsResponse;
 import kr.echoturtle.monolithicapp.robotdevice.application.RobotDeviceQueryService;
@@ -44,6 +45,7 @@ public class HomeActiveService {
     private final RaidRepository raidRepository;
     private final ParticipationRepository participationRepository;
     private final CollectionStatsService collectionStatsService;
+    private final TrashDetectionRepository trashDetectionRepository;
     private final RobotDeviceQueryService robotDeviceQueryService;
     private final MottoPolicy mottoPolicy;
     private final Clock clock;
@@ -62,6 +64,7 @@ public class HomeActiveService {
                 .filter(raid -> !raid.isExpiredAt(now));
         final TodayStatsResponse stats = this.collectionStatsService.today();
         final long totalCollected = stats.todayStats().totalCollected();
+        final long officialCollectedCount = this.trashDetectionRepository.countOfficialCollectedDetections();
         final long participants = activeRaid
                 .map(raid -> this.participationRepository.countByRaidIdAndStatusIn(
                         raid.getId(), ACTIVE_PARTICIPATION_STATUSES))
@@ -81,12 +84,14 @@ public class HomeActiveService {
                 .map(raid -> new HomeActiveResponse(
                         true,
                         new HomeActiveResponse.TodayStats(totalCollected, participants),
+                        new HomeActiveResponse.CumulativeStats(officialCollectedCount),
                         toActiveRaidSummary(raid, participants),
                         robots,
                         motto))
                 .orElseGet(() -> new HomeActiveResponse(
                         false,
                         new HomeActiveResponse.TodayStats(totalCollected, 0L),
+                        new HomeActiveResponse.CumulativeStats(officialCollectedCount),
                         null,
                         robots,
                         motto));
