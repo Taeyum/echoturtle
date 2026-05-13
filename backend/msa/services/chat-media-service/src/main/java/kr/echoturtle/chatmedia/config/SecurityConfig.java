@@ -1,25 +1,36 @@
 package kr.echoturtle.chatmedia.config;
 
-import kr.echoturtle.common.security.TrustedHeaderStrippingFilter;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import kr.echoturtle.common.security.GuestAuthentication;
+import kr.echoturtle.common.security.GuestPrincipal;
+import kr.echoturtle.common.security.TrustedHeaders;
+import kr.echoturtle.common.security.UserAuthentication;
+import kr.echoturtle.common.security.UserPrincipal;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.util.UUID;
 
 /**
  * chat-media-service 보안 필터 체인 설정.
  *
- * <p>common-security 의 {@link TrustedHeaderStrippingFilter} 를 첫 번째 필터로 배치하여
- * Gateway 를 우회한 위조 trusted header 를 제거한다.</p>
- *
- * <p>JWT 검증은 Gateway 가 수행하며, chat-media-service 는 신뢰 헤더를 그대로 사용한다.
+ * <p>JWT 검증은 Gateway 가 수행하며, chat-media-service 는 신뢰 헤더를 읽어
+ * SecurityContext 에 인증 객체를 주입한다.
  * {@code /internal/**} 는 서비스 간 호출 전용 — 인증 필수.
  * {@code /actuator/health/**} 는 k8s liveness/readiness probe 용 — permitAll.</p>
  *
@@ -33,21 +44,17 @@ public class SecurityConfig {
     /**
      * HTTP 보안 필터 체인을 구성한다.
      *
-     * @param http        HttpSecurity 빌더
-     * @param stripFilter TrustedHeaderStrippingFilter 빈
+     * @param http HttpSecurity 빌더
      * @return 구성된 {@link SecurityFilterChain}
      * @throws Exception 설정 실패 시
      * @since 2026-05-12
      */
     @Bean
-    public SecurityFilterChain filterChain(
-            final HttpSecurity http,
-            final TrustedHeaderStrippingFilter stripFilter
-    ) throws Exception {
+    public SecurityFilterChain filterChain(final HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(stripFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new TrustedHeaderAuthFilter(), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(reg -> reg
                         // Actuator 헬스 — k8s liveness/readiness probe
                         .requestMatchers("/actuator/health/**").permitAll()
@@ -56,6 +63,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/prometheus").permitAll()
                         // internal/** — 서비스 간 HMAC 인증 (후속 task 에서 InternalHmacAuthenticationFilter 추가)
                         .requestMatchers("/internal/**").authenticated()
+                        // 사진 갤러리 목록은 PUBLIC 사진 조회를 위해 인증 없이 허용한다.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/chat/raids/*/photos").permitAll()
                         // 그 외 모든 endpoint 는 인증 필요
                         .anyRequest().authenticated()
                 );
@@ -63,14 +72,40 @@ public class SecurityConfig {
     }
 
     /**
-     * TrustedHeaderStrippingFilter 가 등록되지 않은 경우 no-op fallback 을 등록한다.
-     *
-     * @return no-op {@link TrustedHeaderStrippingFilter}
-     * @since 2026-05-12
+     * Gateway 발급 trusted header 를 읽어 SecurityContext 에 인증 객체를 주입한다.
      */
-    @Bean
-    @ConditionalOnMissingBean
-    public TrustedHeaderStrippingFilter trustedHeaderStrippingFilter() {
-        return new TrustedHeaderStrippingFilter();
+    static class TrustedHeaderAuthFilter extends OncePerRequestFilter {
+
+        @Override
+        protected void doFilterInternal(
+                final HttpServletRequest request,
+                final HttpServletResponse response,
+                final FilterChain filterChain
+        ) throws ServletException, IOException {
+            final String userIdHeader = request.getHeader(TrustedHeaders.X_USER_ID);
+            final String guestIdHeader = request.getHeader(TrustedHeaders.X_GUEST_ID);
+
+            if (userIdHeader != null && !userIdHeader.isBlank()) {
+                final String role = request.getHeader(TrustedHeaders.X_USER_ROLE);
+                final String accountState = request.getHeader(TrustedHeaders.X_ACCOUNT_STATE);
+                try {
+                    final UUID userId = UUID.fromString(userIdHeader);
+                    final UserPrincipal principal = new UserPrincipal(userId, role, accountState, null);
+                    SecurityContextHolder.getContext().setAuthentication(new UserAuthentication(principal));
+                } catch (final IllegalArgumentException ignored) {
+                    // 잘못된 UUID 형식이면 인증 없이 통과하고 authorization 단계에서 거부된다.
+                }
+            } else if (guestIdHeader != null && !guestIdHeader.isBlank()) {
+                try {
+                    final UUID guestId = UUID.fromString(guestIdHeader);
+                    final GuestPrincipal principal = new GuestPrincipal(guestId, guestId);
+                    SecurityContextHolder.getContext().setAuthentication(new GuestAuthentication(principal));
+                } catch (final IllegalArgumentException ignored) {
+                    // 잘못된 UUID 형식이면 인증 없이 통과하고 authorization 단계에서 거부된다.
+                }
+            }
+
+            filterChain.doFilter(request, response);
+        }
     }
 }

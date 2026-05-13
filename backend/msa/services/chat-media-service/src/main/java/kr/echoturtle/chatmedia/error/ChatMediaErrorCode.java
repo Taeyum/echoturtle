@@ -6,7 +6,7 @@ import org.springframework.http.HttpStatus;
 /**
  * chat-media-service 도메인 에러 코드를 정의한다.
  *
- * <p>CHAT_001~006: 채팅 메시지 오류 / CHAT_007~018: 사진·미디어 오류.</p>
+ * <p>CHAT_001~006: 채팅 메시지 오류 / CHAT_007~019: 사진·미디어 오류.</p>
  *
  * @since 2026-05-12
  */
@@ -72,7 +72,11 @@ public enum ChatMediaErrorCode implements ErrorCode {
      * @since 2026-05-12
      */
     PHOTO_CONFIRM_TRASH_TYPE_CONFLICT(HttpStatus.CONFLICT, "CHAT_018",
-            "이미 다른 종류로 확정된 사진입니다. 쓰레기 종류를 변경할 수 없습니다");
+            "이미 다른 종류로 확정된 사진입니다. 쓰레기 종류를 변경할 수 없습니다"),
+
+    /** 사진 권한 정보를 확인할 수 없음. */
+    PHOTO_PERMISSION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "CHAT_019",
+            "사진 권한 정보를 일시적으로 확인할 수 없습니다");
 
     private final HttpStatus httpStatus;
     private final String code;

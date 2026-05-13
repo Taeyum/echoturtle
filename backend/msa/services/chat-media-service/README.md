@@ -10,7 +10,7 @@
 - 업로드 완료 confirm 처리 (`Photo.confirmed = true` 갱신)
 - 업로드 confirm 시 `trash_photos` 연계 링크 생성 (record-detail 종류별 사진 endpoint hint)
 - 채팅 메시지 저장 및 조회 (cursor pagination)
-- 사진 / 메시지 도메인 이벤트 발행 (`turtle.photo.confirmed.v1`, `turtle.photo.deleted.v1`, `turtle.photo.storage-delete-requested.v1`) (후속 task)
+- 사진 / 메시지 도메인 이벤트 발행 (`turtle.photo.confirmed.v1`, `turtle.photo.deleted.v1`, `turtle.photo.storage-delete-requested.v1`)
 
 ### 데이터 저장소 (architecture decision)
 
@@ -19,7 +19,7 @@ Phase 1 의 `chat_media` 저장소 결정에 따른다 — 본 서비스가 owne
 | 저장소 | 위치 | 용도 |
 |---|---|---|
 | **MongoDB** | collection `photos` / `chat_messages` / `trash_photos` (default DB: `echoturtle_chat`) | Photo / ChatMessage 본체와 TrashPhoto link (`@Document` Aggregate). raidId 기준 compound index 로 cursor pagination 최적화 |
-| **PostgreSQL** | schema `chat` (placeholder) | outbox / processed_events 등 cross-cutting infra table 의 reserved schema. 본 skeleton 에서는 빈 schema 만 보유하며, 실제 table 은 후속 task 에서 추가 |
+| **PostgreSQL** | schema `chat` | outbox / processed_events 등 cross-cutting infra table. 도메인 본체는 MongoDB 가 소유하고, 이벤트 발행과 consumer 멱등성만 PostgreSQL 로 관리 |
 
 Phase 1 cutover 기간에는 monolithic-app 과 동일 MongoDB cluster / 동일 collection (`photos`, `chat_messages`, `trash_photos`) 을 공유한다. ownership 만 chat-media-service 로 이동하고, monolith 의 쓰기 중단 시점이 단독 운영 진입 지점이다.
 
@@ -100,7 +100,7 @@ Phase 1 병행 운영 기간에는 두 application 이 **같은 collection 에 �
 |---|---|
 | Phase 1 정상 (병행) | 양쪽 application 이 동일 Mongo URI 와 `uuid-representation=standard` 사용 → 즉시 일관성 |
 | 별도 DB 로 분리하는 경우 (미래) | `mongodump` + `mongorestore` 또는 change stream replay |
-| outbox / Kafka 이벤트 동기 | `turtle.photo.confirmed.v1` 등 도메인 이벤트는 후속 task 에서 chat-media-service 만 발행하도록 cutover |
+| outbox / Kafka 이벤트 동기 | `turtle.photo.confirmed.v1`, `turtle.photo.deleted.v1`, `turtle.photo.storage-delete-requested.v1` 등 도메인 이벤트는 chat-media-service 가 발행하도록 cutover |
 
 ### Parity Query
 
@@ -156,5 +156,5 @@ record-detail 의 종류별 사진 endpoint (`/api/v1/raid-records/official/{rai
 - REST controller / DTO
 - Kafka producer/consumer + Outbox Relay (`turtle.photo.confirmed.v1` 등 토픽)
 - DELETE photo endpoint + soft delete + outbox storage cleanup (`turtle.photo.deleted.v1` + `turtle.photo.storage-delete-requested.v1` 두 토픽 분리)
-- `RaidPhotoPermissionPort` + projection + internal HTTP fallback (가시성 필터링 — 503 service degradation `CHAT_018 PHOTO_PERMISSION_UNAVAILABLE` 신설)
+- `RaidPhotoPermissionPort` + projection + internal HTTP fallback (가시성 필터링 — 503 service degradation `CHAT_019 PHOTO_PERMISSION_UNAVAILABLE` 신설)
 - 내부 설계 문서의 Photo / ChatMessage 정의가 JPA `@Entity` 기준으로 작성되어 있어 architecture decision (Mongo Document) 과 불일치한다 — 내부 설계 문서 정정 필요 (별도 정합 작업)

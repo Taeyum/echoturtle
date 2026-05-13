@@ -28,8 +28,8 @@ public class TestOutboxConfig {
      * @return mock {@link OutboxPublisher}
      */
     @Bean
-    public OutboxPublisher outboxPublisher() {
+    public OutboxPublisher outboxPublisher(final ObjectMapper objectMapper) {
         final OutboxRepository mockRepo = mock(OutboxRepository.class);
-        return new OutboxPublisher(mockRepo, new ObjectMapper(), Clock.systemUTC());
+        return new OutboxPublisher(mockRepo, objectMapper, Clock.systemUTC());
     }
 }

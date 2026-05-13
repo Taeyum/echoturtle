@@ -5,6 +5,7 @@ import { Bell, ChevronLeft } from 'lucide-react'
 import { useNotificationList } from '@/hooks/useNotificationList'
 import { ApiError } from '@/types/error'
 import type { NotificationType, NotificationViewModel } from '@/types/notification'
+import { normalizeNotificationLink } from '@/utils/notificationLink'
 import backgroundPng from '@/assets/background.png'
 
 function formatNotificationTime(value: Date) {
@@ -49,8 +50,9 @@ export default function NotificationPage() {
       await markRead(notification.id)
     }
 
-    if (notification.linkUrl) {
-      navigate(notification.linkUrl)
+    const linkUrl = normalizeNotificationLink(notification.linkUrl)
+    if (linkUrl) {
+      navigate(linkUrl)
     }
   }
 

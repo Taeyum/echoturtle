@@ -5,6 +5,7 @@ import kr.echoturtle.chatmedia.infrastructure.persistence.ProcessedEventReposito
 import kr.echoturtle.common.event.TurtleTopics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
@@ -32,6 +33,11 @@ import java.util.Set;
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(
+        prefix = "echoturtle.event.kafka.consumer",
+        name = "enabled",
+        havingValue = "true"
+)
 public class ChatMediaEventConsumer {
 
     /** chat-media-service 자신의 CloudEvents source. */
