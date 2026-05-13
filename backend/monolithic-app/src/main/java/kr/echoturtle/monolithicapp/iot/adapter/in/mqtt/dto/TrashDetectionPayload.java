@@ -67,7 +67,10 @@ public record TrashDetectionPayload(
 
         @NotNull
         @DecimalMin("0.0") @DecimalMax("1.0")
-        Double confidence
+        Double confidence,
+
+        @JsonProperty("image_url")
+        String imageUrl
 ) implements MqttPayloadContract {
 
     /**

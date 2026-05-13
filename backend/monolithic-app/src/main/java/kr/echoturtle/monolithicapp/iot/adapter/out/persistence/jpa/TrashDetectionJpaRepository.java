@@ -53,6 +53,12 @@ public interface TrashDetectionJpaRepository extends JpaRepository<TrashDetectio
             """, nativeQuery = true)
     List<Object[]> aggregateByRaidClassId(@Param("raidId") UUID raidId);
 
+    List<TrashDetectionJpaEntity> findTop50ByRaidIdAndClassIdAndImageUrlIsNotNullAndDetectionStatusNotOrderByObservedAtDesc(
+            UUID raidId,
+            int classId,
+            String excludedStatus
+    );
+
     /**
      * SSE relay 대상 쓰레기 검출 row 를 조회한다.
      *

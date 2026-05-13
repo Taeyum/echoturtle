@@ -57,17 +57,23 @@ stages:
 .spring-build:
   stage: build
   image: gradle:8-jdk21
+  # GRADLE_USER_HOME → hostPath /cache/gradle 공유 (values.yaml host_path volume, #304)
+  # 첫 빌드 후 의존성 cache hit으로 후속 빌드 30초-1분 기대
+  variables:
+    GRADLE_USER_HOME: /cache/gradle
   script:
     - cd backend/msa
     - chmod +x ./gradlew
     - ./gradlew :$GRADLE_MODULE:bootJar -x test
-  artifacts:
-    paths:
-      - backend/msa/$SERVICE_PATH/build/libs/
+  # artifacts 제거 (#304) — Phase A는 build/test 독립이라 jar 전달 불필요.
+  # SSAFY GitLab의 artifact size 제한(< 100MB) 초과(413) 방지.
+  # Phase B(docker stage) 활성화 시점에 multi-stage Docker build로 대체 검토.
 
 .spring-test:
   stage: test
   image: gradle:8-jdk21
+  variables:
+    GRADLE_USER_HOME: /cache/gradle
   script:
     - cd backend/msa
     - chmod +x ./gradlew
