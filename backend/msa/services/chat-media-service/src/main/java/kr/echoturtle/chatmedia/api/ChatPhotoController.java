@@ -6,14 +6,23 @@ import kr.echoturtle.chatmedia.api.dto.PhotoCursorResponse;
 import kr.echoturtle.chatmedia.api.dto.PhotoPresignRequest;
 import kr.echoturtle.chatmedia.api.dto.PhotoResponse;
 import kr.echoturtle.chatmedia.api.dto.PresignedUrlResponse;
+import kr.echoturtle.chatmedia.application.PhotoDeleteCommand;
+import kr.echoturtle.chatmedia.application.PhotoDeleteService;
 import kr.echoturtle.chatmedia.application.PhotoConfirmService;
 import kr.echoturtle.chatmedia.application.PhotoService;
+import kr.echoturtle.chatmedia.application.port.RaidPhotoPermission;
+import kr.echoturtle.chatmedia.application.port.RaidPhotoPermissionPort;
 import kr.echoturtle.chatmedia.domain.Photo;
+import kr.echoturtle.chatmedia.error.ChatMediaErrorCode;
+import kr.echoturtle.chatmedia.infrastructure.projection.UploaderProfileResolver;
+import kr.echoturtle.chatmedia.infrastructure.projection.UploaderProfileSnapshot;
+import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.common.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -30,7 +40,7 @@ import java.util.UUID;
  *
  * <p>monolith canonical endpoint 와 1:1 parity 를 유지한다.
  * presign → S3 직접 업로드 → confirm 흐름을 담당한다.
- * DELETE 엔드포인트와 PhotoResponse 의 uploader/canDelete 필드는 MR-4 followup 에서 추가된다.</p>
+ * 삭제 요청은 soft delete 와 outbox storage cleanup 으로 처리한다.</p>
  *
  * @since 2026-05-12
  */
@@ -41,6 +51,9 @@ public class ChatPhotoController {
 
     private final PhotoService photoService;
     private final PhotoConfirmService photoConfirmService;
+    private final PhotoDeleteService photoDeleteService;
+    private final RaidPhotoPermissionPort raidPhotoPermissionPort;
+    private final UploaderProfileResolver uploaderProfileResolver;
 
     /**
      * 사진 S3 직접 업로드를 위한 presigned URL 을 발급한다.
@@ -103,7 +116,10 @@ public class ChatPhotoController {
                 req.objectKey(),
                 req.trashType()
         );
-        return ResponseEntity.ok(PhotoResponse.from(raidId, photo));
+        final UploaderProfileSnapshot uploader = this.uploaderProfileResolver
+                .resolveAll(List.of(photo.getUploaderId()))
+                .get(photo.getUploaderId());
+        return ResponseEntity.ok(PhotoResponse.from(raidId, photo, uploader, true));
     }
 
     /**
@@ -126,12 +142,51 @@ public class ChatPhotoController {
             @RequestParam(defaultValue = "20") final int size,
             @AuthenticationPrincipal final Object rawPrincipal
     ) {
-        final boolean canReadRaidOnly = rawPrincipal instanceof UserPrincipal;
+        final RaidPhotoPermission permission = resolvePermissionOrPublic(raidId, rawPrincipal);
+        final boolean canReadRaidOnly = permission != null && permission.canReadRaidOnly();
         final List<Photo> fetched = this.photoService.listPhotos(raidId, canReadRaidOnly, cursor, size + 1);
+        final Map<UUID, UploaderProfileSnapshot> profiles = this.uploaderProfileResolver.resolveAll(
+                fetched.stream()
+                        .map(Photo::getUploaderId)
+                        .toList()
+        );
         final List<PhotoResponse> responses = fetched.stream()
-                .map(p -> PhotoResponse.from(raidId, p))
+                .map(p -> PhotoResponse.from(
+                        raidId,
+                        p,
+                        profiles.get(p.getUploaderId()),
+                        canDeletePhoto(p, permission, rawPrincipal)
+                ))
                 .toList();
         return PhotoCursorResponse.of(responses, size);
+    }
+
+    /**
+     * 사진을 삭제 요청 상태로 전환한다.
+     *
+     * @param raidId       레이드 ID
+     * @param photoId      사진 ID
+     * @param rawPrincipal SecurityContext principal
+     * @return 204 No Content
+     * @since 2026-05-13
+     */
+    @DeleteMapping("/{photoId}")
+    public ResponseEntity<Void> delete(
+            @PathVariable final UUID raidId,
+            @PathVariable final UUID photoId,
+            @AuthenticationPrincipal final Object rawPrincipal
+    ) {
+        if (!(rawPrincipal instanceof UserPrincipal principal)) {
+            throw new BusinessException(ChatMediaErrorCode.CHAT_GUEST_NOT_ALLOWED);
+        }
+
+        this.photoDeleteService.delete(new PhotoDeleteCommand(
+                raidId,
+                photoId,
+                principal.userId(),
+                principal.role()
+        ));
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -164,5 +219,37 @@ public class ChatPhotoController {
     private String buildObjectKey(final UUID raidId, final String contentType) {
         final String ext = contentType.substring(contentType.lastIndexOf('/') + 1);
         return "raids/" + raidId + "/photos/" + System.currentTimeMillis() + "." + ext;
+    }
+
+    private RaidPhotoPermission resolvePermissionOrPublic(final UUID raidId, final Object rawPrincipal) {
+        if (!(rawPrincipal instanceof UserPrincipal principal)) {
+            return null;
+        }
+        try {
+            return this.raidPhotoPermissionPort.resolve(raidId, principal.userId(), principal.role());
+        } catch (final BusinessException e) {
+            if (e.getErrorCode() == ChatMediaErrorCode.PHOTO_PERMISSION_UNAVAILABLE) {
+                return null;
+            }
+            throw e;
+        }
+    }
+
+    private boolean canDeletePhoto(
+            final Photo photo,
+            final RaidPhotoPermission permission,
+            final Object rawPrincipal
+    ) {
+        if (permission != null) {
+            return permission.withUploader(photo.getUploaderId()).canDelete();
+        }
+        if (!(rawPrincipal instanceof UserPrincipal principal)) {
+            return false;
+        }
+        return isAdmin(principal.role()) || photo.getUploaderId().equals(principal.userId());
+    }
+
+    private boolean isAdmin(final String role) {
+        return "ADMIN".equals(role) || "SUPER_ADMIN".equals(role);
     }
 }

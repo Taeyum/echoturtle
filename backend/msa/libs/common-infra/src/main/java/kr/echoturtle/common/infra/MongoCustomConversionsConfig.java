@@ -1,6 +1,7 @@
 package kr.echoturtle.common.infra;
 
 import org.springframework.context.annotation.Bean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.data.convert.ReadingConverter;
@@ -32,6 +33,7 @@ public class MongoCustomConversionsConfig {
      * @since 2026-05-10
      */
     @Bean
+    @ConditionalOnMissingBean(MongoCustomConversions.class)
     public MongoCustomConversions mongoCustomConversions() {
         return new MongoCustomConversions(List.of(
                 OffsetDateTimeToDateConverter.INSTANCE,
