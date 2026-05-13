@@ -276,12 +276,7 @@ export default function RecordListPage() {
                     initial="hidden"
                     animate="visible"
                     custom={i}
-                    onClick={() => {
-                      if (tab === 'official') navigate(buildRoute.recordDetail(raid.raidId))
-                      else navigate(buildRoute.userRecord(raid.raidId), {
-                        state: { from: `/record?tab=user${onlyMine ? '&mine=1' : ''}` },
-                      })
-                    }}
+                    onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
                     className="w-full rounded-[22px] border border-white/55 bg-white/62 p-4 text-left shadow-[0_14px_34px_rgba(15,23,42,0.07)] backdrop-blur-xl transition-all active:scale-[0.985]"
                   >
                     <div className="flex items-start gap-3">

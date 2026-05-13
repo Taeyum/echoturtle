@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -220,15 +220,6 @@ export default function RaidDetailPage() {
     )
   }
 
-  if (raid.status === 'COMPLETED') {
-    return (
-      <Navigate
-        to={raid.raidType === 'OFFICIAL' ? buildRoute.recordDetail(raid.raidId) : buildRoute.userRecord(raid.raidId)}
-        replace
-      />
-    )
-  }
-
   const isActive = raid.status === 'ACTIVE'
   const isScheduled = raid.status === 'SCHEDULED'
   const isDelayed = isRaidDelayed(raid, now)
@@ -356,7 +347,7 @@ export default function RaidDetailPage() {
         },
         itemContent: {
           profileText: 'EchoTurtle',
-          titleImageText: '에코 플로깅',
+          titleImageText: '플로깅에 초대합니다!',
           items: [
             { item: '일시', itemOp: formatTimeRange(targetRaid.scheduledAt, targetRaid.endsAt) },
             { item: '장소', itemOp: targetRaid.location },

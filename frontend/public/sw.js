@@ -1,5 +1,23 @@
 /* Service Worker for Web Push Notifications */
 
+function normalizeNotificationUrl(rawUrl) {
+  const url = new URL(rawUrl || '/', self.location.origin)
+  if (url.origin !== self.location.origin) return url.href
+
+  if (url.pathname === '/record') {
+    return `${url.origin}/raid${url.search}${url.hash}`
+  }
+
+  const userRecordMatch = url.pathname.match(/^\/record\/user\/([^/?#]+)$/)
+  const recordMatch = url.pathname.match(/^\/record\/([^/?#]+)$/)
+  const raidId = userRecordMatch?.[1] ?? recordMatch?.[1]
+  if (raidId) {
+    return `${url.origin}/raid/${raidId}`
+  }
+
+  return url.href
+}
+
 self.addEventListener('push', (event) => {
   if (!event.data) return
 
@@ -15,7 +33,7 @@ self.addEventListener('push', (event) => {
     body: payload.body ?? '',
     icon: payload.icon ?? '/favicon.png',
     badge: payload.badge ?? '/favicon.png',
-    data: { url: payload.url ?? payload.data?.linkUrl ?? payload.data?.url ?? '/' },
+    data: { url: normalizeNotificationUrl(payload.url ?? payload.data?.linkUrl ?? payload.data?.url ?? '/') },
   }
 
   event.waitUntil(self.registration.showNotification(title, options))
@@ -24,7 +42,7 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
 
-  const targetUrl = event.notification.data?.url ?? '/'
+  const targetUrl = normalizeNotificationUrl(event.notification.data?.url ?? '/')
 
   event.waitUntil(
     clients

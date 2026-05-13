@@ -16,12 +16,27 @@ import LiveRaidCard from '@/components/home/LiveRaidCard'
 import IdleSection from '@/components/home/IdleSection'
 import UpcomingRaidCard from '@/components/home/UpcomingRaidCard'
 import CitizenRaidScroll from '@/components/home/CitizenRaidScroll'
+import QrCertModal from '@/components/modals/QrCertModal'
 import waitingTurtleImage from '@/assets/waiting_turtle.png'
 import movingTurtleImage from '@/assets/moving_turtle.png'
 import backgroundPng from '@/assets/background.png'
+import type { VerifyResponse } from '@/types'
+
+function buildQrCertPreviewResult(raidId: string): VerifyResponse {
+  return {
+    id: 'qr-cert-preview',
+    participationId: 'dev-preview',
+    raidId,
+    userId: 'qr-cert-preview-user',
+    actorStateAtCreation: 'REGISTERED',
+    status: 'VERIFIED',
+    verifiedAt: new Date().toISOString(),
+  }
+}
 
 export default function HomePage() {
   const [collectToast, setCollectToast] = useState<string | null>(null)
+  const [showQrCertPreview, setShowQrCertPreview] = useState(false)
   const hasShownCollectToast = useRef(false)
   const user = useAuthStore((state) => state.user)
 
@@ -64,6 +79,8 @@ export default function HomePage() {
   }
 
   const { raid, summary, activeUserRaids } = data
+  const qrCertPreviewRaidId = raid.currentRaid?.raidId ?? raid.upcomingRaid?.raidId ?? activeUserRaids[0]?.raidId ?? null
+  const qrCertPreviewResult = qrCertPreviewRaidId ? buildQrCertPreviewResult(qrCertPreviewRaidId) : null
   const statusImage = isActive ? movingTurtleImage : waitingTurtleImage
   const statusLabel = isActive ? '수거 중' : '대기 중'
   const statusTextClass = isActive ? 'text-emerald-700' : 'text-primary-700'
@@ -117,6 +134,17 @@ export default function HomePage() {
             </div>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (qrCertPreviewResult) setShowQrCertPreview(true)
+          }}
+          disabled={!qrCertPreviewResult}
+          className="mt-5 inline-flex items-center gap-2 rounded-full border border-emerald-200/70 bg-white/78 px-4 py-2.5 text-[12px] font-extrabold text-emerald-700 shadow-[0_12px_26px_rgba(15,118,110,0.12)] backdrop-blur-lg active:scale-[0.98] disabled:opacity-50"
+        >
+          <Recycle size={15} />
+          QR 인증 팝업 보기
+        </button>
       </motion.section>
 
       {/* ===== Active State ===== */}
@@ -197,6 +225,13 @@ export default function HomePage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <QrCertModal
+        open={showQrCertPreview}
+        result={showQrCertPreview ? qrCertPreviewResult : null}
+        isLoggedIn={!!user}
+        onClose={() => setShowQrCertPreview(false)}
+      />
     </div>
   )
 }
