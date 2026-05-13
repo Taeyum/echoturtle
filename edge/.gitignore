@@ -29,3 +29,11 @@ jetson/ros2_ws/log/
 jetson/configs/sounds/**/*.mp3
 jetson/configs/sounds/**/*.wav
 jetson/configs/sounds/**/*.ogg
+
+# Captured test images
+jetson/ai/captures/
+
+# YOLO 모델 가중치 및 변환 파일
+jetson/ai/models/*.pt
+jetson/ai/models/*.onnx
+jetson/ai/models/*.engine
