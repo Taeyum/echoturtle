@@ -39,6 +39,14 @@ runners:
         [[runners.kubernetes.host_aliases]]
           ip = "172.17.0.1"
           hostnames = ["host.docker.internal"]
+        # Gradle 의존성 cache hostPath 공유 (Node-A, #304)
+        # 매 Pod 격리로 인한 의존성 매번 다운로드(3분) 회피
+        # nodeSelector role:app으로 Pod이 Node-A에만 schedule되므로 hostPath 일관성 보장
+        # Node-A: sudo mkdir -p /var/cache/gitlab-runner/gradle && sudo chmod 777 ...
+        [[runners.kubernetes.volumes.host_path]]
+          name = "gradle-cache"
+          mount_path = "/cache/gradle"
+          host_path = "/var/cache/gitlab-runner/gradle"
 
 # 동시 job 수 제한 (Node-A 자원 보호)
 # 8 서비스가 fan-out으로 동시 빌드 가능 — concurrent=4면 wave 2번에 처리

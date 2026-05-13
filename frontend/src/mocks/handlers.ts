@@ -1,9 +1,13 @@
-import { http, HttpResponse } from 'msw'
+import { http, HttpResponse, passthrough } from 'msw'
 import { notificationFixtures } from './notification-fixtures'
 
 const BASE = '*/api/v1'
 const MOCK_OFFICIAL_RAID_ID = '019e0150-2a42-7b3d-9202-3fa1a435bd45'
 const now = '2026-05-11T09:00:00Z'
+
+function shouldUseMock(request: Request) {
+  return new URL(request.url).searchParams.get('mock') === '1'
+}
 
 const mockOfficialRecord = {
   raidId: MOCK_OFFICIAL_RAID_ID,
@@ -100,6 +104,28 @@ function mockPhotoItems(trashType: string | null) {
   }))
 }
 
+function mockTrashTypeByClassId(classId: string | null) {
+  const types: Record<string, string> = {
+    '0': 'CIGARETTE',
+    '4': 'PLASTIC_BOTTLE',
+    '5': 'CAN',
+  }
+  return types[classId ?? ''] ?? null
+}
+
+function mockDetectionPhotoItems(classId: string | null) {
+  const trashType = mockTrashTypeByClassId(classId)
+  if (!trashType) return []
+  return mockPhotoItems(trashType).map((item, index) => ({
+    detectionId: `mock-detection-${classId}-${index + 1}`,
+    classId: Number(classId),
+    className: trashType.toLowerCase(),
+    label: trashType,
+    imageUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(mockSvg(item.photoId))}`,
+    observedAt: now,
+  }))
+}
+
 function mockSvg(photoId: string) {
   const label = photoId.includes('cigarette')
     ? 'CIGARETTE'
@@ -125,8 +151,10 @@ function mockSvg(photoId: string) {
 }
 
 export const handlers = [
-  http.get(`${BASE}/raid-records/official`, () =>
-    HttpResponse.json({
+  http.get(`${BASE}/raid-records/official`, ({ request }) => {
+    if (!shouldUseMock(request)) return passthrough()
+
+    return HttpResponse.json({
       content: [
         {
           raidId: MOCK_OFFICIAL_RAID_ID,
@@ -153,10 +181,44 @@ export const handlers = [
         totalElements: 1,
         totalPages: 1,
       },
-    }),
-  ),
-  http.get(`${BASE}/raid-records/official/:raidId`, () => HttpResponse.json(mockOfficialRecord)),
+    })
+  }),
+  http.get(`${BASE}/raid-records/official/:raidId`, ({ request, params }) => {
+    if (!shouldUseMock(request) || params.raidId !== MOCK_OFFICIAL_RAID_ID) return passthrough()
+    return HttpResponse.json(mockOfficialRecord)
+  }),
+  http.get(`${BASE}/raids/:raidId/trash-stats/live`, ({ request, params }) => {
+    if (!shouldUseMock(request)) return passthrough()
+    return HttpResponse.json({
+      raidId: params.raidId,
+      totalCount: 0,
+      collectionByType: [],
+      updatedAt: new Date().toISOString(),
+    })
+  }),
+  http.get(`${BASE}/raids/:raidId/trash-photos/live`, ({ request, params }) => {
+    if (!shouldUseMock(request)) return passthrough()
+    const url = new URL(request.url)
+    const trashType = mockTrashTypeByClassId(url.searchParams.get('classId'))
+    return HttpResponse.json({
+      raidId: params.raidId,
+      classId: Number(url.searchParams.get('classId') ?? 0),
+      label: trashType,
+      photos: mockDetectionPhotoItems(url.searchParams.get('classId')),
+    })
+  }),
+  http.post(`${BASE}/sse/tickets`, async ({ request }) => {
+    if (!shouldUseMock(request)) return passthrough()
+    const body = (await request.json()) as { raidId?: string }
+    return HttpResponse.json({
+      ticket: 'mock-sse-ticket',
+      raidId: body.raidId,
+      expiresAt: new Date(Date.now() + 10_000).toISOString(),
+      ttlSeconds: 10,
+    }, { status: 201 })
+  }),
   http.get(`${BASE}/raid-records/official/:raidId/trash-photos`, ({ request, params }) => {
+    if (!shouldUseMock(request) || params.raidId !== MOCK_OFFICIAL_RAID_ID) return passthrough()
     const url = new URL(request.url)
     const trashType = url.searchParams.get('trashType')
     return HttpResponse.json({
@@ -167,44 +229,54 @@ export const handlers = [
       hasNext: false,
     })
   }),
-  http.get(`${BASE}/chat/raids/:raidId/photos/:photoId/binary`, ({ params }) =>
-    HttpResponse.text(mockSvg(String(params.photoId)), {
+  http.get(`${BASE}/chat/raids/:raidId/photos/:photoId/binary`, ({ request, params }) => {
+    if (!shouldUseMock(request) || params.raidId !== MOCK_OFFICIAL_RAID_ID) return passthrough()
+    return HttpResponse.text(mockSvg(String(params.photoId)), {
       headers: {
         'Content-Type': 'image/svg+xml',
         'Cache-Control': 'no-store',
       },
-    }),
-  ),
+    })
+  }),
   http.get(`${BASE}/notifications`, ({ request }) => {
+    if (!shouldUseMock(request)) return passthrough()
     const url = new URL(request.url)
     const cursor = url.searchParams.get('cursor')
     const size = Number(url.searchParams.get('size') ?? 20)
     const filter = url.searchParams.get('filter') === 'unread' ? 'unread' : 'all'
     return HttpResponse.json(notificationFixtures.listByCursor(cursor, size, filter))
   }),
-  http.get(`${BASE}/notifications/unread-count`, () =>
-    HttpResponse.json({ count: notificationFixtures.unreadCount() }),
-  ),
-  http.post(`${BASE}/notifications/:notificationId/read`, ({ params }) =>
-    HttpResponse.json(notificationFixtures.markRead(String(params.notificationId))),
-  ),
-  http.post(`${BASE}/notifications/read-all`, () =>
-    HttpResponse.json(notificationFixtures.markAllRead()),
-  ),
-  http.get(`${BASE}/users/me/notification-preferences`, () =>
-    HttpResponse.json(notificationFixtures.preference()),
-  ),
+  http.get(`${BASE}/notifications/unread-count`, ({ request }) => {
+    if (!shouldUseMock(request)) return passthrough()
+    return HttpResponse.json({ count: notificationFixtures.unreadCount() })
+  }),
+  http.post(`${BASE}/notifications/:notificationId/read`, ({ request, params }) => {
+    if (!shouldUseMock(request)) return passthrough()
+    return HttpResponse.json(notificationFixtures.markRead(String(params.notificationId)))
+  }),
+  http.post(`${BASE}/notifications/read-all`, ({ request }) => {
+    if (!shouldUseMock(request)) return passthrough()
+    return HttpResponse.json(notificationFixtures.markAllRead())
+  }),
+  http.get(`${BASE}/users/me/notification-preferences`, ({ request }) => {
+    if (!shouldUseMock(request)) return passthrough()
+    return HttpResponse.json(notificationFixtures.preference())
+  }),
   http.patch(`${BASE}/users/me/notification-preferences`, async ({ request }) => {
+    if (!shouldUseMock(request)) return passthrough()
     const patch = (await request.json()) as Record<string, boolean>
     return HttpResponse.json(notificationFixtures.applyPreferencePatch(patch))
   }),
-  http.get(`${BASE}/push-subscriptions/vapid-public-key`, () =>
-    HttpResponse.json({ vapidKeyId: 'vapid-2026-04', publicKey: 'BNcRdr...' }),
-  ),
-  http.post(`${BASE}/push-subscriptions`, () =>
-    HttpResponse.json(notificationFixtures.subscribePushOnce(), { status: 201 }),
-  ),
-  http.delete(`${BASE}/push-subscriptions/:subscriptionId`, ({ params }) =>
-    HttpResponse.json(notificationFixtures.revokePush(String(params.subscriptionId))),
-  ),
+  http.get(`${BASE}/push-subscriptions/vapid-public-key`, ({ request }) => {
+    if (!shouldUseMock(request)) return passthrough()
+    return HttpResponse.json({ vapidKeyId: 'vapid-2026-04', publicKey: 'BNcRdr...' })
+  }),
+  http.post(`${BASE}/push-subscriptions`, ({ request }) => {
+    if (!shouldUseMock(request)) return passthrough()
+    return HttpResponse.json(notificationFixtures.subscribePushOnce(), { status: 201 })
+  }),
+  http.delete(`${BASE}/push-subscriptions/:subscriptionId`, ({ request, params }) => {
+    if (!shouldUseMock(request)) return passthrough()
+    return HttpResponse.json(notificationFixtures.revokePush(String(params.subscriptionId)))
+  }),
 ]

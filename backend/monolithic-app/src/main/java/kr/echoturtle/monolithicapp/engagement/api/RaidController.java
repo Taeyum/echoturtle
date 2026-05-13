@@ -1,9 +1,12 @@
 package kr.echoturtle.monolithicapp.engagement.api;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
 import kr.echoturtle.monolithicapp.engagement.application.HomeService;
+import kr.echoturtle.monolithicapp.engagement.application.RaidLiveTrashStatsService;
 import kr.echoturtle.monolithicapp.engagement.application.RaidLifecycleService;
 import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import kr.echoturtle.monolithicapp.engagement.dto.CreateRaidRequest;
@@ -13,6 +16,8 @@ import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionMetaResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.HostQrSessionResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.PageResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.RaidResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.RaidLiveTrashPhotosResponse;
+import kr.echoturtle.monolithicapp.engagement.dto.RaidLiveTrashStatsResponse;
 import kr.echoturtle.monolithicapp.engagement.dto.UpdateRaidRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -46,6 +51,7 @@ public class RaidController {
     private final RaidLifecycleService raidLifecycleService;
     private final HomeService homeService;
     private final RaidActorResolver raidActorResolver;
+    private final RaidLiveTrashStatsService liveTrashStatsService;
 
     /**
      * 공식 레이드 목록을 페이지 조회한다.
@@ -132,6 +138,19 @@ public class RaidController {
     @GetMapping("/{raidId}")
     public RaidResponse getOne(@PathVariable final UUID raidId) {
         return this.raidLifecycleService.findById(raidId);
+    }
+
+    @GetMapping("/{raidId}/trash-stats/live")
+    public RaidLiveTrashStatsResponse getLiveTrashStats(@PathVariable final UUID raidId) {
+        return this.liveTrashStatsService.findLiveStats(raidId);
+    }
+
+    @GetMapping("/{raidId}/trash-photos/live")
+    public RaidLiveTrashPhotosResponse getLiveTrashPhotos(
+            @PathVariable final UUID raidId,
+            @RequestParam final int classId,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(50) final int size) {
+        return this.liveTrashStatsService.findLiveTrashPhotos(raidId, classId, size);
     }
 
     /**

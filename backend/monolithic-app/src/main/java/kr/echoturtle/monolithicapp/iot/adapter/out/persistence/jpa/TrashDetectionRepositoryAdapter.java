@@ -3,6 +3,7 @@ package kr.echoturtle.monolithicapp.iot.adapter.out.persistence.jpa;
 import java.util.List;
 import java.util.UUID;
 import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
+import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository.TrashDetectionPhotoView;
 import kr.echoturtle.monolithicapp.iot.domain.TrashDetection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -39,5 +40,25 @@ public class TrashDetectionRepositoryAdapter implements TrashDetectionRepository
     @Override
     public List<Object[]> aggregateByRaidClassId(final UUID raidId) {
         return this.jpaRepository.aggregateByRaidClassId(raidId);
+    }
+
+    @Override
+    public List<TrashDetectionPhotoView> findDetectionPhotosByRaidAndClassId(
+            final UUID raidId,
+            final int classId,
+            final int limit
+    ) {
+        return this.jpaRepository
+                .findTop50ByRaidIdAndClassIdAndImageUrlIsNotNullAndDetectionStatusNotOrderByObservedAtDesc(
+                        raidId, classId, "LOST")
+                .stream()
+                .limit(Math.max(1, Math.min(limit, 50)))
+                .map(entity -> new TrashDetectionPhotoView(
+                        entity.getId(),
+                        entity.getClassId(),
+                        entity.getClassName(),
+                        entity.getImageUrl(),
+                        entity.getObservedAt()))
+                .toList();
     }
 }

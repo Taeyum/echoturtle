@@ -134,7 +134,8 @@ public class ReceiveTrashDetectionService implements ReceiveTrashDetectionUseCas
                 DetectionStatus.from(payload.status()),
                 payload.assignedRobot(),
                 payload.observedAt(),
-                raidId
+                raidId,
+                payload.imageUrl()
         );
     }
 }

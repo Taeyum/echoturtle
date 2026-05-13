@@ -198,6 +198,34 @@ export type TrashReportType =
   | 'STYROFOAM'
   | 'GLASS_BOTTLE'
 
+export interface RaidLiveTrashTypeCount {
+  classId: number
+  className: string
+  label: string
+  count: number
+}
+
+export interface RaidLiveTrashStats {
+  raidId: string
+  totalCount: number
+  collectionByType: RaidLiveTrashTypeCount[]
+  updatedAt: string
+}
+
+export interface RaidLiveTrashPhotoResponse {
+  raidId: string
+  classId: number
+  label: string
+  photos: Array<{
+    detectionId: string
+    classId: number
+    className: string
+    label: string
+    imageUrl: string
+    observedAt: string
+  }>
+}
+
 export interface OfficialRecordDetail {
   raidId: string
   type: 'OFFICIAL'
