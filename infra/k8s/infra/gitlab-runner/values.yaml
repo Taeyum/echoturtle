@@ -23,9 +23,9 @@ runners:
         image = "alpine:latest"
         privileged = true
         cpu_request = "100m"
-        memory_request = "128Mi"
+        memory_request = "256Mi"
         cpu_limit = "1500m"
-        memory_limit = "1500Mi"
+        memory_limit = "3Gi"
         helper_cpu_request = "50m"
         helper_memory_request = "64Mi"
         helper_cpu_limit = "200m"

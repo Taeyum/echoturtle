@@ -6,6 +6,7 @@ import { notificationApi } from '@/api/notification'
 import { ROUTES } from '@/constants/routes'
 import { useNotificationToastStore } from '@/stores/useNotificationToastStore'
 import type { NotificationDto, NotificationListResponse } from '@/types/notification'
+import { normalizeNotificationLink } from '@/utils/notificationLink'
 
 function iconFor(type: NotificationDto['type']) {
   if (type === 'RAID_START_REMINDER') return '⏰'
@@ -115,7 +116,7 @@ function ToastCard({
   function handleOpen() {
     void markReadIfNeeded()
     onDismiss(id)
-    navigate(notification.linkUrl || ROUTES.NOTIFICATIONS)
+    navigate(normalizeNotificationLink(notification.linkUrl) || ROUTES.NOTIFICATIONS)
   }
 
   function handleDismissClick(event: React.MouseEvent<HTMLButtonElement>) {

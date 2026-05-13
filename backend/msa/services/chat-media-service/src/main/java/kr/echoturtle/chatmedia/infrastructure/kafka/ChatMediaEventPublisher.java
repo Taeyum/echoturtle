@@ -5,6 +5,8 @@ import kr.echoturtle.chatmedia.domain.Photo;
 import kr.echoturtle.chatmedia.domain.TrashType;
 import kr.echoturtle.chatmedia.infrastructure.kafka.event.ChatMessagePostedPayload;
 import kr.echoturtle.chatmedia.infrastructure.kafka.event.PhotoConfirmedPayload;
+import kr.echoturtle.chatmedia.infrastructure.kafka.event.PhotoDeletedPayload;
+import kr.echoturtle.chatmedia.infrastructure.kafka.event.PhotoStorageDeleteRequestedPayload;
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.event.CloudEventEnvelope;
 import kr.echoturtle.common.event.OutboxPublisher;
@@ -48,6 +50,12 @@ public class ChatMediaEventPublisher {
 
     /** chat message 발송 이벤트 CloudEvents type. */
     public static final String CE_TYPE_MESSAGE_POSTED = "turtle.message.posted.v1";
+
+    /** photo soft delete 이벤트 CloudEvents type. */
+    public static final String CE_TYPE_PHOTO_DELETED = "turtle.photo.deleted.v1";
+
+    /** photo storage delete 요청 이벤트 CloudEvents type. */
+    public static final String CE_TYPE_PHOTO_STORAGE_DELETE_REQUESTED = "turtle.photo.storage-delete-requested.v1";
 
     /** CloudEvents source — /turtle/{service-name} 형식. */
     private static final String CE_SOURCE = "/turtle/chat-media-service";
@@ -144,5 +152,82 @@ public class ChatMediaEventPublisher {
         );
 
         log.debug("chat.message.posted 이벤트 outbox 등록 — messageId={}, raidId={}", message.getId(), message.getRaidId());
+    }
+
+    /**
+     * 사진 soft delete 이벤트를 Outbox 에 저장한다.
+     *
+     * @param photo 삭제 요청 상태로 저장된 Photo
+     * @since 2026-05-13
+     */
+    public void publishPhotoDeleted(final Photo photo) {
+        Objects.requireNonNull(photo, "photo는 필수입니다");
+
+        final PhotoDeletedPayload payload = new PhotoDeletedPayload(
+                photo.getId(),
+                photo.getRaidId(),
+                photo.getUploaderId(),
+                photo.getDeletedBy(),
+                photo.getDeletedAt()
+        );
+
+        final String eventId = this.uuidV7Generator.next().toString();
+        final CloudEventEnvelope envelope = CloudEventEnvelope.of(
+                eventId,
+                CE_SOURCE,
+                CE_TYPE_PHOTO_DELETED,
+                OffsetDateTime.ofInstant(photo.getDeletedAt(), ZoneOffset.UTC),
+                payload
+        );
+
+        this.outboxPublisher.publish(
+                "Photo",
+                photo.getId(),
+                TurtleTopics.PHOTO_DELETED_V1,
+                envelope,
+                photo.getRaidId().toString(),
+                null,
+                null
+        );
+
+        log.debug("photo.deleted 이벤트 outbox 등록 — photoId={}, raidId={}", photo.getId(), photo.getRaidId());
+    }
+
+    /**
+     * 사진 object storage 삭제 요청 이벤트를 Outbox 에 저장한다.
+     *
+     * @param photo 삭제 요청 상태로 저장된 Photo
+     * @since 2026-05-13
+     */
+    public void publishPhotoStorageDeleteRequested(final Photo photo) {
+        Objects.requireNonNull(photo, "photo는 필수입니다");
+
+        final PhotoStorageDeleteRequestedPayload payload = new PhotoStorageDeleteRequestedPayload(
+                photo.getId(),
+                photo.getRaidId(),
+                photo.getObjectKey(),
+                photo.getDeletedAt()
+        );
+
+        final String eventId = this.uuidV7Generator.next().toString();
+        final CloudEventEnvelope envelope = CloudEventEnvelope.of(
+                eventId,
+                CE_SOURCE,
+                CE_TYPE_PHOTO_STORAGE_DELETE_REQUESTED,
+                OffsetDateTime.ofInstant(photo.getDeletedAt(), ZoneOffset.UTC),
+                payload
+        );
+
+        this.outboxPublisher.publish(
+                "Photo",
+                photo.getId(),
+                TurtleTopics.PHOTO_STORAGE_DELETE_REQUESTED_V1,
+                envelope,
+                photo.getId(),
+                null,
+                null
+        );
+
+        log.debug("photo.storage-delete-requested 이벤트 outbox 등록 — photoId={}", photo.getId());
     }
 }

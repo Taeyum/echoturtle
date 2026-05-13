@@ -41,12 +41,22 @@ logging:
     kr.echoturtle: INFO
 
 echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: false
+    outbox:
+      enabled: true
   security:
     trusted-header-stripping:
       enabled: false
   common:
     infra:
       mongo:
+        enabled: true
+      scheduling:
         enabled: true
 
 ---
@@ -103,9 +113,18 @@ eureka:
     prefer-ip-address: true
 
 echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: true
+    outbox:
+      enabled: true
+      fixed-delay: 5000
   security:
     trusted-header-stripping:
-      enabled: true
+      enabled: false
 
 ---
 spring:
@@ -159,6 +178,15 @@ eureka:
     enabled: false
 
 echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: true
+    outbox:
+      enabled: true
+      fixed-delay: ${OUTBOX_FIXED_DELAY:5000}
   security:
     trusted-header-stripping:
-      enabled: true
+      enabled: false

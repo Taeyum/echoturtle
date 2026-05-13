@@ -3,12 +3,16 @@ package kr.echoturtle.chatmedia;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * chat-media-service Spring Boot 애플리케이션 진입점.
  *
  * <p>사진 S3 presign · confirm · trash_photos 연계 및 채팅 미디어 도메인을
  * 단독으로 소유하는 MSA 서비스다.</p>
+ *
+ * <p>{@code @EnableScheduling} — {@link kr.echoturtle.common.event.PollingOutboxRelay}
+ * outbox relay 를 주기 실행한다.</p>
  *
  * <p>JPA Auditing은 별도 JpaConfig에서 활성화한다 —
  * {@code @DataJpaTest} 슬라이스 테스트와의 빈 충돌을 방지하기 위해 분리한다.</p>
@@ -17,6 +21,7 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
  */
 @SpringBootApplication
 @EnableDiscoveryClient
+@EnableScheduling
 public class ChatMediaApplication {
 
     /**

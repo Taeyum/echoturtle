@@ -1,0 +1,98 @@
+### =====================================================
+### chat-media-service - 사진 API smoke
+### Direct service base: http://localhost:8088
+### Gateway base:        http://localhost:8080
+###
+### Direct service 검증 시 Gateway가 주입하는 trusted header를 직접 넣는다.
+### Gateway 경유 검증 시 AUTH_SESSION cookie를 사용한다.
+### =====================================================
+
+@host = http://localhost:8088
+@origin = http://localhost:5173
+@raidId = 019df194-2633-7d9c-8ad8-1f10b98cfdd4
+@userId = 019df194-2633-7d9c-8ad8-1f10b98cfdd5
+@userRole = USER
+@accountState = ACTIVE
+@photoId = REPLACE_WITH_PRESIGN_PHOTO_ID
+@photoObjectKey = REPLACE_WITH_PRESIGN_OBJECT_KEY
+
+### Health
+GET {{host}}/actuator/health
+Accept: application/json
+
+### 사진 갤러리 조회 - public
+GET {{host}}/api/v1/chat/raids/{{raidId}}/photos?size=20
+Accept: application/json
+
+### 사진 업로드 presigned URL 발급 - trusted header 인증
+POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/presigned
+Origin: {{origin}}
+X-User-Id: {{userId}}
+X-User-Role: {{userRole}}
+X-Account-State: {{accountState}}
+Content-Type: application/json
+
+{
+  "contentType": "image/jpeg",
+  "visibility": "PUBLIC"
+}
+
+> {%
+    client.test("사진 presigned URL 발급 성공", function () {
+        client.assert(response.status === 201, "status must be 201");
+        client.assert(response.body.photoId !== undefined, "photoId is required");
+        client.assert(response.body.objectKey !== undefined, "objectKey is required");
+    });
+
+    if (response.status === 201 && response.body.photoId) {
+        client.global.set("photoId", response.body.photoId);
+        client.global.set("photoObjectKey", response.body.objectKey);
+    }
+%}
+
+### 사진 업로드 확정 - trusted header 인증
+POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/confirm
+Origin: {{origin}}
+X-User-Id: {{userId}}
+X-User-Role: {{userRole}}
+X-Account-State: {{accountState}}
+Content-Type: application/json
+
+{
+  "objectKey": "{{photoObjectKey}}",
+  "trashType": "CAN"
+}
+
+> {%
+    client.test("사진 confirm 성공", function () {
+        client.assert(response.status === 200, "status must be 200");
+        client.assert(response.body.canDelete === true, "uploader canDelete must be true");
+    });
+%}
+
+### 사진 갤러리 조회 - 인증 사용자
+GET {{host}}/api/v1/chat/raids/{{raidId}}/photos?size=20
+X-User-Id: {{userId}}
+X-User-Role: {{userRole}}
+X-Account-State: {{accountState}}
+Accept: application/json
+
+### 사진 삭제 - trusted header 인증
+DELETE {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}
+Origin: {{origin}}
+X-User-Id: {{userId}}
+X-User-Role: {{userRole}}
+X-Account-State: {{accountState}}
+
+> {%
+    client.test("사진 삭제 성공", function () {
+        client.assert(response.status === 204, "status must be 204");
+    });
+%}
+
+### 삭제 후 사진 갤러리 재조회 - 삭제 사진 미노출 확인
+GET {{host}}/api/v1/chat/raids/{{raidId}}/photos?size=20
+X-User-Id: {{userId}}
+X-User-Role: {{userRole}}
+X-Account-State: {{accountState}}
+Accept: application/json

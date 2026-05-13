@@ -5,6 +5,7 @@ import type {
   NotificationViewModel,
   PushSubscriptionRequest,
 } from '@/types/notification'
+import { normalizeNotificationLink } from '@/utils/notificationLink'
 
 const TYPE_MAP: Record<NotificationApiType, NotificationType> = {
   RAID_START_REMINDER: 'raid_start_reminder',
@@ -21,7 +22,7 @@ export function toNotificationViewModel(dto: NotificationDto): NotificationViewM
     type: TYPE_MAP[dto.type],
     title: dto.title,
     body: dto.body,
-    linkUrl: dto.linkUrl,
+    linkUrl: normalizeNotificationLink(dto.linkUrl),
     isRead: dto.isRead,
     readAt: dto.readAt ? new Date(dto.readAt) : null,
     createdAt: new Date(dto.createdAt),
