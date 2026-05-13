@@ -16,6 +16,11 @@ def generate_launch_description():
     verbose = LaunchConfiguration("verbose")
     use_mesh_visual = LaunchConfiguration("use_mesh_visual")
     mesh_file = LaunchConfiguration("mesh_file")
+    camera_pitch = LaunchConfiguration("camera_pitch")
+    sim_camera_update_rate = LaunchConfiguration("sim_camera_update_rate")
+    sim_camera_width = LaunchConfiguration("sim_camera_width")
+    sim_camera_height = LaunchConfiguration("sim_camera_height")
+    sim_camera_visualize = LaunchConfiguration("sim_camera_visualize")
     use_sim_time = LaunchConfiguration("use_sim_time")
     entity_name = LaunchConfiguration("entity_name")
 
@@ -36,6 +41,16 @@ def generate_launch_description():
                     use_mesh_visual,
                     " mesh_file:=",
                     mesh_file,
+                    " camera_pitch:=",
+                    camera_pitch,
+                    " sim_camera_update_rate:=",
+                    sim_camera_update_rate,
+                    " sim_camera_width:=",
+                    sim_camera_width,
+                    " sim_camera_height:=",
+                    sim_camera_height,
+                    " sim_camera_visualize:=",
+                    sim_camera_visualize,
                 ]
             ),
             value_type=str,
@@ -145,6 +160,31 @@ def generate_launch_description():
                 "mesh_file",
                 default_value="package://trashbot_description/meshes/mari_visual_mesh_without_housing.stl",
                 description="Mari visual mesh URI. Defaults to the shell-removed STL.",
+            ),
+            DeclareLaunchArgument(
+                "camera_pitch",
+                default_value="0.0",
+                description="Mari camera_link pitch in radians. Use 0.436332 for 25 degrees.",
+            ),
+            DeclareLaunchArgument(
+                "sim_camera_update_rate",
+                default_value="15.0",
+                description="Simulated D435i RGB-D camera FPS.",
+            ),
+            DeclareLaunchArgument(
+                "sim_camera_width",
+                default_value="640",
+                description="Simulated D435i image width.",
+            ),
+            DeclareLaunchArgument(
+                "sim_camera_height",
+                default_value="480",
+                description="Simulated D435i image height.",
+            ),
+            DeclareLaunchArgument(
+                "sim_camera_visualize",
+                default_value="true",
+                description="Show Gazebo camera frustum image.",
             ),
             SetEnvironmentVariable("GAZEBO_MODEL_DATABASE_URI", ""),
             gzserver,

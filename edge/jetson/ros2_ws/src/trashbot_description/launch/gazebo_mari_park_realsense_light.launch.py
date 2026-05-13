@@ -14,6 +14,7 @@ def generate_launch_description():
     sim_camera_width = LaunchConfiguration("sim_camera_width")
     sim_camera_height = LaunchConfiguration("sim_camera_height")
     sim_camera_visualize = LaunchConfiguration("sim_camera_visualize")
+    camera_pitch = LaunchConfiguration("camera_pitch")
 
     default_world = PathJoinSubstitution(
         [FindPackageShare("trashbot_description"), "worlds", "mari_park_test.world"]
@@ -38,6 +39,7 @@ def generate_launch_description():
             "sim_camera_height": sim_camera_height,
             "sim_camera_update_rate": sim_camera_update_rate,
             "sim_camera_visualize": sim_camera_visualize,
+            "camera_pitch": camera_pitch,
         }.items(),
     )
 
@@ -82,6 +84,11 @@ def generate_launch_description():
                 "sim_camera_visualize",
                 default_value="false",
                 description="Disable Gazebo camera visualization for lower render load.",
+            ),
+            DeclareLaunchArgument(
+                "camera_pitch",
+                default_value="0.0",
+                description="Mari camera_link pitch in radians. Use 0.436332 for 25 degrees.",
             ),
             gazebo_mari,
         ]
