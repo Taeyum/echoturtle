@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
+import { Recycle } from 'lucide-react'
 import { homeApi } from '@/api/home'
 import { participationApi } from '@/api/participation'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { formatCount } from '@/utils/format'
 import { useTurtleSocket } from '@/hooks/useTurtleSocket'
-import type { HomeStatus } from '@/types'
+import { useRaidLiveTrashStats } from '@/hooks/useRaidLiveTrashStats'
+import type { HomeStatus, RaidLiveTrashStats } from '@/types'
 import type { ParticipationHistoryItem } from '@/types/participation'
 import MapSection from '@/components/home/MapSection'
 import StatRow from '@/components/home/StatRow'
@@ -38,6 +40,9 @@ export default function HomePage() {
   })
 
   const isActive = data?.raid.isActive ?? false
+  const currentRaidId = data?.raid.currentRaid?.raidId ?? ''
+  const showLiveTrashSummary = isActive && data?.raid.currentRaid?.raidType === 'OFFICIAL' && !!currentRaidId
+  const liveTrashStats = useRaidLiveTrashStats(currentRaidId, showLiveTrashSummary)
 
   const { turtles, lastCollect } = useTurtleSocket({
     initialTurtles: data?.turtles ?? [],
@@ -134,6 +139,8 @@ export default function HomePage() {
 
           {raid.currentRaid && <LiveRaidCard raid={raid.currentRaid} />}
 
+          {showLiveTrashSummary && <HomeLiveTrashSummary stats={liveTrashStats.stats} />}
+
           {/* Motivation */}
           <p className="mx-5 mt-4 text-center text-[13px] font-bold leading-relaxed text-gray-500">
             오늘 거북이가 바다거북 {formatCount(summary.collectedCount)}마리를 지켰어요
@@ -191,6 +198,51 @@ export default function HomePage() {
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+function HomeLiveTrashSummary({ stats }: { stats: RaidLiveTrashStats }) {
+  const topItems = stats.collectionByType.slice(0, 3)
+  const palette = [
+    'bg-emerald-50/85 text-emerald-800',
+    'bg-sky-50/85 text-sky-800',
+    'bg-amber-50/85 text-amber-800',
+  ]
+  const countPalette = [
+    'text-emerald-700',
+    'text-sky-700',
+    'text-amber-600',
+  ]
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.42, delay: 0.12 }}
+      className="mx-5 mt-3 rounded-[24px] border border-white/70 bg-white/72 px-4 py-3.5 shadow-[0_14px_34px_rgba(15,118,110,0.07)] backdrop-blur-xl"
+    >
+      <div className="mb-3 flex items-center justify-between">
+        <p className="flex items-center gap-2 text-[13px] font-black text-slate-900">
+          <Recycle size={15} className="text-emerald-600" />
+          실시간 수거
+        </p>
+        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-black text-emerald-700">
+          {stats.totalCount}건
+        </span>
+      </div>
+      {topItems.length === 0 ? (
+        <p className="text-[12px] font-bold text-slate-400">아직 수거된 쓰레기가 없어요</p>
+      ) : (
+        <div className="flex gap-2 overflow-hidden">
+          {topItems.map((item, index) => (
+            <div key={item.classId} className={`min-w-0 flex-1 rounded-[18px] px-3 py-2 text-center ${palette[index % palette.length]}`}>
+              <p className="truncate text-[11px] font-black">{item.label}</p>
+              <p className={`mt-0.5 text-[16px] font-black leading-none ${countPalette[index % countPalette.length]}`}>{item.count}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </motion.div>
   )
 }
 

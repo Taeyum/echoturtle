@@ -12,9 +12,11 @@ import {
   Pencil,
   Play,
   QrCode,
+  Recycle,
   Share2,
   Square,
   Target,
+  Trash2,
   UserRound,
   Users,
   XCircle,
@@ -23,13 +25,21 @@ import { raidApi } from '@/api/raid'
 import { useRaidParticipation } from '@/hooks/useRaidParticipation'
 import { useMyParticipation } from '@/hooks/useMyParticipation'
 import { useLiveNow } from '@/hooks/useLiveNow'
+import { useRaidLiveTrashStats } from '@/hooks/useRaidLiveTrashStats'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROUTES, buildRoute } from '@/constants/routes'
 import QrScannerSheet from '@/components/modals/QrScannerSheet'
 import QrCertModal from '@/components/modals/QrCertModal'
 import ChatSheet from '@/components/modals/ChatSheet'
 import HostQrModal from '@/components/modals/HostQrModal'
-import type { HostQrSession, Raid, VerifyResponse } from '@/types'
+import type {
+  HostQrSession,
+  Raid,
+  RaidLiveTrashPhotoResponse,
+  RaidLiveTrashStats,
+  RaidLiveTrashTypeCount,
+  VerifyResponse,
+} from '@/types'
 import { isTodayDate } from '@/utils/format'
 import {
   canCancelBeforeStart,
@@ -86,6 +96,7 @@ export default function RaidDetailPage() {
   const [shareCopied, setShareCopied] = useState(false)
   const [showShareSheet, setShowShareSheet] = useState(false)
   const [instagramSharing, setInstagramSharing] = useState(false)
+  const [selectedTrashType, setSelectedTrashType] = useState<RaidLiveTrashTypeCount | null>(null)
   const now = useLiveNow(30_000)
 
   const { data: raid } = useQuery<Raid>({
@@ -170,6 +181,17 @@ export default function RaidDetailPage() {
     },
   })
 
+  const liveTrashEnabled = !!raid && raid.raidType === 'OFFICIAL' && raid.status === 'ACTIVE'
+  const liveTrashStats = useRaidLiveTrashStats(id ?? '', liveTrashEnabled)
+  const liveTrashPhotosQuery = useQuery<RaidLiveTrashPhotoResponse>({
+    queryKey: ['raid', id, 'live-trash-photos', selectedTrashType?.classId],
+    queryFn: () =>
+      raidApi
+        .getLiveTrashPhotos(id!, { classId: selectedTrashType!.classId, size: 20 })
+        .then((response) => response.data),
+    enabled: !!id && liveTrashEnabled && !!selectedTrashType,
+    retry: 1,
+  })
   const isExpired = raid ? isRaidExpired(raid) : false
 
   useEffect(() => {
@@ -543,6 +565,15 @@ export default function RaidDetailPage() {
             <p className="mt-0.5 text-[10px] font-extrabold text-slate-400">{remainingCaption}</p>
           </div>
         </motion.div>
+
+        {liveTrashEnabled && (
+          <LiveTrashStatsCard
+            stats={liveTrashStats.stats}
+            lastDetectedClassId={liveTrashStats.lastDetected?.classId ?? null}
+            isRealtime={liveTrashStats.isRealtime}
+            onSelectType={setSelectedTrashType}
+          />
+        )}
 
         {false && isHost && (
           <motion.div
@@ -957,8 +988,204 @@ export default function RaidDetailPage() {
 
       <QrCertModal open={!!verifyResult} result={verifyResult} isLoggedIn={isLoggedIn} onClose={() => setVerifyResult(null)} />
 
+      <LiveTrashPhotoSheet
+        selected={selectedTrashType}
+        photos={liveTrashPhotosQuery.data?.photos ?? []}
+        loading={liveTrashPhotosQuery.isLoading}
+        onClose={() => setSelectedTrashType(null)}
+      />
+
       <ChatSheet open={showChat} raid={raid} onClose={() => setShowChat(false)} />
     </div>
+  )
+}
+
+function LiveTrashStatsCard({
+  stats,
+  lastDetectedClassId,
+  isRealtime,
+  onSelectType,
+}: {
+  stats: RaidLiveTrashStats
+  lastDetectedClassId: number | null
+  isRealtime: boolean
+  onSelectType: (item: RaidLiveTrashTypeCount) => void
+}) {
+  const topItems = stats.collectionByType.slice(0, 4)
+  const maxCount = Math.max(1, ...topItems.map((item) => item.count))
+  const palette = [
+    {
+      bar: 'from-emerald-200/75 via-emerald-100/70',
+      bubble: 'bg-emerald-600 shadow-[0_10px_24px_rgba(16,185,129,0.24)]',
+    },
+    {
+      bar: 'from-sky-200/75 via-sky-100/70',
+      bubble: 'bg-sky-600 shadow-[0_10px_24px_rgba(14,165,233,0.24)]',
+    },
+    {
+      bar: 'from-amber-200/75 via-amber-100/70',
+      bubble: 'bg-amber-500 shadow-[0_10px_24px_rgba(245,158,11,0.24)]',
+    },
+    {
+      bar: 'from-fuchsia-200/70 via-fuchsia-100/65',
+      bubble: 'bg-fuchsia-600 shadow-[0_10px_24px_rgba(192,38,211,0.22)]',
+    },
+  ]
+
+  return (
+    <motion.div
+      variants={fadeUp}
+      initial="hidden"
+      animate="visible"
+      custom={2}
+      className="mx-4 mb-3 mt-3 overflow-hidden rounded-[28px] border border-emerald-100/70 bg-white/58 p-5 shadow-[0_18px_44px_rgba(15,118,110,0.07)] backdrop-blur-xl"
+    >
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div>
+          <p className="flex items-center gap-2 text-[15px] font-black tracking-[-0.03em] text-slate-900">
+            <Recycle size={17} className="text-emerald-600" />
+            실시간 수거 현황
+          </p>
+          <p className="mt-1 text-[11px] font-bold text-slate-400">누적 종류별 수거량</p>
+        </div>
+        <div className="flex min-w-[72px] flex-col items-center rounded-[18px] bg-emerald-50 px-3 py-2 text-center">
+          <p className="text-[20px] font-black leading-none text-emerald-700">{stats.totalCount}</p>
+          <p className="mt-1 text-[10px] font-extrabold text-emerald-600">총 수거</p>
+        </div>
+      </div>
+
+      {topItems.length === 0 ? (
+        <div className="flex min-h-[98px] flex-col items-center justify-center rounded-[22px] border border-dashed border-emerald-100 bg-white/54 text-center">
+          <Trash2 size={22} className="mb-2 text-emerald-300" />
+          <p className="text-[13px] font-extrabold text-slate-500">아직 수거된 쓰레기가 없어요</p>
+          <p className="mt-1 text-[11px] font-bold text-slate-400">첫 감지가 들어오면 바로 올라옵니다</p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {topItems.map((item, index) => {
+            const active = item.classId === lastDetectedClassId
+            const width = `${Math.max(10, (item.count / maxCount) * 100)}%`
+            const color = palette[index % palette.length]
+            return (
+              <button
+                key={item.classId}
+                type="button"
+                onClick={() => onSelectType(item)}
+                className="relative w-full overflow-hidden rounded-[20px] bg-white/62 px-3.5 py-3 text-left transition active:scale-[0.99]"
+              >
+                <motion.div
+                  className={`absolute inset-y-0 left-0 rounded-[20px] bg-gradient-to-r ${color.bar} to-transparent`}
+                  initial={false}
+                  animate={{ width }}
+                  transition={{ duration: 0.45, ease: 'easeOut' }}
+                />
+                <div className="relative z-10 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-black text-slate-800">{item.label}</p>
+                    <p className="mt-0.5 text-[10px] font-bold text-slate-400">{item.className}</p>
+                  </div>
+                  <motion.div
+                    key={`${item.classId}-${item.count}`}
+                    initial={active ? { y: -22, scale: 0.72, opacity: 0 } : false}
+                    animate={{ y: 0, scale: 1, opacity: 1 }}
+                    transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+                    className={`flex h-10 min-w-10 items-center justify-center rounded-full px-3 text-[15px] font-black text-white ${color.bubble}`}
+                  >
+                    {item.count}
+                  </motion.div>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      <div className="mt-3 flex items-center gap-2 text-[10px] font-bold text-slate-400">
+        <span className={`h-2 w-2 rounded-full ${isRealtime ? 'bg-emerald-400' : 'bg-slate-300'}`} />
+        {isRealtime ? '실시간 연결 중' : '현재 누적값 표시 중'}
+      </div>
+    </motion.div>
+  )
+}
+
+function LiveTrashPhotoSheet({
+  selected,
+  photos,
+  loading,
+  onClose,
+}: {
+  selected: RaidLiveTrashTypeCount | null
+  photos: RaidLiveTrashPhotoResponse['photos']
+  loading: boolean
+  onClose: () => void
+}) {
+  return (
+    <AnimatePresence>
+      {selected && (
+        <>
+          <motion.button
+            type="button"
+            className="fixed inset-0 z-40 bg-slate-950/35 backdrop-blur-[2px]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            aria-label="닫기"
+          />
+          <motion.div
+            className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[74vh] max-w-[430px] overflow-hidden rounded-t-[28px] border border-white/70 bg-[#f8fffc] shadow-[0_-18px_60px_rgba(15,23,42,0.18)]"
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-emerald-50 bg-[#f8fffc]/92 px-5 py-4 backdrop-blur-xl">
+              <div>
+                <p className="text-[16px] font-black text-slate-900">{selected.label} 사진</p>
+                <p className="mt-0.5 text-[11px] font-bold text-slate-400">실시간 수거 현장 이미지</p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-500 shadow-sm"
+                aria-label="닫기"
+              >
+                <XCircle size={20} />
+              </button>
+            </div>
+
+            <div className="max-h-[calc(74vh-74px)] overflow-y-auto px-5 py-4">
+              {loading ? (
+                <div className="grid grid-cols-2 gap-3">
+                  {Array.from({ length: 4 }).map((_, index) => (
+                    <div key={index} className="aspect-square animate-pulse rounded-[20px] bg-emerald-50" />
+                  ))}
+                </div>
+              ) : photos.length === 0 ? (
+                <div className="flex min-h-[180px] flex-col items-center justify-center rounded-[22px] border border-dashed border-emerald-100 bg-white/70 text-center">
+                  <Trash2 size={24} className="mb-2 text-emerald-300" />
+                  <p className="text-[13px] font-extrabold text-slate-500">아직 사진이 없어요</p>
+                  <p className="mt-1 text-[11px] font-bold text-slate-400">수거 사진이 업로드되면 여기에 표시됩니다</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 pb-4">
+                  {photos.map((photo) => (
+                    <div key={photo.detectionId} className="overflow-hidden rounded-[20px] bg-white shadow-[0_12px_30px_rgba(15,23,42,0.08)]">
+                      <img
+                        src={photo.imageUrl}
+                        alt={`${selected.label} 수거 사진`}
+                        className="aspect-square w-full object-cover"
+                        loading="lazy"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
   )
 }
 

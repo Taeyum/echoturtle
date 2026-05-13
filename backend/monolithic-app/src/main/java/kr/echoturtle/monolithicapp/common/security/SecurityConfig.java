@@ -111,6 +111,8 @@ public class SecurityConfig {
                                 "/api/v1/raids/citizen",
                                 "/api/v1/raids/citizen/location-stats",
                                 "/api/v1/raids/citizen/explore",
+                                "/api/v1/raids/{raidId}/trash-stats/live",
+                                "/api/v1/raids/{raidId}/trash-photos/live",
                                 "/api/v1/raids/home/active",
                                 "/api/v1/raids/home/idle",
                                 "/api/v1/home/active",
