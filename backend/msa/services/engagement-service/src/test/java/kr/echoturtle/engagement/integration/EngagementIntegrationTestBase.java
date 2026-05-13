@@ -2,6 +2,7 @@ package kr.echoturtle.engagement.integration;
 
 import kr.echoturtle.common.event.OutboxRepository;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -44,6 +45,7 @@ import org.testcontainers.utility.DockerImageName;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Testcontainers
+@Tag("integration")
 @ActiveProfiles("local")
 public abstract class EngagementIntegrationTestBase {
 

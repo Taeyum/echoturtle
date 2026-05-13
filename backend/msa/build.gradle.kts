@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.SourceSetContainer
+
 plugins {
     java
     id("io.spring.dependency-management") version "1.1.7" apply false
@@ -33,8 +35,26 @@ subprojects {
         "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
     }
 
-    tasks.withType<Test>().configureEach {
-        useJUnitPlatform()
+    tasks.named<Test>("test") {
+        useJUnitPlatform {
+            excludeTags("integration")
+        }
+    }
+
+    val testSourceSet = extensions
+        .getByType<SourceSetContainer>()
+        .named("test")
+        .get()
+
+    tasks.register<Test>("integrationTest") {
+        description = "Runs tests tagged with integration."
+        group = "verification"
+        useJUnitPlatform {
+            includeTags("integration")
+        }
+        testClassesDirs = testSourceSet.output.classesDirs
+        classpath = testSourceSet.runtimeClasspath
+        mustRunAfter(tasks.named("test"))
     }
 
     tasks.withType<JavaCompile>().configureEach {

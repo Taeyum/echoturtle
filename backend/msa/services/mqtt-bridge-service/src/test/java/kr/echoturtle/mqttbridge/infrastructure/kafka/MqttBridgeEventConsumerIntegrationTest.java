@@ -14,6 +14,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -60,6 +61,7 @@ import static org.mockito.Mockito.verify;
         "echoturtle.event.kafka.consumer.enabled=true"
 })
 @DirtiesContext
+@Tag("integration")
 @DisplayName("MqttBridgeEventConsumer 통합 테스트 (EmbeddedKafka)")
 class MqttBridgeEventConsumerIntegrationTest {
 
