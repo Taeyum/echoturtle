@@ -1,0 +1,51 @@
+header:
+  stamp:
+    sec: 1778680968
+    nanosec: 243181533
+  frame_id: map
+ns: trash_locked_mock
+id: 1
+type: 2
+action: 0
+pose:
+  position:
+    x: 1.2151480949646838
+    y: -0.036251118458575114
+    z: 0.0
+  orientation:
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+scale:
+  x: 0.18
+  y: 0.18
+  z: 0.18
+color:
+  r: 0.0
+  g: 0.800000011920929
+  b: 1.0
+  a: 0.949999988079071
+lifetime:
+  sec: 0
+  nanosec: 0
+frame_locked: false
+points: []
+colors: []
+texture_resource: ''
+texture:
+  header:
+    stamp:
+      sec: 0
+      nanosec: 0
+    frame_id: ''
+  format: ''
+  data: []
+uv_coordinates: []
+text: ''
+mesh_resource: ''
+mesh_file:
+  filename: ''
+  data: []
+mesh_use_embedded_materials: false
+---

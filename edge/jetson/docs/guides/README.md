@@ -10,6 +10,7 @@
 6. [Mari URDF/RViz](28_Jetson_Trashbot_URDF_RViz_Guide.md)
 7. [RTAB-Map Multi-Session DB 재사용](36_Jetson_RTABMap_MultiSession_DB_Reuse_Guide.md)
 8. [Gazebo 25deg RTAB-Map 멀티세션](37_Gazebo_25deg_RTABMap_Multisession_Guide.md)
+9. [Trash pose projector mock](38_Trash_Pose_Projector_Mock_Guide.md)
 
 ## 기동
 
