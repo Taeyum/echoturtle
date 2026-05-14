@@ -6,6 +6,7 @@ import kr.echoturtle.engagement.api.dto.CitizenRaidLocationStatsResponse;
 import kr.echoturtle.engagement.api.dto.CitizenRaidSort;
 import kr.echoturtle.engagement.api.dto.RaidResponse;
 import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
+import kr.echoturtle.engagement.application.event.RaidCancelledEvent;
 import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
 import kr.echoturtle.engagement.application.event.RaidCreatedEvent;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
@@ -49,6 +50,9 @@ public class RaidService {
 
     private static final List<ParticipationStatus> ACTIVE_STATUSES =
             List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED, ParticipationStatus.COMPLETED);
+
+    private static final List<ParticipationStatus> COMPLETION_NOTIFY_STATUSES =
+            List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED);
 
     private final RaidRepository raidRepository;
     private final EngagementParticipationRepository participationRepository;
@@ -381,7 +385,14 @@ public class RaidService {
         } catch (final IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
-        log.info("레이드 취소 — raidId={}, requesterId={}", raidId, requesterId);
+        final List<UUID> participantUserIds = this.participationRepository
+                .findByRaidIdAndStatusIn(raid.getId(), COMPLETION_NOTIFY_STATUSES)
+                .stream()
+                .map(EngagementParticipation::getUserId)
+                .toList();
+        this.eventPublisher.publish(new RaidCancelledEvent(raid.getId(), now, participantUserIds));
+        log.info("레이드 취소 — raidId={}, requesterId={}, participantCount={}",
+                raidId, requesterId, participantUserIds.size());
     }
 
     /**
@@ -405,8 +416,15 @@ public class RaidService {
         } catch (final IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
-        this.eventPublisher.publish(new RaidCompletedEvent(raid.getId(), raid.getRaidType(), now));
-        log.info("레이드 완료 처리 — raidId={}, requesterId={}", raidId, requesterId);
+        final List<UUID> participantUserIds = this.participationRepository
+                .findByRaidIdAndStatusIn(raid.getId(), COMPLETION_NOTIFY_STATUSES)
+                .stream()
+                .map(EngagementParticipation::getUserId)
+                .toList();
+        this.eventPublisher.publish(new RaidCompletedEvent(
+                raid.getId(), raid.getRaidType(), now, participantUserIds));
+        log.info("레이드 완료 처리 — raidId={}, requesterId={}, participantCount={}",
+                raidId, requesterId, participantUserIds.size());
     }
 
     /**
