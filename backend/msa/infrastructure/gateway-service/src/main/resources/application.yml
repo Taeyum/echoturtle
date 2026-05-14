@@ -118,7 +118,9 @@ management:
   endpoints:
     web:
       exposure:
-        include: health, info, metrics, prometheus
+        # local: gateway route 정의 (allowlist) 검증 위해 'gateway' 엔드포인트 노출.
+        # prod profile 에서는 노출 제외 — 라우팅 테이블 누설 방지.
+        include: health, info, metrics, prometheus, gateway
   endpoint:
     health:
       show-details: always
