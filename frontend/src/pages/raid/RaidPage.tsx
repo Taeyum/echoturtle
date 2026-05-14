@@ -557,7 +557,9 @@ export default function RaidPage() {
   const activeOfficial = visibleOfficialRaids.filter((r) => r.status === 'ACTIVE')
   const delayedOfficial = visibleOfficialRaids.filter((r) => r.status === 'SCHEDULED' && isRaidDelayed(r, now))
   const scheduledOfficial = visibleOfficialRaids.filter((r) => r.status === 'SCHEDULED' && !isRaidDelayed(r, now))
-  const endedOfficial = officialRaids.filter((r) => r.status === 'COMPLETED')
+  const endedOfficial = officialRaids
+    .filter((r) => r.status === 'COMPLETED')
+    .sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt))
   const activeUser = visibleUserRaids.filter((r) => r.status === 'ACTIVE')
   const delayedUser = visibleUserRaids.filter((r) => r.status === 'SCHEDULED' && isRaidDelayed(r, now))
   const scheduledUser = visibleUserRaids.filter((r) => r.status === 'SCHEDULED' && !isRaidDelayed(r, now))
@@ -733,6 +735,10 @@ export default function RaidPage() {
                 </>
               )}
 
+              {activeOfficial.length === 0 && delayedOfficial.length === 0 && scheduledOfficial.length === 0 && (
+                <EmptyState imageSrc="/not_scheduled.png" />
+              )}
+
               {endedOfficial.length > 0 && (
                 <section className="mt-4 rounded-[28px] border border-white/40 bg-white/52 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-lg">
                   <h3 className="mb-3 text-[13px] font-extrabold text-slate-900">지난 플로깅</h3>
@@ -744,17 +750,13 @@ export default function RaidPage() {
                         onClick={() => navigate(buildCompletedRecordRoute(raid), { state: { from: MY_RAID_ROUTE } })}
                         className={`flex w-full items-center gap-3 rounded-2xl px-1 py-2 text-left ${i > 0 ? 'border-t border-white/45' : ''}`}
                       >
-                        <div className={`h-2.5 w-2.5 rounded-full ${i < 2 ? 'bg-emerald-500' : 'bg-sky-300'}`} />
+                        <div className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
                         <span className="flex-1 text-[12px] font-semibold text-slate-600">{raid.title}</span>
                         <span className="text-[11px] font-bold text-slate-400">기록 보기 →</span>
                       </button>
                     ))}
                   </div>
                 </section>
-              )}
-
-              {activeOfficial.length === 0 && delayedOfficial.length === 0 && scheduledOfficial.length === 0 && (
-                <EmptyState imageSrc="/not_scheduled.png" />
               )}
             </motion.div>
           )}

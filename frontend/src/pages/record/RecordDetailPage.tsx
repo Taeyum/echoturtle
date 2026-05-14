@@ -852,7 +852,7 @@ export default function RecordDetailPage() {
   const uncollected =
     record.summary.uncollected.status === 'AVAILABLE' && typeof record.summary.uncollected.count === 'number'
       ? record.summary.uncollected.count
-      : T.notCountedYet
+      : '-'
 
   return (
     <div
