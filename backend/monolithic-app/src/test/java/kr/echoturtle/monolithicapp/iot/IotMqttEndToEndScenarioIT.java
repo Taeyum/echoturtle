@@ -197,7 +197,7 @@ class IotMqttEndToEndScenarioIT {
                     2, null,
                     new TrashDetectionPayload.PositionPayload("map", 1.0, 1.0, 0.0, "m"),
                     null, "detected", null,
-                    OffsetDateTime.now(ZoneOffset.UTC), null, 0.88
+                    OffsetDateTime.now(ZoneOffset.UTC), null, 0.88, null
             );
             final RobotStatusPayload status = new RobotStatusPayload(
                     DEVICE_ID, "IDLE", 75, OffsetDateTime.now(ZoneOffset.UTC));
@@ -256,7 +256,7 @@ class IotMqttEndToEndScenarioIT {
                     5, null,
                     new TrashDetectionPayload.PositionPayload("map", 2.0, 2.0, 0.0, "m"),
                     null, "detected", null,
-                    OffsetDateTime.now(ZoneOffset.UTC), null, 0.91
+                    OffsetDateTime.now(ZoneOffset.UTC), null, 0.91, null
             );
             final String topic = "turtle/" + DEVICE_ID + "/sensor/in";
 
@@ -334,7 +334,7 @@ class IotMqttEndToEndScenarioIT {
                     3, "paper",
                     new TrashDetectionPayload.PositionPayload("map", 5.0, 5.0, 0.0, "m"),
                     null, "detected", null,
-                    OffsetDateTime.now(ZoneOffset.UTC), null, 0.77
+                    OffsetDateTime.now(ZoneOffset.UTC), null, 0.77, null
             );
             final String topic = "turtle/" + DEVICE_ID + "/sensor/in";
 

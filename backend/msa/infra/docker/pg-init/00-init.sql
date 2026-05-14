@@ -67,7 +67,18 @@ $$;
 -- 3. Schema 별 GRANT
 --    원칙: 해당 서비스 user 에게만 USAGE + CREATE 부여
 --          cross-schema SELECT 는 별도 View/GRANT 로 제한
+--    각 서비스 Flyway V001 은 CREATE SCHEMA IF NOT EXISTS 를 포함하므로,
+--    fresh local DB 에서 해당 문장이 permission denied 로 실패하지 않도록
+--    database-level CREATE 도 로컬 전용으로 부여한다.
 -- -----------------------------------------------------------------------
+
+GRANT CREATE ON DATABASE turtle TO auth_user;
+GRANT CREATE ON DATABASE turtle TO user_user;
+GRANT CREATE ON DATABASE turtle TO engagement_user;
+GRANT CREATE ON DATABASE turtle TO chat_media_user;
+GRANT CREATE ON DATABASE turtle TO robot_device_user;
+GRANT CREATE ON DATABASE turtle TO robot_collection_user;
+GRANT CREATE ON DATABASE turtle TO vision_report_user;
 
 -- auth schema → auth_user
 GRANT USAGE, CREATE ON SCHEMA auth TO auth_user;

@@ -28,6 +28,9 @@ export interface HomeActiveResponse {
     totalCollected: number
     totalParticipants: number
   }
+  cumulativeStats?: {
+    officialCollectedCount: number
+  }
   activeRaid: ActiveRaidSummary | null
   robots: RobotSummary[]
   mottoMessage: string

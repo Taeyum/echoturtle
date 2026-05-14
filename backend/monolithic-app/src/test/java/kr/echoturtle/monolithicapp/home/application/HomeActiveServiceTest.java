@@ -7,6 +7,7 @@ import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.Partici
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
 import kr.echoturtle.monolithicapp.home.domain.motto.MottoPolicy;
 import kr.echoturtle.monolithicapp.home.dto.HomeActiveResponse;
+import kr.echoturtle.monolithicapp.iot.application.port.out.TrashDetectionRepository;
 import kr.echoturtle.monolithicapp.robotcollection.application.CollectionStatsService;
 import kr.echoturtle.monolithicapp.robotcollection.dto.TodayStatsResponse;
 import kr.echoturtle.monolithicapp.robotdevice.application.RobotDeviceQueryService;
@@ -44,6 +45,9 @@ class HomeActiveServiceTest {
     private CollectionStatsService collectionStatsService;
 
     @Mock
+    private TrashDetectionRepository trashDetectionRepository;
+
+    @Mock
     private RobotDeviceQueryService robotDeviceQueryService;
 
     @Mock
@@ -59,6 +63,7 @@ class HomeActiveServiceTest {
                 this.raidRepository,
                 this.participationRepository,
                 this.collectionStatsService,
+                this.trashDetectionRepository,
                 this.robotDeviceQueryService,
                 this.mottoPolicy,
                 this.clock
@@ -84,6 +89,7 @@ class HomeActiveServiceTest {
                 .willReturn(new TodayStatsResponse(
                         LocalDate.of(2026, 4, 25),
                         new TodayStatsResponse.TodayStats(12L, 2, 0, null, List.of())));
+        given(this.trashDetectionRepository.countOfficialCollectedDetections()).willReturn(99L);
         given(this.participationRepository.countByRaidIdAndStatusIn(eq(raidId), any()))
                 .willReturn(7L);
         given(this.robotDeviceQueryService.findActivePositions(Optional.of(raidId))).willReturn(List.of());
@@ -94,6 +100,7 @@ class HomeActiveServiceTest {
         assertThat(response.hasActiveRaid()).isTrue();
         assertThat(response.todayStats().totalCollected()).isEqualTo(12L);
         assertThat(response.todayStats().totalParticipants()).isEqualTo(7L);
+        assertThat(response.cumulativeStats().officialCollectedCount()).isEqualTo(99L);
         assertThat(response.activeRaid().raidId()).isEqualTo(raidId);
         assertThat(response.activeRaid().verifiedParticipants()).isEqualTo(7L);
         assertThat(response.mottoMessage()).isEqualTo("함께 참여 중");
@@ -108,6 +115,7 @@ class HomeActiveServiceTest {
                 .willReturn(new TodayStatsResponse(
                         LocalDate.of(2026, 4, 25),
                         new TodayStatsResponse.TodayStats(0L, 0, 0, null, List.of())));
+        given(this.trashDetectionRepository.countOfficialCollectedDetections()).willReturn(99L);
         given(this.robotDeviceQueryService.findActivePositions(Optional.empty())).willReturn(List.of());
         given(this.mottoPolicy.generate(any())).willReturn("오늘도 시작해요");
 
@@ -116,6 +124,7 @@ class HomeActiveServiceTest {
         assertThat(response.hasActiveRaid()).isFalse();
         assertThat(response.activeRaid()).isNull();
         assertThat(response.todayStats().totalParticipants()).isZero();
+        assertThat(response.cumulativeStats().officialCollectedCount()).isEqualTo(99L);
         assertThat(response.mottoMessage()).isEqualTo("오늘도 시작해요");
     }
 }

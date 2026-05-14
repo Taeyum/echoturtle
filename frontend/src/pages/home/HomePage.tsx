@@ -69,7 +69,7 @@ export default function HomePage() {
     if (!lastCollect) return
     if (hasShownCollectToast.current) return
     hasShownCollectToast.current = true
-    setCollectToast(lastCollect.motivationMessage)
+    setCollectToast(`오늘 거북이가 쓰레기 ${formatCount(lastCollect.todayStats.totalCollected)}개를 수거했어요`)
     const t = setTimeout(() => setCollectToast(null), 4000)
     return () => clearTimeout(t)
   }, [lastCollect])
@@ -84,6 +84,10 @@ export default function HomePage() {
   const statusImage = isActive ? movingTurtleImage : waitingTurtleImage
   const statusLabel = isActive ? '수거 중' : '대기 중'
   const statusTextClass = isActive ? 'text-emerald-700' : 'text-primary-700'
+  const activeCollectedCount = showLiveTrashSummary
+    ? liveTrashStats.stats.totalCount
+    : summary.collectedCount
+  const officialCollectedCount = summary.officialCollectedCount ?? summary.collectedCount
   const appliedRaidIds = new Set(
     (myParticipations ?? [])
       .filter((item) => item.status !== 'CANCELLED')
@@ -171,7 +175,7 @@ export default function HomePage() {
 
           {/* Motivation */}
           <p className="mx-5 mt-4 text-center text-[13px] font-bold leading-relaxed text-gray-500">
-            오늘 거북이가 바다거북 {formatCount(summary.collectedCount)}마리를 지켰어요
+            오늘 거북이가 쓰레기 {formatCount(activeCollectedCount)}개를 수거했어요
           </p>
         </>
       )}
@@ -205,7 +209,7 @@ export default function HomePage() {
 
           {/* Motivation */}
           <p className="mx-5 mb-4 mt-2 text-center text-[13px] font-bold leading-relaxed text-gray-500">
-            지금까지 거북이가 바다거북 {formatCount(summary.collectedCount)}마리를 지켰어요
+            지금까지 거북이가 쓰레기 {formatCount(officialCollectedCount)}개를 수거했어요
           </p>
         </>
       )}

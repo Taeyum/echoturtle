@@ -1,0 +1,20 @@
+### =====================================================
+### Raid Trash Summary — 레이드별 쓰레기 유형 집계 조회
+### =====================================================
+
+@host = http://localhost:8080
+@raidId = 019df194-2633-7d9c-8ad8-1f10b98cfdd4
+
+### GET trash-summary — 비인증 공개 엔드포인트
+# 수거 기록이 있으면 items 목록 반환, 없으면 빈 배열 반환
+#
+# 응답 예시:
+# {
+#   "raidId": "019df194-2633-7d9c-8ad8-1f10b98cfdd4",
+#   "items": [
+#     { "trashType": "PLASTIC", "count": 5 },
+#     { "trashType": "METAL",   "count": 2 }
+#   ]
+# }
+GET {{host}}/api/v1/raids/{{raidId}}/trash-summary
+Accept: application/json

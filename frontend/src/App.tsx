@@ -10,6 +10,8 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import OnboardingPage       from '@/pages/onboarding/OnboardingPage'
 import HomePage             from '@/pages/home/HomePage'
 import RecordListPage       from '@/pages/record/RecordListPage'
+import RecordDetailPage     from '@/pages/record/RecordDetailPage'
+import UserRecordDetailPage from '@/pages/record/UserRecordDetailPage'
 import RaidPage             from '@/pages/raid/RaidPage'
 import RaidExplorePage      from '@/pages/raid/RaidExplorePage'
 import RaidDetailPage       from '@/pages/raid/RaidDetailPage'
@@ -132,6 +134,8 @@ function Layout() {
           <Route path={ROUTES.ONBOARDING}    element={<OnboardingPage />} />
           <Route path={ROUTES.HOME}          element={<HomePage />} />
           <Route path={ROUTES.RECORD_LIST}   element={<RecordListPage />} />
+          <Route path={ROUTES.RECORD_DETAIL} element={<RecordDetailPage />} />
+          <Route path={ROUTES.USER_RECORD}   element={<UserRecordDetailPage />} />
           <Route path={ROUTES.RAID}          element={<RaidPage />} />
           <Route path={ROUTES.RAID_EXPLORE}  element={<RaidExplorePage />} />
           <Route path={ROUTES.RAID_DETAIL}   element={<RaidDetailPage />} />

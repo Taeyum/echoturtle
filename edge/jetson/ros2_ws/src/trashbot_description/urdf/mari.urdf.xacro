@@ -2,6 +2,11 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="mari">
   <xacro:arg name="use_mesh_visual" default="true"/>
   <xacro:arg name="mesh_file" default="package://trashbot_description/meshes/mari_visual_mesh_without_housing.stl"/>
+  <xacro:arg name="camera_pitch" default="0.0"/>
+  <xacro:arg name="sim_camera_update_rate" default="15.0"/>
+  <xacro:arg name="sim_camera_width" default="640"/>
+  <xacro:arg name="sim_camera_height" default="480"/>
+  <xacro:arg name="sim_camera_visualize" default="true"/>
   <xacro:property name="visual_mesh_file" value="$(arg mesh_file)"/>
 
   <!--
@@ -65,11 +70,12 @@
   <xacro:property name="camera_y" value="-0.001695"/>
   <xacro:property name="camera_z" value="0.112174"/>
   <xacro:property name="camera_roll" value="0.0"/>
-  <xacro:property name="camera_pitch" value="0.0"/>
+  <xacro:property name="camera_pitch" value="$(arg camera_pitch)"/>
   <xacro:property name="camera_yaw" value="0.0"/>
-  <xacro:property name="sim_camera_update_rate" value="15.0"/>
-  <xacro:property name="sim_camera_width" value="640"/>
-  <xacro:property name="sim_camera_height" value="480"/>
+  <xacro:property name="sim_camera_update_rate" value="$(arg sim_camera_update_rate)"/>
+  <xacro:property name="sim_camera_width" value="$(arg sim_camera_width)"/>
+  <xacro:property name="sim_camera_height" value="$(arg sim_camera_height)"/>
+  <xacro:property name="sim_camera_visualize" value="$(arg sim_camera_visualize)"/>
   <xacro:property name="sim_camera_horizontal_fov" value="1.3962634"/>
   <xacro:property name="sim_camera_near_clip" value="0.10"/>
   <xacro:property name="sim_camera_far_clip" value="6.00"/>
@@ -367,7 +373,7 @@
     <sensor name="mari_rgbd_camera" type="depth">
       <always_on>true</always_on>
       <update_rate>${sim_camera_update_rate}</update_rate>
-      <visualize>true</visualize>
+      <visualize>${sim_camera_visualize}</visualize>
       <camera name="mari_rgbd_camera_optics">
         <horizontal_fov>${sim_camera_horizontal_fov}</horizontal_fov>
         <image>

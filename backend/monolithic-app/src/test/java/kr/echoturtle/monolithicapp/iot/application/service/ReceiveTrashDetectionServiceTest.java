@@ -96,7 +96,8 @@ class ReceiveTrashDetectionServiceTest {
                 "mari",
                 OffsetDateTime.now(),
                 37,
-                0.91
+                0.91,
+                null
         );
     }
 
@@ -172,7 +173,8 @@ class ReceiveTrashDetectionServiceTest {
                     "mari",
                     OffsetDateTime.now(),
                     37,
-                    0.91
+                    0.91,
+                    null
             );
             final ArgumentCaptor<TrashDetection> captor = ArgumentCaptor.forClass(TrashDetection.class);
 
@@ -242,7 +244,8 @@ class ReceiveTrashDetectionServiceTest {
                     null,
                     OffsetDateTime.now(),
                     null,
-                    0.75
+                    0.75,
+                    null
             );
             final ArgumentCaptor<TrashDetection> captor = ArgumentCaptor.forClass(TrashDetection.class);
 

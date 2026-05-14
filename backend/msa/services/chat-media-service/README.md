@@ -163,4 +163,38 @@ record-detail 의 종류별 사진 endpoint (`/api/v1/raid-records/official/{rai
 - `turtle.photo.confirmed.v1`, `turtle.photo.deleted.v1`, `turtle.photo.storage-delete-requested.v1` outbox 발행
 - `http/chat-media-service.http` 기반 local direct smoke
 
-남은 작업은 Gateway/Eureka route smoke, cutover readiness/rollback runbook, Epic 10 contract diff/E2E 검증이다.
+남은 작업은 Epic 10 contract diff/E2E 검증이다. Gateway/Eureka route smoke 와 cutover readiness/rollback runbook 은 본 README 의 [Local Profile 검증](#local-profile-검증-eureka--gateway) 섹션과 [runbook.md](./runbook.md) 로 정리됐다.
+
+---
+
+## Local Profile 검증 (Eureka + Gateway)
+
+local profile 기동 후 다음 절차로 service discovery / Gateway routing 정합성을 검증한다.
+
+### 사전 조건
+
+1. `docker compose up -d` 로 인프라 기동 (MongoDB / PostgreSQL / Kafka / Redis / Eureka / MinIO)
+2. discovery-server bootRun (port 8761)
+3. gateway-service bootRun (port 8080)
+4. chat-media-service bootRun (port 8088, profile=local)
+
+### 검증 체크리스트
+
+- [ ] http://localhost:8761 Eureka dashboard 에 `CHAT-MEDIA-SERVICE` instance 가 `UP` 상태로 등록됨
+- [ ] `GET http://localhost:8080/actuator/gateway/routes` 응답에 `/api/v1/chat/messages`, `/api/v1/chat/raids/**/messages`, `/api/v1/chat/raids/**/photos/**` 라우트가 `chat-media-service` 로 매핑되어 있음
+- [ ] `POST http://localhost:8080/api/v1/chat/raids/{raidId}/photos/presigned` 가 USER role `AUTH_SESSION` cookie 로 **201 Created** + presigned URL 반환 (Gateway 는 cookie 만 인식. `ChatPhotoController#presign` 가 `ResponseEntity.status(HttpStatus.CREATED)` 반환)
+- [ ] `POST .../{photoId}/confirm` (objectKey + trashType 본문) 이 200 OK + `trash_photos` link 생성 + `(raidId, photoId)` 중복 confirm 시 idempotent 동작
+- [ ] `DELETE .../{photoId}` 가 200 OK + soft delete + storage delete request event 발행
+- [ ] `http/chat-media-service.http` 시나리오 — **현재 direct (8088) + trusted header** 만 정의되어 있다. Gateway 경유 검증 (`AUTH_SESSION` cookie + 8080) 은 후속 별도 `chat-media-service-gateway.http` 또는 본 파일에 Gateway 섹션 추가가 필요하다 (MR-2 E2E 시 함께 정합)
+
+### Prod Profile 검증 (DNS contract)
+
+prod 환경에서는 Eureka 의존 없이 K8s Service DNS endpoint contract 를 사용한다.
+
+- [ ] `application.yml` 의 prod profile section (`spring.config.activate.on-profile: prod`) 의 `eureka.client.enabled = false` 가 적용됨
+- [ ] datasource (PostgreSQL outbox) / mongo / kafka / S3 / internal-auth secret 환경 변수 누락 시 application 이 `fail-fast` 로 종료
+- [ ] readiness/liveness/startup probe path 가 Infra handoff 문서와 일치 (`/actuator/health/{readiness,liveness}`, startup `/actuator/health`)
+- [ ] MongoDB `uuid-representation=standard` 가 양쪽 application 에서 일치 (Phase 1 병행 운영 동안 `_id` 단위 정합성 자연 보장 의존성)
+- [ ] internal HMAC secret 이 K8s Secret 으로 마운트되고 application properties 로 read
+
+상세 cutover 절차는 [runbook.md](./runbook.md) 참조.

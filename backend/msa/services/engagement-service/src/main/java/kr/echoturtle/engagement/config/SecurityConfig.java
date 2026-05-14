@@ -71,7 +71,9 @@ public class SecurityConfig {
                                 "/api/v1/raid-records/citizen/{raidId}",
                                 "/api/v1/rankings/cumulative",
                                 "/api/v1/turtle-stats/ranking",
-                                "/api/v1/badges"
+                                "/api/v1/badges",
+                                // robot-collection 집계 공개 조회
+                                "/api/v1/raids/{raidId}/trash-summary"
                         ).permitAll()
                         // 그 외 모든 endpoint 는 인증 필요
                         .anyRequest().authenticated()
