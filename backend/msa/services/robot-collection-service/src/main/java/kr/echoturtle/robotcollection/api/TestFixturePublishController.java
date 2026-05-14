@@ -1,6 +1,7 @@
 package kr.echoturtle.robotcollection.api;
 
 import jakarta.validation.Valid;
+import kr.echoturtle.common.event.CloudEventEnvelope;
 import kr.echoturtle.robotcollection.api.dto.PublishRecordedRequest;
 import kr.echoturtle.robotcollection.infrastructure.kafka.CollectionRecordedFixturePublisher;
 import lombok.RequiredArgsConstructor;
@@ -45,19 +46,22 @@ public class TestFixturePublishController {
     /**
      * {@code turtle.collection.recorded.v1} 토픽에 수거 기록 이벤트를 직접 발행한다.
      *
-     * <p>발행된 CloudEvents 봉투 JSON 을 echo 하여 반환한다.
-     * robot device 의 실제 MQTT → Kafka 경로를 우회하는 local 개발 전용 유틸리티이다.</p>
+     * <p>발행에 사용한 {@link CloudEventEnvelope} 객체를 반환한다 — {@code @RestController} 의
+     * {@code @ResponseBody} 처리로 Jackson 이 application/json 으로 직렬화하므로 .http 시나리오의
+     * {@code response.body.data} 접근이 정상 동작한다.</p>
+     *
+     * <p>robot device 의 실제 MQTT → Kafka 경로를 우회하는 local 개발 전용 유틸리티이다.</p>
      *
      * @param request 발행 요청 DTO (not null, Bean Validation 적용)
-     * @return 200 OK + 발행된 CloudEvents 봉투 JSON 문자열
+     * @return 200 OK + 발행된 CloudEvents 봉투 (application/json)
      * @since 2026-05-14
      */
     @PostMapping("/collections/publish-recorded")
-    public ResponseEntity<String> publishRecorded(@Valid @RequestBody final PublishRecordedRequest request) {
+    public ResponseEntity<CloudEventEnvelope> publishRecorded(@Valid @RequestBody final PublishRecordedRequest request) {
         log.info("test-fixture 발행 요청 — raidId={}, deviceId={}, trashType={}",
                 request.raidId(), request.deviceId(), request.trashType());
 
-        final String publishedJson = this.fixturePublisher.publishDirect(
+        final CloudEventEnvelope envelope = this.fixturePublisher.publishDirect(
                 request.raidId(),
                 request.deviceId(),
                 request.trashType().name(),
@@ -65,6 +69,6 @@ public class TestFixturePublishController {
                 request.recordedAt()
         );
 
-        return ResponseEntity.ok(publishedJson);
+        return ResponseEntity.ok(envelope);
     }
 }

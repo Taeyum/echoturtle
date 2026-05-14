@@ -49,19 +49,20 @@ public class CollectionRecordedFixturePublisher {
     /**
      * 수거 기록 이벤트를 {@code turtle.collection.recorded.v1} 토픽에 직접 발행한다.
      *
-     * <p>CloudEvents 1.0 봉투로 래핑하여 발행한다.
-     * 발행 후 발행된 CloudEvents 봉투 JSON 문자열을 반환한다.</p>
+     * <p>CloudEvents 1.0 봉투로 래핑하여 Kafka 에 발행한 뒤, 발행에 사용한
+     * {@link CloudEventEnvelope} 객체를 그대로 반환한다. controller 가 객체를 받아
+     * {@code @ResponseBody} 직렬화를 수행하므로 응답 Content-Type 이 application/json 으로 결정된다.</p>
      *
      * @param raidId     연관 레이드 UUID. null 허용
      * @param deviceId   로봇 디바이스 UUID (not null)
      * @param trashType  쓰레기 유형 문자열 (not null)
      * @param count      수거 개수
      * @param recordedAt 수거 발생 시각 (not null)
-     * @return 발행된 CloudEvents 봉투 JSON 문자열
+     * @return 발행된 CloudEvents 봉투
      * @throws IllegalStateException JSON 직렬화 실패 시
      * @since 2026-05-14
      */
-    public String publishDirect(
+    public CloudEventEnvelope publishDirect(
             final UUID raidId,
             final UUID deviceId,
             final String trashType,
@@ -98,7 +99,7 @@ public class CollectionRecordedFixturePublisher {
         this.kafkaTemplate.flush();
         log.info("test-fixture 수거 기록 이벤트 직접 발행 — eventId={}, topic={}, raidId={}, trashType={}",
                 eventId, TurtleTopics.COLLECTION_RECORDED_V1, raidId, trashType);
-        return json;
+        return envelope;
     }
 
     /**
