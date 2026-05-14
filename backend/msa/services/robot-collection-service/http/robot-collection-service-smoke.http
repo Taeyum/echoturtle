@@ -1,0 +1,103 @@
+### robot-collection-service Gateway smoke 시나리오
+### Story 10.01 MR-1 — Gateway 경유 라우팅 검증용 .http
+###
+### 사전 조건:
+###   1. docker compose up (PostgreSQL + PostGIS / Kafka / Eureka)
+###   2. ./gradlew :services:robot-collection-service:bootRun --args='--spring.profiles.active=local'
+###   3. ./gradlew :infrastructure:gateway-service:bootRun --args='--spring.profiles.active=local'
+###   4. monolithic-app 동시 기동 (golden response diff 비교용)
+###
+### 인증 방식 (Gateway JwtAuthGlobalFilter 정합):
+###   Gateway 는 Authorization 헤더를 무시하고 AUTH_SESSION 쿠키만 토큰 source 로 사용한다.
+###   OAuth 콜백 후 응답 Set-Cookie 의 AUTH_SESSION 값을 그대로 본 변수에 주입한다.
+###
+### 검증 범위:
+###   - Gateway (8080) 경유 → robot-collection-service (8089) routing 200 OK
+###   - 쓰기 endpoint 는 외부 노출하지 않음 (Kafka consumer 전용) — HTTP smoke 는 GET 만
+###   - monolithic-app 응답과 byte-level golden response diff (수동 + MR-3 contract_diff.py)
+###   - PreAuthorize role-based access control negative
+
+@gateway = http://localhost:8080
+@direct = http://localhost:8089
+@monolith = http://localhost:9080
+@contentType = application/json
+@collection_id = 01966000-0000-7000-8000-000000000030
+
+### AUTH_SESSION 토큰 (caller role 별 쿠키 값)
+@auth_user = REPLACE_WITH_USER_AUTH_SESSION
+@auth_admin = REPLACE_WITH_ADMIN_AUTH_SESSION
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. Collection Event 단건 조회 — Gateway routing 검증
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 1-1. 수거 이벤트 단건 조회 (USER role)
+# expected: 200 OK { "id": "...", "robotId": "...", "raidId": "...", "trashType": "...", "count": N, "collectedAt": "...", "location": { "latitude": ..., "longitude": ... } }
+GET {{gateway}}/api/v1/collections/{{collection_id}}
+Cookie: AUTH_SESSION={{auth_user}}
+
+###
+
+### 1-2. 수거 이벤트 단건 조회 (ADMIN role)
+# expected: 200 OK (동일 응답)
+GET {{gateway}}/api/v1/collections/{{collection_id}}
+Cookie: AUTH_SESSION={{auth_admin}}
+
+###
+
+### 1-3. 존재하지 않는 collection id → 404 ProblemDetail
+# expected: 404 Not Found + { "code": "COMMON_404" } (CommonErrorCode.NOT_FOUND)
+GET {{gateway}}/api/v1/collections/00000000-0000-0000-0000-000000000000
+Cookie: AUTH_SESSION={{auth_user}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. Negative — 인증/인가 실패
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 2-1. anonymous (cookie 미부착) → 401 Unauthorized
+# expected: 401 + ProblemDetail
+GET {{gateway}}/api/v1/collections/{{collection_id}}
+
+###
+
+### 2-2. 잘못된 UUID 형식 → 400 Bad Request
+# expected: 400 ProblemDetail
+GET {{gateway}}/api/v1/collections/not-a-uuid
+Cookie: AUTH_SESSION={{auth_user}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. Kafka consumer/producer 검증 (HTTP 외부 — manual)
+# ─────────────────────────────────────────────────────────────────────────────
+# robot-collection-service 는 다음 두 Kafka topic 을 처리한다.
+# HTTP smoke 로는 검증 불가, MR-3 의 E2E Java test 가 다룬다.
+#
+# - consumer: `turtle.robot.trash.detected.v1` (robot-device-service publish)
+#   → CollectionEventService.record(...) 실행 → INSERT engagement schema (heatmap GIST index)
+#                                            → outbox publish (turtle.collection.recorded.v1)
+# - producer: `turtle.collection.recorded.v1`
+#   → engagement-service RaidTrashSummaryProjectionService 가 UPSERT (Epic 08)
+#
+# 검증 절차 (manual):
+#   1. POST monolithic-app 의 robot detected webhook (또는 mqtt-bridge-service 시뮬)
+#   2. 1~2초 대기 후 GET {{gateway}}/api/v1/collections/{newId} 가 200 OK 반환
+#   3. GET {{gateway}}/api/v1/raids/{raidId}/trash-summary 에서 count 증가 확인
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. monolithic-app golden response diff 비교 (manual cross-check)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 4-1. MSA collection 조회
+GET {{gateway}}/api/v1/collections/{{collection_id}}
+Cookie: AUTH_SESSION={{auth_user}}
+
+###
+
+### 4-2. monolith collection 조회
+GET {{monolith}}/api/v1/collections/{{collection_id}}
+Cookie: AUTH_SESSION={{auth_user}}
+
+###

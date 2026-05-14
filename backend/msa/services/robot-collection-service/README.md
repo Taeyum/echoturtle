@@ -126,3 +126,36 @@ ORDER  BY 1;
 | 생성 방법 | Testcontainers PostgreSQL + PostGIS + Flyway V001 자동 적용 + seed SQL |
 | seed 위치 | `src/test/resources/db/testdata/` (후속 테스트 Story에서 작성) |
 | 검증 환경 | @SpringBootTest + Testcontainers |
+
+---
+
+## Local Profile 검증 (Eureka + Gateway)
+
+local profile 기동 후 다음 절차로 service discovery / Gateway routing 정합성을 검증한다.
+
+### 사전 조건
+
+1. `docker compose up -d` 로 인프라 기동 (PostgreSQL + PostGIS / Kafka / Eureka)
+2. discovery-server bootRun (port 8761)
+3. gateway-service bootRun (port 8080)
+4. robot-collection-service bootRun (port 8089, profile=local)
+
+### 검증 체크리스트
+
+- [ ] http://localhost:8761 Eureka dashboard 에 `ROBOT-COLLECTION-SERVICE` instance 가 `UP` 상태로 등록됨
+- [ ] `GET http://localhost:8080/actuator/gateway/routes` 응답에 `/api/v1/collections/**` 라우트가 `robot-collection-service` 로 매핑되어 있음
+- [ ] `GET http://localhost:8080/api/v1/collections/{id}` 가 USER role `AUTH_SESSION` cookie 로 200 OK 반환 (Gateway 경유 — `JwtAuthGlobalFilter` 는 cookie 만 인식, Authorization 헤더 미사용)
+- [ ] cookie 없는 요청 → 401 (Gateway 차단)
+- [ ] `http/robot-collection-service-smoke.http` 시나리오 전체가 1~4 그룹 모두 통과
+
+### Prod Profile 검증 (DNS contract)
+
+prod 환경에서는 Eureka 의존 없이 K8s Service DNS endpoint contract 를 사용한다.
+
+- [ ] `application.yml` 의 prod profile section (`spring.config.activate.on-profile: prod`) 의 `eureka.client.enabled = false` 가 적용됨
+- [ ] datasource / kafka / internal-auth secret 환경 변수 누락 시 application 이 `fail-fast` 로 종료
+- [ ] readiness/liveness/startup probe path 가 Infra handoff 문서와 일치 (`/actuator/health/{readiness,liveness}`, startup `/actuator/health`)
+- [ ] PostGIS extension 은 DB bootstrap 단계에서 사전 생성 (service migration 책임 외 — Flyway 실행 계정의 superuser 권한 의존성 회피)
+- [ ] internal HMAC secret 이 K8s Secret 으로 마운트되고 application properties 로 read
+
+상세 cutover 절차는 [runbook.md](./runbook.md) 참조.
