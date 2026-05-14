@@ -47,8 +47,8 @@ export function EventToggleGroup({ preference, disabled = false, onPatch }: Even
   }> = [
     {
       key: 'raidCancelledEnabled',
-      label: '레이드 취소 알림',
-      description: '참여한 레이드가 취소되면 안내를 받아요.',
+      label: '플로깅 취소 알림',
+      description: '참여한 플로깅이 취소되면 안내를 받아요.',
       value: preference.raidCancelledEnabled,
     },
     {
@@ -65,8 +65,8 @@ export function EventToggleGroup({ preference, disabled = false, onPatch }: Even
     },
     {
       key: 'raidEndEnabled',
-      label: '레이드 종료 알림',
-      description: '진행 중인 레이드 종료 소식을 받아요.',
+      label: '플로깅 종료 알림',
+      description: '진행 중인 플로깅 종료 소식을 받아요.',
       value: preference.raidEndEnabled,
     },
   ]
@@ -74,8 +74,8 @@ export function EventToggleGroup({ preference, disabled = false, onPatch }: Even
   if (FEATURES.raidStartNotification) {
     items.unshift({
       key: 'raidStartEnabled',
-      label: '레이드 시작 알림',
-      description: '레이드가 시작될 때 안내를 받아요.',
+      label: '플로깅 시작 알림',
+      description: '플로깅이 시작될 때 안내를 받아요.',
       value: preference.raidStartEnabled,
     })
   }

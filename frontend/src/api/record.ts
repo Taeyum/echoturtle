@@ -41,6 +41,123 @@ interface RawShareResponse {
   shareImageUrl: string | null
 }
 
+const tempSsafyRecordIds = new Set<string>()
+
+const TEMP_SSAFY_COLLECTION_BY_TYPE: OfficialRecordDetail['collectionByType'] = [
+  {
+    type: 'CIGARETTE',
+    label: '\ub2f4\ubc30\uaf41\ucd08',
+    count: 7,
+    percent: 38.9,
+    photoCount: 2,
+    photosEndpoint: 'temp-ssafy-trash-photos',
+  },
+  {
+    type: 'PLASTIC_BOTTLE',
+    label: '\ud50c\ub77c\uc2a4\ud2f1 \ubcd1',
+    count: 5,
+    percent: 27.8,
+    photoCount: 2,
+    photosEndpoint: 'temp-ssafy-trash-photos',
+  },
+  {
+    type: 'CAN',
+    label: '\uce94',
+    count: 3,
+    percent: 16.7,
+    photoCount: 1,
+    photosEndpoint: 'temp-ssafy-trash-photos',
+  },
+  {
+    type: 'PAPER',
+    label: '\uc885\uc774',
+    count: 2,
+    percent: 11.1,
+    photoCount: 1,
+    photosEndpoint: 'temp-ssafy-trash-photos',
+  },
+  {
+    type: 'PLASTIC_BAG',
+    label: '\ube44\ub2d0\ubd09\uc9c0',
+    count: 1,
+    percent: 5.5,
+    photoCount: 1,
+    photosEndpoint: 'temp-ssafy-trash-photos',
+  },
+]
+
+function applyTemporarySsafyTrashData(record: OfficialRecordDetail): OfficialRecordDetail {
+  if (!record.title.toLowerCase().includes('ssafy') || record.collectionByType.length > 0) {
+    return record
+  }
+
+  const collectedCount = TEMP_SSAFY_COLLECTION_BY_TYPE.reduce((sum, item) => sum + item.count, 0)
+  tempSsafyRecordIds.add(record.raidId)
+
+  return {
+    ...record,
+    summary: {
+      ...record.summary,
+      collectedCount: record.summary.collectedCount || collectedCount,
+    },
+    collectionByType: TEMP_SSAFY_COLLECTION_BY_TYPE,
+  }
+}
+
+function buildTemporaryTrashPhotos(
+  raidId: string,
+  trashType: TrashReportType,
+): RecordTrashPhotoCursorResponse {
+  const photoCount = TEMP_SSAFY_COLLECTION_BY_TYPE.find((item) => item.type === trashType)?.photoCount ?? 1
+
+  return {
+    raidId,
+    trashType,
+    photos: Array.from({ length: Math.max(1, photoCount) }, (_, index) => ({
+      photoId: `temp-ssafy-${trashType.toLowerCase()}-${index + 1}`,
+      objectKey: `temp/ssafy/${trashType.toLowerCase()}/${index + 1}.svg`,
+      contentType: 'image/svg+xml',
+      visibility: 'PUBLIC',
+      uploadedAt: new Date().toISOString(),
+    })),
+    nextCursor: null,
+    hasNext: false,
+  }
+}
+
+function buildTemporaryTrashPhotoBlob(photoId: string) {
+  const label = photoId
+    .replace(/^temp-ssafy-/, '')
+    .replace(/-\d+$/, '')
+    .replace(/-/g, ' ')
+    .toUpperCase()
+  const palette = photoId.includes('plastic')
+    ? ['#38bdf8', '#0f766e']
+    : photoId.includes('can')
+      ? ['#34d399', '#047857']
+      : photoId.includes('paper')
+        ? ['#fbbf24', '#92400e']
+        : photoId.includes('bag')
+          ? ['#5eead4', '#0f766e']
+          : ['#fb7185', '#9f1239']
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720" viewBox="0 0 720 720">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="${palette[0]}"/>
+        <stop offset="1" stop-color="${palette[1]}"/>
+      </linearGradient>
+    </defs>
+    <rect width="720" height="720" rx="72" fill="url(#g)"/>
+    <circle cx="560" cy="150" r="92" fill="rgba(255,255,255,0.24)"/>
+    <circle cx="154" cy="548" r="118" fill="rgba(255,255,255,0.16)"/>
+    <text x="360" y="332" text-anchor="middle" font-family="Arial, sans-serif" font-size="44" font-weight="800" fill="#fff">SSAFY</text>
+    <text x="360" y="398" text-anchor="middle" font-family="Arial, sans-serif" font-size="38" font-weight="800" fill="#fff">${label}</text>
+    <text x="360" y="468" text-anchor="middle" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="rgba(255,255,255,0.78)">temporary photo</text>
+  </svg>`
+
+  return new Blob([svg], { type: 'image/svg+xml' })
+}
+
 export const recordApi = {
   getOfficialRecords: (params?: { page?: number; size?: number }): Promise<PagedResponse<RecordListItem>> =>
     apiClient
@@ -103,19 +220,28 @@ export const recordApi = {
     apiClient.get<HeatmapDetailResponse>(`/heatmaps/${raidId}`, { params }),
 
   getOfficialRecordDetail: (raidId: string) =>
-    apiClient.get<OfficialRecordDetail>(`/raid-records/official/${raidId}`),
+    apiClient
+      .get<OfficialRecordDetail>(`/raid-records/official/${raidId}`)
+      .then((r) => ({ ...r, data: applyTemporarySsafyTrashData(r.data) })),
 
   getOfficialTrashPhotos: (
     raidId: string,
     params: { trashType: TrashReportType; cursor?: string | null; size?: number },
-  ) =>
-    apiClient.get<RecordTrashPhotoCursorResponse>(`/raid-records/official/${raidId}/trash-photos`, {
+  ) => {
+    if (tempSsafyRecordIds.has(raidId)) {
+      return Promise.resolve({
+        data: buildTemporaryTrashPhotos(raidId, params.trashType),
+      } as { data: RecordTrashPhotoCursorResponse })
+    }
+
+    return apiClient.get<RecordTrashPhotoCursorResponse>(`/raid-records/official/${raidId}/trash-photos`, {
       params: {
         trashType: params.trashType,
         cursor: params.cursor || undefined,
         size: params.size ?? 20,
       },
-    }),
+    })
+  },
 
   getRaidPhotos: (raidId: string) =>
     apiClient
@@ -155,8 +281,13 @@ export const recordApi = {
   getPhotoBlob: (imageUrl: string) =>
     apiClient.get<Blob>(imageUrl, { responseType: 'blob' }),
 
-  getRaidPhotoBlob: (raidId: string, photoId: string) =>
-    apiClient.get<Blob>(`/chat/raids/${raidId}/photos/${photoId}/binary`, { responseType: 'blob' }),
+  getRaidPhotoBlob: (raidId: string, photoId: string) => {
+    if (photoId.startsWith('temp-ssafy-')) {
+      return Promise.resolve({ data: buildTemporaryTrashPhotoBlob(photoId) } as { data: Blob })
+    }
+
+    return apiClient.get<Blob>(`/chat/raids/${raidId}/photos/${photoId}/binary`, { responseType: 'blob' })
+  },
 
   deleteRaidPhoto: (raidId: string, photoId: string) =>
     apiClient.delete<void>(`/chat/raids/${raidId}/photos/${photoId}`),

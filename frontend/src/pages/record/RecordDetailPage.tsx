@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronLeft, ImageOff, MapPin, X } from 'lucide-react'
 import Matter from 'matter-js'
 import { recordApi } from '@/api/record'
+import { ROUTES } from '@/constants/routes'
 import { isKakaoKeySet, loadKakaoBasicMap } from '@/utils/kakaoMap'
 import type { OfficialRecordDetail, RecordTrashPhotoCursorResponse } from '@/types'
 import backgroundPng from '@/assets/background.png'
@@ -457,7 +458,7 @@ function TrashGravityDiagram({
         if (disposalReady && !disposalStarted && event.deltaY > 24) startDisposal()
       }}
       className={`relative overflow-hidden transition-[height] duration-700 ease-out ${
-        disposalStarted ? 'h-[1020px]' : 'h-[500px]'
+        disposalStarted ? 'h-[820px]' : 'h-[500px]'
       }`}
     >
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[500px] rounded-[28px] border border-white/10 bg-[radial-gradient(circle_at_50%_0%,rgba(255,255,255,0.13),transparent_54%)]" />
@@ -485,12 +486,13 @@ function TrashGravityDiagram({
             transition={{ delay: 1.1, duration: 0.45 }}
             className="absolute inset-x-5 top-6 z-20 rounded-[24px] border border-white/12 bg-slate-950/36 px-5 py-4 text-center shadow-[0_16px_36px_rgba(0,0,0,0.18)] backdrop-blur-md"
           >
-            <p className="text-[14px] font-black text-white">{T.impactThanks}</p>
-            <p className="mt-2 text-[13px] font-bold leading-relaxed text-slate-100">
-              {T.impactPrefix} <span className="text-emerald-200">{collectedCount.toLocaleString()}</span>
-              {T.impactSuffix}
+            <p className="text-[20px] font-black text-white">{T.impactThanks}</p>
+            <p className="mt-3 text-[16px] font-bold leading-relaxed text-slate-100">
+              오늘 수거한 <span className="text-emerald-200">{collectedCount.toLocaleString()}</span>개의 쓰레기 덕분에
               <br />
-              {T.impactMessage}
+              거북이들이 돌아갈 바다가
+              <br />
+              더 깨끗해졌어요 ♡
             </p>
           </motion.div>
         )}
@@ -580,8 +582,8 @@ function TrashGravityDiagram({
       </div>
       {disposalStarted && (
         <>
-          <div className="pointer-events-none absolute bottom-0 left-0 top-[550px] z-20 w-[6.5%] bg-[#252b3a]" />
-          <div className="pointer-events-none absolute bottom-0 right-0 top-[550px] z-20 w-[6.5%] bg-[#252b3a]" />
+          <div className="pointer-events-none absolute bottom-0 left-0 top-[470px] z-20 w-[6.5%] bg-[#252b3a]" />
+          <div className="pointer-events-none absolute bottom-0 right-0 top-[470px] z-20 w-[6.5%] bg-[#252b3a]" />
         </>
       )}
       <div ref={binAnchorRef} className="absolute bottom-0 h-px w-px" />
@@ -743,8 +745,17 @@ function PhotoSheet({
 export default function RecordDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   const [selectedTrash, setSelectedTrash] = useState<TrashItem | null>(null)
   const [hasViewedPhoto, setHasViewedPhoto] = useState(false)
+  const backTo = (location.state as { from?: string } | null)?.from ?? ROUTES.RECORD_LIST
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' })
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' })
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
+  }, [id])
 
   const {
     data: record,
@@ -791,7 +802,7 @@ export default function RecordDetailPage() {
 
         <header className="relative z-10 flex h-16 items-center px-4">
           <button
-            onClick={() => navigate(-1)}
+            onClick={() => navigate(backTo)}
             className="mr-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/62 text-slate-700 shadow-[0_10px_26px_rgba(15,23,42,0.07)] backdrop-blur-xl"
             type="button"
           >
@@ -813,7 +824,7 @@ export default function RecordDetailPage() {
             <div className="mt-7 flex gap-2">
               <button
                 type="button"
-                onClick={() => navigate(-1)}
+                onClick={() => navigate(backTo)}
                 className="h-12 flex-1 rounded-[18px] bg-white/80 text-[13px] font-black text-slate-600 shadow-[0_10px_24px_rgba(15,23,42,0.06)]"
               >
                 {T.goBack}
@@ -859,7 +870,7 @@ export default function RecordDetailPage() {
 
       <header className="relative z-10 flex h-16 items-center px-4">
         <button
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(backTo)}
           className="mr-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/62 text-slate-700 shadow-[0_10px_26px_rgba(15,23,42,0.07)] backdrop-blur-xl"
           type="button"
         >
@@ -871,7 +882,7 @@ export default function RecordDetailPage() {
         </div>
       </header>
 
-      <div className="relative z-10 flex-1 overflow-y-auto pb-24">
+      <div ref={scrollRef} className="relative z-10 flex-1 overflow-y-auto pb-24">
         <motion.section variants={fadeUp} initial="hidden" animate="visible" custom={0} className="px-4">
           <div className="overflow-hidden rounded-[32px] border border-white/60 bg-white/54 p-4 shadow-[0_22px_54px_rgba(15,118,110,0.13)] backdrop-blur-xl">
             <div className="mb-4">
