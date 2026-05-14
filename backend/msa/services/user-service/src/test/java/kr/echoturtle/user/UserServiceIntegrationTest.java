@@ -2,10 +2,6 @@ package kr.echoturtle.user;
 
 import java.util.UUID;
 import kr.echoturtle.common.event.OutboxPublisher;
-import kr.echoturtle.notification.application.service.NotificationCommandService;
-import kr.echoturtle.notification.application.service.NotificationQueryService;
-import kr.echoturtle.notification.infrastructure.persistence.NotificationPreferenceRepository;
-import kr.echoturtle.notification.infrastructure.persistence.NotificationRepository;
 import kr.echoturtle.user.application.UserCommandService;
 import kr.echoturtle.user.application.UserQueryService;
 import kr.echoturtle.user.domain.AccountState;
@@ -55,24 +51,16 @@ import static org.mockito.Mockito.mock;
 class UserServiceIntegrationTest {
 
     /**
-     * echoturtle.event.outbox.enabled=false 시 OutboxPublisher가 등록되지 않으므로 mock으로 제공한다.
-     * Notification 관련 JPA Repository도 DataSource 없이 mock으로 제공하여 context 로드를 보장한다.
+     * echoturtle.event.outbox.enabled=false 시 OutboxPublisher 가 등록되지 않으므로 mock 으로 제공한다.
+     * Notification 관련 JPA Repository 는 JpaScanConfig 가 @EnableJpaRepositories 로 진짜 빈을 등록하며
+     * Testcontainers PostgreSQL 의 flyway V001 마이그레이션이 user_core.notifications /
+     * user_core.notification_preferences 테이블을 생성하므로 추가 mock 은 불필요하다.
      */
     @TestConfiguration
     static class TestMockConfig {
         @Bean
         OutboxPublisher outboxPublisher() {
             return mock(OutboxPublisher.class);
-        }
-
-        @Bean
-        NotificationRepository notificationRepository() {
-            return mock(NotificationRepository.class);
-        }
-
-        @Bean
-        NotificationPreferenceRepository notificationPreferenceRepository() {
-            return mock(NotificationPreferenceRepository.class);
         }
     }
 

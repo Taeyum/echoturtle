@@ -39,13 +39,31 @@ public class TestFixtureLoginUseCase {
      */
     public TestFixtureLoginResult login(final String userId, final String role) {
         final UUID subjectId = parseOrGenerate(userId);
+        final String securityRole = toSecurityRole(role);
         final String accessToken = this.jwtTokenIssuer.issueAccess(
                 subjectId,
-                role,
+                securityRole,
                 "REGISTERED",
                 null
         );
         return new TestFixtureLoginResult(subjectId.toString(), role, accessToken);
+    }
+
+    /**
+     * .http 시나리오 의 참여 시점 역할명을 Spring Security PreAuthorize 가 검증하는 role 명으로 매핑한다.
+     *
+     * <p>HOST 는 official raid 생성 권한을 가지므로 ADMIN 으로, PARTICIPANT / OUTSIDER 는
+     * 일반 사용자 권한이 필요한 endpoint 호출용으로 USER 로 매핑한다. 매핑되지 않는 입력은 그대로 통과한다.</p>
+     *
+     * @param fixtureRole .http 시나리오 의 raid 참여 역할 (HOST, PARTICIPANT, OUTSIDER)
+     * @return Spring Security 가 인식하는 role 명 (ADMIN, USER)
+     */
+    private static String toSecurityRole(final String fixtureRole) {
+        return switch (fixtureRole) {
+            case "HOST" -> "ADMIN";
+            case "PARTICIPANT", "OUTSIDER" -> "USER";
+            default -> fixtureRole;
+        };
     }
 
     /**
