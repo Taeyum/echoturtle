@@ -1,14 +1,15 @@
 package kr.echoturtle.notification.infrastructure.kafka;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.List;
 import java.util.UUID;
 import kr.echoturtle.notification.application.port.NotificationProducerPort;
 import kr.echoturtle.notification.domain.NotificationType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>소비 대상 토픽:
  * <ul>
- *   <li>{@code turtle.raid.lifecycle.v1} — engagement.raid.completed.v1, engagement.raid.cancelled.v1</li>
+ *   <li>{@code turtle.raid.lifecycle.v1} — turtle.raid.completed.v1, turtle.raid.cancelled.v1</li>
  *   <li>{@code turtle.photo.uploaded.v1} — chat.photo.confirmed.v1</li>
  * </ul>
  * </p>
@@ -80,31 +81,64 @@ public class NotificationEventConsumer {
         }
 
         try {
-            RaidEventPayload event = this.objectMapper.readValue(payload, RaidEventPayload.class);
-            NotificationType type = switch (ceType) {
-                case "engagement.raid.completed.v1" -> NotificationType.RAID_COMPLETED;
-                case "engagement.raid.cancelled.v1" -> NotificationType.RAID_CANCELLED;
-                default -> null;
-            };
-
-            if (type == null) {
-                log.debug("처리 대상이 아닌 레이드 이벤트 유형: ceType={}", ceType);
+            // engagement-service 의 OutboxPublisher 가 CloudEventEnvelope 전체를 JSON 으로 직렬화해
+            // Kafka value 로 발행하므로 (PollingOutboxRelay#publishSingle 참고),
+            // 실제 페이로드는 envelope wrapper 이고 도메인 데이터는 `data` 필드에 들어있다.
+            // ce_type 별로 data 를 각 도메인 payload record 로 매핑한 뒤 participantUserIds 에 대해 fan-out 한다.
+            final JsonNode root = this.objectMapper.readTree(payload);
+            final JsonNode dataNode = root.get("data");
+            if (dataNode == null || dataNode.isNull()) {
+                log.warn("레이드 이벤트 data 필드 누락: ceType={}", ceType);
                 return;
             }
 
-            String title = switch (type) {
+            final NotificationType type;
+            final UUID raidId;
+            final List<UUID> recipients;
+            switch (ceType) {
+                case "turtle.raid.completed.v1" -> {
+                    final RaidCompletedPayload payloadData =
+                            this.objectMapper.treeToValue(dataNode, RaidCompletedPayload.class);
+                    type = NotificationType.RAID_COMPLETED;
+                    raidId = payloadData.raidId();
+                    recipients = payloadData.participantUserIds();
+                }
+                case "turtle.raid.cancelled.v1" -> {
+                    final RaidCancelledPayload payloadData =
+                            this.objectMapper.treeToValue(dataNode, RaidCancelledPayload.class);
+                    type = NotificationType.RAID_CANCELLED;
+                    raidId = payloadData.raidId();
+                    recipients = payloadData.participantUserIds();
+                }
+                default -> {
+                    log.debug("처리 대상이 아닌 레이드 이벤트 유형: ceType={}", ceType);
+                    return;
+                }
+            }
+
+            if (recipients == null || recipients.isEmpty()) {
+                log.info("레이드 알림 수신 대상자 없음 — skip: raidId={}, ceType={}", raidId, ceType);
+                return;
+            }
+
+            final String title = switch (type) {
                 case RAID_COMPLETED -> "레이드가 완료되었습니다!";
                 case RAID_CANCELLED -> "레이드가 취소되었습니다.";
                 default -> "레이드 알림";
             };
+            final String body = switch (type) {
+                case RAID_COMPLETED -> "참여하신 레이드가 완료되었습니다.";
+                case RAID_CANCELLED -> "참여하신 레이드가 취소되었습니다.";
+                default -> "레이드 알림";
+            };
+            final String actionUrl = "/raids/" + raidId;
 
-            this.notificationProducerPort.produce(
-                event.recipientId(),
-                type,
-                title,
-                event.message(),
-                event.actionUrl()
-            );
+            for (final UUID recipientId : recipients) {
+                if (recipientId == null) {
+                    continue;
+                }
+                this.notificationProducerPort.produce(recipientId, type, title, body, actionUrl);
+            }
         } catch (Exception e) {
             log.error("레이드 이벤트 처리 실패: ceType={}, error={}", ceType, e.getMessage(), e);
         }
@@ -170,13 +204,34 @@ public class NotificationEventConsumer {
     }
 
     /**
-     * 레이드 이벤트 페이로드.
+     * 레이드 완료 이벤트 data 페이로드 (engagement-service {@code RaidCompletedEvent} 와 정합).
      *
-     * @param recipientId 수신자 사용자 ID
-     * @param message     알림 본문 메시지
-     * @param actionUrl   클릭 시 이동할 URL (nullable)
+     * <p>알림 생성에 필요한 최소 필드만 매핑한다 — title/body 는 type 으로, actionUrl 은
+     * raidId 만 사용하므로 source JSON 의 {@code raidType}, {@code completedAt} 등 나머지
+     * 필드는 매핑 대상에서 제외한다. Spring 의 ObjectMapper 기본값
+     * {@code FAIL_ON_UNKNOWN_PROPERTIES=false} 가 unknown property 를 안전하게 무시하므로
+     * engagement 측 schema 가 확장돼도 consumer 는 영향받지 않는다.</p>
+     *
+     * @param raidId             완료된 레이드 ID
+     * @param participantUserIds 알림 fan-out 대상 사용자 ID 목록 (APPLIED + VERIFIED 참여자)
      */
-    public record RaidEventPayload(UUID recipientId, String message, String actionUrl) {}
+    public record RaidCompletedPayload(
+            UUID raidId,
+            List<UUID> participantUserIds) {}
+
+    /**
+     * 레이드 취소 이벤트 data 페이로드 (engagement-service {@code RaidCancelledEvent} 와 정합).
+     *
+     * <p>{@link RaidCompletedPayload} 와 동일 정책 — 알림 생성에 사용되지 않는 source JSON
+     * 필드 (예: {@code cancelledAt}) 는 매핑하지 않고 ObjectMapper 의 unknown property 무시
+     * 동작에 의존한다.</p>
+     *
+     * @param raidId             취소된 레이드 ID
+     * @param participantUserIds 알림 fan-out 대상 사용자 ID 목록 (APPLIED + VERIFIED 참여자)
+     */
+    public record RaidCancelledPayload(
+            UUID raidId,
+            List<UUID> participantUserIds) {}
 
     /**
      * 사진 이벤트 페이로드.
