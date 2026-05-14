@@ -54,6 +54,10 @@ echoturtle:
     trusted-header-stripping:
       enabled: false
 
+robot-collection:
+  test-fixture:
+    enabled: false
+
 ---
 spring:
   config:
@@ -116,6 +120,10 @@ echoturtle:
     infra:
       scheduling:
         enabled: true
+
+robot-collection:
+  test-fixture:
+    enabled: true
 
 ---
 spring:
