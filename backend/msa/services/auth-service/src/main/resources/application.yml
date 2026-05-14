@@ -120,6 +120,10 @@ app:
 cookie:
   secure: false
 
+auth:
+  test-fixture:
+    enabled: true
+
 auth-service:
   user-service:
     base-url: ${USER_SERVICE_URL:http://localhost:8082}
