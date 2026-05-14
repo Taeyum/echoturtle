@@ -1,0 +1,49 @@
+spring:
+  cloud:
+    compatibility-verifier:
+      enabled: false
+    discovery:
+      enabled: false
+  jpa:
+    properties:
+      hibernate:
+        default_schema: robot_collection
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    schemas: robot_collection
+    default-schema: robot_collection
+    locations: classpath:db/migration
+
+  kafka:
+    consumer:
+      group-id: robot-collection-service-bootstrap
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+    outbox:
+      enabled: true
+      fixed-delay: 3600000
+  security:
+    trusted-header-stripping:
+      enabled: false
+  common:
+    infra:
+      scheduling:
+        enabled: false
