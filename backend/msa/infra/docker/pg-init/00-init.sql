@@ -72,13 +72,13 @@ $$;
 --    database-level CREATE 도 로컬 전용으로 부여한다.
 -- -----------------------------------------------------------------------
 
-GRANT CREATE ON DATABASE turtle TO auth_user;
-GRANT CREATE ON DATABASE turtle TO user_user;
-GRANT CREATE ON DATABASE turtle TO engagement_user;
-GRANT CREATE ON DATABASE turtle TO chat_media_user;
-GRANT CREATE ON DATABASE turtle TO robot_device_user;
-GRANT CREATE ON DATABASE turtle TO robot_collection_user;
-GRANT CREATE ON DATABASE turtle TO vision_report_user;
+DO $$ BEGIN GRANT CREATE ON DATABASE turtle TO auth_user; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'GRANT CREATE ON DATABASE turtle TO auth_user 건너뜀: %', SQLERRM; END $$;
+DO $$ BEGIN GRANT CREATE ON DATABASE turtle TO user_user; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'GRANT CREATE ON DATABASE turtle TO user_user 건너뜀: %', SQLERRM; END $$;
+DO $$ BEGIN GRANT CREATE ON DATABASE turtle TO engagement_user; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'GRANT CREATE ON DATABASE turtle TO engagement_user 건너뜀: %', SQLERRM; END $$;
+DO $$ BEGIN GRANT CREATE ON DATABASE turtle TO chat_media_user; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'GRANT CREATE ON DATABASE turtle TO chat_media_user 건너뜀: %', SQLERRM; END $$;
+DO $$ BEGIN GRANT CREATE ON DATABASE turtle TO robot_device_user; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'GRANT CREATE ON DATABASE turtle TO robot_device_user 건너뜀: %', SQLERRM; END $$;
+DO $$ BEGIN GRANT CREATE ON DATABASE turtle TO robot_collection_user; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'GRANT CREATE ON DATABASE turtle TO robot_collection_user 건너뜀: %', SQLERRM; END $$;
+DO $$ BEGIN GRANT CREATE ON DATABASE turtle TO vision_report_user; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'GRANT CREATE ON DATABASE turtle TO vision_report_user 건너뜀: %', SQLERRM; END $$;
 
 -- auth schema → auth_user
 GRANT USAGE, CREATE ON SCHEMA auth TO auth_user;
