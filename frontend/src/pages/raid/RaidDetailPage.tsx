@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -92,12 +92,18 @@ export default function RaidDetailPage() {
   const [showChat, setShowChat] = useState(false)
   const [showHostQr, setShowHostQr] = useState(false)
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null)
+  const [qrCertShareOnly, setQrCertShareOnly] = useState(false)
+  const [lastVerifyResult, setLastVerifyResult] = useState<VerifyResponse | null>(null)
   const [applyDone, setApplyDone] = useState(false)
   const [shareCopied, setShareCopied] = useState(false)
   const [showShareSheet, setShowShareSheet] = useState(false)
   const [instagramSharing, setInstagramSharing] = useState(false)
   const [selectedTrashType, setSelectedTrashType] = useState<RaidLiveTrashTypeCount | null>(null)
   const now = useLiveNow(30_000)
+
+  useEffect(() => {
+    setLastVerifyResult(null)
+  }, [id])
 
   const { data: raid } = useQuery<Raid>({
     queryKey: ['raid', id],
@@ -165,7 +171,13 @@ export default function RaidDetailPage() {
       queryClient.removeQueries({ queryKey: ['raid', id, 'host-qr'] })
       queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
       queryClient.invalidateQueries({ queryKey: ['raid', id] })
+      queryClient.invalidateQueries({ queryKey: ['raids'] })
+      queryClient.invalidateQueries({ queryKey: ['user-raids'] })
       queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
+      queryClient.invalidateQueries({ queryKey: ['me', 'created-raids'] })
+      queryClient.invalidateQueries({ queryKey: ['official-records'] })
+      queryClient.invalidateQueries({ queryKey: ['citizen-records'] })
+      queryClient.invalidateQueries({ queryKey: ['participation', 'my-history'] })
       setShowHostQr(false)
     },
   })
@@ -228,8 +240,21 @@ export default function RaidDetailPage() {
   const canHostCancelScheduled = canCancelScheduled || (isHost && isScheduled && isDelayed)
   const progress = raid.targetCount > 0 ? Math.min((raid.participantCount / raid.targetCount) * 100, 100) : 0
   const hostSession: any = hostQrQuery.data ?? null
+  const verifiedParticipationResult: VerifyResponse | null =
+    myParticipation && (myParticipation.status === 'VERIFIED' || myParticipation.status === 'COMPLETED')
+      ? {
+          id: myParticipation.id,
+          participationId: myParticipation.id,
+          raidId: myParticipation.raidId,
+          userId: myParticipation.userId,
+          actorStateAtCreation: myParticipation.actorStateAtCreation,
+          status: 'VERIFIED',
+          verifiedAt: myParticipation.verifiedAt ?? myParticipation.completedAt ?? new Date().toISOString(),
+        }
+      : null
+  const verifyShareResult = lastVerifyResult ?? verifiedParticipationResult
   const hasApplied = !!myParticipation && myParticipation.status !== 'CANCELLED'
-  const isAlreadyVerified = myParticipation?.status === 'VERIFIED' || myParticipation?.status === 'COMPLETED'
+  const isAlreadyVerified = !!verifyShareResult
   const canScanParticipation = hasApplied && !isAlreadyVerified
 
   let remainingLabel = ''
@@ -249,6 +274,15 @@ export default function RaidDetailPage() {
   } else if (isScheduled) {
     remainingLabel = getStartCountdownLabel(raid.scheduledAt, now)
     remainingCaption = isDelayed ? '시작 지연' : '시작까지'
+  }
+
+  if (raid.status === 'COMPLETED') {
+    return (
+      <Navigate
+        to={raid.raidType === 'OFFICIAL' ? buildRoute.recordDetail(raid.raidId) : buildRoute.userRecord(raid.raidId)}
+        replace
+      />
+    )
   }
 
   const timeStr =
@@ -287,10 +321,17 @@ export default function RaidDetailPage() {
 
   function handleVerifySuccess(result: VerifyResponse) {
     setShowScanner(false)
+    setQrCertShareOnly(false)
     setVerifyResult(result)
+    setLastVerifyResult(result)
     queryClient.invalidateQueries({ queryKey: ['turtles', 'me'] })
+    queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'activities'] })
+    queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'badges'] })
+    queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
+    queryClient.invalidateQueries({ queryKey: ['raid', id] })
     queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
     queryClient.invalidateQueries({ queryKey: ['participation', String(id)] })
+    queryClient.invalidateQueries({ queryKey: ['participation', 'my-history'] })
   }
 
   async function loadKakaoSdk() {
@@ -793,10 +834,18 @@ export default function RaidDetailPage() {
 
           {!isHost && isActive && isAlreadyVerified && (
             <ParticipantActionButton
-              primaryLabel="참여 인증 완료"
+              primaryLabel="QR 참여 완료!"
               onPrimaryClick={() => undefined}
               primaryDisabled
               verified
+              secondaryLabel="참여 인증 공유하기"
+              secondaryIcon={<Share2 size={15} />}
+              onSecondaryClick={() => {
+                if (verifyShareResult) {
+                  setQrCertShareOnly(true)
+                  setVerifyResult(verifyShareResult)
+                }
+              }}
               onChatClick={() => setShowChat(true)}
             />
           )}
@@ -977,7 +1026,16 @@ export default function RaidDetailPage() {
         reissuing={reissueMutation.isPending}
       />
 
-      <QrCertModal open={!!verifyResult} result={verifyResult} isLoggedIn={isLoggedIn} onClose={() => setVerifyResult(null)} />
+      <QrCertModal
+        open={!!verifyResult}
+        result={verifyResult}
+        isLoggedIn={isLoggedIn}
+        initialShareOptions={qrCertShareOnly}
+        onClose={() => {
+          setVerifyResult(null)
+          setQrCertShareOnly(false)
+        }}
+      />
 
       <LiveTrashPhotoSheet
         selected={selectedTrashType}
@@ -1355,6 +1413,10 @@ function ParticipantActionButton({
   onChatClick,
   danger,
   verified,
+  secondaryLabel,
+  secondaryIcon,
+  onSecondaryClick,
+  secondaryDisabled,
 }: {
   primaryLabel: string
   onPrimaryClick: () => void
@@ -1362,9 +1424,71 @@ function ParticipantActionButton({
   onChatClick: () => void
   danger?: boolean
   verified?: boolean
+  secondaryLabel?: string
+  secondaryIcon?: ReactNode
+  onSecondaryClick?: () => void
+  secondaryDisabled?: boolean
 }) {
   return (
-    <div className="grid grid-cols-[1fr_92px] gap-2.5">
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-[1fr_92px] gap-2.5">
+        <motion.button
+          whileTap={{ scale: 0.97 }}
+          onClick={onPrimaryClick}
+          disabled={primaryDisabled}
+          className={`rounded-[22px] py-3.5 text-[14px] font-extrabold transition-colors disabled:opacity-70 ${
+            verified
+              ? 'bg-white/72 text-emerald-700 shadow-[0_12px_28px_rgba(15,23,42,0.05)]'
+              : danger
+                ? 'bg-red-50 text-red-600'
+                : 'bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 text-white shadow-[0_14px_32px_rgba(16,185,129,0.24)]'
+          }`}
+        >
+          {primaryLabel}
+        </motion.button>
+        <SmallActionButton onClick={onChatClick} icon={<MessageCircle size={15} />} label="채팅" />
+      </div>
+      {secondaryLabel && onSecondaryClick && (
+        <motion.button
+          whileTap={{ scale: 0.97 }}
+          onClick={onSecondaryClick}
+          disabled={secondaryDisabled}
+          className="flex w-full items-center justify-center gap-2 rounded-[20px] bg-[#FEE500] py-3 text-[13px] font-black text-[#371D1E] shadow-[0_12px_26px_rgba(15,23,42,0.06)] transition-transform disabled:opacity-60"
+        >
+          {secondaryIcon}
+          {secondaryLabel}
+        </motion.button>
+      )}
+    </div>
+  )
+}
+
+export function UnusedParticipantActionButton({
+  primaryLabel,
+  onPrimaryClick,
+  primaryDisabled,
+  onChatClick,
+  danger,
+  verified,
+  secondaryLabel: _secondaryLabel,
+  secondaryIcon: _secondaryIcon,
+  onSecondaryClick: _onSecondaryClick,
+  secondaryDisabled: _secondaryDisabled,
+}: {
+  primaryLabel: string
+  onPrimaryClick: () => void
+  primaryDisabled?: boolean
+  onChatClick: () => void
+  danger?: boolean
+  verified?: boolean
+  secondaryLabel?: string
+  secondaryIcon?: ReactNode
+  onSecondaryClick?: () => void
+  secondaryDisabled?: boolean
+}) {
+  return (
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-[1fr_92px] gap-2.5">
       <motion.button
         whileTap={{ scale: 0.97 }}
         onClick={onPrimaryClick}
@@ -1380,6 +1504,7 @@ function ParticipantActionButton({
         {primaryLabel}
       </motion.button>
       <SmallActionButton onClick={onChatClick} icon={<MessageCircle size={15} />} label="채팅" />
+      </div>
     </div>
   )
 }

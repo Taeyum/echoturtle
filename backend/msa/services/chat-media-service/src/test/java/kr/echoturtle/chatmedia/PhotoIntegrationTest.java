@@ -12,6 +12,7 @@ import kr.echoturtle.chatmedia.config.TestOutboxConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -48,6 +49,7 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 @Testcontainers
 @ActiveProfiles("integration-test")
 @Import(TestOutboxConfig.class)
+@Tag("integration")
 @DisplayName("PhotoIntegrationTest")
 class PhotoIntegrationTest {
 

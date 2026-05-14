@@ -4,10 +4,11 @@
 ###   2. Gateway (localhost:8080) 기동
 ###   3. engagement-service (localhost:8087) 기동 + Eureka 등록 완료 (최대 30초 대기)
 ###
-### 인증 방식: JWT Bearer 토큰을 Gateway에 전달 → Gateway가 JWT 검증 후 X-User-Id/X-User-Role/X-Account-State 주입
-###   Authorization: Bearer {{jwt}} 헤더를 Gateway로 전달하면 Gateway가 downstream에 trusted header를 주입한다.
-###   engagement-service에서 TrustedHeaderStrippingFilter가 외부 위조 헤더를 제거하므로
-###   Gateway 경유 시에는 Authorization 헤더만 보내면 된다.
+### 인증 방식: AUTH_SESSION 쿠키를 Gateway에 전달 → Gateway 의 JwtAuthGlobalFilter 가 JWT 검증 후
+###   downstream 에 X-User-Id/X-User-Role/X-Account-State trusted header 주입.
+###   Gateway 는 Authorization 헤더를 읽지 않으므로 (JwtAuthGlobalFilter#extractToken 는 AUTH_SESSION cookie 만 source),
+###   반드시 Cookie: AUTH_SESSION=... 형식으로 토큰을 전달한다.
+###   engagement-service 의 TrustedHeaderStrippingFilter 는 외부 위조 trusted header 를 제거한다.
 ###
 ### Gateway 라우팅 (application.yml id=eng):
 ###   /api/v1/raids/**         → lb://engagement-service
@@ -18,9 +19,9 @@
 
 @gateway = http://localhost:8080
 @contentType = application/json
-# 아래 토큰은 auth-service에서 발급한 실제 JWT로 교체한다.
-@jwt = REPLACE_WITH_VALID_USER_JWT
-@admin_jwt = REPLACE_WITH_VALID_ADMIN_JWT
+# 아래 변수는 OAuth 콜백 후 응답 Set-Cookie 의 AUTH_SESSION 값으로 교체한다 (Bearer 가 아니라 cookie 값 자체).
+@auth_session = REPLACE_WITH_VALID_USER_AUTH_SESSION
+@admin_auth_session = REPLACE_WITH_VALID_ADMIN_AUTH_SESSION
 @raid_id = 01966000-0000-7000-8000-000000000010
 @participation_id = 01966000-0000-7000-8000-000000000020
 
@@ -85,7 +86,7 @@ Accept: {{contentType}}
 # expected: 200 OK — Gateway가 JWT 검증 + X-User-Id/X-User-Role 주입 → engagement-service가 principal 구성
 GET {{gateway}}/api/v1/turtle-stats/me
 Accept: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
@@ -93,7 +94,7 @@ Authorization: Bearer {{jwt}}
 # expected: 200 OK
 GET {{gateway}}/api/v1/badges/me
 Accept: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
@@ -101,7 +102,7 @@ Authorization: Bearer {{jwt}}
 # expected: 200 OK
 GET {{gateway}}/api/v1/raids/my?page=0&size=10
 Accept: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
@@ -109,7 +110,7 @@ Authorization: Bearer {{jwt}}
 # expected: 200 OK { "content": [...] }
 GET {{gateway}}/api/v1/participations/my?page=0&size=10
 Accept: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
@@ -139,7 +140,7 @@ Accept: {{contentType}}
 # expected: 201 Created + Location 헤더 + RaidResponse.Detail body
 POST {{gateway}}/api/v1/raids/citizen
 Content-Type: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 {
   "title": "Gateway 경유 시민 레이드",
@@ -158,7 +159,7 @@ Authorization: Bearer {{jwt}}
 # expected: 201 Created
 POST {{gateway}}/api/v1/raids/citizen
 Content-Type: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 {
   "title": "Gateway 최소 시민 레이드",
@@ -175,7 +176,7 @@ Authorization: Bearer {{jwt}}
 # expected: 201 Created + RaidResponse.Detail body
 POST {{gateway}}/api/v1/raids/official
 Content-Type: {{contentType}}
-Authorization: Bearer {{admin_jwt}}
+Cookie: AUTH_SESSION={{admin_auth_session}}
 
 {
   "title": "Gateway 경유 공식 레이드",
@@ -205,7 +206,7 @@ Accept: {{contentType}}
 # expected: 200 OK + RaidResponse.Detail body
 PATCH {{gateway}}/api/v1/raids/citizen/{{raid_id}}
 Content-Type: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 {
   "title": "Gateway 경유 수정된 레이드 제목",
@@ -217,21 +218,21 @@ Authorization: Bearer {{jwt}}
 ### 6-3. 레이드 시작 — SCHEDULED → ACTIVE
 # expected: 200 OK + RaidResponse.Detail body (status: ACTIVE)
 POST {{gateway}}/api/v1/raids/{{raid_id}}/start
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
 ### 6-4. 레이드 완료 처리 — ACTIVE → COMPLETED
 # expected: 204 No Content
 POST {{gateway}}/api/v1/raids/{{raid_id}}/complete
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
 ### 6-5. 레이드 취소 (소유자 또는 ADMIN)
 # expected: 204 No Content
 DELETE {{gateway}}/api/v1/raids/{{raid_id}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
@@ -243,7 +244,7 @@ Authorization: Bearer {{jwt}}
 # expected: 201 Created + ParticipationResponse.Detail body
 POST {{gateway}}/api/v1/raids/{{raid_id}}/participations
 Content-Type: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 {}
 
@@ -253,7 +254,7 @@ Authorization: Bearer {{jwt}}
 # expected: 200 OK + ParticipationResponse.Detail body (status: VERIFIED)
 POST {{gateway}}/api/v1/raids/{{raid_id}}/participations/verify
 Content-Type: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 {
   "qrTokenHash": "sha256-hash-of-qr-token"
@@ -264,7 +265,7 @@ Authorization: Bearer {{jwt}}
 ### 7-3. 전체 VERIFIED 참여 완료 처리 (ADMIN JWT)
 # expected: 204 No Content
 POST {{gateway}}/api/v1/raids/{{raid_id}}/participations/complete-all
-Authorization: Bearer {{admin_jwt}}
+Cookie: AUTH_SESSION={{admin_auth_session}}
 
 ###
 
@@ -272,14 +273,14 @@ Authorization: Bearer {{admin_jwt}}
 # expected: 200 OK { "content": [...] }
 GET {{gateway}}/api/v1/participations/my?page=0&size=10
 Accept: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
 ### 7-5. 참여 취소
 # expected: 204 No Content
 DELETE {{gateway}}/api/v1/raids/{{raid_id}}/participations/{{participation_id}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
@@ -316,7 +317,7 @@ Accept: {{contentType}}
 # expected: 200 OK (owned=true|false 포함)
 GET {{gateway}}/api/v1/badges
 Accept: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
@@ -353,7 +354,7 @@ Accept: {{contentType}}
 # expected: 403 Forbidden (@PreAuthorize ADMIN/SUPER_ADMIN만 허용)
 POST {{gateway}}/api/v1/raids/official
 Content-Type: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 {
   "title": "권한 없는 공식 레이드 시도",
@@ -380,7 +381,7 @@ Accept: {{contentType}}
 # expected: 400 Bad Request (title @NotBlank, scheduledAt @NotNull 위반 → ProblemDetail violations)
 POST {{gateway}}/api/v1/raids/citizen
 Content-Type: {{contentType}}
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 {
   "description": "title과 scheduledAt 없이 생성 시도"
@@ -408,6 +409,6 @@ Accept: {{contentType}}
 ### 11-8. complete-all — USER 역할 권한 부족 (403 expected)
 # expected: 403 Forbidden (ADMIN/SUPER_ADMIN만 허용)
 POST {{gateway}}/api/v1/raids/{{raid_id}}/participations/complete-all
-Authorization: Bearer {{jwt}}
+Cookie: AUTH_SESSION={{auth_session}}
 
 ###

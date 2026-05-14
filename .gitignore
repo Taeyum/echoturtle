@@ -35,3 +35,13 @@ api-spec/
 
 # AI 학습 결과 (대용량 모델 파일)
 ai/runs/
+
+# Jetson AI — 대용량 모델 파일 (pt/engine/onnx)
+edge/jetson/ai/models/
+
+# Jetson AI — 개인 학습 문서 (팀 공유 불필요)
+edge/jetson/ai/docs/
+
+# ROS2 TF 시각화 임시 출력물
+frames_*.gv
+frames_*.pdf

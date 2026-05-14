@@ -2,6 +2,8 @@ export const ROUTES = {
   HOME:              '/',
   ONBOARDING:        '/onboard',
   RECORD_LIST:       '/record',
+  RECORD_DETAIL:     '/record/:id',
+  USER_RECORD:       '/record/user/:id',
   RAID:              '/raid',
   RAID_EXPLORE:      '/raid/explore',
   RAID_DETAIL:       '/raid/:id',
@@ -17,6 +19,8 @@ export const ROUTES = {
 } as const
 
 export const buildRoute = {
+  recordDetail:    (id: string) => `/record/${id}`,
+  userRecord:      (id: string) => `/record/user/${id}`,
   raidDetail:      (id: string) => `/raid/${id}`,
   raidEdit:        (id: string) => `/raid/${id}/edit`,
   share:           (participationId: string) => `/share/${participationId}`,

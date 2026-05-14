@@ -34,6 +34,7 @@ interface Props {
   open: boolean
   result: VerifyResponse | null
   isLoggedIn: boolean
+  initialShareOptions?: boolean
   onClose: () => void
 }
 
@@ -69,7 +70,7 @@ function absoluteUrl(path: string) {
   return `${window.location.origin}${path.startsWith('/') ? path : `/${path}`}`
 }
 
-export default function QrCertModal({ open, result, isLoggedIn, onClose }: Props) {
+export default function QrCertModal({ open, result, isLoggedIn, initialShareOptions = false, onClose }: Props) {
   const navigate = useNavigate()
   const hasFired = useRef(false)
   const [shareOptionsOpen, setShareOptionsOpen] = useState(false)
@@ -79,10 +80,10 @@ export default function QrCertModal({ open, result, isLoggedIn, onClose }: Props
   useEffect(() => {
     if (open) {
       hasFired.current = false
-      setShareOptionsOpen(false)
+      setShareOptionsOpen(initialShareOptions)
       setNotice(null)
     }
-  }, [open])
+  }, [initialShareOptions, open])
 
   if (!result) return null
 

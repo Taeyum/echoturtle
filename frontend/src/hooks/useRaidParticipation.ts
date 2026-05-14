@@ -17,6 +17,14 @@ export function useRaidParticipation(raidId: string) {
     mutationFn: () => participationApi.apply(raidId).then((r) => r.data),
     onSuccess: (data) => {
       queryClient.setQueryData<ParticipationResponse>(key, data)
+      void queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
+      void queryClient.invalidateQueries({ queryKey: ['raid', raidId] })
+      void queryClient.invalidateQueries({ queryKey: ['raids'] })
+      void queryClient.invalidateQueries({ queryKey: ['user-raids'] })
+      void queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
+      void queryClient.invalidateQueries({ queryKey: ['participation', 'my-history'] })
+      void queryClient.invalidateQueries({ queryKey: ['turtles', 'me'] })
+      void queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'activities'] })
     },
   })
 
@@ -30,6 +38,12 @@ export function useRaidParticipation(raidId: string) {
     },
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: key })
+      void queryClient.invalidateQueries({ queryKey: ['home', 'active'] })
+      void queryClient.invalidateQueries({ queryKey: ['raid', raidId] })
+      void queryClient.invalidateQueries({ queryKey: ['raids'] })
+      void queryClient.invalidateQueries({ queryKey: ['user-raids'] })
+      void queryClient.invalidateQueries({ queryKey: ['me', 'raids'] })
+      void queryClient.invalidateQueries({ queryKey: ['participation', 'my-history'] })
     },
   })
 
