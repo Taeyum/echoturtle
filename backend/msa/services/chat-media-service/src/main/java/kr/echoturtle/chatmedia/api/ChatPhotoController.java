@@ -10,6 +10,7 @@ import kr.echoturtle.chatmedia.application.PhotoDeleteCommand;
 import kr.echoturtle.chatmedia.application.PhotoDeleteService;
 import kr.echoturtle.chatmedia.application.PhotoConfirmService;
 import kr.echoturtle.chatmedia.application.PhotoService;
+import kr.echoturtle.chatmedia.application.port.PhotoStoragePort;
 import kr.echoturtle.chatmedia.application.port.RaidPhotoPermission;
 import kr.echoturtle.chatmedia.application.port.RaidPhotoPermissionPort;
 import kr.echoturtle.chatmedia.domain.Photo;
@@ -54,6 +55,7 @@ public class ChatPhotoController {
     private final PhotoDeleteService photoDeleteService;
     private final RaidPhotoPermissionPort raidPhotoPermissionPort;
     private final UploaderProfileResolver uploaderProfileResolver;
+    private final PhotoStoragePort photoStoragePort;
 
     /**
      * 사진 S3 직접 업로드를 위한 presigned URL 을 발급한다.
@@ -74,19 +76,27 @@ public class ChatPhotoController {
             @AuthenticationPrincipal final UserPrincipal principal
     ) {
         final PhotoPresignRequest normalized = req.withDefaultVisibility();
+        final String objectKey = buildObjectKey(raidId, normalized.contentType());
+
         final Photo photo = this.photoService.savePending(
                 raidId,
                 principal.userId(),
-                buildObjectKey(raidId, normalized.contentType()),
+                objectKey,
                 normalized.visibility(),
                 normalized.contentType()
         );
 
-        // Phase 1: presigned URL 은 binary endpoint 경로로 임시 대체 (S3 클라이언트 미구현)
-        final String presignedUrl = "/api/v1/chat/raids/" + raidId + "/photos/" + photo.getId() + "/binary";
+        final PhotoStoragePort.PresignResult presignResult =
+                this.photoStoragePort.presignPut(objectKey, normalized.contentType());
+
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(new PresignedUrlResponse(photo.getId(), presignedUrl, photo.getObjectKey()));
+                .body(new PresignedUrlResponse(
+                        photo.getId(),
+                        presignResult.uploadUrl(),
+                        photo.getObjectKey(),
+                        presignResult.expiration()
+                ));
     }
 
     /**
