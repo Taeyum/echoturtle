@@ -47,6 +47,13 @@ runners:
           name = "gradle-cache"
           mount_path = "/cache/gradle"
           host_path = "/var/cache/gitlab-runner/gradle"
+        # npm 의존성 cache hostPath 공유 (Node-A, FE auto-deploy)
+        # build-frontend-dev job이 매번 npm ci하는 비용 회피, slot별 격리는 yml NPM_CACHE 변수가 담당
+        # Node-A: sudo mkdir -p /var/cache/gitlab-runner/npm && sudo chmod 777 ...
+        [[runners.kubernetes.volumes.host_path]]
+          name = "npm-cache"
+          mount_path = "/cache/npm"
+          host_path = "/var/cache/gitlab-runner/npm"
 
 # 동시 job 수 제한 (Node-A 자원 보호)
 # 8 서비스가 fan-out으로 동시 빌드 가능 — concurrent=4면 wave 2번에 처리
