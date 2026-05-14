@@ -17,6 +17,10 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  * Gateway 를 우회한 위조 trusted header 를 제거한다.
  * JWT 검증은 Gateway 가 수행하므로 auth-service 는 별도의 JwtAuthFilter 를 두지 않는다.</p>
  *
+ * <p>{@code /internal/test-fixture/**} 는 Gateway {@code /api/v1/**} 라우트 외부이므로
+ * 외부 노출은 차단된다. Security 체인에서는 permitAll 로 설정하여 서블릿 레벨 인증을 우회한다.
+ * 빈 활성 여부는 {@code @Profile("local")} + {@code @ConditionalOnProperty} 로 제어한다.</p>
+ *
  * @since 2026-05-10
  */
 @Configuration
@@ -51,6 +55,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/oauth/**").permitAll()
                         // Refresh Token 갱신 / 로그아웃 — unauthenticated 허용 (쿠키 기반 자체 검증)
                         .requestMatchers("/api/v1/auth/token/refresh").permitAll()
+                        // 테스트 픽스처 — Gateway 라우트 외부이므로 외부 노출 차단, 서블릿 레벨 permitAll
+                        .requestMatchers("/internal/test-fixture/**").permitAll()
                         // 그 외 모든 endpoint 는 기본 차단 — 신규 endpoint 추가 시 명시 허용 필요
                         .anyRequest().denyAll()
                 );
