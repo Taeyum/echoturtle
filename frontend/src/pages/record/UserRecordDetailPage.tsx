@@ -79,6 +79,7 @@ export default function UserRecordDetailPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   const currentUserId = useAuthStore((s) => s.user?.id ?? s.user?.userId ?? null)
   const [showUpload, setShowUpload] = useState(false)
   const [showChat, setShowChat] = useState(false)
@@ -89,6 +90,12 @@ export default function UserRecordDetailPage() {
   const [touchStartX, setTouchStartX] = useState<number | null>(null)
   const objectUrlsRef = useRef<Set<string>>(new Set())
   const backTo = (location.state as { from?: string } | null)?.from ?? `${ROUTES.RECORD_LIST}?tab=user`
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' })
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' })
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
+  }, [id])
 
   const { data: raid } = useQuery<CitizenRecordDetail>({
     queryKey: ['record', 'citizen', id],
@@ -259,7 +266,7 @@ export default function UserRecordDetailPage() {
         </div>
       </header>
 
-      <div className="relative z-10 flex-1 overflow-y-auto pb-24">
+      <div ref={scrollRef} className="relative z-10 flex-1 overflow-y-auto pb-24">
         {canOpenChat && (
           <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={0} className="px-4 pb-3">
             <button

@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CalendarDays, Check, ChevronRight, MapPin, Recycle, Users } from 'lucide-react'
 import { recordApi } from '@/api/record'
 import { participationApi } from '@/api/participation'
-import { buildRoute } from '@/constants/routes'
+import { ROUTES, buildRoute } from '@/constants/routes'
 import { useAuthStore } from '@/stores/useAuthStore'
 import type { PagedResponse, RecordListItem } from '@/types'
 import type { ParticipationPage } from '@/types/participation'
@@ -49,10 +49,27 @@ function StatItem({ value, label, tone }: { value: string | number; label: strin
 export default function RecordListPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   const initialTab = searchParams.get('tab') === 'user' ? 'user' : 'official'
   const [tab, setTab] = useState<'official' | 'user'>(initialTab)
   const [onlyMine, setOnlyMine] = useState(searchParams.get('mine') === '1')
+  const returnToRaidMine = searchParams.get('returnTo') === 'raidMine'
   const currentUserId = useAuthStore((s) => s.user?.id ?? s.user?.userId ?? null)
+
+  function resetListScroll() {
+    window.scrollTo({ top: 0, behavior: 'auto' })
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' })
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: 'auto' })
+      document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' })
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
+    })
+  }
+
+  useEffect(() => {
+    resetListScroll()
+  }, [])
 
   const { data: officialData, isLoading: loadingOfficial } = useQuery<PagedResponse<RecordListItem>>({
     queryKey: ['record', 'official'],
@@ -124,22 +141,26 @@ export default function RecordListPage() {
     const next = new URLSearchParams()
     if (nextTab === 'user') next.set('tab', 'user')
     if (nextOnlyMine) next.set('mine', '1')
+    if (returnToRaidMine) next.set('returnTo', 'raidMine')
     setSearchParams(next, { replace: true })
   }
 
   function handleTabChange(nextTab: 'official' | 'user') {
     setTab(nextTab)
+    resetListScroll()
     updateRecordSearch(nextTab, onlyMine)
   }
 
   function handleOnlyMineToggle() {
     const nextOnlyMine = !onlyMine
     setOnlyMine(nextOnlyMine)
+    resetListScroll()
     updateRecordSearch(tab, nextOnlyMine)
   }
 
   return (
     <div
+      ref={scrollRef}
       className="relative flex min-h-full flex-col overflow-hidden bg-[#eef9f5]"
       style={{
         backgroundImage: `linear-gradient(180deg, rgba(244,255,251,0.98) 0%, rgba(237,249,255,0.96) 32%, rgba(248,250,252,0.99) 100%), url(${backgroundPng})`,
@@ -289,9 +310,14 @@ export default function RecordListPage() {
                     animate="visible"
                     custom={i}
                     onClick={() => {
-                      if (tab === 'official') navigate(buildRoute.recordDetail(raid.raidId))
+                      const backTo = returnToRaidMine
+                        ? `${ROUTES.RAID}?tab=mine`
+                        : tab === 'official'
+                          ? ROUTES.RECORD_LIST
+                          : `/record?tab=user${onlyMine ? '&mine=1' : ''}`
+                      if (tab === 'official') navigate(buildRoute.recordDetail(raid.raidId), { state: { from: backTo } })
                       else navigate(buildRoute.userRecord(raid.raidId), {
-                        state: { from: `/record?tab=user${onlyMine ? '&mine=1' : ''}` },
+                        state: { from: backTo },
                       })
                     }}
                     className="w-full rounded-[22px] border border-white/55 bg-white/62 p-4 text-left shadow-[0_14px_34px_rgba(15,23,42,0.07)] backdrop-blur-xl transition-all active:scale-[0.985]"

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-
 import { X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { notificationApi } from '@/api/notification'
+import { normalizeNotificationText } from '@/api/mappers/notificationMapper'
 import { ROUTES } from '@/constants/routes'
 import { useNotificationToastStore } from '@/stores/useNotificationToastStore'
 import type { NotificationDto, NotificationListResponse } from '@/types/notification'
@@ -141,9 +142,9 @@ function ToastCard({
           {iconFor(notification.type)}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-extrabold text-slate-900">{notification.title}</p>
+          <p className="truncate text-[13px] font-extrabold text-slate-900">{normalizeNotificationText(notification.title)}</p>
           <p className="mt-1 line-clamp-2 text-[11px] font-medium leading-relaxed text-slate-500">
-            {notification.body}
+            {normalizeNotificationText(notification.body)}
           </p>
         </div>
       </button>

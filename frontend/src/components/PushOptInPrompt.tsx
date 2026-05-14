@@ -54,7 +54,7 @@ export default function PushOptInPrompt() {
     <div className="rounded-xl border border-primary-200 bg-primary-50 p-4">
       <p className="mb-1 text-sm font-semibold text-primary-700">청소 이벤트 알림 받기</p>
       <p className="mb-3 text-xs text-gray-600">
-        레이드 시작, 완료 등 중요한 소식을 실시간으로 알려드립니다.
+        플로깅 시작, 완료 등 중요한 소식을 실시간으로 알려드립니다.
       </p>
       <div className="flex gap-2">
         <Button size="sm" variant="primary" loading={isLoading} onClick={() => void handleSubscribe()}>
