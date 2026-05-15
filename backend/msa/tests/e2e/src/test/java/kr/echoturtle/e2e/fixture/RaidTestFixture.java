@@ -151,4 +151,91 @@ public class RaidTestFixture {
         Objects.requireNonNull(raidId, "raidId must not be null");
         this.jdbcTemplate.update(DELETE_RAID_SQL, raidId.toString());
     }
+
+    /**
+     * raidId 에 해당하는 모든 참여 행을 직접 DELETE 한다.
+     *
+     * <p>시나리오 사후 정리 시 외래 키 제약 위반을 방지하기 위해
+     * {@link #deleteRaid(UUID)} 보다 먼저 호출해야 한다.</p>
+     *
+     * @param raidId 참여 행을 삭제할 레이드 UUID
+     * @since 2026-05-15
+     */
+    public void deleteParticipationsByRaid(final UUID raidId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        this.jdbcTemplate.update(
+                "DELETE FROM engagement.engagement_participation WHERE raid_id = ?::uuid",
+                raidId.toString()
+        );
+    }
+
+    /**
+     * 인증 완료(VERIFIED) 상태의 레이드 참여를 직접 INSERT 한다.
+     *
+     * <p>QR 토큰 인증 플로우를 우회하여 사진 업로드 시나리오의 사전 조건을 구성할 때 사용한다.
+     * actor_state_at_creation 은 REGISTERED 고정이며, qr_token_used 는 e2e-fixture 값으로 기록한다.</p>
+     *
+     * @param raidId 참여 대상 레이드 UUID
+     * @param userId 참여자 사용자 UUID
+     * @return 생성된 참여 UUID
+     * @since 2026-05-15
+     */
+    public UUID seedVerifiedParticipation(final UUID raidId, final UUID userId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(userId, "userId must not be null");
+
+        final UUID participationId = UUID.randomUUID();
+        final OffsetDateTime now = OffsetDateTime.now();
+
+        this.jdbcTemplate.update(
+                """
+                INSERT INTO engagement.engagement_participation (
+                    id, raid_id, user_id, actor_state_at_creation,
+                    status, qr_token_used,
+                    applied_at, verified_at, completed_at, cancelled_at,
+                    created_at, updated_at
+                ) VALUES (
+                    ?::uuid, ?::uuid, ?::uuid, ?,
+                    ?, ?,
+                    ?::timestamptz, ?::timestamptz, NULL, NULL,
+                    now(), now()
+                )
+                """,
+                participationId.toString(),
+                raidId.toString(),
+                userId.toString(),
+                "REGISTERED",
+                "VERIFIED",
+                "e2e-fixture",
+                ISO_OFFSET.format(now.minusMinutes(5)),
+                ISO_OFFSET.format(now)
+        );
+
+        return participationId;
+    }
+
+    /**
+     * raidId 에 해당하는 레이드의 상태를 COMPLETED 로 직접 UPDATE 한다.
+     *
+     * <p>레이드 완료 API 를 호출하면 HOST role 이 아닌 경우 권한 오류가 발생한다.
+     * E2E 시나리오에서 photo lifecycle 전체 흐름을 검증하기 위해
+     * DB 를 직접 수정하여 COMPLETED 전이를 시뮬레이션한다.
+     * engagement-service 가 기동 중일 때는 OfficialRecordDetailResponse 의
+     * projection query 가 COMPLETED 레이드를 대상으로 동작한다.</p>
+     *
+     * @param raidId COMPLETED 로 전이할 레이드 UUID
+     * @since 2026-05-15
+     */
+    public void updateRaidToCompleted(final UUID raidId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+
+        this.jdbcTemplate.update(
+                """
+                UPDATE engagement.raids
+                   SET status = 'COMPLETED', updated_at = now()
+                 WHERE id = ?::uuid
+                """,
+                raidId.toString()
+        );
+    }
 }
