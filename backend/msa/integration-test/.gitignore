@@ -1,0 +1,7 @@
+# .http 의 E-2 가 사용할 로컬 binary fixture (presign PUT 대상)
+fixtures/
+
+# IntelliJ HTTP Client 환경변수 / 로컬 override
+.env
+.env.*
+!.env*.example

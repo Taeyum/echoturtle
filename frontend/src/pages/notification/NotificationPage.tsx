@@ -117,7 +117,7 @@ export default function NotificationPage() {
                 최신 소식을 모아봤어요
               </p>
               <p className="mt-2 text-[12px] font-medium leading-relaxed text-slate-500">
-                레이드와 포인트, 활동 관련 안내를 한 곳에서 확인할 수 있어요.
+                플로깅과 포인트, 활동 관련 안내를 한 곳에서 확인할 수 있어요.
               </p>
             </div>
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/72 text-slate-600 shadow-[0_10px_24px_rgba(15,23,42,0.08)]">

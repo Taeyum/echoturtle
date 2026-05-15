@@ -46,5 +46,6 @@ dependencies {
     testImplementation("org.testcontainers:postgresql")
     testImplementation("org.testcontainers:kafka")
     testImplementation("org.testcontainers:junit-jupiter")
+    testRuntimeOnly("com.h2database:h2")
     testImplementation(project(":libs:common-archunit-rules"))
 }

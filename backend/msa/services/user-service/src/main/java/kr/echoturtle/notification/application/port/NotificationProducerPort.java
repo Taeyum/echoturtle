@@ -20,6 +20,12 @@ public interface NotificationProducerPort {
      * <p>수신자의 알림 수신 설정을 확인하여 비활성화된 유형은 생성하지 않는다.
      * 수신 설정이 없는 사용자는 기본값(모두 활성)으로 처리한다.</p>
      *
+     * <p>{@code envelopeId} 는 CloudEvent envelope id 로 (envelope_id, recipient_id, notification_type)
+     * unique constraint 와 결합하여 fan-out 경로의 중복 알림 생성을 방지한다.
+     * 동일 envelope id 로 이미 생성된 알림이 있으면 {@code DataIntegrityViolationException} 이
+     * 발생하며 구현체는 이를 silent skip 해야 한다.</p>
+     *
+     * @param envelopeId       CloudEvent envelope id (dedup key)
      * @param recipientId      수신자 사용자 ID
      * @param notificationType 알림 유형
      * @param title            알림 제목
@@ -27,6 +33,7 @@ public interface NotificationProducerPort {
      * @param actionUrl        클릭 시 이동할 URL (null 허용)
      */
     void produce(
+            UUID envelopeId,
             UUID recipientId,
             NotificationType notificationType,
             String title,

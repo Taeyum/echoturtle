@@ -14,6 +14,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -83,6 +84,29 @@ public class EngagementExceptionHandler {
         final ProblemDetail body = this.problemDetailFactory.of(ec, ex.getMessage(), req);
         log.warn("ConstraintViolationException [{}] {}", ec.code(), ex.getMessage());
         return ResponseEntity.status(ec.status()).body(body);
+    }
+
+    /**
+     * 필수 요청 파라미터 누락을 400 ProblemDetail({@code COMMON_003}) 로 변환한다.
+     *
+     * <p>{@code @RequestParam} 없이 요청이 들어올 때 Spring MVC 가 발생시키는 예외를 처리한다.
+     * {@link Ordered#HIGHEST_PRECEDENCE} 로 인해 catch-all 보다 먼저 실행되어야 하므로
+     * 이 핸들러를 명시적으로 등록한다.</p>
+     *
+     * @param ex  필수 파라미터 누락 예외
+     * @param req 현재 HTTP 요청
+     * @return 400 ProblemDetail 응답
+     * @since 2026-05-14
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ProblemDetail> handleMissingParam(
+            final MissingServletRequestParameterException ex, final HttpServletRequest req) {
+        final String detail = String.format(
+                "필수 요청 파라미터 '%s' (%s) 가 누락되었습니다", ex.getParameterName(), ex.getParameterType());
+        final ProblemDetail body = this.problemDetailFactory.of(
+                HttpStatus.BAD_REQUEST, "COMMON_003", detail, req);
+        log.warn("MissingServletRequestParameterException: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
     /**

@@ -11,10 +11,8 @@ package kr.echoturtle.common.event;
  *
  * <p><b>Kafka topic vs CloudEvents type</b>: 이 클래스의 상수는 Kafka broker destination 이다.
  * CloudEvents type 은 이와 별도이며 {@link CloudEventEnvelope#type()} 필드 또는
- * 후속 {@code TurtleEventTypes} 상수를 참조한다.
- * {@code registry.yaml}이 두 개념을 분리 정의하며 이 클래스는 {@code kafka_topics} 섹션만 다룬다.
- * {@code adopted.md §5.2}의 메인 topic 표는 CloudEvents type 분류이며 이 클래스의 scope 가 아니다
- * (후속 ADR {@code adr-event-naming-convention.md} 참조).</p>
+ * {@link TurtleEventTypes} 상수를 참조한다.
+ * {@code registry.yaml} 이 두 개념을 분리 정의하며 이 클래스는 {@code kafka_topics} 섹션만 다룬다.</p>
  *
  * @since 2026-05-10
  */

@@ -47,3 +47,13 @@ eureka:
     enabled: false
     register-with-eureka: false
     fetch-registry: false
+
+# S3/MinIO — 통합 테스트에서 @DynamicPropertySource 로 endpoint/bucket 동적 주입
+chat-media:
+  s3:
+    endpoint: http://localhost:9100
+    region: us-east-1
+    bucket: chat-media-test
+    expiration-seconds: 600
+    access-key: test
+    secret-key: test

@@ -4,6 +4,7 @@ import kr.echoturtle.chatmedia.api.dto.PhotoCursorResponse;
 import kr.echoturtle.chatmedia.application.PhotoConfirmService;
 import kr.echoturtle.chatmedia.application.PhotoDeleteService;
 import kr.echoturtle.chatmedia.application.PhotoService;
+import kr.echoturtle.chatmedia.application.port.PhotoStoragePort;
 import kr.echoturtle.chatmedia.application.port.RaidPhotoPermissionPort;
 import kr.echoturtle.chatmedia.domain.Photo;
 import kr.echoturtle.chatmedia.domain.PhotoVisibility;
@@ -51,6 +52,9 @@ class ChatPhotoControllerTest {
 
     @Mock
     private UploaderProfileResolver uploaderProfileResolver;
+
+    @Mock
+    private PhotoStoragePort photoStoragePort;
 
     @InjectMocks
     private ChatPhotoController controller;

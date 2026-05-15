@@ -59,6 +59,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @since 2026-05
  */
 @Slf4j
+@org.junit.jupiter.api.Disabled(
+        "Phase 12 Jetson MQTT 파일럿 — Dispatcher 가 도메인 핸들러를 호출하지 않으므로 sync-commit 경계 단언이 성립하지 않음. "
+                + "도메인 단계 복원 시 토픽/페이로드를 eco-turtle envelope 으로 갱신한 뒤 재활성화.")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
 @ActiveProfiles("test")

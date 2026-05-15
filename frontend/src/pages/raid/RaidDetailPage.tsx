@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -84,7 +84,9 @@ function formatTimeRange(startAt: string, endAt?: string | null) {
 export default function RaidDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
   const currentUserId = useAuthStore((s) => s.user?.id ?? s.user?.userId ?? null)
 
@@ -100,6 +102,17 @@ export default function RaidDetailPage() {
   const [instagramSharing, setInstagramSharing] = useState(false)
   const [selectedTrashType, setSelectedTrashType] = useState<RaidLiveTrashTypeCount | null>(null)
   const now = useLiveNow(30_000)
+  const backTo = (location.state as { from?: string } | null)?.from ?? ROUTES.RAID
+
+  useEffect(() => {
+    setLastVerifyResult(null)
+  }, [id])
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' })
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' })
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
+  }, [id])
 
   useEffect(() => {
     setLastVerifyResult(null)
@@ -473,7 +486,7 @@ export default function RaidDetailPage() {
 
       <header className="hidden">
         <button
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(backTo)}
           className="mr-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/72 text-slate-600 shadow-[0_8px_20px_rgba(15,23,42,0.06)]"
         >
           <ChevronLeft size={22} />
@@ -490,7 +503,7 @@ export default function RaidDetailPage() {
         </span>
       </header>
 
-      <div className="relative z-10 flex-1 overflow-y-auto pb-28">
+      <div ref={scrollRef} className="relative z-10 flex-1 overflow-y-auto pb-28">
         <section className="px-4 pt-5">
           <motion.div
             variants={fadeUp}
@@ -503,7 +516,7 @@ export default function RaidDetailPage() {
             <div className="relative">
               <div className="mb-3 flex items-center justify-between gap-2.5 sm:mb-5 sm:gap-3">
                 <button
-                  onClick={() => navigate(-1)}
+                  onClick={() => navigate(backTo)}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/70 text-slate-600 shadow-[0_8px_20px_rgba(15,23,42,0.06)] backdrop-blur-xl"
                 >
                   <ChevronLeft size={22} />

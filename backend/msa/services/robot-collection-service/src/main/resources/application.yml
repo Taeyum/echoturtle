@@ -14,6 +14,8 @@ spring:
   cloud:
     discovery:
       enabled: false
+    compatibility-verifier:
+      enabled: false
   jpa:
     open-in-view: false
     properties:
@@ -51,6 +53,10 @@ echoturtle:
   security:
     trusted-header-stripping:
       enabled: false
+
+robot-collection:
+  test-fixture:
+    enabled: false
 
 ---
 spring:
@@ -114,6 +120,10 @@ echoturtle:
     infra:
       scheduling:
         enabled: true
+
+robot-collection:
+  test-fixture:
+    enabled: true
 
 ---
 spring:

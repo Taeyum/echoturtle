@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CalendarDays, Check, ChevronRight, MapPin, Recycle, Users } from 'lucide-react'
+import { CalendarDays, Check, ChevronLeft, ChevronRight, MapPin, Recycle, Users } from 'lucide-react'
 import { recordApi } from '@/api/record'
 import { participationApi } from '@/api/participation'
-import { buildRoute } from '@/constants/routes'
+import { ROUTES, buildRoute } from '@/constants/routes'
 import { useAuthStore } from '@/stores/useAuthStore'
 import type { PagedResponse, RecordListItem } from '@/types'
 import type { ParticipationPage } from '@/types/participation'
@@ -37,6 +37,8 @@ const listItem = {
   }),
 }
 
+const RECORD_PAGE_SIZE = 5
+
 function StatItem({ value, label, tone }: { value: string | number; label: string; tone: string }) {
   return (
     <div className="min-w-0 text-center">
@@ -49,19 +51,38 @@ function StatItem({ value, label, tone }: { value: string | number; label: strin
 export default function RecordListPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   const initialTab = searchParams.get('tab') === 'user' ? 'user' : 'official'
   const [tab, setTab] = useState<'official' | 'user'>(initialTab)
   const [onlyMine, setOnlyMine] = useState(searchParams.get('mine') === '1')
+  const [officialPage, setOfficialPage] = useState(0)
+  const [userPage, setUserPage] = useState(0)
+  const returnToRaidMine = searchParams.get('returnTo') === 'raidMine'
   const currentUserId = useAuthStore((s) => s.user?.id ?? s.user?.userId ?? null)
 
+  function resetListScroll() {
+    window.scrollTo({ top: 0, behavior: 'auto' })
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' })
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: 'auto' })
+      document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' })
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
+    })
+  }
+
+  useEffect(() => {
+    resetListScroll()
+  }, [])
+
   const { data: officialData, isLoading: loadingOfficial } = useQuery<PagedResponse<RecordListItem>>({
-    queryKey: ['record', 'official'],
-    queryFn: () => recordApi.getOfficialRecords({ page: 0, size: 50 }),
+    queryKey: ['record', 'official', onlyMine ? 0 : officialPage, onlyMine],
+    queryFn: () => recordApi.getOfficialRecords({ page: onlyMine ? 0 : officialPage, size: onlyMine ? 50 : RECORD_PAGE_SIZE }),
   })
 
   const { data: userData, isLoading: loadingUser } = useQuery<PagedResponse<RecordListItem>>({
-    queryKey: ['record', 'citizen'],
-    queryFn: () => recordApi.getCitizenRecords({ page: 0, size: 50 }),
+    queryKey: ['record', 'citizen', onlyMine ? 0 : userPage, onlyMine],
+    queryFn: () => recordApi.getCitizenRecords({ page: onlyMine ? 0 : userPage, size: onlyMine ? 50 : RECORD_PAGE_SIZE }),
   })
 
   const { data: myHistory } = useQuery<{ data: ParticipationPage }>({
@@ -104,6 +125,14 @@ export default function RecordListPage() {
     return userRaids.filter((raid) => raid.hostUserId === currentUserId || myCitizenRaidIds.has(raid.raidId))
   }, [currentUserId, myCitizenRaidIds, onlyMine, userRaids])
   const raids = tab === 'official' ? filteredOfficialRaids : filteredUserRaids
+  const currentPage = tab === 'official' ? officialPage : userPage
+  const officialTotalCount = onlyMine ? filteredOfficialRaids.length : (officialData?.totalCount ?? filteredOfficialRaids.length)
+  const userTotalCount = onlyMine ? filteredUserRaids.length : (userData?.totalCount ?? filteredUserRaids.length)
+  const totalCount = tab === 'official' ? officialTotalCount : userTotalCount
+  const totalPages = Math.max(1, Math.ceil(totalCount / RECORD_PAGE_SIZE))
+  const pagedRaids = onlyMine
+    ? raids.slice(currentPage * RECORD_PAGE_SIZE, currentPage * RECORD_PAGE_SIZE + RECORD_PAGE_SIZE)
+    : raids
 
   const totalCollected = officialRaids.reduce((s, r) => s + r.collectedCount, 0)
   const officialParticipants = officialRaids.reduce((s, r) => s + r.participantCount, 0)
@@ -120,26 +149,46 @@ export default function RecordListPage() {
           selected: 'bg-gradient-to-r from-ocean-600 to-sky-400 text-white shadow-[0_10px_24px_rgba(14,116,144,0.18)]',
         }
 
+  useEffect(() => {
+    const officialTotalPages = Math.max(1, Math.ceil(officialTotalCount / RECORD_PAGE_SIZE))
+    const userTotalPages = Math.max(1, Math.ceil(userTotalCount / RECORD_PAGE_SIZE))
+
+    setOfficialPage((page) => Math.min(page, officialTotalPages - 1))
+    setUserPage((page) => Math.min(page, userTotalPages - 1))
+  }, [officialTotalCount, userTotalCount])
+
   function updateRecordSearch(nextTab: 'official' | 'user', nextOnlyMine = onlyMine) {
     const next = new URLSearchParams()
     if (nextTab === 'user') next.set('tab', 'user')
     if (nextOnlyMine) next.set('mine', '1')
+    if (returnToRaidMine) next.set('returnTo', 'raidMine')
     setSearchParams(next, { replace: true })
   }
 
   function handleTabChange(nextTab: 'official' | 'user') {
     setTab(nextTab)
+    resetListScroll()
     updateRecordSearch(nextTab, onlyMine)
   }
 
   function handleOnlyMineToggle() {
     const nextOnlyMine = !onlyMine
     setOnlyMine(nextOnlyMine)
+    setOfficialPage(0)
+    setUserPage(0)
+    resetListScroll()
     updateRecordSearch(tab, nextOnlyMine)
+  }
+
+  function handlePageChange(nextPage: number) {
+    if (tab === 'official') setOfficialPage(nextPage)
+    else setUserPage(nextPage)
+    resetListScroll()
   }
 
   return (
     <div
+      ref={scrollRef}
       className="relative flex min-h-full flex-col overflow-hidden bg-[#eef9f5]"
       style={{
         backgroundImage: `linear-gradient(180deg, rgba(244,255,251,0.98) 0%, rgba(237,249,255,0.96) 32%, rgba(248,250,252,0.99) 100%), url(${backgroundPng})`,
@@ -183,12 +232,12 @@ export default function RecordListPage() {
         {tab === 'official' ? (
           <div className="grid grid-cols-3 divide-x divide-slate-200/70">
             <StatItem value={totalCollected.toLocaleString()} label="수거량" tone="text-primary-700" />
-            <StatItem value={officialRaids.length} label="플로깅" tone="text-emerald-900" />
+            <StatItem value={officialTotalCount} label="플로깅" tone="text-emerald-900" />
             <StatItem value={officialParticipants.toLocaleString()} label="참여자" tone="text-ocean-700" />
           </div>
         ) : (
           <div className="grid grid-cols-3 divide-x divide-slate-200/70">
-            <StatItem value={userRaids.length} label="플로깅" tone="text-primary-700" />
+            <StatItem value={userTotalCount} label="플로깅" tone="text-primary-700" />
             <StatItem value={userParticipants.toLocaleString()} label="참여자" tone="text-emerald-900" />
             <StatItem value={uniqueHosts} label="주최자" tone="text-ocean-700" />
           </div>
@@ -200,7 +249,7 @@ export default function RecordListPage() {
           {
             key: 'official' as const,
             label: '터틀 플로깅',
-            count: officialRaids.length,
+            count: officialTotalCount,
             selected:
               'bg-gradient-to-r from-primary-600 to-emerald-500 text-white shadow-[0_10px_24px_rgba(15,118,110,0.18)]',
             inactive: 'text-primary-700/55',
@@ -209,7 +258,7 @@ export default function RecordListPage() {
           {
             key: 'user' as const,
             label: '에코 플로깅',
-            count: userRaids.length,
+            count: userTotalCount,
             selected:
               'bg-gradient-to-r from-ocean-600 to-sky-400 text-white shadow-[0_10px_24px_rgba(14,116,144,0.18)]',
             inactive: 'text-ocean-700/55',
@@ -280,7 +329,7 @@ export default function RecordListPage() {
               </div>
             ) : (
               <div className="space-y-2.5">
-                {raids.map((raid, i) => (
+                {pagedRaids.map((raid, i) => (
                   <motion.button
                     key={raid.raidId}
                     type="button"
@@ -289,9 +338,14 @@ export default function RecordListPage() {
                     animate="visible"
                     custom={i}
                     onClick={() => {
-                      if (tab === 'official') navigate(buildRoute.recordDetail(raid.raidId))
+                      const backTo = returnToRaidMine
+                        ? `${ROUTES.RAID}?tab=mine`
+                        : tab === 'official'
+                          ? ROUTES.RECORD_LIST
+                          : `/record?tab=user${onlyMine ? '&mine=1' : ''}`
+                      if (tab === 'official') navigate(buildRoute.recordDetail(raid.raidId), { state: { from: backTo } })
                       else navigate(buildRoute.userRecord(raid.raidId), {
-                        state: { from: `/record?tab=user${onlyMine ? '&mine=1' : ''}` },
+                        state: { from: backTo },
                       })
                     }}
                     className="w-full rounded-[22px] border border-white/55 bg-white/62 p-4 text-left shadow-[0_14px_34px_rgba(15,23,42,0.07)] backdrop-blur-xl transition-all active:scale-[0.985]"
@@ -344,6 +398,31 @@ export default function RecordListPage() {
                     </div>
                   </motion.button>
                 ))}
+                {totalPages > 1 && (
+                  <div className="flex items-center justify-center gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => handlePageChange(Math.max(0, currentPage - 1))}
+                      disabled={currentPage === 0}
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/60 bg-white/70 text-slate-500 shadow-[0_8px_18px_rgba(15,23,42,0.06)] disabled:opacity-35"
+                      aria-label="이전 페이지"
+                    >
+                      <ChevronLeft size={17} />
+                    </button>
+                    <span className="min-w-[58px] rounded-full bg-white/70 px-3 py-2 text-center text-[12px] font-black text-slate-600 shadow-[0_8px_18px_rgba(15,23,42,0.05)]">
+                      {currentPage + 1} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handlePageChange(Math.min(totalPages - 1, currentPage + 1))}
+                      disabled={currentPage + 1 >= totalPages}
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/60 bg-white/70 text-slate-500 shadow-[0_8px_18px_rgba(15,23,42,0.06)] disabled:opacity-35"
+                      aria-label="다음 페이지"
+                    >
+                      <ChevronRight size={17} />
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </motion.div>

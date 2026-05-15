@@ -66,6 +66,12 @@ class CmdVelToMotor(Node):
             self.declare_parameter("cmd_timeout_s", 0.4).value
         )
         self.deadband = float(self.declare_parameter("deadband", 0.02).value)
+        self.left_motor_scale = float(
+            self.declare_parameter("left_motor_scale", 1.0).value
+        )
+        self.right_motor_scale = float(
+            self.declare_parameter("right_motor_scale", 1.0).value
+        )
         self.timer_period_s = float(
             self.declare_parameter("timer_period_s", 0.05).value
         )
@@ -80,6 +86,10 @@ class CmdVelToMotor(Node):
             raise ValueError("cmd_timeout_s must be positive")
         if self.deadband < 0.0:
             raise ValueError("deadband must be >= 0.0")
+        if self.left_motor_scale <= 0.0:
+            raise ValueError("left_motor_scale must be positive")
+        if self.right_motor_scale <= 0.0:
+            raise ValueError("right_motor_scale must be positive")
         if self.timer_period_s <= 0.0:
             raise ValueError("timer_period_s must be positive")
 
@@ -102,7 +112,9 @@ class CmdVelToMotor(Node):
             f"(max_motor_speed={self.max_motor_speed:.2f}, "
             f"max_linear={self.max_linear_speed_mps:.2f} m/s, "
             f"max_angular={self.max_angular_speed_radps:.2f} rad/s, "
-            f"timeout={self.cmd_timeout_s:.2f}s, deadband={self.deadband:.3f})"
+            f"timeout={self.cmd_timeout_s:.2f}s, deadband={self.deadband:.3f}, "
+            f"left_scale={self.left_motor_scale:.3f}, "
+            f"right_scale={self.right_motor_scale:.3f})"
         )
 
     def on_cmd_vel(self, msg):
@@ -111,6 +123,8 @@ class CmdVelToMotor(Node):
 
         left = apply_deadband(linear_norm - angular_norm, self.deadband)
         right = apply_deadband(linear_norm + angular_norm, self.deadband)
+        left *= self.left_motor_scale
+        right *= self.right_motor_scale
         left = clamp(left, -self.max_motor_speed, self.max_motor_speed)
         right = clamp(right, -self.max_motor_speed, self.max_motor_speed)
 

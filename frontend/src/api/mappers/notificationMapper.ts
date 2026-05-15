@@ -16,12 +16,19 @@ const TYPE_MAP: Record<NotificationApiType, NotificationType> = {
   POINTS_EARNED: 'points_earned',
 }
 
+export function normalizeNotificationText(value: string) {
+  return value
+    .replaceAll('공식 레이드', '터틀 플로깅')
+    .replaceAll('시민 레이드', '에코 플로깅')
+    .replaceAll('레이드', '플로깅')
+}
+
 export function toNotificationViewModel(dto: NotificationDto): NotificationViewModel {
   return {
     id: dto.notificationId,
     type: TYPE_MAP[dto.type],
-    title: dto.title,
-    body: dto.body,
+    title: normalizeNotificationText(dto.title),
+    body: normalizeNotificationText(dto.body),
     linkUrl: normalizeNotificationLink(dto.linkUrl),
     isRead: dto.isRead,
     readAt: dto.readAt ? new Date(dto.readAt) : null,

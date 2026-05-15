@@ -54,6 +54,15 @@ echoturtle:
       enabled: false
   security:
     trusted-header-stripping:
+      # downstream service 인 본 service 에서는 항상 false 가 정답이다.
+      # Gateway 가 외부 X-User-* / X-Guest-* 헤더를 검증 후 stripping + 재주입까지 전담하므로,
+      # downstream 에서 재차 strip 하면 Gateway 가 주입한 신뢰 헤더까지 마스킹되어
+      # TrustedHeaderAuthFilter 가 인증 객체를 채우지 못해 모든 인증 필수 endpoint 가 401/403 으로 떨어진다
+      # (common-security 의 TrustedHeaderStrippingFilter 가 HIGHEST_PRECEDENCE 의 servlet filter
+      # 로 등록되어 Spring Security FilterChainProxy 보다 먼저 request 를 wrapping 한다).
+      # 외부에서 downstream 직접 포트로 trusted header spoofing 을 시도하는 위협은 NetworkPolicy /
+      # SecurityGroup / HMAC 서명 / mTLS layer 에서 차단해야 하며, 본 flag 의 책임 범위가 아니다.
+      # HMAC / mTLS 도입은 별 MR (이슈 #316 후속).
       enabled: false
 
 ---
@@ -118,7 +127,9 @@ echoturtle:
       fixed-delay: 5000
   security:
     trusted-header-stripping:
-      enabled: true
+      # base default 와 동일 (false). Gateway 우회 직통 호출 (.http 시나리오의 auth-service /
+      # robot-collection-service /internal/test-fixture/* 직통) 케이스를 위해 명시적으로 다시 박는다.
+      enabled: false
   common:
     infra:
       scheduling:
@@ -177,7 +188,9 @@ echoturtle:
       fixed-delay: 5000
   security:
     trusted-header-stripping:
-      enabled: true
+      # prod 도 downstream service 이므로 false 가 정답. Gateway 가 stripping + 재주입 전담.
+      # 외부 spoofing 방어는 NetworkPolicy + HMAC / mTLS layer 책임 (HMAC 도입은 별 MR — 이슈 #316 후속).
+      enabled: false
   common:
     infra:
       scheduling:
