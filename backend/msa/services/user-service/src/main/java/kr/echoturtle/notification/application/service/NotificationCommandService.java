@@ -1,5 +1,7 @@
 package kr.echoturtle.notification.application.service;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Objects;
 import java.util.UUID;
 import kr.echoturtle.common.domain.UuidV7Generator;
@@ -21,6 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
  * 알림 생성을 요청할 수 있다.
  * 수신자의 알림 수신 설정을 확인하여 비활성화된 유형은 생성을 건너뛴다.</p>
  *
+ * <p>fan-out 경로의 중복 알림 생성을 방지하기 위해 {@code envelopeId} 기반
+ * (envelope_id, recipient_id, notification_type) unique constraint 를 사용한다.
+ * 사전 {@code existsBy} check 로 대부분의 재배달 dedup hit 을 unique violation 전에 차단해
+ * JPA EntityManager 가 transaction 을 rollback-only 로 마킹하는 것을 회피한다.
+ * race window 에서 발생한 unique violation 은 그대로 propagate 되어 Kafka 재배달이 흡수한다.</p>
+ *
  * @since 2026-05-10
  */
 @Slf4j
@@ -29,23 +37,32 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NotificationCommandService implements NotificationProducerPort {
 
+    private static final String DEDUP_SKIP_METRIC = "notification_dedup_skip_total";
+
     private final NotificationRepository notificationRepository;
     private final NotificationPreferenceRepository preferenceRepository;
     private final UuidV7Generator uuidV7Generator;
+    private final MeterRegistry meterRegistry;
 
     /**
      * {@inheritDoc}
      *
-     * <p>수신자의 알림 수신 설정이 없으면 기본값(모두 활성)으로 생성한다.</p>
+     * <p>수신자의 알림 수신 설정이 없으면 기본값(모두 활성)으로 생성한다.
+     * 사전 {@code existsBy} check 로 동일 (envelopeId, recipientId, notificationType) 조합의
+     * 알림이 이미 존재하면 {@code notification_dedup_skip_total} 메트릭을 증가시키고 silent return 한다.
+     * race window 에서 사전 check 가 miss 후 INSERT 시 unique violation 이 발생하면
+     * 예외를 propagate 하여 Kafka 재배달 시 사전 check 가 hit 하도록 한다.</p>
      */
     @Override
     @Transactional
     public void produce(
+            UUID envelopeId,
             UUID recipientId,
             NotificationType notificationType,
             String title,
             String body,
             String actionUrl) {
+        Objects.requireNonNull(envelopeId, "envelopeId must not be null");
         Objects.requireNonNull(recipientId, "recipientId must not be null");
         Objects.requireNonNull(notificationType, "notificationType must not be null");
         Objects.requireNonNull(title, "title must not be null");
@@ -62,10 +79,27 @@ public class NotificationCommandService implements NotificationProducerPort {
             return;
         }
 
+        // 사전 dedup check — 대부분의 Kafka 재배달은 여기서 차단된다.
+        // unique constraint violation 으로 INSERT 가 실패하면 JPA EntityManager 가 transaction 을
+        // rollback-only 로 마킹해 외부 caller 가 UnexpectedRollbackException 을 받게 되므로,
+        // catch + return 패턴은 안전하지 않다. 사전 existsBy 로 대부분의 케이스를 차단하고,
+        // race window 의 unique violation 은 DataIntegrityViolationException 으로 propagate 시켜
+        // Kafka DefaultErrorHandler 의 재배달로 흡수한다 (다음 재배달 시 사전 check 가 hit).
+        if (this.notificationRepository.existsByEnvelopeIdAndRecipientIdAndNotificationType(
+                envelopeId, recipientId, notificationType)) {
+            Counter.builder(DEDUP_SKIP_METRIC)
+                .tag("type", notificationType.name())
+                .register(this.meterRegistry)
+                .increment();
+            log.info("이미 생성된 알림 — dedup skip: envelopeId={}, recipientId={}, type={}",
+                envelopeId, recipientId, notificationType);
+            return;
+        }
+
         UUID id = this.uuidV7Generator.next();
-        Notification notification = Notification.create(id, recipientId, notificationType, title, body, actionUrl);
+        Notification notification = Notification.create(id, envelopeId, recipientId, notificationType, title, body, actionUrl);
         this.notificationRepository.save(notification);
-        log.info("알림 생성: id={}, recipientId={}, type={}", id, recipientId, notificationType);
+        log.info("알림 생성: id={}, envelopeId={}, recipientId={}, type={}", id, envelopeId, recipientId, notificationType);
     }
 
     /**

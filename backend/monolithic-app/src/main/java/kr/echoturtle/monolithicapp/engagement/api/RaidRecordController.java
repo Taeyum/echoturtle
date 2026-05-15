@@ -16,6 +16,8 @@ import kr.echoturtle.monolithicapp.engagement.dto.RecordTrashPhotoCursorResponse
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -50,7 +52,8 @@ public class RaidRecordController {
      * @since 2026-04-23
      */
     @GetMapping("/official")
-    public PageResponse<RaidResponse> officialRecords(final Pageable pageable) {
+    public PageResponse<RaidResponse> officialRecords(
+            @PageableDefault(size = 5, sort = "scheduledAt", direction = Sort.Direction.DESC) final Pageable pageable) {
         return this.raidLifecycleService.findCompletedByType(RaidType.OFFICIAL, pageable);
     }
 
@@ -62,7 +65,8 @@ public class RaidRecordController {
      * @since 2026-04-23
      */
     @GetMapping("/citizen")
-    public PageResponse<RaidResponse> citizenRecords(final Pageable pageable) {
+    public PageResponse<RaidResponse> citizenRecords(
+            @PageableDefault(size = 5, sort = "scheduledAt", direction = Sort.Direction.DESC) final Pageable pageable) {
         return this.raidLifecycleService.findCompletedByType(RaidType.CITIZEN, pageable);
     }
 

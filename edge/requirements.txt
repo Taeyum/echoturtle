@@ -7,3 +7,4 @@ pyserial
 pynmea2
 PyYAML
 websockets
+ultralytics

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Info, MapPin, Plus } from 'lucide-react'
@@ -89,6 +89,8 @@ function buildCompletedRecordRoute(raid: Raid) {
     ? buildRoute.recordDetail(raid.raidId)
     : buildRoute.userRecord(raid.raidId)
 }
+
+const MY_RAID_ROUTE = `${ROUTES.RAID}?tab=mine`
 
 function formatEarnedPoints(earnedPoints: number | null | undefined) {
   if (earnedPoints == null || earnedPoints <= 0) return null
@@ -350,6 +352,8 @@ function EmptyState({
 
 export default function RaidPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   const queryClient = useQueryClient()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
   const currentUserId = useAuthStore((s) => s.user?.userId)
@@ -363,7 +367,10 @@ export default function RaidPage() {
   const effectiveUserRole = currentUserProfile?.role ?? storedUserRole ?? null
   const isAdmin = effectiveUserRole === 'ADMIN' || effectiveUserRole === 'SUPER_ADMIN'
 
-  const [tab, setTab] = useState<'official' | 'user' | 'mine'>('official')
+  const initialTab = searchParams.get('tab')
+  const [tab, setTab] = useState<'official' | 'user' | 'mine'>(
+    initialTab === 'user' || initialTab === 'mine' ? initialTab : 'official',
+  )
   const [mineTypeFilter, setMineTypeFilter] = useState<{ OFFICIAL: boolean; CITIZEN: boolean }>({
     OFFICIAL: true,
     CITIZEN: true,
@@ -376,6 +383,35 @@ export default function RaidPage() {
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null)
   const [cancelTarget, setCancelTarget] = useState<{ raidId: string; raidType: RaidType; title: string } | null>(null)
   const now = useLiveNow(30_000)
+
+  function resetListScroll() {
+    window.scrollTo({ top: 0, behavior: 'auto' })
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' })
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: 'auto' })
+      document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' })
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
+    })
+  }
+
+  function updateTab(nextTab: 'official' | 'user' | 'mine') {
+    setTab(nextTab)
+    resetListScroll()
+    const next = new URLSearchParams()
+    if (nextTab !== 'official') next.set('tab', nextTab)
+    setSearchParams(next, { replace: true })
+  }
+
+  function raidListRoute(sourceTab = tab) {
+    return sourceTab === 'official' ? ROUTES.RAID : `${ROUTES.RAID}?tab=${sourceTab}`
+  }
+
+  function openRaidDetail(raidId: string, sourceTab = tab) {
+    navigate(buildRoute.raidDetail(raidId), {
+      state: { from: raidListRoute(sourceTab) },
+    })
+  }
 
   const applyMutation = useMutation({
     mutationFn: ({ raidId }: { raidId: string; raidType: RaidType }) =>
@@ -391,7 +427,7 @@ export default function RaidPage() {
       queryClient.invalidateQueries({ queryKey: ['participation', 'my-history'] })
       queryClient.invalidateQueries({ queryKey: ['turtles', 'me'] })
       queryClient.invalidateQueries({ queryKey: ['turtles', 'me', 'activities'] })
-      setTab('mine')
+      updateTab('mine')
     },
   })
 
@@ -521,7 +557,9 @@ export default function RaidPage() {
   const activeOfficial = visibleOfficialRaids.filter((r) => r.status === 'ACTIVE')
   const delayedOfficial = visibleOfficialRaids.filter((r) => r.status === 'SCHEDULED' && isRaidDelayed(r, now))
   const scheduledOfficial = visibleOfficialRaids.filter((r) => r.status === 'SCHEDULED' && !isRaidDelayed(r, now))
-  const endedOfficial = officialRaids.filter((r) => r.status === 'COMPLETED')
+  const endedOfficial = officialRaids
+    .filter((r) => r.status === 'COMPLETED')
+    .sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt))
   const activeUser = visibleUserRaids.filter((r) => r.status === 'ACTIVE')
   const delayedUser = visibleUserRaids.filter((r) => r.status === 'SCHEDULED' && isRaidDelayed(r, now))
   const scheduledUser = visibleUserRaids.filter((r) => r.status === 'SCHEDULED' && !isRaidDelayed(r, now))
@@ -545,7 +583,7 @@ export default function RaidPage() {
         <div className="absolute right-[-56px] top-44 h-44 w-44 rounded-full bg-sky-200/35 blur-3xl" />
       </div>
 
-      <div className="relative z-10 flex-1 overflow-y-auto pb-24">
+      <div ref={scrollRef} className="relative z-10 flex-1 overflow-y-auto pb-24">
         <section className="px-5 pt-7">
           <motion.div
             initial={{ opacity: 0, y: 16 }}
@@ -599,7 +637,7 @@ export default function RaidPage() {
                     navigate(ROUTES.LOGIN)
                     return
                   }
-                  setTab(t.key)
+                  updateTab(t.key)
                 }}
                 className={`rounded-[18px] px-3 py-2.5 text-[12px] font-bold transition-all ${
                   tab === t.key
@@ -639,9 +677,9 @@ export default function RaidPage() {
                         type="OFFICIAL"
                         isHost={raid.hostUserId === currentUserId}
                         isApplied={appliedRaidIds.has(raid.raidId)}
-                        onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onDetail={() => openRaidDetail(raid.raidId, 'official')}
                         onApply={() => handleApply(raid.raidId, 'OFFICIAL')}
-                        onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onQR={() => openRaidDetail(raid.raidId, 'official')}
                       />
                     </motion.div>
                   ))}
@@ -666,9 +704,9 @@ export default function RaidPage() {
                           type="OFFICIAL"
                           isHost={raid.hostUserId === currentUserId}
                           isApplied={appliedRaidIds.has(raid.raidId)}
-                          onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                          onDetail={() => openRaidDetail(raid.raidId, 'official')}
                           onApply={() => handleApply(raid.raidId, 'OFFICIAL')}
-                          onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                          onQR={() => openRaidDetail(raid.raidId, 'official')}
                         />
                       </motion.div>
                     ))}
@@ -688,13 +726,17 @@ export default function RaidPage() {
                         type="OFFICIAL"
                         isHost={raid.hostUserId === currentUserId}
                         isApplied={appliedRaidIds.has(raid.raidId)}
-                        onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onDetail={() => openRaidDetail(raid.raidId, 'official')}
                         onApply={() => handleApply(raid.raidId, 'OFFICIAL')}
-                        onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onQR={() => openRaidDetail(raid.raidId, 'official')}
                       />
                     </motion.div>
                   ))}
                 </>
+              )}
+
+              {activeOfficial.length === 0 && delayedOfficial.length === 0 && scheduledOfficial.length === 0 && (
+                <EmptyState imageSrc="/not_scheduled.png" />
               )}
 
               {endedOfficial.length > 0 && (
@@ -705,20 +747,16 @@ export default function RaidPage() {
                       <button
                         key={raid.raidId}
                         type="button"
-                        onClick={() => navigate(buildCompletedRecordRoute(raid))}
+                        onClick={() => navigate(buildCompletedRecordRoute(raid), { state: { from: MY_RAID_ROUTE } })}
                         className={`flex w-full items-center gap-3 rounded-2xl px-1 py-2 text-left ${i > 0 ? 'border-t border-white/45' : ''}`}
                       >
-                        <div className={`h-2.5 w-2.5 rounded-full ${i < 2 ? 'bg-emerald-500' : 'bg-sky-300'}`} />
+                        <div className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
                         <span className="flex-1 text-[12px] font-semibold text-slate-600">{raid.title}</span>
                         <span className="text-[11px] font-bold text-slate-400">기록 보기 →</span>
                       </button>
                     ))}
                   </div>
                 </section>
-              )}
-
-              {activeOfficial.length === 0 && delayedOfficial.length === 0 && scheduledOfficial.length === 0 && (
-                <EmptyState imageSrc="/not_scheduled.png" />
               )}
             </motion.div>
           )}
@@ -744,7 +782,7 @@ export default function RaidPage() {
 
               <PloggingLocationMap
                 raids={mappableUserRaids}
-                onOpenRaid={(raid) => navigate(buildRoute.raidDetail(raid.raidId))}
+                onOpenRaid={(raid) => openRaidDetail(raid.raidId, 'user')}
               />
 
               <div className="space-y-3 px-4 py-4">
@@ -761,9 +799,9 @@ export default function RaidPage() {
                         type="CITIZEN"
                         isHost={raid.hostUserId === currentUserId}
                         isApplied={appliedRaidIds.has(raid.raidId)}
-                        onDetail={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onDetail={() => openRaidDetail(raid.raidId, 'user')}
                         onApply={() => handleApply(raid.raidId, 'CITIZEN')}
-                        onQR={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onQR={() => openRaidDetail(raid.raidId, 'user')}
                       />
                     </motion.div>
                   ))
@@ -838,7 +876,7 @@ export default function RaidPage() {
                         initial="hidden"
                         animate="visible"
                         custom={i}
-                        onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                        onClick={() => openRaidDetail(raid.raidId, 'mine')}
                         className={`mb-2.5 cursor-pointer rounded-[24px] border p-4 backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98] ${
                           raid.status === 'ACTIVE'
                             ? 'border-white/50 bg-white/64 shadow-[0_20px_42px_rgba(245,158,11,0.12)]'
@@ -902,7 +940,7 @@ export default function RaidPage() {
                           initial="hidden"
                           animate="visible"
                           custom={activeMyRaids.length + i}
-                          onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                          onClick={() => openRaidDetail(raid.raidId, 'mine')}
                           className="mb-2.5 cursor-pointer rounded-[24px] border border-white/45 bg-white/56 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.08)] backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98]"
                         >
                           <div className="mb-1.5 flex items-center gap-2">
@@ -928,7 +966,7 @@ export default function RaidPage() {
                           initial="hidden"
                           animate="visible"
                           custom={activeMyRaids.length + delayedMyRaids.length + i}
-                          onClick={() => navigate(buildRoute.raidDetail(raid.raidId))}
+                          onClick={() => openRaidDetail(raid.raidId, 'mine')}
                           className="mb-2.5 cursor-pointer rounded-[24px] border border-white/45 bg-white/56 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.08)] backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98]"
                         >
                           <div className="mb-1.5 flex items-center gap-2">
@@ -981,7 +1019,7 @@ export default function RaidPage() {
                     </h3>
                     <button
                       type="button"
-                      onClick={() => navigate(`${ROUTES.RECORD_LIST}?tab=user&mine=1`)}
+                      onClick={() => navigate(`${ROUTES.RECORD_LIST}?tab=user&mine=1&returnTo=raidMine`)}
                       className="text-[11px] font-extrabold text-emerald-700"
                     >
                       전체 보기 -&gt;
@@ -995,7 +1033,7 @@ export default function RaidPage() {
                         initial="hidden"
                         animate="visible"
                         custom={i}
-                        onClick={() => navigate(buildCompletedRecordRoute(raid))}
+                        onClick={() => navigate(buildCompletedRecordRoute(raid), { state: { from: MY_RAID_ROUTE } })}
                         className="mb-2.5 cursor-pointer rounded-[24px] border border-white/45 bg-white/56 p-4 opacity-90 shadow-[0_18px_40px_rgba(15,23,42,0.08)] backdrop-blur-lg transition-all last:mb-0 active:scale-[0.98]"
                       >
                         <div className="mb-1.5 flex items-center gap-2">

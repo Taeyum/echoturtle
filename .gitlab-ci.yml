@@ -477,16 +477,53 @@ docker-vision-report-service-release:
     - echo "vision-report-service placeholder — Phase 2 reserved"
 
 # ============================================================
-# Frontend — placeholder (when: never)
-# Dockerfile 작성 후 활성화. 현 frontend/는 Vite + React npm 프로젝트
+# Frontend — Vite 빌드 + Node-A SSH rsync 배포 (Phase 6 transitional)
+# - build: dev 브랜치 frontend/** 변경 시 자동, node:20-alpine + npm ci
+# - deploy: manual gate (시연 중 사고 방지). Node-A의 ~/scripts/deploy-fe.sh 호출
+# - Phase 7 진입 시 deploy job은 폐기, build job은 ECR push로 swap
 # ============================================================
 build-frontend-dev:
   stage: build
   image: node:20-alpine
+  variables:
+    NPM_CACHE: /cache/npm/$CI_CONCURRENT_ID
   rules:
-    - when: never
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - frontend/**
+  before_script:
+    - cp "$FE_ENV_PRODUCTION" frontend/.env.production
   script:
-    - echo "frontend placeholder — activate when Dockerfile is added"
+    - cd frontend
+    - npm ci --cache "$NPM_CACHE" --prefer-offline
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/dist
+    expire_in: 1 day
+
+deploy-frontend-dev:
+  stage: docker
+  image: alpine:3.20
+  needs:
+    - build-frontend-dev
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - frontend/**
+      when: manual
+  before_script:
+    - apk add --no-cache openssh-client rsync
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    # SSH 키 정규화: Windows 클립보드 경유로 붙여넣어진 File Variable에 CRLF가 섞이면
+    # OpenSSH가 "error in libcrypto"로 거부함. tr로 CR 제거 + trailing newline 보장.
+    - tr -d '\r' < "$NODE_A_SSH_KEY" > ~/.ssh/id_ed25519
+    - printf '\n' >> ~/.ssh/id_ed25519
+    - chmod 600 ~/.ssh/id_ed25519
+    - ssh-keyscan -H 3.36.131.103 >> ~/.ssh/known_hosts 2>/dev/null
+  script:
+    - rsync -az --delete frontend/dist/ ubuntu@3.36.131.103:~/frontend/dist.staging/
+    - ssh ubuntu@3.36.131.103 "~/scripts/deploy-fe.sh $CI_COMMIT_SHORT_SHA"
 
 docker-frontend-release:
   stage: docker
@@ -496,7 +533,7 @@ docker-frontend-release:
   rules:
     - when: never
   script:
-    - echo "frontend placeholder"
+    - echo "frontend release placeholder — Phase 7 ECR push 자리"
 
 # ============================================================
 # Deploy stage 제거됨 (#135 — ArgoCD Image Updater 도입)

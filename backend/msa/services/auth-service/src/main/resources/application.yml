@@ -8,6 +8,8 @@ spring:
   cloud:
     discovery:
       enabled: false
+    compatibility-verifier:
+      enabled: false
   jpa:
     open-in-view: false
     properties:
@@ -117,6 +119,10 @@ app:
 
 cookie:
   secure: false
+
+auth:
+  test-fixture:
+    enabled: true
 
 auth-service:
   user-service:

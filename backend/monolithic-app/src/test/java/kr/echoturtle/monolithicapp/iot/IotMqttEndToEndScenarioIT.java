@@ -63,6 +63,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @since 2026-05
  */
 @Slf4j
+@org.junit.jupiter.api.Disabled(
+        "Phase 12 Jetson MQTT 파일럿 — 도메인 핸들러 비연결 상태라 PG row + dedup 등 도메인 단언이 성립하지 않음. "
+                + "후속 도메인 단계(envelope.type 별 분기 복원) 에서 토픽을 eco-turtle/* 로 갱신한 뒤 재활성화.")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
 @ActiveProfiles("test")

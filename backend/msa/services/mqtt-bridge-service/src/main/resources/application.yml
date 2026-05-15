@@ -7,6 +7,9 @@ spring:
   web:
     resources:
       add-mappings: false
+  cloud:
+    compatibility-verifier:
+      enabled: false
 
 server:
   port: 8086

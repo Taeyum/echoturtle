@@ -8,6 +8,9 @@ spring:
   web:
     resources:
       add-mappings: false
+  cloud:
+    compatibility-verifier:
+      enabled: false
 
 server:
   port: 8082
@@ -35,7 +38,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:${MSA_POSTGRES_PORT:15432}/turtle?currentSchema=user_core&reWriteBatchedInserts=true
     username: user_user
-    password: ${DB_PASSWORD:local_password}
+    password: ${DB_PASSWORD:local}
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
@@ -72,6 +75,9 @@ spring:
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       acks: all
       retries: 3
+  data:
+    mongodb:
+      uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:${MSA_MONGO_PORT:27018}/echoturtle_user}
 
 eureka:
   client:
@@ -92,6 +98,8 @@ echoturtle:
   event:
     kafka:
       producer:
+        enabled: true
+      consumer:
         enabled: true
     outbox:
       enabled: true
@@ -140,3 +148,14 @@ spring:
 eureka:
   client:
     enabled: false
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: true
+    outbox:
+      enabled: true
+      fixed-delay: 5000
