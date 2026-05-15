@@ -209,9 +209,14 @@ services:
       IOT_MQTT_PASSWORD: ${IOT_MQTT_PASSWORD}
     expose:
       - "1883"
+    ports:
+      # 외부 디바이스(젯슨) TLS 접속용. 1883 은 호스트 미노출 (compose 내부 통신만)
+      - "8883:8883"
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./mosquitto/passwd:/mosquitto/config/passwd:ro
+      # Let's Encrypt 인증서 — certbot deploy hook 으로 갱신 (scripts/letsencrypt-mosquitto-deploy.sh)
+      - ./mosquitto/certs:/mosquitto/certs:ro
       - mosquitto-data:/mosquitto/data
       - mosquitto-log:/mosquitto/log
     networks:

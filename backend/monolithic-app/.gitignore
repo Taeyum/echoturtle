@@ -47,6 +47,7 @@ out/
 .env.local
 .env.*.local
 mosquitto/passwd
+mosquitto/certs/
 
 ### Logs ###
 *.log
