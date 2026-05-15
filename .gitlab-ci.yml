@@ -515,7 +515,11 @@ deploy-frontend-dev:
   before_script:
     - apk add --no-cache openssh-client rsync
     - mkdir -p ~/.ssh && chmod 700 ~/.ssh
-    - cp "$NODE_A_SSH_KEY" ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+    # SSH 키 정규화: Windows 클립보드 경유로 붙여넣어진 File Variable에 CRLF가 섞이면
+    # OpenSSH가 "error in libcrypto"로 거부함. tr로 CR 제거 + trailing newline 보장.
+    - tr -d '\r' < "$NODE_A_SSH_KEY" > ~/.ssh/id_ed25519
+    - printf '\n' >> ~/.ssh/id_ed25519
+    - chmod 600 ~/.ssh/id_ed25519
     - ssh-keyscan -H 3.36.131.103 >> ~/.ssh/known_hosts 2>/dev/null
   script:
     - rsync -az --delete frontend/dist/ ubuntu@3.36.131.103:~/frontend/dist.staging/
