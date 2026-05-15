@@ -12,7 +12,11 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.util.backoff.FixedBackOff;
 
 /**
  * Kafka 컨슈머 전용 설정.
@@ -23,6 +27,15 @@ import org.springframework.kafka.listener.ContainerProperties;
  * <p>이 설정은 {@link CommonEventKafkaConsumerAutoConfiguration}을 통해
  * {@code echoturtle.event.kafka.consumer.enabled=true} 프로퍼티로 활성화된다.
  * 직접 {@code @Import} 로 포함하거나 서비스의 {@code @Configuration} 으로 재선언할 수 있다.</p>
+ *
+ * <p>오류 처리 정책:
+ * <ul>
+ *   <li>retry: {@link FixedBackOff} interval=1000ms, maxAttempts=3 (최대 3회 재시도)</li>
+ *   <li>DLT: 3회 모두 실패한 메시지는 {@link DeadLetterPublishingRecoverer} 가
+ *       {@code <original-topic>.DLT} 토픽으로 발행한다 (Spring 기본 규칙).</li>
+ *   <li>이 정책은 이 설정을 사용하는 모든 서비스의 consumer 에 적용된다.</li>
+ * </ul>
+ * </p>
  *
  * @since 2026-05-10
  */
@@ -68,17 +81,27 @@ public class KafkaConsumerConfig {
      * <p>AckMode를 {@code MANUAL_IMMEDIATE}로 설정하여 컨슈머가 명시적으로 오프셋을 커밋하도록 한다.
      * 동시성은 기본 1로 설정하며, 각 서비스에서 오버라이드 가능하다.</p>
      *
+     * <p>오류 처리: {@link DefaultErrorHandler} + {@link FixedBackOff}(1000ms, 3회) 로 재시도한다.
+     * 3회 모두 실패하면 {@link DeadLetterPublishingRecoverer} 가 {@code <original-topic>.DLT}
+     * 토픽으로 발행하여 운영자가 수동 처리할 수 있도록 한다.</p>
+     *
      * @param consumerFactory 컨슈머 팩토리
+     * @param kafkaTemplate   DLT 발행에 사용할 KafkaTemplate (KafkaProducerConfig 빈)
      * @return {@link ConcurrentKafkaListenerContainerFactory} 인스턴스
      */
     @Bean
     @ConditionalOnMissingBean
     public ConcurrentKafkaListenerContainerFactory<String, String> kafkaListenerContainerFactory(
-            ConsumerFactory<String, String> consumerFactory) {
+            ConsumerFactory<String, String> consumerFactory,
+            KafkaTemplate<String, String> kafkaTemplate) {
         ConcurrentKafkaListenerContainerFactory<String, String> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
+        factory.setCommonErrorHandler(new DefaultErrorHandler(
+                new DeadLetterPublishingRecoverer(kafkaTemplate),
+                new FixedBackOff(1000L, 3L)
+        ));
         return factory;
     }
 }
