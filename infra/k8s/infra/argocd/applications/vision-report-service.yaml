@@ -6,7 +6,9 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
   annotations:
-    argocd-image-updater.argoproj.io/image-list: app=600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/turtle-vision-report-service
+    # Phase 2 reserved — BE Epic 09 미착수 (BE 코드 부재). Phase 2 진입 결정 시 syncPolicy.automated 복원 (#318)
+    backend.echoturtle.kr/phase: "2-reserved"
+    argocd-image-updater.argoproj.io/image-list: app=600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-vision-report-service
     argocd-image-updater.argoproj.io/app.update-strategy: latest
     argocd-image-updater.argoproj.io/write-back-method: git
     argocd-image-updater.argoproj.io/git-branch: release
@@ -19,9 +21,10 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: app
+  # Phase 2 진입까지 자동 sync 비활성. 옛 syncPolicy.automated(prune+selfHeal) 백업:
+  #   automated:
+  #     prune: true
+  #     selfHeal: true
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     syncOptions:
       - CreateNamespace=true
