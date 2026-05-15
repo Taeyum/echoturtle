@@ -2,11 +2,11 @@ package kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.OffsetDateTime;
+import java.util.Map;
 
 /**
  * 하드웨어팀이 정의한 공통 MQTT JSON envelope.
@@ -17,11 +17,13 @@ import java.time.OffsetDateTime;
  *
  * <p>실제 envelope 에는 {@code robot_id}, {@code robot_name}, {@code bin_id}, {@code command_id} 등
  * 장치 식별자가 type 에 따라 가변적으로 함께 올라온다. 이번 파일럿(raw 적재) 단계에서는
- * 이들을 individual field 로 디코드하지 않고 unknown 으로 허용한다 — 원본 JSON 은
- * dispatcher 단계에서 {@code JsonNode} 트리로 별도 보존된다.</p>
+ * 이들을 individual field 로 디코드하지 않고 unknown 으로 허용한다.</p>
  *
- * <p>{@code data} 는 타입별로 스키마가 달라지므로 파서 단계에서는 {@link JsonNode} 로
- * 원본 그대로 보존한다 — 도메인 단계에서 type 별 DTO 로 다시 캐스팅한다.</p>
+ * <p>{@code data} 는 타입별로 스키마가 달라지므로 {@link Map}{@code <String, Object>} 로 받아
+ * 원본 JSON 구조를 보존한다. Jackson 은 JSON object 를 {@link java.util.LinkedHashMap} 으로,
+ * 중첩 객체/배열도 재귀적으로 Map/List 로 자동 변환한다. Spring Data MongoDB 는 Map 을
+ * nested BSON document 로 그대로 저장하므로 Jackson 의 내부 표현({@code _children}, {@code _value} 등)
+ * 이 Mongo 문서에 노출되지 않는다.</p>
  *
  * <pre>{@code
  * {
@@ -37,7 +39,7 @@ import java.time.OffsetDateTime;
  * @param messageId envelope 식별자 — 형식 {@code msg_YYYYMMDD_######}
  * @param type      11종 메시지 타입 (소문자 snake_case)
  * @param timestamp 메시지 생성 시각 (ISO 8601 with timezone)
- * @param data      type 에 종속된 본문 — 원본 JsonNode 그대로 보존
+ * @param data      type 에 종속된 본문 — 원본 JSON object 를 {@code Map<String, Object>} 로 보존
  * @since 2026-05
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -54,6 +56,6 @@ public record MqttEnvelope(
         OffsetDateTime timestamp,
 
         @NotNull
-        JsonNode data
+        Map<String, Object> data
 ) {
 }

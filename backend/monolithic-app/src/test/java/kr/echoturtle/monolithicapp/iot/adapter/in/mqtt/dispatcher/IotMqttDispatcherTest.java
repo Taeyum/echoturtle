@@ -1,7 +1,5 @@
 package kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dispatcher;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.decoder.MqttPayloadDecoder;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.MqttEnvelope;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.IotDeviceType;
@@ -17,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.OffsetDateTime;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -98,8 +97,7 @@ class IotMqttDispatcherTest {
     }
 
     private MqttEnvelope envelope(final String messageId, final String type) {
-        final JsonNode data = new ObjectMapper().createObjectNode()
-                .put("note", "test fixture for " + type);
+        final Map<String, Object> data = Map.of("note", "test fixture for " + type);
         return new MqttEnvelope(messageId, type, OffsetDateTime.parse("2026-05-15T10:30:00+09:00"), data);
     }
 }
