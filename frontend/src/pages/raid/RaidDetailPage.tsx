@@ -114,6 +114,10 @@ export default function RaidDetailPage() {
     scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
   }, [id])
 
+  useEffect(() => {
+    setLastVerifyResult(null)
+  }, [id])
+
   const { data: raid } = useQuery<Raid>({
     queryKey: ['raid', id],
     queryFn: async () => {
