@@ -1,9 +1,13 @@
 package kr.echoturtle.monolithicapp.iot.adapter.out.persistence.mongo;
 
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.CommandAckPayload;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.MqttEnvelope;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotPosePayload;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotStatusPayload;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.TrashDetectionPayload;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.IotDeviceType;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.IotTopicChannel;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.ParsedIotTopic;
 import lombok.Getter;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
@@ -16,10 +20,15 @@ import java.util.UUID;
 /**
  * IoT 이벤트 원본 MongoDB Time Series Document.
  *
- * <p>4종 inbound 토픽(sensor/pose/status/ack) 을 단일 컬렉션에 흡수한다.
- * {@code eventType} discriminator 로 토픽을 구분한다.</p>
- * <p>TTL 14일 — MongoDB TTL index 설정은 애플리케이션 시작 시 MongoConfig 에서 처리한다.</p>
+ * <p>하드웨어팀 5채널(robots/status, robots/events, robots/errors, bins/status, bins/events) 의
+ * 모든 envelope 을 단일 컬렉션에 흡수한다. {@code eventType} discriminator 로 채널을 구분한다.</p>
+ * <p>TTL 14일 — MongoDB TTL index 설정은 애플리케이션 시작 시 {@link IotMongoCollectionInitializer}
+ * 에서 검증한다.</p>
  * <p>{@code _id = UUIDv7} 를 PK 로 사용한다.</p>
+ *
+ * <p>레거시 of* 정적 팩토리(ofSensor/ofPose/ofStatus/ofAck) 와 EventType 4종(SENSOR/POSE/STATUS/ACK)
+ * 은 후속 도메인 단계에서 다시 사용할 가능성이 있어 그대로 보존한다. 파일럿 단계의 호출 경로는
+ * {@link #ofEnvelope} 하나로 단일화되어 있다.</p>
  *
  * @since 2026-05
  */
@@ -27,9 +36,23 @@ import java.util.UUID;
 @Document(collection = "iot_event_raw")
 public class IotEventRawDocument {
 
-    /** 이벤트 원본 토픽 유형 식별자 */
+    /**
+     * 이벤트 원본 토픽 유형 식별자.
+     *
+     * <p>ROBOT_xxx, BIN_xxx 는 하드웨어팀 5채널(eco-turtle/{type}/+/{channel}) 직접 매핑.
+     * SENSOR, POSE, STATUS, ACK 는 레거시 turtle/+/{purpose}/in 기반으로 후속 도메인 단계에서
+     * 다시 활용 예정.</p>
+     */
     public enum EventType {
-        SENSOR, POSE, STATUS, ACK
+        ROBOT_STATUS,
+        ROBOT_EVENTS,
+        ROBOT_ERRORS,
+        BIN_STATUS,
+        BIN_EVENTS,
+        SENSOR,
+        POSE,
+        STATUS,
+        ACK
     }
 
     @Id
@@ -64,7 +87,52 @@ public class IotEventRawDocument {
     }
 
     /**
-     * sensor 토픽 원본 도큐먼트를 생성한다.
+     * 하드웨어팀 envelope 을 그대로 적재하는 도큐먼트를 생성한다.
+     *
+     * <p>{@link EventType} 은 토픽의 {@code device_type} + {@code channel} 조합으로 결정된다
+     * (예: robots + events → {@code ROBOT_EVENTS}, bins + status → {@code BIN_STATUS}).</p>
+     * <p>{@code observed_at} 은 envelope 의 {@code timestamp} 를 그대로 사용한다 — 하드웨어 시계
+     * 기준이며 timeseries 정렬의 단일 진실원이다.</p>
+     * <p>{@code payload} 에는 envelope 전체(message_id/type/timestamp/data) 를 보존하여
+     * 후속 도메인 단계가 type 별 재해석을 수행할 수 있게 한다.</p>
+     *
+     * @param id       서버 측 UUIDv7
+     * @param topic    토픽 파싱 결과 (deviceType + channel)
+     * @param envelope 하드웨어팀 정의 공통 envelope
+     * @return IotEventRawDocument
+     * @since 2026-05
+     */
+    public static IotEventRawDocument ofEnvelope(
+            final UUID id,
+            final ParsedIotTopic topic,
+            final MqttEnvelope envelope
+    ) {
+        return new IotEventRawDocument(
+                id,
+                eventTypeFor(topic.deviceType(), topic.channel()),
+                topic.deviceId(),
+                envelope.timestamp(),
+                envelope);
+    }
+
+    private static EventType eventTypeFor(final IotDeviceType deviceType, final IotTopicChannel channel) {
+        return switch (deviceType) {
+            case ROBOTS -> switch (channel) {
+                case STATUS -> EventType.ROBOT_STATUS;
+                case EVENTS -> EventType.ROBOT_EVENTS;
+                case ERRORS -> EventType.ROBOT_ERRORS;
+            };
+            case BINS -> switch (channel) {
+                case STATUS -> EventType.BIN_STATUS;
+                case EVENTS -> EventType.BIN_EVENTS;
+                case ERRORS -> throw new IllegalArgumentException(
+                        "bin errors channel not subscribed yet — topic parser must reject upstream");
+            };
+        };
+    }
+
+    /**
+     * sensor 토픽 원본 도큐먼트를 생성한다 (레거시 — 도메인 단계 재활용 예정).
      *
      * @param id       서버 측 UUIDv7
      * @param deviceId 디바이스 식별자
@@ -81,7 +149,7 @@ public class IotEventRawDocument {
     }
 
     /**
-     * pose 토픽 원본 도큐먼트를 생성한다.
+     * pose 토픽 원본 도큐먼트를 생성한다 (레거시 — 도메인 단계 재활용 예정).
      *
      * @param id       서버 측 UUIDv7
      * @param deviceId 디바이스 식별자
@@ -98,7 +166,7 @@ public class IotEventRawDocument {
     }
 
     /**
-     * status 토픽 원본 도큐먼트를 생성한다.
+     * status 토픽 원본 도큐먼트를 생성한다 (레거시 — 도메인 단계 재활용 예정).
      *
      * @param id       서버 측 UUIDv7
      * @param deviceId 디바이스 식별자
@@ -115,7 +183,7 @@ public class IotEventRawDocument {
     }
 
     /**
-     * ack 토픽 원본 도큐먼트를 생성한다.
+     * ack 토픽 원본 도큐먼트를 생성한다 (레거시 — 도메인 단계 재활용 예정).
      *
      * @param id       서버 측 UUIDv7
      * @param deviceId 디바이스 식별자

@@ -43,8 +43,10 @@ out/
 .env
 .env-dev
 .env-prod
+.env-prod.bak-*
 .env.local
 .env.*.local
+mosquitto/passwd
 
 ### Logs ###
 *.log
