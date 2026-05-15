@@ -3,6 +3,7 @@ package kr.echoturtle.notification.infrastructure.persistence;
 import java.util.List;
 import java.util.UUID;
 import kr.echoturtle.notification.domain.Notification;
+import kr.echoturtle.notification.domain.NotificationType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -57,4 +58,19 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
      * @return 읽지 않은 알림 목록 (비어있으면 빈 목록)
      */
     List<Notification> findByRecipientIdAndReadFalseOrderByCreatedAtDesc(UUID recipientId);
+
+    /**
+     * 동일 (envelopeId, recipientId, notificationType) 조합의 알림이 이미 존재하는지 확인한다.
+     *
+     * <p>fan-out idempotency 사전 dedup check 에 사용한다. unique constraint violation 을 사전 차단해
+     * JPA EntityManager 가 transaction 을 rollback-only 로 마킹하는 것을 회피한다.
+     * race window 에서는 INSERT 시 unique violation 으로 propagate 되어 Kafka 재배달로 처리된다.</p>
+     *
+     * @param envelopeId       CloudEvent envelope id
+     * @param recipientId      수신자 사용자 ID
+     * @param notificationType 알림 유형
+     * @return 동일 dedup key 의 알림이 있으면 {@code true}
+     */
+    boolean existsByEnvelopeIdAndRecipientIdAndNotificationType(
+            UUID envelopeId, UUID recipientId, NotificationType notificationType);
 }

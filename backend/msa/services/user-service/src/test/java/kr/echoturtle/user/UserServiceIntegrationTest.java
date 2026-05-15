@@ -40,6 +40,11 @@ import static org.mockito.Mockito.mock;
         "spring.cloud.compatibility-verifier.enabled=false",
         "echoturtle.event.outbox.enabled=false",
         "echoturtle.event.kafka.producer.enabled=false",
+        // application.yml 의 consumer.enabled=true 가 본 테스트 컨텍스트에 상속되면
+        // KafkaConsumerConfig 가 import 되어 KafkaTemplate 의존성이 필요해진다.
+        // 본 테스트는 KafkaAutoConfiguration 을 exclude + producer.enabled=false 로
+        // KafkaTemplate 빈을 생성하지 않으므로 consumer 도 함께 꺼서 컨텍스트 로드 실패를 회피한다.
+        "echoturtle.event.kafka.consumer.enabled=false",
         "spring.kafka.bootstrap-servers=localhost:29092",
         "spring.autoconfigure.exclude=" +
             "org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration"

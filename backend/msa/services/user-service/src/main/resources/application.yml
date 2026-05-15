@@ -99,6 +99,8 @@ echoturtle:
     kafka:
       producer:
         enabled: true
+      consumer:
+        enabled: true
     outbox:
       enabled: true
       fixed-delay: 5000
@@ -146,3 +148,14 @@ spring:
 eureka:
   client:
     enabled: false
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: true
+    outbox:
+      enabled: true
+      fixed-delay: 5000
