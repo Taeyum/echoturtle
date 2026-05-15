@@ -1,27 +1,21 @@
 package kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dispatcher;
 
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.decoder.MqttPayloadDecoder;
-import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.CommandAckPayload;
-import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotPosePayload;
-import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.RobotStatusPayload;
-import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.TrashDetectionPayload;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dto.MqttEnvelope;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.ParsedIotTopic;
-import kr.echoturtle.monolithicapp.iot.application.event.inbound.MqttRobotPoseReceivedEvent;
-import kr.echoturtle.monolithicapp.iot.application.port.in.ReceiveCommandAckUseCase;
-import kr.echoturtle.monolithicapp.iot.application.port.in.ReceiveRobotPoseUseCase;
-import kr.echoturtle.monolithicapp.iot.application.port.in.ReceiveRobotStatusUseCase;
-import kr.echoturtle.monolithicapp.iot.application.port.in.ReceiveTrashDetectionUseCase;
+import kr.echoturtle.monolithicapp.iot.application.port.in.RecordIotEnvelopeUseCase;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 파싱된 topic + 디코딩된 raw payload 를 topic purpose 별 service 로 분기한다.
+ * 디코딩된 envelope 을 {@link RecordIotEnvelopeUseCase} 포트로 위임한다.
  *
- * <p>sensor/status/ack 는 동기 DB commit-aware path 로 직접 service 를 호출한다.
- * pose 만 인바운드 이벤트를 발행하여 {@code @Async @EventListener} 비동기 처리를 유지한다.</p>
- * <p>payload 디코딩은 dispatcher 가 단일 지점에서 수행하며, 외부에서 {@link MqttPayloadDecoder} 를
- * 직접 호출하지 않는다.</p>
+ * <p><b>파일럿 단계 (Phase 12)</b>: 도메인 로직(trash 상태머신, 플로깅 세션 업데이트, SSE 푸시)은
+ * 아직 연결하지 않는다. 모든 envelope 은 토픽 channel + envelope.type 정보와 함께 raw 적재만 한다.</p>
+ *
+ * <p>후속 단계에서 envelope.type 별 dispatch 분기를 추가할 때 이 클래스에 switch 문을 도입하면 된다.
+ * 기존 도메인 서비스({@code ReceiveTrashDetectionService} 등) 는 그대로 둔 채 호출 경로만 살리면 된다.</p>
  *
  * @since 2026-05
  */
@@ -31,38 +25,22 @@ import org.springframework.stereotype.Component;
 public class IotMqttDispatcher {
 
     private final MqttPayloadDecoder decoder;
-    private final ReceiveTrashDetectionUseCase receiveTrashDetection;
-    private final ReceiveRobotPoseUseCase receiveRobotPose;
-    private final ReceiveRobotStatusUseCase receiveRobotStatus;
-    private final ReceiveCommandAckUseCase receiveCommandAck;
+    private final RecordIotEnvelopeUseCase recordEnvelope;
 
     /**
-     * raw payload 바이트를 디코딩하여 topic purpose 에 따라 적절한 service 로 분기한다.
+     * raw envelope 바이트를 디코딩한 뒤 raw 적재 use case 로 위임한다.
      *
-     * <p>SENSOR/STATUS/ACK 는 동기 호출. POSE 는 {@link MqttRobotPoseReceivedEvent} 를 발행하여 비동기 처리한다.</p>
-     *
-     * @param topic        파싱 완료된 topic 정보 (deviceId, purpose 포함)
+     * @param topic        파싱 완료된 토픽 정보 (deviceType, deviceId, channel 포함)
      * @param payloadBytes raw MQTT payload 바이트
      * @since 2026-05
      */
     public void dispatch(final ParsedIotTopic topic, final byte[] payloadBytes) {
-        switch (topic.purpose()) {
-            case SENSOR -> {
-                final TrashDetectionPayload dto = this.decoder.decode(payloadBytes, TrashDetectionPayload.class);
-                this.receiveTrashDetection.handle(topic.deviceId(), dto);
-            }
-            case POSE -> {
-                final RobotPosePayload dto = this.decoder.decode(payloadBytes, RobotPosePayload.class);
-                this.receiveRobotPose.handleAsync(new MqttRobotPoseReceivedEvent(topic.deviceId(), dto));
-            }
-            case STATUS -> {
-                final RobotStatusPayload dto = this.decoder.decode(payloadBytes, RobotStatusPayload.class);
-                this.receiveRobotStatus.handle(topic.deviceId(), dto);
-            }
-            case ACK -> {
-                final CommandAckPayload dto = this.decoder.decode(payloadBytes, CommandAckPayload.class);
-                this.receiveCommandAck.handle(topic.deviceId(), dto);
-            }
-        }
+        final MqttEnvelope envelope = this.decoder.decode(payloadBytes, MqttEnvelope.class);
+
+        log.info("iot.mqtt.in deviceType={} deviceId={} channel={} type={} messageId={}",
+                topic.deviceType(), topic.deviceId(), topic.channel(),
+                envelope.type(), envelope.messageId());
+
+        this.recordEnvelope.record(topic, envelope);
     }
 }

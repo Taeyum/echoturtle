@@ -3,7 +3,8 @@ package kr.echoturtle.monolithicapp.iot.adapter.in.mqtt;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.decoder.InvalidMqttPayloadException;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.dispatcher.IotMqttDispatcher;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.error.InvalidReason;
-import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.IotTopicPurpose;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.IotDeviceType;
+import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.IotTopicChannel;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.MqttTopicParser;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.ParsedIotTopic;
 import kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser.UnsupportedMqttTopicException;
@@ -97,8 +98,9 @@ class MqttIotInboundAdapterTest {
         @DisplayName("InvalidMqttPayloadException 발생 시 예외가 전파되지 않는다")
         void route_invalidPayload_suppressesException() {
             // given
-            final String topic = "turtle/robot-001/status/in";
-            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001", IotTopicPurpose.STATUS, "in");
+            final String topic = "eco-turtle/robots/turtle_small_001/status";
+            final ParsedIotTopic parsed = new ParsedIotTopic(
+                    IotDeviceType.ROBOTS, "turtle_small_001", IotTopicChannel.STATUS);
             when(topicParser.parse(topic)).thenReturn(parsed);
             doThrow(new InvalidMqttPayloadException(InvalidReason.VALIDATION_FAILED, "state is blank"))
                     .when(dispatcher).dispatch(any(), any());
@@ -119,10 +121,11 @@ class MqttIotInboundAdapterTest {
         @DisplayName("dispatch 에서 RuntimeException 발생 시 예외가 전파되지 않는다")
         void route_dispatchRuntimeException_doesNotPropagate() {
             // given
-            final String topic = "turtle/robot-001/status/in";
-            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001", IotTopicPurpose.STATUS, "in");
+            final String topic = "eco-turtle/robots/turtle_small_001/status";
+            final ParsedIotTopic parsed = new ParsedIotTopic(
+                    IotDeviceType.ROBOTS, "turtle_small_001", IotTopicChannel.STATUS);
             when(topicParser.parse(topic)).thenReturn(parsed);
-            doThrow(new RuntimeException("PG connection refused"))
+            doThrow(new RuntimeException("Mongo connection refused"))
                     .when(dispatcher).dispatch(any(), any());
 
             // when / then — QoS 1 재전송 루프 방지를 위해 예외가 caller 로 전파되지 않아야 함
@@ -133,8 +136,9 @@ class MqttIotInboundAdapterTest {
         @DisplayName("dispatch 에서 IllegalStateException 발생 시에도 예외가 전파되지 않는다")
         void route_dispatchIllegalStateException_doesNotPropagate() {
             // given
-            final String topic = "turtle/robot-001/sensor/in";
-            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001", IotTopicPurpose.SENSOR, "in");
+            final String topic = "eco-turtle/robots/turtle_small_001/events";
+            final ParsedIotTopic parsed = new ParsedIotTopic(
+                    IotDeviceType.ROBOTS, "turtle_small_001", IotTopicChannel.EVENTS);
             when(topicParser.parse(topic)).thenReturn(parsed);
             doThrow(new IllegalStateException("unexpected state"))
                     .when(dispatcher).dispatch(any(), any());
@@ -150,11 +154,12 @@ class MqttIotInboundAdapterTest {
     class HappyPath {
 
         @Test
-        @DisplayName("유효한 topic 의 메시지는 dispatcher.dispatch() 를 호출한다")
-        void route_validTopic_callsDispatcher() {
+        @DisplayName("로봇 status 토픽 메시지는 dispatcher.dispatch() 를 호출한다")
+        void route_robotStatusTopic_callsDispatcher() {
             // given
-            final String topic = "turtle/robot-001/status/in";
-            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001", IotTopicPurpose.STATUS, "in");
+            final String topic = "eco-turtle/robots/turtle_small_001/status";
+            final ParsedIotTopic parsed = new ParsedIotTopic(
+                    IotDeviceType.ROBOTS, "turtle_small_001", IotTopicChannel.STATUS);
             final byte[] payloadBytes = "{}".getBytes();
             when(topicParser.parse(topic)).thenReturn(parsed);
 
@@ -166,11 +171,12 @@ class MqttIotInboundAdapterTest {
         }
 
         @Test
-        @DisplayName("sensor topic 메시지도 dispatcher.dispatch() 를 호출한다")
-        void route_sensorTopic_callsDispatcher() {
+        @DisplayName("쓰레기통 events 토픽 메시지도 dispatcher.dispatch() 를 호출한다")
+        void route_binEventsTopic_callsDispatcher() {
             // given
-            final String topic = "turtle/robot-001/sensor/in";
-            final ParsedIotTopic parsed = new ParsedIotTopic("robot-001", IotTopicPurpose.SENSOR, "in");
+            final String topic = "eco-turtle/bins/bin_001/events";
+            final ParsedIotTopic parsed = new ParsedIotTopic(
+                    IotDeviceType.BINS, "bin_001", IotTopicChannel.EVENTS);
             final byte[] payloadBytes = "{}".getBytes();
             when(topicParser.parse(topic)).thenReturn(parsed);
 

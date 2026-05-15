@@ -19,12 +19,15 @@ import java.net.UnknownHostException;
 /**
  * Spring Integration MQTT 연결 및 Inbound Channel Adapter 설정.
  *
- * <p>EMQX 5.6.x MQTT 5.0 단일 노드에 연결한다.</p>
+ * <p>Mosquitto 2.0.x MQTT v5 단일 브로커에 연결한다 (compose 네트워크의 {@code mosquitto:1883}).
+ * MSA 전환 단계에서 EMQX 로 교체 예정.</p>
  * <p>MQTT subscriber thread 를 {@code iotInboundChannel} DirectChannel 로 전달하여
  * broker EventLoop 를 차단하지 않는다.</p>
- * <p>수신 4토픽 구독 — {@code turtle/+/sensor/in}, {@code turtle/+/pose/in},
- * {@code turtle/+/status/in}, {@code turtle/+/ack/in}.</p>
- * <p>per-topic QoS — sensor=1, pose=0, status=1, ack=1.</p>
+ * <p>하드웨어팀 명세에 따라 5채널 구독 —
+ * {@code eco-turtle/robots/+/status}, {@code eco-turtle/robots/+/events},
+ * {@code eco-turtle/robots/+/errors}, {@code eco-turtle/bins/+/status},
+ * {@code eco-turtle/bins/+/events}.</p>
+ * <p>모든 토픽 QoS=1 (at-least-once, 하드웨어팀 권고치). retained 메시지 미사용.</p>
  * <p>재기동 후 동일 clientId 로 broker 의 persistent session 을 재사용하여
  * QoS 1 pending 메시지 유실을 방지한다.</p>
  *
@@ -38,14 +41,15 @@ public class MqttConfig {
 
     private static final String CHANNEL_NAME = "iotInboundChannel";
 
-    /** 수신 4토픽 — {@code /in} suffix 로 echo loop 차단 */
-    private static final String TOPIC_SENSOR  = "turtle/+/sensor/in";
-    private static final String TOPIC_POSE    = "turtle/+/pose/in";
-    private static final String TOPIC_STATUS  = "turtle/+/status/in";
-    private static final String TOPIC_ACK     = "turtle/+/ack/in";
+    /** 수신 5채널 — 하드웨어팀 정의 {@code eco-turtle/{device_type}/+/{channel}} */
+    private static final String TOPIC_ROBOT_STATUS = "eco-turtle/robots/+/status";
+    private static final String TOPIC_ROBOT_EVENTS = "eco-turtle/robots/+/events";
+    private static final String TOPIC_ROBOT_ERRORS = "eco-turtle/robots/+/errors";
+    private static final String TOPIC_BIN_STATUS   = "eco-turtle/bins/+/status";
+    private static final String TOPIC_BIN_EVENTS   = "eco-turtle/bins/+/events";
 
-    /** per-topic QoS 배열 (topic 선언 순서와 동일) */
-    private static final int[] QOS_ARRAY = {1, 0, 1, 1};
+    /** per-topic QoS 배열 (topic 선언 순서와 동일) — 하드웨어팀 권고 일괄 1 */
+    private static final int[] QOS_ARRAY = {1, 1, 1, 1, 1};
 
     private final IotMqttProperties properties;
 
@@ -146,7 +150,8 @@ public class MqttConfig {
         final Mqttv5PahoMessageDrivenChannelAdapter adapter =
                 new Mqttv5PahoMessageDrivenChannelAdapter(
                         clientManager,
-                        TOPIC_SENSOR, TOPIC_POSE, TOPIC_STATUS, TOPIC_ACK
+                        TOPIC_ROBOT_STATUS, TOPIC_ROBOT_EVENTS, TOPIC_ROBOT_ERRORS,
+                        TOPIC_BIN_STATUS, TOPIC_BIN_EVENTS
                 );
         adapter.setQos(QOS_ARRAY);
         adapter.setOutputChannelName(CHANNEL_NAME);
