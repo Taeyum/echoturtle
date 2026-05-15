@@ -30,4 +30,5 @@ include(
     ":services:engagement-service",
     ":services:robot-collection-service",
     ":services:chat-media-service",
+    ":tests:e2e",
 )
