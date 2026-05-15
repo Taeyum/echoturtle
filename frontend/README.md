@@ -71,3 +71,14 @@ export default defineConfig([
   },
 ])
 ```
+
+## Production Deployment
+
+Production frontend is auto-deployed via GitLab CI to the monolithic stack on Node-A.
+
+- **Trigger**: any merge to `dev` that changes `frontend/**` produces a pipeline.
+- **Build job** (`build-frontend-dev`): runs automatically — `node:20-alpine` image, `npm ci --cache /cache/npm/...`, `npm run build`. Vite env values come from the `FE_ENV_PRODUCTION` GitLab CI File Variable (public `VITE_*` only — never put private secrets here).
+- **Deploy job** (`deploy-frontend-dev`): **manual** — click ▶ play in the GitLab Pipeline UI when ready. It rsyncs the built `dist/` to Node-A and invokes `~/scripts/deploy-fe.sh` for inode-safe swap + `nginx -s reload` + smoke.
+- **Smoke** validates HTTP 200 + index JS/CSS hash + PWA `sw.js` integrity. Failures leave prod untouched; rollback uses the latest `~/frontend/dist.bak-*` snapshot.
+
+See issue #326 for the pipeline plan and Phase 7 throwaway scope. Detailed deploy procedure lives in the infrastructure team's `manual_dev_deploy_node_a` memo.
