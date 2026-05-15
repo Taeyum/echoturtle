@@ -12,17 +12,20 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * E2E 시나리오에서 사용할 4 종 actor 의 JWT 세션을 발급하는 fixture 로더.
+ * E2E 시나리오에서 사용할 5 종 actor 의 JWT 세션을 발급하는 fixture 로더.
  *
  * <p>auth-service {@code /internal/test-fixture/auth/login} 에 직접 요청하여
  * {@code AUTH_SESSION} HttpOnly 쿠키 값을 추출한다.
  * auth-service 가 {@code auth.test-fixture.enabled: true} + {@code local} profile 로
  * 기동된 상태에서만 정상 동작한다.</p>
  *
- * <p>4 actor 정의:
+ * <p>5 actor 정의:
  * <ul>
  *   <li>{@code admin} — UUID {@code 00000000-0000-0000-0000-000000000001}, role {@code HOST}</li>
- *   <li>{@code participant} — UUID {@code 00000000-0000-0000-0000-000000000002}, role {@code PARTICIPANT}</li>
+ *   <li>{@code participant} — UUID {@code 00000000-0000-0000-0000-000000000002}, role {@code PARTICIPANT}
+ *       (Mr227ScheduledAutoCancelTest 의 participant1 에 해당)</li>
+ *   <li>{@code participant2} — UUID {@code 00000000-0000-0000-0000-000000000005}, role {@code PARTICIPANT}
+ *       (notification fan-out 2명 검증 시나리오의 두 번째 참여자)</li>
  *   <li>{@code outsider} — UUID {@code 00000000-0000-0000-0000-000000000003}, role {@code OUTSIDER}</li>
  *   <li>{@code guest} — UUID {@code 00000000-0000-0000-0000-000000000004}, role {@code OUTSIDER}
  *       (인증 O / 레이드 참여 X 시나리오. 완전 익명은 {@link kr.echoturtle.e2e.client.E2EClient#logout()} 후 cookie 미보유 흐름으로 표현한다)</li>
@@ -35,18 +38,27 @@ public class FixtureLoader {
 
     /** admin actor — HOST role */
     public static final String ACTOR_ADMIN = "admin";
-    /** participant actor — PARTICIPANT role */
+    /** participant actor — PARTICIPANT role (participant1 역할) */
     public static final String ACTOR_PARTICIPANT = "participant";
+    /**
+     * participant2 actor — PARTICIPANT role.
+     *
+     * <p>notification fan-out 다중 수신자 검증 시나리오(Mr227ScheduledAutoCancelTest 등)에서
+     * 두 번째 참여자로 사용한다.
+     * UUID: {@code 00000000-0000-0000-0000-000000000005}</p>
+     */
+    public static final String ACTOR_PARTICIPANT2 = "participant2";
     /** outsider actor — OUTSIDER role */
     public static final String ACTOR_OUTSIDER = "outsider";
     /** guest actor — OUTSIDER role (인증 O / 레이드 미참여. auth-service 허용 role: HOST|PARTICIPANT|OUTSIDER) */
     public static final String ACTOR_GUEST = "guest";
 
     private static final Map<String, ActorDefinition> ACTOR_DEFINITIONS = Map.of(
-            ACTOR_ADMIN,       new ActorDefinition(UUID.fromString("00000000-0000-0000-0000-000000000001"), "HOST"),
-            ACTOR_PARTICIPANT, new ActorDefinition(UUID.fromString("00000000-0000-0000-0000-000000000002"), "PARTICIPANT"),
-            ACTOR_OUTSIDER,    new ActorDefinition(UUID.fromString("00000000-0000-0000-0000-000000000003"), "OUTSIDER"),
-            ACTOR_GUEST,       new ActorDefinition(UUID.fromString("00000000-0000-0000-0000-000000000004"), "OUTSIDER")
+            ACTOR_ADMIN,         new ActorDefinition(UUID.fromString("00000000-0000-0000-0000-000000000001"), "HOST"),
+            ACTOR_PARTICIPANT,   new ActorDefinition(UUID.fromString("00000000-0000-0000-0000-000000000002"), "PARTICIPANT"),
+            ACTOR_PARTICIPANT2,  new ActorDefinition(UUID.fromString("00000000-0000-0000-0000-000000000005"), "PARTICIPANT"),
+            ACTOR_OUTSIDER,      new ActorDefinition(UUID.fromString("00000000-0000-0000-0000-000000000003"), "OUTSIDER"),
+            ACTOR_GUEST,         new ActorDefinition(UUID.fromString("00000000-0000-0000-0000-000000000004"), "OUTSIDER")
     );
 
     private static final String LOGIN_FIXTURE_PATH = "/internal/test-fixture/auth/login";
@@ -70,7 +82,7 @@ public class FixtureLoader {
     /**
      * actorKey 에 해당하는 actor 의 JWT 세션을 발급한다.
      *
-     * <p>지원 actorKey: {@code admin}, {@code participant}, {@code outsider}, {@code guest}.
+     * <p>지원 actorKey: {@code admin}, {@code participant}, {@code participant2}, {@code outsider}, {@code guest}.
      * 알 수 없는 actorKey 이면 {@link IllegalArgumentException} 을 발생시킨다.</p>
      *
      * @param actorKey actor 식별 키 (ACTOR_* 상수 사용 권장)

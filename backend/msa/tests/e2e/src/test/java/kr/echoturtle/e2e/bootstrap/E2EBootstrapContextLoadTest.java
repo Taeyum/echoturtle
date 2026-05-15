@@ -87,10 +87,11 @@ class E2EBootstrapContextLoadTest {
     }
 
     @Test
-    @DisplayName("FixtureLoader actor 상수 — 4 종이 모두 정의되어야 한다")
+    @DisplayName("FixtureLoader actor 상수 — 5 종이 모두 정의되어야 한다")
     void fixtureLoader_actorConstants_shouldBeDefined() {
         assertThat(FixtureLoader.ACTOR_ADMIN).isEqualTo("admin");
         assertThat(FixtureLoader.ACTOR_PARTICIPANT).isEqualTo("participant");
+        assertThat(FixtureLoader.ACTOR_PARTICIPANT2).isEqualTo("participant2");
         assertThat(FixtureLoader.ACTOR_OUTSIDER).isEqualTo("outsider");
         assertThat(FixtureLoader.ACTOR_GUEST).isEqualTo("guest");
     }

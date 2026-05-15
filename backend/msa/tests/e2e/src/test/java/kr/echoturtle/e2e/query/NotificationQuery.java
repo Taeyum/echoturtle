@@ -54,6 +54,28 @@ public class NotificationQuery {
                AND notification_type = ?
             """;
 
+    private static final String COUNT_BY_RECIPIENT_TYPE_AND_ACTION_URL_SQL = """
+            SELECT COUNT(*)
+              FROM user_core.notifications
+             WHERE recipient_id = ?::uuid
+               AND notification_type = ?
+               AND action_url = ?
+            """;
+
+    private static final String COUNT_BY_RECIPIENT_TYPE_AND_RAID_ID_SQL = """
+            SELECT COUNT(*)
+              FROM user_core.notifications
+             WHERE recipient_id = ?::uuid
+               AND notification_type = ?
+               AND action_url LIKE ?
+            """;
+
+    private static final String DELETE_BY_RECIPIENT_SQL =
+            "DELETE FROM user_core.notifications WHERE recipient_id = ?::uuid";
+
+    private static final String DELETE_BY_ACTION_URL_LIKE_SQL =
+            "DELETE FROM user_core.notifications WHERE action_url LIKE ?";
+
     private final JdbcTemplate jdbcTemplate;
 
     /**
@@ -139,5 +161,86 @@ public class NotificationQuery {
                 COUNT_BY_RECIPIENT_AND_TYPE_SQL, Long.class,
                 recipientId.toString(), notificationType);
         return count != null ? count : 0L;
+    }
+
+    /**
+     * 수신자 userId, 알림 유형, action_url 이 정확히 일치하는 알림 수를 반환한다.
+     *
+     * <p>잔여 데이터의 false positive 를 차단하기 위해 검증 조건을 강화할 때 사용한다.</p>
+     *
+     * @param recipientId      수신자 UUID
+     * @param notificationType 알림 유형 (예: {@code RAID_CANCELLED})
+     * @param actionUrl        action_url 전체 값 (예: {@code /raids/{raidId}})
+     * @return 일치하는 알림 수
+     * @since 2026-05-15
+     */
+    public long countByRecipientTypeAndActionUrl(
+            final UUID recipientId,
+            final String notificationType,
+            final String actionUrl) {
+        Objects.requireNonNull(recipientId, "recipientId must not be null");
+        Objects.requireNonNull(notificationType, "notificationType must not be null");
+        Objects.requireNonNull(actionUrl, "actionUrl must not be null");
+
+        final Long count = this.jdbcTemplate.queryForObject(
+                COUNT_BY_RECIPIENT_TYPE_AND_ACTION_URL_SQL, Long.class,
+                recipientId.toString(), notificationType, actionUrl);
+        return count != null ? count : 0L;
+    }
+
+    /**
+     * 수신자 userId, 알림 유형, raidId 기반 action_url LIKE 매칭으로 알림 수를 반환한다.
+     *
+     * <p>user-service 의 notification action_url 은 {@code /raids/{raidId}} 형식이므로
+     * {@code action_url LIKE '%raidId%'} 로 특정 레이드의 알림만 필터링한다.
+     * false positive 차단 목적으로 {@link #countByRecipientTypeAndActionUrl} 보다
+     * 유연하게 사용할 수 있다.</p>
+     *
+     * @param recipientId      수신자 UUID
+     * @param notificationType 알림 유형 (예: {@code RAID_CANCELLED})
+     * @param raidId           레이드 UUID — {@code action_url LIKE '%raidId%'} 조건으로 사용
+     * @return 일치하는 알림 수
+     * @since 2026-05-15
+     */
+    public long countByRecipientTypeAndRaidId(
+            final UUID recipientId,
+            final String notificationType,
+            final UUID raidId) {
+        Objects.requireNonNull(recipientId, "recipientId must not be null");
+        Objects.requireNonNull(notificationType, "notificationType must not be null");
+        Objects.requireNonNull(raidId, "raidId must not be null");
+
+        final Long count = this.jdbcTemplate.queryForObject(
+                COUNT_BY_RECIPIENT_TYPE_AND_RAID_ID_SQL, Long.class,
+                recipientId.toString(), notificationType, "%" + raidId + "%");
+        return count != null ? count : 0L;
+    }
+
+    /**
+     * 수신자 userId 에 해당하는 모든 알림을 삭제한다.
+     *
+     * <p>E2E 시나리오 cleanup 에서 특정 사용자의 알림 전체를 정리할 때 사용한다.</p>
+     *
+     * @param recipientId 수신자 UUID
+     * @since 2026-05-15
+     */
+    public void deleteByRecipient(final UUID recipientId) {
+        Objects.requireNonNull(recipientId, "recipientId must not be null");
+        this.jdbcTemplate.update(DELETE_BY_RECIPIENT_SQL, recipientId.toString());
+    }
+
+    /**
+     * raidId 기반 action_url LIKE 매칭으로 해당 레이드의 알림을 모두 삭제한다.
+     *
+     * <p>{@code action_url LIKE '%raidId%'} 조건으로 삭제한다.
+     * user-service action_url 패턴({@code /raids/{raidId}}) 에 기반하며,
+     * E2E 시나리오 cleanup 시 레이드 단위로 알림을 정리할 때 사용한다.</p>
+     *
+     * @param raidId 삭제 대상 레이드 UUID
+     * @since 2026-05-15
+     */
+    public void deleteByRaidId(final UUID raidId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        this.jdbcTemplate.update(DELETE_BY_ACTION_URL_LIKE_SQL, "%" + raidId + "%");
     }
 }
