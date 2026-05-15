@@ -45,6 +45,9 @@ public class RaidTestFixture {
     private static final String DELETE_RAID_SQL =
             "DELETE FROM engagement.raids WHERE id = ?::uuid";
 
+    private static final String DELETE_PARTICIPATIONS_BY_RAID_SQL =
+            "DELETE FROM engagement.engagement_participation WHERE raid_id = ?::uuid";
+
     private static final DateTimeFormatter ISO_OFFSET = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
 
     private final JdbcTemplate jdbcTemplate;
@@ -138,11 +141,27 @@ public class RaidTestFixture {
     }
 
     /**
+     * raidId 에 해당하는 모든 참여 row 를 직접 DELETE 한다.
+     *
+     * <p>E2E 시나리오 cleanup 에서 {@link #deleteRaid(UUID)} 호출 전
+     * FK 의존 참여 row 를 먼저 정리할 때 사용한다.
+     * {@code engagement.engagement_participation.raid_id} FK 가 {@code engagement.raids.id} 를
+     * 참조하므로 raids 삭제 전에 반드시 호출해야 한다.</p>
+     *
+     * @param raidId 참여 row 를 삭제할 레이드 UUID
+     * @since 2026-05-15
+     */
+    public void deleteParticipationsByRaid(final UUID raidId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        this.jdbcTemplate.update(DELETE_PARTICIPATIONS_BY_RAID_SQL, raidId.toString());
+    }
+
+    /**
      * raidId 에 해당하는 레이드를 직접 DELETE 한다.
      *
      * <p>시나리오 사후 정리(cleanup)에 사용한다.
      * 외래 키 참조(engagement_participation 등)가 있으면 삭제가 실패할 수 있으므로
-     * 참조 행을 먼저 정리해야 한다.</p>
+     * {@link #deleteParticipationsByRaid(UUID)} 를 먼저 호출하여 참조 행을 정리해야 한다.</p>
      *
      * @param raidId 삭제할 레이드 UUID
      * @since 2026-05-15
@@ -150,23 +169,6 @@ public class RaidTestFixture {
     public void deleteRaid(final UUID raidId) {
         Objects.requireNonNull(raidId, "raidId must not be null");
         this.jdbcTemplate.update(DELETE_RAID_SQL, raidId.toString());
-    }
-
-    /**
-     * raidId 에 해당하는 모든 참여 행을 직접 DELETE 한다.
-     *
-     * <p>시나리오 사후 정리 시 외래 키 제약 위반을 방지하기 위해
-     * {@link #deleteRaid(UUID)} 보다 먼저 호출해야 한다.</p>
-     *
-     * @param raidId 참여 행을 삭제할 레이드 UUID
-     * @since 2026-05-15
-     */
-    public void deleteParticipationsByRaid(final UUID raidId) {
-        Objects.requireNonNull(raidId, "raidId must not be null");
-        this.jdbcTemplate.update(
-                "DELETE FROM engagement.engagement_participation WHERE raid_id = ?::uuid",
-                raidId.toString()
-        );
     }
 
     /**

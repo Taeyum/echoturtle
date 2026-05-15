@@ -50,6 +50,9 @@ public class OutboxQuery {
                AND published_at IS NULL
             """;
 
+    private static final String DELETE_BY_PARTITION_KEY_SQL =
+            "DELETE FROM engagement.outbox_events WHERE partition_key = ?";
+
     private final JdbcTemplate jdbcTemplate;
 
     /**
@@ -127,5 +130,20 @@ public class OutboxQuery {
         final Long count = this.jdbcTemplate.queryForObject(
                 COUNT_UNPUBLISHED_BY_TOPIC_SQL, Long.class, topic);
         return count != null ? count : 0L;
+    }
+
+    /**
+     * partition_key 에 해당하는 모든 outbox 이벤트를 삭제한다.
+     *
+     * <p>E2E 시나리오 cleanup 에서 특정 레이드의 outbox row 를 정리할 때 사용한다.
+     * engagement-service 의 Raid* 이벤트는 {@code partitionKey = raidId.toString()} 으로 발행되므로
+     * raidId 문자열을 전달하면 해당 레이드의 모든 outbox row 를 삭제할 수 있다.</p>
+     *
+     * @param partitionKey 삭제 대상 partition_key (예: raidId UUID 문자열)
+     * @since 2026-05-15
+     */
+    public void deleteByPartitionKey(final String partitionKey) {
+        Objects.requireNonNull(partitionKey, "partitionKey must not be null");
+        this.jdbcTemplate.update(DELETE_BY_PARTITION_KEY_SQL, partitionKey);
     }
 }

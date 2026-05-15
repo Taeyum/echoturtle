@@ -53,7 +53,11 @@ import java.util.UUID;
  * JwtAuthFilter/GuestSessionFilter 가 SecurityContext 를 채우는 동작은 유지되며,
  * service layer 가 {@code instanceof UserPrincipal} 분기로 RAID_ONLY 가시성 필터를 수행한다.</p>
  *
- * <p>/internal/** 는 반드시 인증이 필요하다.</p>
+ * <p>{@code /internal/test-fixture/scheduler/**} 는 local profile 한정으로 {@code permitAll} 처리한다.
+ * E2E 시나리오에서 인증 헤더 없이 직접 호출하기 위함이다.
+ * {@code @Profile("local")} + {@code @ConditionalOnProperty} 이중 보호로 운영에서 Bean 자체가 생성되지 않는다.</p>
+ *
+ * <p>그 외 {@code /internal/**} 는 반드시 인증이 필요하다.</p>
  *
  * @since 2026-05-11
  */
@@ -82,6 +86,10 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/info").permitAll()
                         // Prometheus scrape
                         .requestMatchers("/actuator/prometheus").permitAll()
+                        // test-fixture scheduler — local 프로파일 한정, @Profile("local") + @ConditionalOnProperty 이중 보호
+                        // E2E 시나리오에서 인증 헤더 없이 직접 호출하므로 permitAll 로 허용한다.
+                        // 운영 환경에서는 Bean 자체가 생성되지 않으므로 이 matcher 는 무의미하다.
+                        .requestMatchers("/internal/test-fixture/scheduler/**").permitAll()
                         // internal/** — InternalHmacAuthenticationFilter 가 서비스 간 HMAC 검증 (다음 단계 추가)
                         .requestMatchers("/internal/**").authenticated()
                         // 공개 read endpoint — auth_contract = public + optional auth context.
