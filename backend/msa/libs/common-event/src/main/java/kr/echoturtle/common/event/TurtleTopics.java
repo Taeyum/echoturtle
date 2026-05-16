@@ -88,6 +88,18 @@ public final class TurtleTopics {
     public static final String TRASH_DETECTED_V1 = "turtle.trash.detected.v1";
 
     /**
+     * 쓰레기 감지 기록 이벤트 토픽 (백엔드 내부 이벤트).
+     *
+     * <p>producer: robot-collection-service (TrashDetection PG 저장 완료 후 afterCommit 발행).
+     * consumer: engagement-service (cumulative 통계 갱신 등 후속 처리).
+     * CloudEvents type: {@link TurtleEventTypes#TRASH_DETECTION_RECORDED_V1}.</p>
+     *
+     * <p>skip 정책: raidId null (fail-closed) 또는 detectionStatus=LOST 인 row 는 발행 대상에서 제외된다.
+     * publisher 까지 도달한 페이로드의 raidId 는 non-null 이 보장된다.</p>
+     */
+    public static final String TRASH_DETECTION_RECORDED_V1 = "turtle.trash.detection.recorded.v1";
+
+    /**
      * 로봇 상태 보고 이벤트 토픽.
      */
     public static final String ROBOT_STATUS_V1 = "turtle.robot.status.v1";

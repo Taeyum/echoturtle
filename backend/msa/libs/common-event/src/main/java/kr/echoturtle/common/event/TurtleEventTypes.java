@@ -115,4 +115,15 @@ public final class TurtleEventTypes {
      * consumer: robot-collection-service (감지 이력 누적 및 누적 통계 산출).</p>
      */
     public static final String TRASH_DETECTED_V1 = "turtle.trash.detected.v1";
+
+    /**
+     * 쓰레기 감지 기록 이벤트 (백엔드 내부 이벤트).
+     *
+     * <p>{@link TurtleTopics#TRASH_DETECTION_RECORDED_V1} 토픽으로 발행된다.
+     * producer: robot-collection-service (TrashDetection PG 저장 완료 후 afterCommit 발행).
+     * consumer: engagement-service (cumulative 통계 갱신 등 후속 처리).</p>
+     *
+     * <p>skip 정책: raidId null (fail-closed) 또는 detectionStatus=LOST 인 row 는 발행 대상에서 제외된다.</p>
+     */
+    public static final String TRASH_DETECTION_RECORDED_V1 = "turtle.trash.detection.recorded.v1";
 }

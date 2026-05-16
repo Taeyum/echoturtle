@@ -46,3 +46,10 @@ echoturtle:
     infra:
       scheduling:
         enabled: false
+
+robot-collection:
+  trash-detection:
+    consumer-enabled: true
+
+robot-device-service:
+  base-url: http://localhost:0
