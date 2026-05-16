@@ -68,6 +68,7 @@ async def websocket_handler(
             try:
                 async with telemetry_lock:
                     snapshot = await asyncio.to_thread(telemetry.read_snapshot)
+                snapshot["actuators"] = service.status_payload()
                 snapshot["speaker"] = await asyncio.to_thread(speaker_service.status_payload)
                 await send_json(snapshot)
             except websockets.exceptions.ConnectionClosed:

@@ -34,6 +34,7 @@ const state = {
   heartbeatTimer: null,
   nextControlSeq: 1,
   telemetry: null,
+  actuators: null,
   speaker: null,
   drive: { left: 0, right: 0 },
   limits: {
@@ -84,6 +85,9 @@ const elements = {
   gpsValues: document.querySelector("#gpsValues"),
   encoderStatus: document.querySelector("#encoderStatus"),
   encoderValues: document.querySelector("#encoderValues"),
+  actuatorStatus: document.querySelector("#actuatorStatus"),
+  motorCurrentValues: document.querySelector("#motorCurrentValues"),
+  servoAngleGrid: document.querySelector("#servoAngleGrid"),
   speakerStatus: document.querySelector("#speakerStatus"),
   speakerValues: document.querySelector("#speakerValues"),
   speakerRefreshButton: document.querySelector("#speakerRefreshButton"),
@@ -200,6 +204,42 @@ function normalizedToAngle(value) {
 
 function angleToNormalized(angle) {
   return clamp(Number(angle) / 90 - 1);
+}
+
+function formatAngle(angle) {
+  const number = Number(angle);
+  if (!Number.isFinite(number)) {
+    return "-";
+  }
+  return `${Math.round(number)} deg`;
+}
+
+function formatSpeed(speed) {
+  const number = Number(speed);
+  if (!Number.isFinite(number)) {
+    return "0.00";
+  }
+  return number.toFixed(2);
+}
+
+function localServoAngle(field) {
+  return normalizedToAngle(limitedServoNormalized(field));
+}
+
+function currentServoAngle(field) {
+  const serverAngle = state.actuators?.servos?.[field]?.angle_deg;
+  if (serverAngle !== undefined && serverAngle !== null && Number.isFinite(Number(serverAngle))) {
+    return Number(serverAngle);
+  }
+  return localServoAngle(field);
+}
+
+function currentMotorSpeed(side) {
+  const serverSpeed = state.actuators?.motors?.[side]?.speed;
+  if (serverSpeed !== undefined && serverSpeed !== null && Number.isFinite(Number(serverSpeed))) {
+    return Number(serverSpeed);
+  }
+  return limitedDrive()[side] || 0;
 }
 
 function buildHeartbeat() {
@@ -404,10 +444,12 @@ function handleServerMessage(raw) {
     return;
   }
   state.telemetry = message;
+  state.actuators = message.actuators || null;
   if (message.speaker) {
     state.speaker = message.speaker;
   }
   renderTelemetry();
+  renderActuators();
   renderSpeaker();
 }
 
@@ -534,13 +576,14 @@ function render() {
   elements.driveReadout.textContent =
     `L ${drive.left.toFixed(2)} / R ${drive.right.toFixed(2)}`;
   elements.headReadout.textContent =
-    `X ${limitedServoNormalized("head_x").toFixed(2)} / Y ${limitedServoNormalized("head_y").toFixed(2)}`;
+    `X ${formatAngle(localServoAngle("head_x"))} / Y ${formatAngle(localServoAngle("head_y"))}`;
   elements.legReadout.textContent =
-    `FL ${limitedServoNormalized("front_left_y").toFixed(2)} / FR ${limitedServoNormalized("front_right_y").toFixed(2)}`;
+    `FL ${formatAngle(localServoAngle("front_left_y"))} / FR ${formatAngle(localServoAngle("front_right_y"))}`;
   elements.payloadPreview.textContent = JSON.stringify(buildPayload(), null, 2);
   renderServoRanges();
   renderServoJoysticks();
   renderTelemetry();
+  renderActuators();
   renderSpeaker();
 }
 
@@ -559,6 +602,35 @@ function renderTelemetry() {
   elements.imuValues.textContent = formatSensorJson(telemetry.imu);
   elements.gpsValues.textContent = formatSensorJson(telemetry.gps);
   elements.encoderValues.textContent = formatSensorJson(telemetry.encoder);
+}
+
+function renderActuators() {
+  if (!elements.actuatorStatus || !elements.motorCurrentValues || !elements.servoAngleGrid) {
+    return;
+  }
+  const source = state.actuators ? "server" : "local";
+  elements.actuatorStatus.textContent = source;
+  elements.actuatorStatus.dataset.state = state.actuators?.status || source;
+  elements.motorCurrentValues.innerHTML = `
+    <div>
+      <span>Left motor</span>
+      <strong>${formatSpeed(currentMotorSpeed("left"))}</strong>
+    </div>
+    <div>
+      <span>Right motor</span>
+      <strong>${formatSpeed(currentMotorSpeed("right"))}</strong>
+    </div>
+  `;
+  elements.servoAngleGrid.innerHTML = SERVO_FIELDS.map((field) => {
+    const servo = state.actuators?.servos?.[field];
+    const inverted = servo?.inverted ? " data-inverted=\"true\"" : "";
+    return `
+      <div class="servo-angle-chip"${inverted}>
+        <span>${SERVO_LABELS[field]}</span>
+        <strong>${formatAngle(currentServoAngle(field))}</strong>
+      </div>
+    `;
+  }).join("");
 }
 
 function renderSpeaker() {
@@ -698,6 +770,9 @@ function renderServoLimitRows() {
   header.innerHTML = `
     <span>Servo</span>
     <span>Range</span>
+    <span>Window</span>
+    <span>Now</span>
+    <span>Home</span>
     <span></span>
   `;
   elements.servoLimitRows.appendChild(header);
@@ -714,6 +789,7 @@ function renderServoLimitRows() {
         <button class="servo-thumb servo-thumb-max" data-thumb="max" type="button" aria-label="${SERVO_LABELS[field]} max"></button>
       </div>
       <span class="servo-range-readout" data-range-readout></span>
+      <span class="servo-current-angle" data-current-angle></span>
       <input data-limit="home" type="number" min="0" max="180" step="1" value="${state.limits.servos[field].home}" aria-label="${SERVO_LABELS[field]} home" />
       <button data-home="${field}" type="button">Home</button>
     `;
@@ -787,6 +863,7 @@ function renderServoRanges() {
     row.querySelector('[data-limit="home"]').value = String(limit.home);
     row.querySelector("[data-range-readout]").textContent =
       `${Math.round(limit.min)}-${Math.round(limit.max)} deg`;
+    row.querySelector("[data-current-angle]").textContent = formatAngle(currentServoAngle(field));
   });
 }
 

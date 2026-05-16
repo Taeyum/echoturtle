@@ -79,11 +79,64 @@ Servo normalized value는 서버 service에서 각도로 변환된다.
  1.0 -> 180 deg
 ```
 
-추가로 어떤 서보 필드를 반전할지는 `robots/*.yaml -> control.servo.invert_fields`로 설정한다.
+서버는 변환된 각도를 다시 로봇 프로파일의 서보별 `min/max`로 clamp한다. 서보별 `home`은 서버 시작, watchdog fallback, 연결 종료 시 `home_servos()`에 사용된다.
+
+## 서버 액추에이터 설정
+
+브라우저 제한값과 별개로 서버는 `robots/*.yaml`의 값을 기준으로 모든 WebSocket client 명령에 안전 제한을 적용한다.
+
+```yaml
+control:
+  motors:
+    left:
+      min: -1.0
+      max: 1.0
+      invert: false
+    right:
+      min: -1.0
+      max: 1.0
+      invert: false
+  servo:
+    invert_fields:
+      - front_left_y
+    normalized_min_angle: 0.0
+    normalized_max_angle: 180.0
+    fields:
+      head_x:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
+      head_y:
+        min: 45.0
+        max: 115.0
+        home: 90.0
+        invert: false
+```
+
+### 설정 키
+
+```text
+control.motors.left/right.min     해당 DC 모터의 reverse 방향 최소 명령, -1.0 ~ 0.0
+control.motors.left/right.max     해당 DC 모터의 forward 방향 최대 명령, 0.0 ~ 1.0
+control.motors.left/right.invert  해당 DC 모터 명령 부호 반전
+control.servo.fields.*.min        해당 서보의 물리 최소 각도, 0 ~ 180 deg
+control.servo.fields.*.max        해당 서보의 물리 최대 각도, 0 ~ 180 deg
+control.servo.fields.*.home       해당 서보의 홈 각도
+control.servo.fields.*.invert     해당 서보 field의 normalized 명령 부호 반전
+```
+
+`control.servo.fields.<field>.invert`가 있으면 기존 `control.servo.invert_fields`보다 우선한다. `channel`, `min_duty_cycle`, `max_duty_cycle`, `servo_name`도 같은 field 아래에 넣어 하드웨어 채널이나 field mapping을 override할 수 있다.
+
+다른 프로파일 파일을 임시로 띄울 때는 `ROBOT_CONFIG`로 selector 또는 profile YAML을 지정한다.
+
+```bash
+ROBOT_CONFIG=jetson/configs/robot.yaml .venv/bin/python jetson/apps/server.py
+```
 
 ## 웹 전용 제한값
 
-현재 DC/servo 제한값은 로봇 설정이나 서버 상태에 저장하지 않고 브라우저에서만 반영한다.
+아래 값은 조작 페이지의 편의 제한값이다. 저장하면 `control.web.limits`에 기록되지만, 서버 안전 제한의 기준은 위의 `control.motors`와 `control.servo.fields`다.
 
 브라우저는 사용자가 조작한 원본 값을 그대로 보내지 않고, 아래 제한을 적용한 뒤 `control` payload를 만든다. 따라서 서버 API 입장에서는 여전히 `drive.left/right`와 servo normalized 값만 받는다.
 
@@ -256,6 +309,31 @@ disabled  환경 변수로 비활성화됨
       "count": 118,
       "state": 1,
       "invalid_transitions": 0
+    }
+  },
+  "actuators": {
+    "status": "ok",
+    "motors": {
+      "left": {
+        "speed": 0.25,
+        "min": -1.0,
+        "max": 1.0,
+        "inverted": false
+      },
+      "right": {
+        "speed": 0.25,
+        "min": -1.0,
+        "max": 1.0,
+        "inverted": false
+      }
+    },
+    "servos": {
+      "head_x": {
+        "name": "head_x",
+        "angle_deg": 90.0,
+        "home_deg": 90.0,
+        "inverted": false
+      }
     }
   },
   "speaker": {

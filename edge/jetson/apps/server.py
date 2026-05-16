@@ -72,7 +72,9 @@ def _env_optional_bool(name: str) -> bool | None:
 
 async def main():
     logger.info("RUNTIME loading robot config")
+    config_path = os.getenv("ROBOT_CONFIG")
     runtime = RobotRuntime.from_config_path(
+        config_path=config_path,
         telemetry_imu_enabled=_env_optional_bool("TELEMETRY_IMU"),
         telemetry_gps_enabled=_env_optional_bool("TELEMETRY_GPS"),
         telemetry_encoder_enabled=_env_optional_bool("TELEMETRY_ENCODER"),
