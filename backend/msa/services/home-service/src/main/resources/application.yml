@@ -54,6 +54,27 @@ echoturtle:
       # Gateway가 재주입한 신뢰 헤더까지 제거되므로 false로 유지한다.
       enabled: false
 
+robot-collection-service:
+  base-url: http://robot-collection-service:8089
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      robot-collection-cumulative:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+  retry:
+    instances:
+      robot-collection-cumulative:
+        maxAttempts: 2
+        waitDuration: 500ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.client.ResourceAccessException
+
 ---
 spring:
   config:
@@ -78,6 +99,9 @@ echoturtle:
     trusted-header-stripping:
       enabled: false
 
+robot-collection-service:
+  base-url: http://localhost:8089
+
 ---
 spring:
   config:
@@ -96,3 +120,6 @@ echoturtle:
   security:
     trusted-header-stripping:
       enabled: false
+
+robot-collection-service:
+  base-url: http://robot-collection-service:8089
