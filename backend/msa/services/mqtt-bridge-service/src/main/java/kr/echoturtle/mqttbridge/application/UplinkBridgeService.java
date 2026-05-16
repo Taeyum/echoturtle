@@ -6,13 +6,16 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import kr.echoturtle.common.event.CloudEventEnvelope;
+import kr.echoturtle.common.event.TurtleEventTypes;
 import kr.echoturtle.common.event.TurtleTopics;
 import kr.echoturtle.mqttbridge.domain.MqttBridgeTopics;
 import kr.echoturtle.mqttbridge.domain.RobotStatusPayload;
 import kr.echoturtle.mqttbridge.domain.RobotTelemetryPayload;
+import kr.echoturtle.mqttbridge.domain.TrashDetectionPayload;
 import kr.echoturtle.mqttbridge.domain.UplinkEventPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.Message;
@@ -42,6 +45,9 @@ public class UplinkBridgeService implements UplinkEventPort {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+
+    @Value("${echoturtle.mqtt-bridge.trash-detection.kafka-publish-enabled:false}")
+    private boolean trashDetectionKafkaPublishEnabled;
 
     /**
      * 로봇 상태 페이로드를 Kafka 에 발행한다.
@@ -81,6 +87,32 @@ public class UplinkBridgeService implements UplinkEventPort {
                 payload
         );
         send(MqttBridgeTopics.ROBOT_TELEMETRY_V1, robotId, envelope);
+    }
+
+    /**
+     * 쓰레기 감지 페이로드를 Kafka 에 발행한다.
+     *
+     * <p>MQTT 토픽 {@code robot/{deviceId}/trash} 수신 메시지를
+     * {@code turtle.trash.detected.v1} Kafka 토픽으로 bridge 한다.
+     * feature flag {@code echoturtle.mqtt-bridge.trash-detection.kafka-publish-enabled} 가
+     * {@code false} 이면 발행 없이 반환한다.</p>
+     *
+     * @param deviceId 감지를 수행한 로봇(디바이스) 식별자
+     * @param payload  쓰레기 감지 페이로드
+     */
+    public void publishTrashDetection(final String deviceId, final TrashDetectionPayload payload) {
+        if (!this.trashDetectionKafkaPublishEnabled) {
+            log.debug("trash-detection Kafka 발행 비활성화: deviceId={}", deviceId);
+            return;
+        }
+        CloudEventEnvelope envelope = CloudEventEnvelope.of(
+                UUID.randomUUID().toString(),
+                CE_SOURCE,
+                TurtleEventTypes.TRASH_DETECTED_V1,
+                OffsetDateTime.now(this.clock),
+                payload
+        );
+        send(TurtleTopics.TRASH_DETECTED_V1, deviceId, envelope);
     }
 
     /**

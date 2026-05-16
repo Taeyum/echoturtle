@@ -106,4 +106,13 @@ public final class TurtleEventTypes {
      * full snapshot 패턴 — consumer 가 part-update 처리 불필요.</p>
      */
     public static final String NOTIFICATION_PREFERENCE_UPDATED_V1 = "turtle.user.notification-preference.updated.v1";
+
+    /**
+     * 쓰레기 감지 이벤트.
+     *
+     * <p>{@link TurtleTopics#TRASH_DETECTED_V1} 토픽으로 발행된다.
+     * producer: mqtt-bridge-service (MQTT {@code robot/+/trash} 구독 → Kafka bridge).
+     * consumer: robot-collection-service (감지 이력 누적 및 누적 통계 산출).</p>
+     */
+    public static final String TRASH_DETECTED_V1 = "turtle.trash.detected.v1";
 }
