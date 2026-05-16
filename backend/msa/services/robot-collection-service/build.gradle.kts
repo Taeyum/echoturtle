@@ -43,6 +43,10 @@ dependencies {
     // Kafka
     implementation("org.springframework.kafka:spring-kafka")
 
+    // Resilience4j — CircuitBreaker + Retry (cross-service 호출 장애 격리)
+    implementation("org.springframework.boot:spring-boot-starter-aop")
+    implementation("io.github.resilience4j:resilience4j-spring-boot3:2.3.0")
+
     // Prometheus 메트릭
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
 

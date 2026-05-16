@@ -58,6 +58,27 @@ robot-collection:
   test-fixture:
     enabled: false
 
+engagement-service:
+  base-url: http://engagement-service:8080
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      engagement-active-count:
+        failureRateThreshold: 50
+        slidingWindowSize: 10
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+  retry:
+    instances:
+      engagement-active-count:
+        maxAttempts: 2
+        waitDuration: 500ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - java.net.ConnectException
+          - java.net.SocketTimeoutException
+
 ---
 spring:
   config:
@@ -126,6 +147,9 @@ echoturtle:
 robot-collection:
   test-fixture:
     enabled: true
+
+engagement-service:
+  base-url: http://localhost:8087
 
 ---
 spring:

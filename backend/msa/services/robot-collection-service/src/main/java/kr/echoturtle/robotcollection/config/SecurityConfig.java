@@ -60,6 +60,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/prometheus").permitAll()
                         // local 전용 테스트 픽스처 — Gateway 라우트 외부, @Profile("local") Bean 이중 격리
                         .requestMatchers("/internal/test-fixture/**").permitAll()
+                        // today-stats — monolithic permitAll 정합 (FE 직접 호출 endpoint)
+                        .requestMatchers("/api/v1/collections/today-stats").permitAll()
                         // internal/** — 서비스 간 내부 호출 (HMAC 인증 적용 예정)
                         .requestMatchers("/internal/**").authenticated()
                         // 그 외 모든 endpoint는 인증 필요
