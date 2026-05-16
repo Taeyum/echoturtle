@@ -116,7 +116,7 @@ public class OAuthLoginUseCase {
                 access,
                 "Bearer",
                 this.jwtKeyProperties.accessTtlSeconds(),
-                false,
+                userContext.wasNewlyCreated(),
                 signupStatus,
                 requiredActions,
                 new AuthSessionResponse.OAuthProfile(info.nickname(), info.provider()),

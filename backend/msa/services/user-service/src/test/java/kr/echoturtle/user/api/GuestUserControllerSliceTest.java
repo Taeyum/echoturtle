@@ -7,6 +7,7 @@ import kr.echoturtle.common.web.CommonWebAutoConfiguration;
 import kr.echoturtle.common.web.GlobalExceptionHandler;
 import kr.echoturtle.user.application.GuestContextResolverService;
 import kr.echoturtle.user.application.GuestContextResolverService.GuestContext;
+import kr.echoturtle.user.application.PromoteResult;
 import kr.echoturtle.user.application.UserCommandService;
 import kr.echoturtle.user.application.UserErrorCode;
 import kr.echoturtle.user.config.SecurityConfig;
@@ -101,7 +102,7 @@ class GuestUserControllerSliceTest {
     class Promote {
 
         @Test
-        @DisplayName("Happy: Auth contract shape (guestId/externalId) → 200 + {userId, role, accountState}")
+        @DisplayName("Happy: Auth contract shape (guestId/externalId) → 200 + {userId, role, accountState, wasNewlyCreated=false}")
         void happy_Auth_contract_shape_200() throws Exception {
             UUID guestId = UUID.randomUUID();
             User promoted = User.newGuest(guestId, guestId);
@@ -113,7 +114,7 @@ class GuestUserControllerSliceTest {
                     eq("kakao-12345"),
                     eq("test@example.com"),
                     eq("테스트유저")))
-                .thenReturn(promoted);
+                .thenReturn(new PromoteResult(promoted, false));
 
             String requestBody = """
                 {
@@ -132,11 +133,12 @@ class GuestUserControllerSliceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(guestId.toString()))
                 .andExpect(jsonPath("$.role").value("USER"))
-                .andExpect(jsonPath("$.accountState").value("REGISTERED"));
+                .andExpect(jsonPath("$.accountState").value("REGISTERED"))
+                .andExpect(jsonPath("$.wasNewlyCreated").value(false));
         }
 
         @Test
-        @DisplayName("Happy: guestId 없는 payload(신규 OAuth login) → 200 OK 처리")
+        @DisplayName("Happy: guestId 없는 payload(신규 OAuth login) → 200 + wasNewlyCreated=true")
         void happy_nullGuestId_200() throws Exception {
             UUID newUserId = UUID.randomUUID();
             User newUser = User.newGuest(newUserId, newUserId);
@@ -148,7 +150,7 @@ class GuestUserControllerSliceTest {
                     eq("google-new-sub"),
                     eq("new@example.com"),
                     eq("신규유저")))
-                .thenReturn(newUser);
+                .thenReturn(new PromoteResult(newUser, true));
 
             String requestBody = """
                 {
@@ -165,11 +167,12 @@ class GuestUserControllerSliceTest {
                     .content(requestBody))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(newUserId.toString()))
-                .andExpect(jsonPath("$.accountState").value("REGISTERED"));
+                .andExpect(jsonPath("$.accountState").value("REGISTERED"))
+                .andExpect(jsonPath("$.wasNewlyCreated").value(true));
         }
 
         @Test
-        @DisplayName("Happy: 동일 (provider, externalId) 재호출 시 기존 userId를 반환한다 (idempotent)")
+        @DisplayName("Happy: 동일 (provider, externalId) 재호출 시 기존 userId를 반환하고 wasNewlyCreated=false이다 (idempotent)")
         void happy_existingLink_returnsExistingUserId() throws Exception {
             UUID existingUserId = UUID.randomUUID();
             User existingUser = User.newGuest(existingUserId, existingUserId);
@@ -181,7 +184,7 @@ class GuestUserControllerSliceTest {
                     eq("google-existing-sub"),
                     any(),
                     any()))
-                .thenReturn(existingUser);
+                .thenReturn(new PromoteResult(existingUser, false));
 
             String requestBody = """
                 {
@@ -196,7 +199,8 @@ class GuestUserControllerSliceTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(requestBody))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(existingUserId.toString()));
+                .andExpect(jsonPath("$.userId").value(existingUserId.toString()))
+                .andExpect(jsonPath("$.wasNewlyCreated").value(false));
         }
 
         @Test

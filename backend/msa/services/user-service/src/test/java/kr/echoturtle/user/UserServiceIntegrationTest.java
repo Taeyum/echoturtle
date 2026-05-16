@@ -2,6 +2,7 @@ package kr.echoturtle.user;
 
 import java.util.UUID;
 import kr.echoturtle.common.event.OutboxPublisher;
+import kr.echoturtle.user.application.PromoteResult;
 import kr.echoturtle.user.application.UserCommandService;
 import kr.echoturtle.user.application.UserQueryService;
 import kr.echoturtle.user.domain.AccountState;
@@ -122,10 +123,11 @@ class UserServiceIntegrationTest {
         assertThat(guest.getAccountState()).isEqualTo(AccountState.GUEST);
 
         // when — 승격
-        User promoted = this.userCommandService.promoteOrCreate(
+        PromoteResult promoteResult = this.userCommandService.promoteOrCreate(
             guestId, OAuthProvider.GOOGLE, "google_sub_" + UUID.randomUUID(),
             "integration@example.com", "통합테스트닉네임"
         );
+        assertThat(promoteResult.wasNewlyCreated()).isFalse();
 
         // then — 조회
         User found = this.userQueryService.findById(guestId);

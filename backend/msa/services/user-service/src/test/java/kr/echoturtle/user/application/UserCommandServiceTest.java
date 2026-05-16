@@ -9,6 +9,7 @@ import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.event.CloudEventEnvelope;
 import kr.echoturtle.common.event.OutboxPublisher;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.user.application.PromoteResult;
 import kr.echoturtle.user.domain.AccountState;
 import kr.echoturtle.user.domain.OAuthProvider;
 import kr.echoturtle.user.domain.User;
@@ -148,7 +149,7 @@ class UserCommandServiceTest {
     class PromoteOrCreate {
 
         @Test
-        @DisplayName("Happy: guestId가 있고 guest 사용자가 존재하면 REGISTERED로 승격하고 OAuth 연결을 저장한다")
+        @DisplayName("Happy: guestId가 있고 guest 사용자가 존재하면 REGISTERED로 승격하고 wasNewlyCreated=false를 반환한다")
         void happy_validGuestId_promotesGuest() {
             // given
             UUID guestId = UUID.randomUUID();
@@ -162,13 +163,14 @@ class UserCommandServiceTest {
             when(oAuthLinkRepository.save(any(UserOAuthLink.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when
-            User result = sut.promoteOrCreate(guestId, OAuthProvider.GOOGLE, "google_sub_123",
+            PromoteResult result = sut.promoteOrCreate(guestId, OAuthProvider.GOOGLE, "google_sub_123",
                 "hong@example.com", "홍길동");
 
             // then
-            assertThat(result.getAccountState()).isEqualTo(AccountState.REGISTERED);
-            assertThat(result.getNickname()).isEqualTo("홍길동");
-            assertThat(result.getEmail()).isEqualTo("hong@example.com");
+            assertThat(result.user().getAccountState()).isEqualTo(AccountState.REGISTERED);
+            assertThat(result.user().getNickname()).isEqualTo("홍길동");
+            assertThat(result.user().getEmail()).isEqualTo("hong@example.com");
+            assertThat(result.wasNewlyCreated()).isFalse();
             verify(oAuthLinkRepository, times(1)).save(any(UserOAuthLink.class));
             verify(userRepository, never()).save(any(User.class));
         }
@@ -187,16 +189,17 @@ class UserCommandServiceTest {
             when(oAuthLinkRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             // when
-            User result = sut.promoteOrCreate(guestId, OAuthProvider.GOOGLE, "sub",
+            PromoteResult result = sut.promoteOrCreate(guestId, OAuthProvider.GOOGLE, "sub",
                 "user@example.com", null);
 
             // then
-            assertThat(result.getAccountState()).isEqualTo(AccountState.REGISTERED);
-            assertThat(result.getNickname()).isNull();
+            assertThat(result.user().getAccountState()).isEqualTo(AccountState.REGISTERED);
+            assertThat(result.user().getNickname()).isNull();
+            assertThat(result.wasNewlyCreated()).isFalse();
         }
 
         @Test
-        @DisplayName("Happy: guestId == null이면 신규 REGISTERED 사용자를 생성하고 OAuth link를 저장한다")
+        @DisplayName("Happy: guestId == null이면 신규 REGISTERED 사용자를 생성하고 wasNewlyCreated=true를 반환한다")
         void happy_nullGuestId_createsNewRegisteredUser() {
             // given
             UUID newUserId = UUID.randomUUID();
@@ -209,18 +212,19 @@ class UserCommandServiceTest {
             when(oAuthLinkRepository.save(any(UserOAuthLink.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when
-            User result = sut.promoteOrCreate(null, OAuthProvider.KAKAO, "kakao_new_sub",
+            PromoteResult result = sut.promoteOrCreate(null, OAuthProvider.KAKAO, "kakao_new_sub",
                 "new@example.com", "새유저");
 
             // then
-            assertThat(result.getAccountState()).isEqualTo(AccountState.REGISTERED);
-            assertThat(result.getNickname()).isEqualTo("새유저");
+            assertThat(result.user().getAccountState()).isEqualTo(AccountState.REGISTERED);
+            assertThat(result.user().getNickname()).isEqualTo("새유저");
+            assertThat(result.wasNewlyCreated()).isTrue();
             verify(userRepository, times(1)).save(any(User.class));
             verify(oAuthLinkRepository, times(1)).save(any(UserOAuthLink.class));
         }
 
         @Test
-        @DisplayName("Happy: (provider, externalId) 기존 연결이 있으면 기존 사용자를 반환하고 새 link/user를 생성하지 않는다")
+        @DisplayName("Happy: (provider, externalId) 기존 연결이 있으면 기존 사용자를 반환하고 wasNewlyCreated=false를 반환한다")
         void happy_existingLink_returnsExistingUser() {
             // given
             UUID existingUserId = UUID.randomUUID();
@@ -235,18 +239,19 @@ class UserCommandServiceTest {
             when(userRepository.findById(existingUserId)).thenReturn(Optional.of(existingUser));
 
             // when
-            User result = sut.promoteOrCreate(UUID.randomUUID(), OAuthProvider.GOOGLE, "existing_sub",
+            PromoteResult result = sut.promoteOrCreate(UUID.randomUUID(), OAuthProvider.GOOGLE, "existing_sub",
                 "another@example.com", "무시닉네임");
 
             // then — 기존 사용자를 그대로 반환, 신규 link/user 저장 없음
-            assertThat(result.getId()).isEqualTo(existingUserId);
-            assertThat(result.getAccountState()).isEqualTo(AccountState.REGISTERED);
+            assertThat(result.user().getId()).isEqualTo(existingUserId);
+            assertThat(result.user().getAccountState()).isEqualTo(AccountState.REGISTERED);
+            assertThat(result.wasNewlyCreated()).isFalse();
             verify(userRepository, never()).save(any(User.class));
             verify(oAuthLinkRepository, never()).save(any(UserOAuthLink.class));
         }
 
         @Test
-        @DisplayName("Edge: guestId가 있으나 사용자가 없으면 신규 REGISTERED 사용자를 생성한다 (orphan guestId)")
+        @DisplayName("Edge: guestId가 있으나 사용자가 없으면 신규 REGISTERED 사용자를 생성하고 wasNewlyCreated=true를 반환한다 (orphan guestId)")
         void edge_orphanGuestId_createsNewRegisteredUser() {
             // given
             UUID orphanGuestId = UUID.randomUUID();
@@ -261,16 +266,17 @@ class UserCommandServiceTest {
             when(oAuthLinkRepository.save(any(UserOAuthLink.class))).thenAnswer(inv -> inv.getArgument(0));
 
             // when
-            User result = sut.promoteOrCreate(orphanGuestId, OAuthProvider.NAVER, "naver_sub",
+            PromoteResult result = sut.promoteOrCreate(orphanGuestId, OAuthProvider.NAVER, "naver_sub",
                 "orphan@example.com", "신규닉네임");
 
             // then
-            assertThat(result.getAccountState()).isEqualTo(AccountState.REGISTERED);
+            assertThat(result.user().getAccountState()).isEqualTo(AccountState.REGISTERED);
+            assertThat(result.wasNewlyCreated()).isTrue();
             verify(userRepository, times(1)).save(any(User.class));
         }
 
         @Test
-        @DisplayName("Edge: 이미 REGISTERED인 사용자(guestId로 조회)를 다시 승격하면 멱등하게 성공한다")
+        @DisplayName("Edge: 이미 REGISTERED인 사용자(guestId로 조회)를 다시 승격하면 멱등하게 성공하고 wasNewlyCreated=false를 반환한다")
         void edge_promoteOrCreate_idempotentForAlreadyRegistered() {
             // given
             UUID userId = UUID.randomUUID();
@@ -284,12 +290,13 @@ class UserCommandServiceTest {
             when(oAuthLinkRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             // when
-            User result = sut.promoteOrCreate(userId, OAuthProvider.KAKAO, "kakao_sub",
+            PromoteResult result = sut.promoteOrCreate(userId, OAuthProvider.KAKAO, "kakao_sub",
                 "new@example.com", "새닉네임");
 
-            // then — 이미 REGISTERED이므로 닉네임/email은 변경되지 않음
-            assertThat(result.getAccountState()).isEqualTo(AccountState.REGISTERED);
-            assertThat(result.getNickname()).isEqualTo("기존닉네임");
+            // then — 이미 REGISTERED이므로 닉네임/email은 변경되지 않음, promote 분기이므로 wasNewlyCreated=false
+            assertThat(result.user().getAccountState()).isEqualTo(AccountState.REGISTERED);
+            assertThat(result.user().getNickname()).isEqualTo("기존닉네임");
+            assertThat(result.wasNewlyCreated()).isFalse();
         }
 
         @Test
@@ -356,7 +363,7 @@ class UserCommandServiceTest {
         }
 
         @Test
-        @DisplayName("Edge: 기존 OAuth 연결 재사용 path 는 email이 null 이어도 정상 반환된다 (idempotent)")
+        @DisplayName("Edge: 기존 OAuth 연결 재사용 path 는 email이 null 이어도 정상 반환되고 wasNewlyCreated=false이다 (idempotent)")
         void edge_existingLink_nullEmailIgnored() {
             UUID existingUserId = UUID.randomUUID();
             UserOAuthLink existingLink = mock(UserOAuthLink.class);
@@ -366,9 +373,10 @@ class UserCommandServiceTest {
                 .thenReturn(Optional.of(existingLink));
             when(userRepository.findById(existingUserId)).thenReturn(Optional.of(existing));
 
-            User result = sut.promoteOrCreate(null, OAuthProvider.GOOGLE, "ext-1", null, null);
+            PromoteResult result = sut.promoteOrCreate(null, OAuthProvider.GOOGLE, "ext-1", null, null);
 
-            assertThat(result).isSameAs(existing);
+            assertThat(result.user()).isSameAs(existing);
+            assertThat(result.wasNewlyCreated()).isFalse();
             verify(userRepository, never()).save(any(User.class));
             verify(oAuthLinkRepository, never()).save(any(UserOAuthLink.class));
         }

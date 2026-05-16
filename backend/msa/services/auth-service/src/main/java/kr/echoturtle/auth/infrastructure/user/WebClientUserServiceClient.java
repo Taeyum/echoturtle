@@ -4,14 +4,15 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 /**
  * RestClient 기반 {@link UserServiceClient} 구현체.
  *
- * <p>user-service {@code POST /internal/users/promote} 를 동기 호출하여
- * 게스트 승격 또는 신규 사용자 생성 결과를 반환한다.</p>
+ * <p>user-service 내부 API를 동기 호출하여 게스트 승격/신규 사용자 생성 및 사용자 스냅샷 조회를 수행한다.</p>
  *
  * <p>헤더 {@code X-Turtle-Internal-Service: auth-service} 를 붙여
  * user-service 가 internal-service 권한으로 처리하게 한다.</p>
@@ -28,7 +29,10 @@ public class WebClientUserServiceClient implements UserServiceClient {
     /**
      * {@inheritDoc}
      *
-     * @throws UserServiceUnavailableException user-service 가 5xx 응답이거나 응답 body/필수 필드(userId/role/accountState) 가 null 인 경우. userId null 은 옛 contract (`id` field) 잔재로 인한 contract drift 를 즉시 차단한다.
+     * @throws UserServiceUnavailableException user-service 가 5xx 응답이거나 connect/read timeout 또는
+     *         network I/O 오류가 발생한 경우, 또는 응답 body/필수 필드(userId/role/accountState/wasNewlyCreated)
+     *         가 null 인 경우. userId null 은 옛 contract ({@code id} field) 잔재, wasNewlyCreated null 은
+     *         구버전 user-service 응답으로 인한 contract drift 를 즉시 차단한다.
      */
     @Override
     public UserContext promoteOrCreate(
@@ -60,11 +64,75 @@ public class WebClientUserServiceClient implements UserServiceClient {
                                 + ", accountState=" + response.accountState()
                 );
             }
-            return new UserContext(response.userId(), response.role(), response.accountState());
+            if (response.wasNewlyCreated() == null) {
+                throw new UserServiceUnavailableException(
+                        "user-service promote 응답에 필수 field wasNewlyCreated 가 없습니다 — "
+                                + "구버전 응답 또는 rolling deploy 중 contract drift 가능성"
+                );
+            }
+            return new UserContext(response.userId(), response.role(), response.accountState(),
+                    response.wasNewlyCreated());
         } catch (final HttpServerErrorException ex) {
             log.error("user-service promote 호출 실패: status={}, body={}",
                     ex.getStatusCode(), ex.getResponseBodyAsString());
             throw new UserServiceUnavailableException("user-service promote 실패: " + ex.getStatusCode(), ex);
+        } catch (final ResourceAccessException ex) {
+            log.error("user-service promote I/O 실패 (timeout/network): {}", ex.getMessage());
+            throw new UserServiceUnavailableException("user-service promote I/O 실패: " + ex.getMessage(), ex);
         }
     }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws UserServiceUnavailableException user-service 가 4xx(404 포함) 또는 5xx 응답이거나 connect/read timeout
+     *         또는 network I/O 오류가 발생한 경우, 또는 응답 body 가 null 인 경우.
+     *         404 는 사용자 미존재 또는 익명화 계정으로 fail-closed 정책에 따라 예외를 던진다.
+     */
+    @Override
+    public UserSnapshotContext getSnapshot(final UUID userId) {
+        try {
+            final UserSnapshotResponse response = this.userServiceRestClient.get()
+                    .uri("/internal/users/{userId}/snapshot", userId)
+                    .header("X-Turtle-Internal-Service", "auth-service")
+                    .retrieve()
+                    .body(UserSnapshotResponse.class);
+            if (response == null) {
+                throw new UserServiceUnavailableException("user-service snapshot 응답이 null 입니다: userId=" + userId);
+            }
+            if (response.userId() == null || response.accountState() == null) {
+                throw new UserServiceUnavailableException(
+                        "user-service snapshot 응답에 필수 field 가 비어 있습니다: userId=" + userId);
+            }
+            return new UserSnapshotContext(response.userId(), response.role(), response.accountState(),
+                    response.anonymizedAt());
+        } catch (final HttpClientErrorException ex) {
+            log.warn("user-service snapshot 호출 실패 (4xx): userId={}, status={}", userId, ex.getStatusCode());
+            throw new UserServiceUnavailableException(
+                    "user-service snapshot 실패: userId=" + userId + ", status=" + ex.getStatusCode(), ex);
+        } catch (final HttpServerErrorException ex) {
+            log.error("user-service snapshot 호출 실패 (5xx): userId={}, status={}", userId, ex.getStatusCode());
+            throw new UserServiceUnavailableException(
+                    "user-service snapshot 실패: userId=" + userId + ", status=" + ex.getStatusCode(), ex);
+        } catch (final ResourceAccessException ex) {
+            log.error("user-service snapshot I/O 실패 (timeout/network): userId={}, message={}", userId, ex.getMessage());
+            throw new UserServiceUnavailableException(
+                    "user-service snapshot I/O 실패: userId=" + userId + ", message=" + ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * user-service {@code GET /internal/users/{userId}/snapshot} 응답 body.
+     *
+     * @param userId       사용자 ID
+     * @param role         사용자 역할 (GUEST 상태이면 null)
+     * @param accountState 계정 상태 (GUEST | REGISTERED)
+     * @param anonymizedAt 익명화 시각 (활성 사용자이면 null)
+     */
+    private record UserSnapshotResponse(
+            UUID userId,
+            String role,
+            String accountState,
+            java.time.OffsetDateTime anonymizedAt
+    ) {}
 }
