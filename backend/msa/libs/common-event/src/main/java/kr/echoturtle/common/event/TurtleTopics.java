@@ -70,6 +70,15 @@ public final class TurtleTopics {
     public static final String NOTIFICATION_CREATED_V1 = "turtle.notification.created.v1";
 
     /**
+     * 알림 수신 설정 변경 projection 토픽.
+     *
+     * <p>user-service 가 {@code NotificationPreference} 변경 시 발행한다.
+     * notification-service 가 full snapshot 으로 소비하여 fanout 직전
+     * {@code webPushEnabled} 등을 확인하는 read-model 을 유지한다.</p>
+     */
+    public static final String NOTIFICATION_PREFERENCE_UPDATED_V1 = "turtle.user.notification-preference.updated.v1";
+
+    /**
      * 쓰레기 감지 이벤트 토픽 (로봇 → 백엔드).
      */
     public static final String TRASH_DETECTED_V1 = "turtle.trash.detected.v1";

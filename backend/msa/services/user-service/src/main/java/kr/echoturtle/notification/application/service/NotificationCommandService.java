@@ -2,9 +2,17 @@ package kr.echoturtle.notification.application.service;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
 import kr.echoturtle.common.domain.UuidV7Generator;
+import kr.echoturtle.common.event.CloudEventEnvelope;
+import kr.echoturtle.common.event.OutboxPublisher;
+import kr.echoturtle.common.event.TurtleEventTypes;
+import kr.echoturtle.common.event.TurtleTopics;
+import kr.echoturtle.notification.api.dto.NotificationPreferencePatchRequest;
+import kr.echoturtle.notification.application.event.NotificationPreferenceUpdatedEvent;
 import kr.echoturtle.notification.application.port.NotificationProducerPort;
 import kr.echoturtle.notification.domain.Notification;
 import kr.echoturtle.notification.domain.NotificationPreference;
@@ -38,11 +46,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotificationCommandService implements NotificationProducerPort {
 
     private static final String DEDUP_SKIP_METRIC = "notification_dedup_skip_total";
+    private static final String PREFERENCE_SOURCE = "/turtle/user-service";
 
     private final NotificationRepository notificationRepository;
     private final NotificationPreferenceRepository preferenceRepository;
     private final UuidV7Generator uuidV7Generator;
     private final MeterRegistry meterRegistry;
+    private final OutboxPublisher outboxPublisher;
+    private final Clock clock;
 
     /**
      * {@inheritDoc}
@@ -166,28 +177,76 @@ public class NotificationCommandService implements NotificationProducerPort {
     }
 
     /**
-     * 알림 수신 설정을 갱신한다.
+     * 알림 수신 설정을 부분 변경하고 projection 이벤트를 1회 발행한다.
      *
-     * @param userId              사용자 ID
-     * @param raidEventsEnabled   레이드 이벤트 수신 여부
-     * @param chatEventsEnabled   채팅 이벤트 수신 여부
-     * @param systemEnabled       시스템 알림 수신 여부
-     * @return 갱신된 {@link NotificationPreference}
+     * <p>요청에 포함된 non-null 필드만 도메인에 반영하고, 단일 transaction 안에서
+     * full snapshot Outbox row 1건을 INSERT 한다. 다중 필드 patch 시에도 항상
+     * 1 tx + 1 event 보장하여 중간 snapshot event 분해 / 부분 반영 risk 를 차단한다.
+     * 모든 필드가 {@code null} 이면 도메인 변경 없이 현재 snapshot 만 발행한다.</p>
+     *
+     * @param userId  사용자 ID
+     * @param request partial PATCH 요청 ({@code null} 필드는 변경하지 않음)
      */
     @Transactional
-    public NotificationPreference updatePreference(
-            UUID userId,
-            boolean raidEventsEnabled,
-            boolean chatEventsEnabled,
-            boolean systemEnabled) {
+    public void patchPreference(UUID userId, NotificationPreferencePatchRequest request) {
         Objects.requireNonNull(userId, "userId must not be null");
+        Objects.requireNonNull(request, "request must not be null");
 
-        NotificationPreference pref = this.preferenceRepository.findByUserId(userId)
-            .orElseGet(() -> NotificationPreference.createDefault(userId));
+        NotificationPreference pref = getOrCreatePreference(userId);
 
-        pref.updateRaidEvents(raidEventsEnabled);
-        pref.updateChatEvents(chatEventsEnabled);
-        pref.updateSystem(systemEnabled);
-        return this.preferenceRepository.save(pref);
+        if (request.raidEventsEnabled() != null) {
+            pref.updateRaidEvents(request.raidEventsEnabled());
+        }
+        if (request.chatEventsEnabled() != null) {
+            pref.updateChatEvents(request.chatEventsEnabled());
+        }
+        if (request.systemEnabled() != null) {
+            pref.updateSystem(request.systemEnabled());
+        }
+        if (request.webPushEnabled() != null) {
+            pref.updateWebPush(request.webPushEnabled());
+        }
+
+        publishPreferenceUpdated(pref);
+    }
+
+    /**
+     * NotificationPreference 변경 후 full snapshot projection Outbox row 를 삽입한다.
+     *
+     * <p>호출자의 도메인 트랜잭션 안에서 실행된다. relay 스케줄러가 Kafka 발행까지 at-least-once 보장.</p>
+     *
+     * @param pref 변경 후 NotificationPreference (full snapshot)
+     */
+    private void publishPreferenceUpdated(NotificationPreference pref) {
+        NotificationPreferenceUpdatedEvent payload = new NotificationPreferenceUpdatedEvent(
+            pref.getUserId(),
+            pref.isRaidEventsEnabled(),
+            pref.isChatEventsEnabled(),
+            pref.isSystemEnabled(),
+            pref.isWebPushEnabled(),
+            OffsetDateTime.now(this.clock)
+        );
+        CloudEventEnvelope envelope = CloudEventEnvelope.of(
+            this.uuidV7Generator.next().toString(),
+            PREFERENCE_SOURCE,
+            TurtleEventTypes.NOTIFICATION_PREFERENCE_UPDATED_V1,
+            OffsetDateTime.now(this.clock),
+            payload
+        );
+        this.outboxPublisher.publish(
+            "NotificationPreference",
+            pref.getUserId().toString(),
+            TurtleTopics.NOTIFICATION_PREFERENCE_UPDATED_V1,
+            envelope,
+            pref.getUserId().toString(),
+            null,
+            null
+        );
+        log.debug("preference projection Outbox 저장: userId={}", pref.getUserId());
+    }
+
+    private NotificationPreference getOrCreatePreference(UUID userId) {
+        return this.preferenceRepository.findByUserId(userId)
+            .orElseGet(() -> this.preferenceRepository.save(NotificationPreference.createDefault(userId)));
     }
 }

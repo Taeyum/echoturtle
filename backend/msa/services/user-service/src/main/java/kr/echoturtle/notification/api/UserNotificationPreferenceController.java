@@ -1,8 +1,8 @@
 package kr.echoturtle.notification.api;
 
 import kr.echoturtle.common.security.AuthenticatedActor;
+import kr.echoturtle.notification.api.dto.NotificationPreferencePatchRequest;
 import kr.echoturtle.notification.api.dto.NotificationPreferenceResponse;
-import kr.echoturtle.notification.api.dto.PreferenceUpdateRequest;
 import kr.echoturtle.notification.application.service.NotificationCommandService;
 import kr.echoturtle.notification.application.service.NotificationQueryService;
 import kr.echoturtle.notification.domain.NotificationPreference;
@@ -47,22 +47,21 @@ public class UserNotificationPreferenceController {
     }
 
     /**
-     * 현재 사용자의 알림 수신 설정을 변경한다.
+     * 현재 사용자의 알림 수신 설정을 부분 변경한다.
+     *
+     * <p>요청 본문에 포함된 필드만 변경된다. {@code null} 필드는 변경하지 않는다.
+     * 다중 필드 변경 시에도 service 측에서 단일 transaction + 단일 projection event 가 보장된다.</p>
      *
      * @param actor   인증된 행위자
-     * @param request 알림 수신 설정 변경 요청
-     * @return 변경된 알림 수신 설정
+     * @param request 알림 수신 설정 부분 변경 요청
+     * @return 변경 후 최신 알림 수신 설정
      */
     @PatchMapping
-    public ResponseEntity<NotificationPreferenceResponse> updatePreferences(
+    public ResponseEntity<NotificationPreferenceResponse> patchPreferences(
             @AuthenticationPrincipal AuthenticatedActor actor,
-            @RequestBody PreferenceUpdateRequest request) {
-        NotificationPreference updated = this.commandService.updatePreference(
-            actor.userId(),
-            request.raidEventsEnabled(),
-            request.chatEventsEnabled(),
-            request.systemEnabled()
-        );
-        return ResponseEntity.ok(NotificationPreferenceResponse.from(updated));
+            @RequestBody NotificationPreferencePatchRequest request) {
+        this.commandService.patchPreference(actor.userId(), request);
+        NotificationPreference pref = this.queryService.findPreference(actor.userId());
+        return ResponseEntity.ok(NotificationPreferenceResponse.from(pref));
     }
 }
