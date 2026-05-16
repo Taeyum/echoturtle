@@ -3,15 +3,19 @@ package kr.echoturtle.engagement.api;
 import jakarta.validation.Valid;
 import kr.echoturtle.common.security.UserPrincipal;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.api.dto.ActiveRaidCountResponse;
+import kr.echoturtle.engagement.api.dto.ActiveRaidResponse;
 import kr.echoturtle.engagement.api.dto.CitizenRaidLocationStatsResponse;
 import kr.echoturtle.engagement.api.dto.CitizenRaidSort;
+import kr.echoturtle.engagement.api.dto.RaidParticipantsCountResponse;
 import kr.echoturtle.engagement.api.dto.RaidRequest;
 import kr.echoturtle.engagement.api.dto.RaidResponse;
+import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidService;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidType;
-import kr.echoturtle.engagement.error.EngagementErrorCode;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -32,10 +36,11 @@ import java.net.URI;
 import java.util.UUID;
 
 /**
- * 레이드 CRUD 및 상태 전이 엔드포인트를 제공한다.
+ * 레이드 CRUD, 상태 전이 및 read-only 조회 엔드포인트를 제공한다.
  *
  * <p>시민 레이드 — 인증된 모든 사용자가 생성 가능.
- * 공식 레이드 — ADMIN/SUPER_ADMIN 역할만 생성 가능.</p>
+ * 공식 레이드 — ADMIN/SUPER_ADMIN 역할만 생성 가능.
+ * 활성 레이드 조회 및 참여자 수 조회 — 인증 불필요 (home-service composite 용 downstream).</p>
  *
  * @since 2026-05-11
  */
@@ -45,6 +50,60 @@ import java.util.UUID;
 public class RaidController {
 
     private final RaidService raidService;
+    private final RaidQueryService raidQueryService;
+
+    /**
+     * 지정 유형의 활성 레이드 단건을 조회한다.
+     *
+     * <p>활성 레이드가 없거나 만료된 경우 204 No Content 를 반환한다.
+     * 알 수 없는 {@code type} 값은 Spring MVC 가 {@link org.springframework.web.method.annotation.MethodArgumentTypeMismatchException} 으로
+     * 변환하여 {@link kr.echoturtle.engagement.api.error.EngagementExceptionHandler#handleTypeMismatch} 가 400 을 반환한다.</p>
+     *
+     * @param type 레이드 유형 (예: OFFICIAL, CITIZEN)
+     * @return 활성 레이드 응답 (200) 또는 No Content (204)
+     * @since 2026-05-16
+     */
+    @GetMapping("/active")
+    public ResponseEntity<ActiveRaidResponse> getActiveRaid(
+            @RequestParam final RaidType type) {
+        return this.raidQueryService.findActiveRaid(type)
+                .map(raid -> ResponseEntity.ok(ActiveRaidResponse.from(raid)))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NO_CONTENT).build());
+    }
+
+    /**
+     * 지정 유형의 만료되지 않은 활성 레이드 수를 조회한다.
+     *
+     * <p>{@code endAt IS NULL OR endAt > now} 필터를 적용하여 만료 레이드를 제외한 수를 반환한다.
+     * 알 수 없는 {@code type} 값은 Spring MVC 가 {@link org.springframework.web.method.annotation.MethodArgumentTypeMismatchException} 으로
+     * 변환하여 {@link kr.echoturtle.engagement.api.error.EngagementExceptionHandler#handleTypeMismatch} 가 400 을 반환한다.</p>
+     *
+     * @param type 레이드 유형 (예: OFFICIAL, CITIZEN)
+     * @return 활성 레이드 수 응답 (200)
+     * @since 2026-05-16
+     */
+    @GetMapping("/active-count")
+    public ResponseEntity<ActiveRaidCountResponse> getActiveCount(
+            @RequestParam final RaidType type) {
+        final int count = this.raidQueryService.countActive(type);
+        return ResponseEntity.ok(new ActiveRaidCountResponse(type, count));
+    }
+
+    /**
+     * 레이드의 활성 참여자 수를 조회한다.
+     *
+     * <p>레이드가 존재하지 않아도 {@code count=0} 으로 200 을 반환한다.</p>
+     *
+     * @param raidId 레이드 ID
+     * @return 참여자 수 응답 (200)
+     * @since 2026-05-16
+     */
+    @GetMapping("/{raidId}/participants-count")
+    public ResponseEntity<RaidParticipantsCountResponse> getParticipantsCount(
+            @PathVariable final UUID raidId) {
+        final long count = this.raidQueryService.countParticipants(raidId);
+        return ResponseEntity.ok(new RaidParticipantsCountResponse(raidId, count));
+    }
 
     /**
      * 레이드 단건을 조회한다.

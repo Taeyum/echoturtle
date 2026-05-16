@@ -7,6 +7,7 @@ import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.common.web.ProblemDetailFactory;
 import kr.echoturtle.engagement.api.dto.RaidRequest;
 import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
+import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidService;
 import kr.echoturtle.engagement.config.SecurityConfig;
 import kr.echoturtle.engagement.domain.Raid;
@@ -69,6 +70,9 @@ class RaidControllerTest {
 
     @MockitoBean
     RaidService raidService;
+
+    @MockitoBean
+    RaidQueryService raidQueryService;
 
     private static UserAuthentication userAuth() {
         return new UserAuthentication(
