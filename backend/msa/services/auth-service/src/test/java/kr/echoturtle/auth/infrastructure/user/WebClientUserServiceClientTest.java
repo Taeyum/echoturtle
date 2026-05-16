@@ -27,7 +27,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
  *
  * <p>검증 대상 contract:</p>
  * <ul>
- *   <li>Request body: {@code guestId}, {@code provider}, {@code externalId}, {@code nickname}</li>
+ *   <li>Request body: {@code guestId}, {@code provider}, {@code externalId}, {@code email}, {@code nickname}</li>
  *   <li>Request header: {@code X-Turtle-Internal-Service: auth-service}</li>
  *   <li>Response body: {@code userId}, {@code role}, {@code accountState}</li>
  * </ul>
@@ -67,13 +67,14 @@ class WebClientUserServiceClientTest {
                     .andExpect(jsonPath("$.guestId").value(guestId.toString()))
                     .andExpect(jsonPath("$.provider").value("KAKAO"))
                     .andExpect(jsonPath("$.externalId").value("kakao-12345"))
+                    .andExpect(jsonPath("$.email").value("user@kakao.example"))
                     .andExpect(jsonPath("$.nickname").value("닉네임"))
                     .andRespond(withSuccess("""
                             {"userId": "%s", "role": "USER", "accountState": "REGISTERED"}
                             """.formatted(expectedUserId), MediaType.APPLICATION_JSON));
 
             // When
-            final UserContext result = client.promoteOrCreate(guestId, "KAKAO", "kakao-12345", "닉네임");
+            final UserContext result = client.promoteOrCreate(guestId, "KAKAO", "kakao-12345", "user@kakao.example", "닉네임");
 
             // Then
             server.verify();
@@ -93,7 +94,7 @@ class WebClientUserServiceClientTest {
                             """.formatted(expectedUserId), MediaType.APPLICATION_JSON));
 
             // When
-            final UserContext result = client.promoteOrCreate(null, "GOOGLE", "google-999", "테스트");
+            final UserContext result = client.promoteOrCreate(null, "GOOGLE", "google-999", "user@google.example", "테스트");
 
             // Then
             server.verify();
@@ -123,7 +124,7 @@ class WebClientUserServiceClientTest {
                             """.formatted(expectedUserId), MediaType.APPLICATION_JSON));
 
             // When
-            final UserContext result = client.promoteOrCreate(null, "GOOGLE", "google-001", "홍길동");
+            final UserContext result = client.promoteOrCreate(null, "GOOGLE", "google-001", "user@google.example", "홍길동");
 
             // Then
             server.verify();
@@ -153,7 +154,7 @@ class WebClientUserServiceClientTest {
 
             // When / Then
             assertThatThrownBy(() ->
-                    client.promoteOrCreate(null, "GOOGLE", "google-002", "테스터"))
+                    client.promoteOrCreate(null, "GOOGLE", "google-002", "user@google.example", "테스터"))
                     .isInstanceOf(UserServiceUnavailableException.class)
                     .hasMessageContaining("userId");
 
@@ -170,7 +171,7 @@ class WebClientUserServiceClientTest {
 
             // When / Then
             assertThatThrownBy(() ->
-                    client.promoteOrCreate(UUID.randomUUID(), "KAKAO", "kakao-500", "사용자"))
+                    client.promoteOrCreate(UUID.randomUUID(), "KAKAO", "kakao-500", "user@kakao.example", "사용자"))
                     .isInstanceOf(UserServiceUnavailableException.class);
 
             server.verify();

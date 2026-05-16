@@ -69,6 +69,7 @@ public class GuestUserController {
             request.guestId(),
             OAuthProvider.valueOf(request.provider()),
             request.externalId(),
+            request.email(),
             request.nickname()
         );
         return ResponseEntity.ok(PromoteResponse.from(user));
@@ -122,12 +123,14 @@ public class GuestUserController {
      * @param guestId    승격 대상 게스트 사용자 ID (null 허용 — guest cookie 없는 신규 OAuth login)
      * @param provider   OAuth 제공자 (GOOGLE | KAKAO | NAVER)
      * @param externalId 제공자 sub claim (auth-service의 externalId와 동일)
+     * @param email      이메일 주소 (null 허용 — 제공자가 email 미제공 시)
      * @param nickname   초기 닉네임 (null 허용)
      */
     public record PromoteRequest(
             UUID guestId,
             @NotBlank String provider,
             @NotBlank String externalId,
+            String email,
             String nickname
     ) {}
 
