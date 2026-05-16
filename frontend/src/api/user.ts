@@ -2,6 +2,7 @@ import { apiClient } from './client'
 import type {
   AdminUserRoleChangeResponse,
   AdminUserSearchResponse,
+  NicknameCheckResponse,
   UserProfileResponse,
   UserProfileUpdateResponse,
   UserRole,
@@ -13,6 +14,11 @@ export const userApi = {
 
   updateProfile: (patch: { nickname?: string; profileImageUrl?: string | null }) =>
     apiClient.patch<UserProfileUpdateResponse>('/users/me', patch),
+
+  checkNickname: (nickname: string) =>
+    apiClient.get<NicknameCheckResponse>('/users/nickname/check', {
+      params: { nickname },
+    }),
 
   searchUserByEmail: (email: string) =>
     apiClient.get<AdminUserSearchResponse>('/admin/users/search', {

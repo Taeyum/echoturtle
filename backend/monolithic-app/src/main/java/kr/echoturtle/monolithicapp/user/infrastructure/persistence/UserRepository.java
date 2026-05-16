@@ -91,6 +91,16 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             """)
     long countActiveByRoleAndState(@Param("role") UserRole role, @Param("accountState") AccountState accountState);
 
+    @Query("""
+            select count(u) > 0
+              from User u
+             where u.nickname = :nickname
+               and u.anonymizedAt is null
+               and u.id <> :excludedUserId
+            """)
+    boolean existsActiveByNicknameExcludingUserId(@Param("nickname") String nickname,
+                                                  @Param("excludedUserId") UUID excludedUserId);
+
     /**
      * 이메일의 존재 여부를 확인한다 (중복 가입 방지용).
      *

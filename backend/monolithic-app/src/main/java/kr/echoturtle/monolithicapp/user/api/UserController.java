@@ -3,6 +3,7 @@ package kr.echoturtle.monolithicapp.user.api;
 import jakarta.validation.Valid;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
 import kr.echoturtle.monolithicapp.user.application.UserService;
+import kr.echoturtle.monolithicapp.user.dto.NicknameAvailabilityResponse;
 import kr.echoturtle.monolithicapp.user.dto.ProfileUpdateRequest;
 import kr.echoturtle.monolithicapp.user.dto.ProfileUpdateResponse;
 import kr.echoturtle.monolithicapp.user.dto.UserResponse;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -42,6 +44,13 @@ public class UserController {
     public ResponseEntity<UserResponse> getMe(
             @AuthenticationPrincipal final UserPrincipal principal) {
         return ResponseEntity.ok(this.userService.getMe(principal.userId()));
+    }
+
+    @GetMapping({"/api/v1/users/nickname/check", "/users/nickname/check"})
+    public ResponseEntity<NicknameAvailabilityResponse> checkNickname(
+            @AuthenticationPrincipal final UserPrincipal principal,
+            @RequestParam final String nickname) {
+        return ResponseEntity.ok(this.userService.checkNickname(principal.userId(), nickname));
     }
 
     /**
