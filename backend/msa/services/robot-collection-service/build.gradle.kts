@@ -63,4 +63,5 @@ dependencies {
     testImplementation("org.testcontainers:junit-jupiter")
     testImplementation("com.tngtech.archunit:archunit-junit5:1.3.0")
     testImplementation(project(":libs:common-archunit-rules"))
+    testImplementation("org.awaitility:awaitility:4.2.2")
 }

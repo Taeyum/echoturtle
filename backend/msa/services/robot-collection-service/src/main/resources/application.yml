@@ -57,9 +57,14 @@ echoturtle:
 robot-collection:
   test-fixture:
     enabled: false
+  trash-detection:
+    consumer-enabled: false
 
 engagement-service:
   base-url: http://engagement-service:8080
+
+robot-device-service:
+  base-url: http://robot-device-service:8080
 
 resilience4j:
   circuitbreaker:
@@ -68,6 +73,12 @@ resilience4j:
         failureRateThreshold: 50
         slidingWindowSize: 10
         waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+      robot-device-current-raid:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
         permittedNumberOfCallsInHalfOpenState: 3
   retry:
     instances:
@@ -78,6 +89,17 @@ resilience4j:
           - org.springframework.web.client.HttpServerErrorException
           - java.net.ConnectException
           - java.net.SocketTimeoutException
+      robot-device-current-raid:
+        maxAttempts: 2
+        waitDuration: 100ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - java.net.ConnectException
+          - java.net.SocketTimeoutException
+  timelimiter:
+    instances:
+      robot-device-current-raid:
+        timeoutDuration: 800ms
 
 ---
 spring:
@@ -147,9 +169,14 @@ echoturtle:
 robot-collection:
   test-fixture:
     enabled: true
+  trash-detection:
+    consumer-enabled: true
 
 engagement-service:
   base-url: http://localhost:8087
+
+robot-device-service:
+  base-url: http://localhost:8091
 
 ---
 spring:
@@ -212,3 +239,10 @@ echoturtle:
     infra:
       scheduling:
         enabled: true
+
+robot-collection:
+  trash-detection:
+    consumer-enabled: true
+
+robot-device-service:
+  base-url: http://robot-device-service:8080
