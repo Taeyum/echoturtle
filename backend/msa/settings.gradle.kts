@@ -31,5 +31,6 @@ include(
     ":services:robot-collection-service",
     ":services:chat-media-service",
     ":services:home-service",
+    ":services:notification-service",
     ":tests:e2e",
 )
