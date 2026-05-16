@@ -100,4 +100,6 @@ echoturtle:
       fixed-delay: 5000
   security:
     trusted-header-stripping:
-      enabled: true
+      # downstream service 는 Gateway 가 stripping 을 전담한다. 재차 strip 하면
+      # Gateway 재주입 신뢰 헤더까지 제거되므로 false 로 유지한다.
+      enabled: false
