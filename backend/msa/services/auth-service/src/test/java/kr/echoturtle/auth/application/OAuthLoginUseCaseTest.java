@@ -139,7 +139,7 @@ class OAuthLoginUseCaseTest {
             useCase.login("google", "auth-code", "https://redirect", null);
 
             // Then
-            verify(userServiceClient).promoteOrCreate(isNull(), eq("google"), eq("external-123"), eq("테스트유저"));
+            verify(userServiceClient).promoteOrCreate(isNull(), eq("google"), eq("external-123"), eq("test@example.com"), eq("테스트유저"));
         }
     }
 
@@ -197,7 +197,7 @@ class OAuthLoginUseCaseTest {
             useCase.login("google", "auth-code", "https://redirect", guestId);
 
             // Then
-            verify(userServiceClient).promoteOrCreate(eq(guestId), any(), any(), any());
+            verify(userServiceClient).promoteOrCreate(eq(guestId), any(), any(), any(), any());
         }
     }
 
@@ -219,7 +219,7 @@ class OAuthLoginUseCaseTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(AuthErrorCode.UNSUPPORTED_PROVIDER));
-            verify(userServiceClient, never()).promoteOrCreate(any(), any(), any(), any());
+            verify(userServiceClient, never()).promoteOrCreate(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -227,7 +227,7 @@ class OAuthLoginUseCaseTest {
         void login_userService503_throwsUnavailableException() {
             // Given
             givenOAuthExchangeSuccess();
-            when(userServiceClient.promoteOrCreate(any(), any(), any(), any()))
+            when(userServiceClient.promoteOrCreate(any(), any(), any(), any(), any()))
                     .thenThrow(new UserServiceUnavailableException("503 Service Unavailable"));
 
             // When / Then
@@ -240,7 +240,7 @@ class OAuthLoginUseCaseTest {
         void login_userServiceFails_noJwtIssued() {
             // Given
             givenOAuthExchangeSuccess();
-            when(userServiceClient.promoteOrCreate(any(), any(), any(), any()))
+            when(userServiceClient.promoteOrCreate(any(), any(), any(), any(), any()))
                     .thenThrow(new UserServiceUnavailableException("503"));
 
             // When / Then
@@ -277,7 +277,7 @@ class OAuthLoginUseCaseTest {
     }
 
     private void givenUserServiceReturns(final UserContext ctx) {
-        when(userServiceClient.promoteOrCreate(any(), any(), any(), any())).thenReturn(ctx);
+        when(userServiceClient.promoteOrCreate(any(), any(), any(), any(), any())).thenReturn(ctx);
     }
 
     private void givenJwtIssuerReturns() {

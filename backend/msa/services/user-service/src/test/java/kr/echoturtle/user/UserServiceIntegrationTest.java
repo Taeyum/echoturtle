@@ -47,7 +47,8 @@ import static org.mockito.Mockito.mock;
         "echoturtle.event.kafka.consumer.enabled=false",
         "spring.kafka.bootstrap-servers=localhost:29092",
         "spring.autoconfigure.exclude=" +
-            "org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration"
+            "org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration",
+        "spring.main.allow-bean-definition-overriding=true"
     }
 )
 @Testcontainers
@@ -122,7 +123,8 @@ class UserServiceIntegrationTest {
 
         // when — 승격
         User promoted = this.userCommandService.promoteOrCreate(
-            guestId, OAuthProvider.GOOGLE, "google_sub_" + UUID.randomUUID(), "통합테스트닉네임"
+            guestId, OAuthProvider.GOOGLE, "google_sub_" + UUID.randomUUID(),
+            "integration@example.com", "통합테스트닉네임"
         );
 
         // then — 조회
@@ -137,7 +139,8 @@ class UserServiceIntegrationTest {
         // given
         User guest = this.userCommandService.createGuest();
         this.userCommandService.promoteOrCreate(
-            guest.getId(), OAuthProvider.KAKAO, "kakao_sub_" + UUID.randomUUID(), null
+            guest.getId(), OAuthProvider.KAKAO, "kakao_sub_" + UUID.randomUUID(),
+            "kakao@example.com", null
         );
 
         // when

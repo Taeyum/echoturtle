@@ -35,9 +35,10 @@ public class WebClientUserServiceClient implements UserServiceClient {
             final UUID guestId,
             final String provider,
             final String externalId,
+            final String email,
             final String nickname
     ) {
-        final PromoteRequest requestBody = new PromoteRequest(guestId, provider, externalId, nickname);
+        final PromoteRequest requestBody = new PromoteRequest(guestId, provider, externalId, email, nickname);
         try {
             final PromoteResponse response = this.userServiceRestClient.post()
                     .uri("/internal/users/promote")

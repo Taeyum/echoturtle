@@ -2,9 +2,13 @@ package kr.echoturtle.user.api;
 
 import java.util.Optional;
 import java.util.UUID;
+import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.common.web.CommonWebAutoConfiguration;
+import kr.echoturtle.common.web.GlobalExceptionHandler;
 import kr.echoturtle.user.application.GuestContextResolverService;
 import kr.echoturtle.user.application.GuestContextResolverService.GuestContext;
 import kr.echoturtle.user.application.UserCommandService;
+import kr.echoturtle.user.application.UserErrorCode;
 import kr.echoturtle.user.config.SecurityConfig;
 import kr.echoturtle.user.domain.OAuthProvider;
 import kr.echoturtle.user.domain.User;
@@ -37,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @since 2026-05-10
  */
 @WebMvcTest(GuestUserController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, CommonWebAutoConfiguration.class, GlobalExceptionHandler.class})
 @MockBean(JpaMetamodelMappingContext.class)
 @DisplayName("GuestUserController 슬라이스 테스트")
 class GuestUserControllerSliceTest {
@@ -100,13 +104,14 @@ class GuestUserControllerSliceTest {
         @DisplayName("Happy: Auth contract shape (guestId/externalId) → 200 + {userId, role, accountState}")
         void happy_Auth_contract_shape_200() throws Exception {
             UUID guestId = UUID.randomUUID();
-            User promoted = User.createGuest(guestId);
-            promoted.promote("테스트유저");
+            User promoted = User.newGuest(guestId, guestId);
+            promoted.promote("test@example.com", "테스트유저");
 
             when(userCommandService.promoteOrCreate(
                     eq(guestId),
                     eq(OAuthProvider.KAKAO),
                     eq("kakao-12345"),
+                    eq("test@example.com"),
                     eq("테스트유저")))
                 .thenReturn(promoted);
 
@@ -115,6 +120,7 @@ class GuestUserControllerSliceTest {
                   "guestId": "%s",
                   "provider": "KAKAO",
                   "externalId": "kakao-12345",
+                  "email": "test@example.com",
                   "nickname": "테스트유저"
                 }
                 """.formatted(guestId);
@@ -133,13 +139,14 @@ class GuestUserControllerSliceTest {
         @DisplayName("Happy: guestId 없는 payload(신규 OAuth login) → 200 OK 처리")
         void happy_nullGuestId_200() throws Exception {
             UUID newUserId = UUID.randomUUID();
-            User newUser = User.createGuest(newUserId);
-            newUser.promote("신규유저");
+            User newUser = User.newGuest(newUserId, newUserId);
+            newUser.promote("new@example.com", "신규유저");
 
             when(userCommandService.promoteOrCreate(
                     isNull(),
                     eq(OAuthProvider.GOOGLE),
                     eq("google-new-sub"),
+                    eq("new@example.com"),
                     eq("신규유저")))
                 .thenReturn(newUser);
 
@@ -147,6 +154,7 @@ class GuestUserControllerSliceTest {
                 {
                   "provider": "GOOGLE",
                   "externalId": "google-new-sub",
+                  "email": "new@example.com",
                   "nickname": "신규유저"
                 }
                 """;
@@ -164,13 +172,14 @@ class GuestUserControllerSliceTest {
         @DisplayName("Happy: 동일 (provider, externalId) 재호출 시 기존 userId를 반환한다 (idempotent)")
         void happy_existingLink_returnsExistingUserId() throws Exception {
             UUID existingUserId = UUID.randomUUID();
-            User existingUser = User.createGuest(existingUserId);
-            existingUser.promote("기존유저");
+            User existingUser = User.newGuest(existingUserId, existingUserId);
+            existingUser.promote("existing@example.com", "기존유저");
 
             when(userCommandService.promoteOrCreate(
                     any(),
                     eq(OAuthProvider.GOOGLE),
                     eq("google-existing-sub"),
+                    any(),
                     any()))
                 .thenReturn(existingUser);
 
@@ -207,6 +216,33 @@ class GuestUserControllerSliceTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(legacyRequestBody))
                 .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("Negative: email 없는 신규 OAuth 진입 → 400 (EMAIL_REQUIRED, USER_006)")
+        void negative_missingEmail_newRegistered_400() throws Exception {
+            when(userCommandService.promoteOrCreate(
+                    isNull(),
+                    eq(OAuthProvider.GOOGLE),
+                    eq("google-no-email"),
+                    isNull(),
+                    eq("닉네임")))
+                .thenThrow(new BusinessException(UserErrorCode.EMAIL_REQUIRED));
+
+            String requestBody = """
+                {
+                  "provider": "GOOGLE",
+                  "externalId": "google-no-email",
+                  "nickname": "닉네임"
+                }
+                """;
+
+            mockMvc.perform(post("/internal/users/promote")
+                    .header("X-Turtle-Internal-Service", "auth-service")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(requestBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("USER_006"));
         }
 
         @Test

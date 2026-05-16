@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import kr.echoturtle.common.domain.BaseEntity;
@@ -17,15 +18,17 @@ import lombok.NoArgsConstructor;
 /**
  * User 도메인 Aggregate Root.
  *
- * <p>사용자의 계정 상태(GUEST → REGISTERED) 전이와 닉네임 설정을 관리한다.
- * UUIDv7 PK는 애플리케이션 레이어에서 발급한다 ({@link kr.echoturtle.common.domain.UuidV7Generator}).
+ * <p>사용자의 계정 상태(GUEST → REGISTERED) 전이, PII 관리(익명화),
+ * 마지막 활동 시각 갱신을 관리한다.
+ * UUIDv7 PK는 애플리케이션 레이어에서 발급한다
+ * ({@link kr.echoturtle.common.domain.UuidV7Generator}).
  * 동시 닉네임 수정 충돌을 {@code @Version} Optimistic Lock으로 방어한다.</p>
  *
- * <p>불변식:
+ * <p>상태 전이 불변식 (DB {@code users_state_role_consistency} CHECK 준수):
  * <ul>
- *   <li>닉네임은 REGISTERED 상태에서만 변경 가능하다.</li>
- *   <li>GUEST → REGISTERED 전이는 {@link #promote(String)} 1회만 수행한다.</li>
- *   <li>cross-domain FK는 허용하지 않는다. 다른 서비스 Aggregate는 UUID 참조로만 연결한다.</li>
+ *   <li>GUEST: role=NULL, guestId≠NULL, email=NULL, promotedAt=NULL, anonymizedAt=NULL</li>
+ *   <li>REGISTERED(활성): role≠NULL, email≠NULL, promotedAt≠NULL, anonymizedAt=NULL</li>
+ *   <li>REGISTERED(익명화): anonymizedAt≠NULL, email=NULL, nickname=NULL, profileImageUrl=NULL</li>
  * </ul>
  * </p>
  *
@@ -47,14 +50,45 @@ public class User extends BaseEntity {
     @Column(name = "account_state", nullable = false, length = 16)
     private AccountState accountState;
 
-    /** 사용자 권한 (USER | ADMIN). */
+    /**
+     * 사용자 권한 — GUEST 상태에서는 NULL, REGISTERED 이후 USER 이상.
+     * CHECK 제약으로 GUEST row의 null 허용을 강제한다.
+     */
     @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false, length = 32)
+    @Column(name = "role", length = 32)
     private UserRole role;
 
-    /** 닉네임 — REGISTERED 이후 설정 가능. null 허용. */
+    /** GUEST 세션 식별자 — GUEST 상태에서 NOT NULL, REGISTERED 전환 후 NULL 가능. */
+    @Column(name = "guest_id", columnDefinition = "uuid")
+    private UUID guestId;
+
+    /** REGISTERED 사용자 이메일. anonymize() 시 NULL. */
+    @Column(name = "email", length = 255)
+    private String email;
+
+    /** 닉네임 — REGISTERED 이후 설정 가능. anonymize() 시 NULL. */
     @Column(name = "nickname", length = 64)
     private String nickname;
+
+    /** 프로필 이미지 URL 또는 data URL. anonymize() 시 NULL. */
+    @Column(name = "profile_image_url", columnDefinition = "text")
+    private String profileImageUrl;
+
+    /** GUEST → REGISTERED 전환 시각. REGISTERED 상태에서 NOT NULL. */
+    @Column(name = "promoted_at")
+    private Instant promotedAt;
+
+    /** 소프트 삭제(익명화) 시각. NULL이면 활성 사용자. */
+    @Column(name = "anonymized_at")
+    private Instant anonymizedAt;
+
+    /** 마지막 활동 시각 — touch() 로 갱신. */
+    @Column(name = "last_active_at", nullable = false)
+    private Instant lastActiveAt;
+
+    /** 게스트 쿠키 흡수 감사 시각. */
+    @Column(name = "claimed_at")
+    private Instant claimedAt;
 
     /** Optimistic Lock — 동시 닉네임 수정 충돌 방어. */
     @Version
@@ -62,38 +96,73 @@ public class User extends BaseEntity {
     private Long version;
 
     /**
-     * GUEST 상태의 신규 사용자를 생성한다.
+     * 신규 GUEST 사용자를 생성한다.
      *
-     * <p>UUIDv7 발급은 호출자(Application Service)가 수행한다.
-     * accountState=GUEST, role=USER 로 초기화된다.</p>
+     * <p>DB CHECK 제약 GUEST 분기:
+     * role=NULL, guestId≠NULL, email=NULL, promotedAt=NULL, anonymizedAt=NULL.</p>
      *
-     * @param id UUIDv7 식별자
-     * @return 새 {@link User} 인스턴스
+     * @param id      UUIDv7 식별자 (애플리케이션 발급)
+     * @param guestId 게스트 세션 식별자 (UUIDv7)
+     * @return 새 GUEST 상태 {@link User} 인스턴스
      */
-    public static User createGuest(UUID id) {
-        Objects.requireNonNull(id, "id must not be null");
-        User user = new User();
-        user.id = id;
-        user.accountState = AccountState.GUEST;
-        user.role = UserRole.USER;
-        return user;
+    public static User newGuest(final UUID id, final UUID guestId) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(guestId, "guestId");
+        final User u = new User();
+        u.id = id;
+        u.accountState = AccountState.GUEST;
+        u.role = null;
+        u.guestId = guestId;
+        u.lastActiveAt = Instant.now();
+        return u;
+    }
+
+    /**
+     * 게스트 경유 없이 신규 REGISTERED 사용자를 생성한다.
+     *
+     * <p>DB CHECK 제약 REGISTERED(활성) 분기:
+     * role≠NULL, email≠NULL, promotedAt≠NULL, anonymizedAt=NULL.</p>
+     *
+     * @param id       UUIDv7 식별자 (애플리케이션 발급)
+     * @param email    이메일 주소 (null 금지)
+     * @param nickname 닉네임 (null 허용 — 나중에 별도 설정 가능)
+     * @return 새 REGISTERED 상태 {@link User} 인스턴스
+     */
+    public static User newRegistered(final UUID id, final String email, final String nickname) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(email, "email");
+        final Instant now = Instant.now();
+        final User u = new User();
+        u.id = id;
+        u.accountState = AccountState.REGISTERED;
+        u.role = UserRole.USER;
+        u.email = email;
+        u.nickname = nickname;
+        u.promotedAt = now;
+        u.lastActiveAt = now;
+        return u;
     }
 
     /**
      * GUEST 사용자를 REGISTERED 상태로 승격한다.
      *
-     * <p>이미 REGISTERED 상태이면 멱등하게 동작하며 예외를 던지지 않는다.</p>
+     * <p>이미 REGISTERED 상태이면 멱등하게 동작하며 예외를 던지지 않는다.
+     * DB CHECK 제약 REGISTERED(활성) 분기 충족을 위해 role, email, promotedAt을 설정한다.</p>
      *
+     * @param email    이메일 주소 (null 허용 — 호출자가 email을 모르는 경우)
      * @param nickname 닉네임 (null 허용 — 나중에 별도 설정 가능)
      */
-    public void promote(String nickname) {
+    public void promote(final String email, final String nickname) {
         if (this.accountState == AccountState.REGISTERED) {
             return;
         }
+        final Instant now = Instant.now();
         this.accountState = AccountState.REGISTERED;
-        if (nickname != null && !nickname.isBlank()) {
-            this.nickname = nickname.trim();
-        }
+        this.role = UserRole.USER;
+        this.email = email;
+        this.nickname = (nickname != null && !nickname.isBlank()) ? nickname.trim() : null;
+        this.promotedAt = now;
+        this.lastActiveAt = now;
     }
 
     /**
@@ -103,10 +172,10 @@ public class User extends BaseEntity {
      * 빈 문자열이나 공백만 있는 값은 거부한다.</p>
      *
      * @param nickname 변경할 닉네임
-     * @throws IllegalStateException   GUEST 상태에서 변경 시도 시
+     * @throws IllegalStateException    GUEST 상태에서 변경 시도 시
      * @throws IllegalArgumentException 닉네임이 null 이거나 공백인 경우
      */
-    public void changeNickname(String nickname) {
+    public void changeNickname(final String nickname) {
         if (this.accountState != AccountState.REGISTERED) {
             throw new IllegalStateException("GUEST 상태에서는 닉네임을 변경할 수 없습니다.");
         }
@@ -114,6 +183,48 @@ public class User extends BaseEntity {
             throw new IllegalArgumentException("닉네임은 비어있을 수 없습니다.");
         }
         this.nickname = nickname.trim();
+    }
+
+    /**
+     * 사용자 PII를 익명화한다 (소프트 삭제).
+     *
+     * <p>DB CHECK 제약 익명화 분기:
+     * anonymizedAt≠NULL, email=NULL, nickname=NULL, profileImageUrl=NULL.</p>
+     */
+    public void anonymize() {
+        this.email = null;
+        this.nickname = null;
+        this.profileImageUrl = null;
+        this.guestId = null;
+        this.anonymizedAt = Instant.now();
+    }
+
+    /**
+     * 마지막 활동 시각을 현재 시각으로 갱신한다.
+     */
+    public void touch() {
+        this.lastActiveAt = Instant.now();
+    }
+
+    /**
+     * 게스트 쿠키 흡수 감사 시각을 기록한다.
+     *
+     * @param at 흡수 처리 시각 (null 금지)
+     */
+    public void markClaimed(final Instant at) {
+        this.claimedAt = Objects.requireNonNull(at, "at");
+    }
+
+    /**
+     * 프로필 이미지 URL을 변경한다.
+     *
+     * @param url 새 프로필 이미지 URL 또는 data URL (null이면 기존 값 유지)
+     */
+    public void updateProfileImageUrl(final String url) {
+        if (url == null) {
+            return;
+        }
+        this.profileImageUrl = url;
     }
 
     /**
@@ -127,8 +238,13 @@ public class User extends BaseEntity {
 
     /**
      * 관리자 권한을 부여한다.
+     *
+     * @throws IllegalStateException REGISTERED 상태가 아닌 경우
      */
     public void grantAdminRole() {
+        if (this.accountState != AccountState.REGISTERED) {
+            throw new IllegalStateException("GUEST 상태에서는 관리자 권한을 부여할 수 없습니다.");
+        }
         this.role = UserRole.ADMIN;
     }
 }

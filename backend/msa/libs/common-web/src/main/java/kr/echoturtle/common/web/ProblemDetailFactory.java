@@ -92,6 +92,9 @@ public class ProblemDetailFactory {
     /**
      * 민감 경로 prefix를 가진 instance URI를 redact 처리한다.
      *
+     * <p>RFC 3986 path 에서 {@code [} {@code ]} 는 illegal 이므로 {@link URI#create(String)} 가
+     * 던지는 URISyntaxException 을 회피하기 위해 토큰을 path-segment-safe 한 문자열로 표기한다.</p>
+     *
      * @param uri 원본 요청 URI
      * @return redact 처리된 URI 문자열
      */
@@ -100,13 +103,13 @@ public class ProblemDetailFactory {
             return "";
         }
         if (uri.startsWith("/internal/")) {
-            return "/internal/[redacted]";
+            return "/internal/redacted";
         }
         if (uri.startsWith("/admin/")) {
-            return "/admin/[redacted]";
+            return "/admin/redacted";
         }
         if (uri.startsWith("/actuator/")) {
-            return "/actuator/[redacted]";
+            return "/actuator/redacted";
         }
         return uri;
     }

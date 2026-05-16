@@ -76,10 +76,13 @@ public class OAuthLoginUseCase {
         final OAuthUserInfo info = client.exchange(code, redirectUri);
 
         // 2. user-service promote/create 동기 호출 — 실제 userId/role/accountState 획득
+        //    info.email() 은 provider 가 동의 응답에 포함했을 때만 non-null. user-service 는
+        //    REGISTERED 분기 DB CHECK 제약(email IS NOT NULL) 충족을 위해 email 누락 시 거절한다.
         final UserContext userContext = this.userServiceClient.promoteOrCreate(
                 currentGuestUserId,
                 info.provider(),
                 info.externalId(),
+                info.email(),
                 info.nickname()
         );
         final boolean wasGuest = currentGuestUserId != null;
