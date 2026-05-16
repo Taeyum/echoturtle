@@ -63,4 +63,25 @@ public class UserQueryService {
         Objects.requireNonNull(userId, "userId must not be null");
         return this.oAuthLinkRepository.findAllByUserId(userId);
     }
+
+    /**
+     * auth-service 내부 호출용 사용자 스냅샷을 조회한다.
+     *
+     * <p>JWT 갱신 시 role/accountState의 신뢰 출처(SoT)를 user-service DB에서 제공한다.
+     * 익명화된 계정({@code anonymizedAt != null})은 정책상 사용 불가로 간주하여
+     * {@link UserErrorCode#USER_NOT_FOUND}를 던진다.</p>
+     *
+     * @param userId 사용자 ID
+     * @return 스냅샷 DTO
+     * @throws BusinessException 사용자를 찾을 수 없거나 익명화된 경우 ({@link UserErrorCode#USER_NOT_FOUND})
+     */
+    public UserSnapshot getSnapshot(UUID userId) {
+        Objects.requireNonNull(userId, "userId must not be null");
+        User user = this.userRepository.findById(userId)
+            .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+        if (user.getAnonymizedAt() != null) {
+            throw new BusinessException(UserErrorCode.USER_NOT_FOUND);
+        }
+        return UserSnapshot.from(user);
+    }
 }

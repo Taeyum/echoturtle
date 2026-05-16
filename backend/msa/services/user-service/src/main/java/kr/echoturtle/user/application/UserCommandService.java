@@ -65,9 +65,9 @@ public class UserCommandService {
      *
      * <p>auth-service가 소셜 로그인 완료 후 호출한다. 처리 우선순위는 다음과 같다.
      * <ol>
-     *   <li>(provider, externalId) 기존 연결이 있으면 해당 사용자를 그대로 반환한다 (idempotent).</li>
-     *   <li>guestId가 non-null이고 사용자가 존재하면 GUEST → REGISTERED로 승격한다.</li>
-     *   <li>guestId가 null이거나 해당 게스트를 찾을 수 없으면 신규 REGISTERED 사용자를 생성한다.</li>
+     *   <li>(provider, externalId) 기존 연결이 있으면 해당 사용자를 그대로 반환한다 (idempotent). wasNewlyCreated=false.</li>
+     *   <li>guestId가 non-null이고 사용자가 존재하면 GUEST → REGISTERED로 승격한다. wasNewlyCreated=false.</li>
+     *   <li>guestId가 null이거나 해당 게스트를 찾을 수 없으면 신규 REGISTERED 사용자를 생성한다. wasNewlyCreated=true.</li>
      * </ol>
      * </p>
      *
@@ -76,12 +76,12 @@ public class UserCommandService {
      * @param externalId 제공자 sub claim (auth-service의 externalId)
      * @param email      이메일 주소 (신규 REGISTERED 진입 시 필수, 기존 OAuth 연결 재사용 시 null 허용)
      * @param nickname   초기 닉네임 (null 허용)
-     * @return 기존 또는 신규 {@link User}
+     * @return 기존 또는 신규 {@link User}와 신규 생성 여부를 담은 {@link PromoteResult}
      * @throws BusinessException 기존 연결이 있으나 연결된 사용자를 찾을 수 없는 경우 ({@link UserErrorCode#USER_NOT_FOUND})
      *                            또는 신규 REGISTERED 진입 시 email 이 null/blank 인 경우 ({@link UserErrorCode#EMAIL_REQUIRED})
      */
     @Transactional
-    public User promoteOrCreate(final UUID guestId, final OAuthProvider provider,
+    public PromoteResult promoteOrCreate(final UUID guestId, final OAuthProvider provider,
                                  final String externalId, final String email, final String nickname) {
         Objects.requireNonNull(provider, "provider must not be null");
         Objects.requireNonNull(externalId, "externalId must not be null");
@@ -94,7 +94,7 @@ public class UserCommandService {
             User existingUser = this.userRepository.findById(existingUserId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
             log.info("기존 OAuth 연결 재사용: userId={}, provider={}", existingUserId, provider);
-            return existingUser;
+            return new PromoteResult(existingUser, false);
         }
 
         // Step 2: 신규 REGISTERED 진입 — promote 와 createNew 모두 REGISTERED CHECK 제약(email IS NOT NULL) 충족 필요
@@ -103,21 +103,25 @@ public class UserCommandService {
         }
 
         // Step 3: guest 승격 또는 신규 생성
-        User user;
+        final User user;
+        final boolean wasNewlyCreated;
         if (guestId != null) {
             Optional<User> guestUserOpt = this.userRepository.findById(guestId);
             if (guestUserOpt.isPresent()) {
                 user = guestUserOpt.get();
                 user.promote(email, nickname);
+                wasNewlyCreated = false;
                 log.info("게스트 사용자 승격: userId={}, provider={}", guestId, provider);
             } else {
                 // guestId 있으나 사용자 없음 — 신규 생성으로 대체
                 user = createNewRegisteredUser(this.uuidV7Generator.next(), email, nickname);
+                wasNewlyCreated = true;
                 log.info("신규 사용자 생성 (orphan guestId): userId={}, provider={}", user.getId(), provider);
             }
         } else {
             // guestId == null — 신규 가입
             user = createNewRegisteredUser(this.uuidV7Generator.next(), email, nickname);
+            wasNewlyCreated = true;
             log.info("신규 사용자 생성 (no guest): userId={}, provider={}", user.getId(), provider);
         }
 
@@ -127,7 +131,7 @@ public class UserCommandService {
         this.oAuthLinkRepository.save(link);
 
         publishUserEvent(user, "user.updated.v1");
-        return user;
+        return new PromoteResult(user, wasNewlyCreated);
     }
 
     /**
