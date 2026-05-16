@@ -357,7 +357,7 @@ public class RaidService {
         } catch (final IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
-        this.eventPublisher.publish(new RaidActivatedEvent(raid.getId(), now));
+        this.eventPublisher.publish(new RaidActivatedEvent(raid.getId(), raid.getRaidType(), now));
         log.info("레이드 활성화 — raidId={}, requesterId={}", raidId, requesterId);
         return raid;
     }
@@ -390,7 +390,7 @@ public class RaidService {
                 .stream()
                 .map(EngagementParticipation::getUserId)
                 .toList();
-        this.eventPublisher.publish(new RaidCancelledEvent(raid.getId(), now, participantUserIds));
+        this.eventPublisher.publish(new RaidCancelledEvent(raid.getId(), raid.getRaidType(), now, participantUserIds));
         log.info("레이드 취소 — raidId={}, requesterId={}, participantCount={}",
                 raidId, requesterId, participantUserIds.size());
     }
