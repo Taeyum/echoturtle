@@ -101,3 +101,25 @@ GET {{monolith}}/api/v1/collections/{{collection_id}}
 Cookie: AUTH_SESSION={{auth_user}}
 
 ###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5. cumulative/official-count — home-service cross-service 호출 검증
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 5-1. 누적 공식 수거 건수 조회 (permitAll — 인증 없이 호출 가능)
+# expected: 200 OK { "officialCollectedCount": N }
+GET {{direct}}/api/v1/collections/cumulative/official-count
+
+###
+
+### 5-2. Gateway 경유 누적 공식 수거 건수 조회
+# expected: 200 OK { "officialCollectedCount": N }
+GET {{gateway}}/api/v1/collections/cumulative/official-count
+
+###
+
+### 5-3. monolith 누적 공식 수거 건수 비교 (golden response diff)
+# expected: 200 OK (동일 응답 포맷)
+GET {{monolith}}/api/v1/collections/cumulative/official-count
+
+###
