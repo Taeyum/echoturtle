@@ -80,6 +80,10 @@ public final class TurtleTopics {
 
     /**
      * 쓰레기 감지 이벤트 토픽 (로봇 → 백엔드).
+     *
+     * <p>producer: mqtt-bridge-service (MQTT {@code robot/+/trash} 구독 → Kafka bridge).
+     * consumer: robot-collection-service (감지 이력 누적 및 누적 통계 산출).
+     * CloudEvents type: {@link TurtleEventTypes#TRASH_DETECTED_V1}.</p>
      */
     public static final String TRASH_DETECTED_V1 = "turtle.trash.detected.v1";
 
