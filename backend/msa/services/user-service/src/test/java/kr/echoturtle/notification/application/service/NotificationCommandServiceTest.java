@@ -2,9 +2,12 @@ package kr.echoturtle.notification.application.service;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 import kr.echoturtle.common.domain.UuidV7Generator;
+import kr.echoturtle.common.event.OutboxPublisher;
+import kr.echoturtle.notification.api.dto.NotificationPreferencePatchRequest;
 import kr.echoturtle.notification.domain.Notification;
 import kr.echoturtle.notification.domain.NotificationPreference;
 import kr.echoturtle.notification.domain.NotificationType;
@@ -24,10 +27,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -52,6 +57,12 @@ class NotificationCommandServiceTest {
     @Mock
     private UuidV7Generator uuidV7Generator;
 
+    @Mock
+    private OutboxPublisher outboxPublisher;
+
+    @Mock
+    private Clock clock;
+
     private SimpleMeterRegistry meterRegistry;
     private NotificationCommandService service;
 
@@ -66,7 +77,9 @@ class NotificationCommandServiceTest {
             this.notificationRepository,
             this.preferenceRepository,
             this.uuidV7Generator,
-            this.meterRegistry
+            this.meterRegistry,
+            this.outboxPublisher,
+            this.clock
         );
     }
 
@@ -266,6 +279,105 @@ class NotificationCommandServiceTest {
             assertThatThrownBy(() -> service.produce(ENVELOPE_ID, RECIPIENT_ID,
                 NotificationType.RAID_COMPLETED, "제목", "본문", null))
                 .isInstanceOf(DataIntegrityViolationException.class);
+        }
+    }
+
+    // =========================================================
+    // patchPreference — full snapshot Outbox 단일 발행 단위 테스트
+    // =========================================================
+
+    @Nested
+    @DisplayName("patchPreference — 단일 transaction + Outbox 단일 발행")
+    class PatchPreference {
+
+        @Test
+        @DisplayName("Happy: 단일 필드 patch (webPushEnabled) — 도메인 변경 + OutboxPublisher 1회 호출")
+        void patchPreference_webPushOnly_updatesAndPublishesOnce() {
+            // Given
+            NotificationPreference pref = NotificationPreference.createDefault(RECIPIENT_ID);
+            given(preferenceRepository.findByUserId(RECIPIENT_ID)).willReturn(Optional.of(pref));
+            given(uuidV7Generator.next()).willReturn(NOTIFICATION_ID);
+            given(clock.instant()).willReturn(java.time.Instant.now());
+            given(clock.getZone()).willReturn(java.time.ZoneOffset.UTC);
+
+            // When
+            service.patchPreference(RECIPIENT_ID,
+                new NotificationPreferencePatchRequest(null, null, null, false));
+
+            // Then — webPushEnabled 만 false, 나머지 기본값 유지
+            assertThat(pref.isWebPushEnabled()).isFalse();
+            assertThat(pref.isRaidEventsEnabled()).isTrue();
+            assertThat(pref.isChatEventsEnabled()).isTrue();
+            assertThat(pref.isSystemEnabled()).isTrue();
+
+            // Then — OutboxPublisher.publish 정확히 1회
+            verify(outboxPublisher, times(1)).publish(
+                anyString(), anyString(), anyString(), any(), anyString(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Happy: 다중 필드 patch (3 fields) — 1 transaction + Outbox 1회 (multi-tx 회피)")
+        void patchPreference_multipleFields_publishesOnce() {
+            // Given
+            NotificationPreference pref = NotificationPreference.createDefault(RECIPIENT_ID);
+            given(preferenceRepository.findByUserId(RECIPIENT_ID)).willReturn(Optional.of(pref));
+            given(uuidV7Generator.next()).willReturn(NOTIFICATION_ID);
+            given(clock.instant()).willReturn(java.time.Instant.now());
+            given(clock.getZone()).willReturn(java.time.ZoneOffset.UTC);
+
+            // When — raid + chat + webPush 동시 변경
+            service.patchPreference(RECIPIENT_ID,
+                new NotificationPreferencePatchRequest(false, false, null, true));
+
+            // Then — 3 필드 도메인 반영
+            assertThat(pref.isRaidEventsEnabled()).isFalse();
+            assertThat(pref.isChatEventsEnabled()).isFalse();
+            assertThat(pref.isSystemEnabled()).isTrue();
+            assertThat(pref.isWebPushEnabled()).isTrue();
+
+            // Then — OutboxPublisher.publish 가 3회 아닌 1회만 호출
+            verify(outboxPublisher, times(1)).publish(
+                anyString(), anyString(), anyString(), any(), anyString(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Edge: preference 없을 때 기본값 생성 후 patch + OutboxPublisher 1회 호출")
+        void patchPreference_noPref_createsDefaultAndPublishes() {
+            // Given
+            given(preferenceRepository.findByUserId(RECIPIENT_ID)).willReturn(Optional.empty());
+            given(preferenceRepository.save(any(NotificationPreference.class)))
+                .willAnswer(inv -> inv.getArgument(0));
+            given(uuidV7Generator.next()).willReturn(NOTIFICATION_ID);
+            given(clock.instant()).willReturn(java.time.Instant.now());
+            given(clock.getZone()).willReturn(java.time.ZoneOffset.UTC);
+
+            // When
+            service.patchPreference(RECIPIENT_ID,
+                new NotificationPreferencePatchRequest(null, null, null, false));
+
+            // Then — 기본값 preference 저장
+            verify(preferenceRepository).save(any(NotificationPreference.class));
+
+            // Then — OutboxPublisher.publish 정확히 1회
+            verify(outboxPublisher, times(1)).publish(
+                anyString(), anyString(), anyString(), any(), anyString(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Negative: null userId 전달 시 NullPointerException")
+        void patchPreference_nullUserId_throwsNullPointerException() {
+            // When / Then
+            assertThatThrownBy(() -> service.patchPreference(null,
+                new NotificationPreferencePatchRequest(null, null, null, false)))
+                .isInstanceOf(NullPointerException.class);
+        }
+
+        @Test
+        @DisplayName("Negative: null request 전달 시 NullPointerException")
+        void patchPreference_nullRequest_throwsNullPointerException() {
+            // When / Then
+            assertThatThrownBy(() -> service.patchPreference(RECIPIENT_ID, null))
+                .isInstanceOf(NullPointerException.class);
         }
     }
 }

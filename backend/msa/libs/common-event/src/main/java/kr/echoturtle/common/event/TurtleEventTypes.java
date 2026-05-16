@@ -98,4 +98,12 @@ public final class TurtleEventTypes {
      * <p>{@link TurtleTopics#PHOTO_STORAGE_DELETE_REQUESTED_V1} 토픽으로 발행된다.</p>
      */
     public static final String PHOTO_STORAGE_DELETE_REQUESTED_V1 = "turtle.photo.storage-delete-requested.v1";
+
+    /**
+     * 알림 수신 설정 변경 projection 이벤트.
+     *
+     * <p>{@link TurtleTopics#NOTIFICATION_PREFERENCE_UPDATED_V1} 토픽으로 발행된다.
+     * full snapshot 패턴 — consumer 가 part-update 처리 불필요.</p>
+     */
+    public static final String NOTIFICATION_PREFERENCE_UPDATED_V1 = "turtle.user.notification-preference.updated.v1";
 }

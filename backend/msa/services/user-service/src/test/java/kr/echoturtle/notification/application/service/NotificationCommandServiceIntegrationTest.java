@@ -3,12 +3,16 @@ package kr.echoturtle.notification.application.service;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import kr.echoturtle.common.domain.UuidV7Generator;
+import kr.echoturtle.common.event.OutboxPublisher;
+import kr.echoturtle.notification.api.dto.NotificationPreferencePatchRequest;
 import kr.echoturtle.notification.domain.Notification;
+import kr.echoturtle.notification.domain.NotificationPreference;
 import kr.echoturtle.notification.domain.NotificationType;
 import kr.echoturtle.notification.infrastructure.persistence.NotificationPreferenceRepository;
 import kr.echoturtle.notification.infrastructure.persistence.NotificationRepository;
@@ -21,27 +25,38 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
- * {@link NotificationCommandService} dedup 통합 테스트.
+ * {@link NotificationCommandService} dedup 및 preference update 통합 테스트.
  *
  * <p>실제 JPA + H2 + entity 의 {@code uniqueConstraints} 를 사용해
  * 동일 dedup key 의 재배달이 사전 {@code existsByEnvelopeIdAndRecipientIdAndNotificationType}
  * check 로 silent skip + {@code notification_dedup_skip_total} 메트릭이 증가하는지 검증한다.</p>
  *
- * <p>본 테스트는 두 회귀를 동시에 막는다.
+ * <p>Outbox 발행 검증: {@link OutboxPublisher} 를 mock 으로 등록하여 preference update 메서드
+ * 호출 시 {@code publish} 가 정확히 1회 호출되는지 확인한다.
+ * 실제 Kafka relay 는 {@link kr.echoturtle.common.event.PollingOutboxRelay} 의 책임이므로
+ * 여기서는 Outbox row INSERT 계약만 검증한다.</p>
+ *
+ * <p>본 테스트는 다음 회귀를 막는다.
  * <ul>
  *   <li>사전 existsBy check 가 빠지면 동일 dedup key 재배달 시 INSERT 가 시도되어
- *       JPA EntityManager 가 트랜잭션을 rollback-only 로 마킹한다. catch 후 메트릭 증가도
- *       시도하지만 commit 시점에 {@code UnexpectedRollbackException} 으로 application 흐름이 깨진다.</li>
+ *       JPA EntityManager 가 트랜잭션을 rollback-only 로 마킹한다.</li>
  *   <li>entity 의 {@code @Table(uniqueConstraints=...)} 가 빠지면 race window 의
  *       두 번째 INSERT 가 propagate 되지 않아 race 흡수가 동작하지 않는다.</li>
+ *   <li>preference update 메서드 호출 시 {@link OutboxPublisher#publish} 가 누락되면
+ *       notification-service 의 read-model 이 stale 상태로 남는다.</li>
  * </ul>
  * </p>
  *
@@ -71,13 +86,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NotificationCommandServiceIntegrationTest {
 
     /**
-     * 통합 테스트 전용 컨텍스트 — JPA Auditing, UuidV7Generator, MeterRegistry,
-     * NotificationCommandService 를 실제 Spring proxy 로 등록한다.
-     * {@code @DataJpaTest} slice 는 {@code @Service} 빈을 scan 하지 않으므로 명시적 등록이 필요하다.
+     * 통합 테스트 전용 컨텍스트.
      *
-     * <p>{@code @SpringBootConfiguration} 으로 {@code @DataJpaTest} 의 "upward search" 가
-     * 본 클래스를 발견해 boot context 를 구성하도록 한다 (UserServiceApplication 은 user 도메인
-     * scan 만 수행하므로 notification 패키지의 test 가 사용할 수 없다).</p>
+     * <p>JPA Auditing, UuidV7Generator, MeterRegistry, NotificationCommandService 를
+     * 실제 Spring proxy 로 등록한다.
+     * {@code @DataJpaTest} slice 는 {@code @Service} 빈을 scan 하지 않으므로 명시적 등록이 필요하다.</p>
+     *
+     * <p>{@link OutboxPublisher} 는 {@code @MockBean} 으로 등록하여 {@code MANDATORY} 전파 전략에도
+     * 트랜잭션 안에서 mock 이 호출되도록 한다.</p>
      */
     @SpringBootConfiguration
     @EnableAutoConfiguration
@@ -102,18 +118,30 @@ class NotificationCommandServiceIntegrationTest {
         }
 
         @Bean
+        Clock clock() {
+            return Clock.systemUTC();
+        }
+
+        @Bean
         NotificationCommandService notificationCommandService(
                 final NotificationRepository notificationRepository,
                 final NotificationPreferenceRepository preferenceRepository,
                 final UuidV7Generator uuidV7Generator,
-                final MeterRegistry meterRegistry) {
+                final MeterRegistry meterRegistry,
+                final OutboxPublisher outboxPublisher,
+                final Clock clock) {
             return new NotificationCommandService(
                     notificationRepository,
                     preferenceRepository,
                     uuidV7Generator,
-                    meterRegistry);
+                    meterRegistry,
+                    outboxPublisher,
+                    clock);
         }
     }
+
+    @MockBean
+    private OutboxPublisher outboxPublisher;
 
     @Autowired
     private NotificationCommandService service;
@@ -122,7 +150,14 @@ class NotificationCommandServiceIntegrationTest {
     private NotificationRepository notificationRepository;
 
     @Autowired
+    private NotificationPreferenceRepository preferenceRepository;
+
+    @Autowired
     private MeterRegistry meterRegistry;
+
+    // =========================================================
+    // Dedup 정상 동작
+    // =========================================================
 
     @Nested
     @DisplayName("Dedup 정상 동작")
@@ -217,6 +252,152 @@ class NotificationCommandServiceIntegrationTest {
                 .counter();
             assertThat(counter).isNotNull();
             assertThat(counter.count()).isEqualTo(2.0);
+        }
+    }
+
+    // =========================================================
+    // patchPreference + Outbox 단일 발행 계약 (P1 — single tx + single event)
+    // =========================================================
+
+    @Nested
+    @DisplayName("patchPreference — 단일 transaction + Outbox 단일 발행 계약")
+    class PatchPreferenceOutbox {
+
+        @Test
+        @DisplayName("Happy: 단일 필드 patch (webPushEnabled) → preference 저장 + OutboxPublisher 1회 호출")
+        void patchPreference_webPushOnly_savesAndPublishesOnce() {
+            // Given
+            final UUID userId = UUID.randomUUID();
+
+            // When
+            service.patchPreference(userId,
+                new NotificationPreferencePatchRequest(null, null, null, false));
+
+            // Then — DB 에 preference row 저장
+            Optional<NotificationPreference> found = preferenceRepository.findByUserId(userId);
+            assertThat(found).isPresent();
+            assertThat(found.get().isWebPushEnabled()).isFalse();
+
+            // Then — OutboxPublisher.publish 정확히 1회
+            verify(outboxPublisher, times(1)).publish(
+                anyString(), anyString(), anyString(), any(), anyString(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Happy: 다중 필드 patch (4 fields) → 1 transaction + Outbox 1회 (multi-tx 회피)")
+        void patchPreference_allFields_publishesOnce() {
+            // Given
+            final UUID userId = UUID.randomUUID();
+
+            // When — 모든 4 필드 동시 변경
+            service.patchPreference(userId,
+                new NotificationPreferencePatchRequest(false, false, false, false));
+
+            // Then — DB snapshot 정합
+            NotificationPreference saved = preferenceRepository.findByUserId(userId).orElseThrow();
+            assertThat(saved.isRaidEventsEnabled()).isFalse();
+            assertThat(saved.isChatEventsEnabled()).isFalse();
+            assertThat(saved.isSystemEnabled()).isFalse();
+            assertThat(saved.isWebPushEnabled()).isFalse();
+
+            // Then — OutboxPublisher.publish 가 4회 아닌 1회만 호출
+            verify(outboxPublisher, times(1)).publish(
+                anyString(), anyString(), anyString(), any(), anyString(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Happy: 부분 patch (raid 만 false) → 1 필드만 변경 + 나머지 기본값 유지")
+        void patchPreference_partialField_onlyNonNullsApplied() {
+            // Given
+            final UUID userId = UUID.randomUUID();
+
+            // When — raid 만 false
+            service.patchPreference(userId,
+                new NotificationPreferencePatchRequest(false, null, null, null));
+
+            // Then — raid 만 false, 나머지 true 유지
+            NotificationPreference saved = preferenceRepository.findByUserId(userId).orElseThrow();
+            assertThat(saved.isRaidEventsEnabled()).isFalse();
+            assertThat(saved.isChatEventsEnabled()).isTrue();
+            assertThat(saved.isSystemEnabled()).isTrue();
+            assertThat(saved.isWebPushEnabled()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Edge: 기존 preference 없는 userId 에 patchPreference 호출 시 기본값 생성 후 webPushEnabled=false 저장")
+        void patchPreference_noExistingPreference_createsDefaultThenApplies() {
+            // Given
+            final UUID userId = UUID.randomUUID();
+            assertThat(preferenceRepository.findByUserId(userId)).isEmpty();
+
+            // When
+            service.patchPreference(userId,
+                new NotificationPreferencePatchRequest(null, null, null, false));
+
+            // Then
+            NotificationPreference pref = preferenceRepository.findByUserId(userId).orElseThrow();
+            assertThat(pref.isWebPushEnabled()).isFalse();
+            assertThat(pref.isRaidEventsEnabled()).isTrue();
+            assertThat(pref.isChatEventsEnabled()).isTrue();
+            assertThat(pref.isSystemEnabled()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Edge: 모든 필드 null 인 patch — 도메인 변경 없이 현 snapshot Outbox 1회 발행")
+        void patchPreference_allNull_publishesCurrentSnapshotOnce() {
+            // Given
+            final UUID userId = UUID.randomUUID();
+
+            // When — 모든 필드 null
+            service.patchPreference(userId,
+                new NotificationPreferencePatchRequest(null, null, null, null));
+
+            // Then — preference 기본값으로 lazy 생성 (변경 없음)
+            NotificationPreference pref = preferenceRepository.findByUserId(userId).orElseThrow();
+            assertThat(pref.isRaidEventsEnabled()).isTrue();
+            assertThat(pref.isChatEventsEnabled()).isTrue();
+            assertThat(pref.isSystemEnabled()).isTrue();
+            assertThat(pref.isWebPushEnabled()).isTrue();
+
+            // Then — Outbox publish 1회 (현 snapshot 발행)
+            verify(outboxPublisher, times(1)).publish(
+                anyString(), anyString(), anyString(), any(), anyString(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Edge: 동일 patch 2회 호출 시 Outbox 2회 발행 (at-least-once)")
+        void patchPreference_sameValueRetoggle_publishesTwice() {
+            // Given
+            final UUID userId = UUID.randomUUID();
+            service.patchPreference(userId,
+                new NotificationPreferencePatchRequest(null, null, null, true));
+
+            // When — 같은 값으로 재호출
+            service.patchPreference(userId,
+                new NotificationPreferencePatchRequest(null, null, null, true));
+
+            // Then — 각 호출마다 1회씩 총 2회 publish
+            verify(outboxPublisher, times(2)).publish(
+                anyString(), anyString(), anyString(), any(), anyString(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Negative: patchPreference null userId 전달 시 NullPointerException")
+        void patchPreference_nullUserId_throwsNullPointerException() {
+            // When / Then
+            org.junit.jupiter.api.Assertions.assertThrows(
+                NullPointerException.class,
+                () -> service.patchPreference(null,
+                    new NotificationPreferencePatchRequest(null, null, null, false)));
+        }
+
+        @Test
+        @DisplayName("Negative: patchPreference null request 전달 시 NullPointerException")
+        void patchPreference_nullRequest_throwsNullPointerException() {
+            // When / Then
+            org.junit.jupiter.api.Assertions.assertThrows(
+                NullPointerException.class,
+                () -> service.patchPreference(UUID.randomUUID(), null));
         }
     }
 
