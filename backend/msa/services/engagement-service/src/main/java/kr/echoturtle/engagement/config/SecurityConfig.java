@@ -104,7 +104,11 @@ public class SecurityConfig {
                                 "/api/v1/turtle-stats/ranking",
                                 "/api/v1/badges",
                                 // robot-collection 집계 공개 조회
-                                "/api/v1/raids/{raidId}/trash-summary"
+                                "/api/v1/raids/{raidId}/trash-summary",
+                                // home-service / robot-collection-service composite 용 downstream read — 인증 불필요
+                                "/api/v1/raids/active",
+                                "/api/v1/raids/active-count",
+                                "/api/v1/raids/{raidId}/participants-count"
                         ).permitAll()
                         // 그 외 모든 endpoint 는 인증 필요
                         .anyRequest().authenticated()
