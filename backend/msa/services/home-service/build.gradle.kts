@@ -36,6 +36,14 @@ dependencies {
     // Eureka client
     implementation("org.springframework.cloud:spring-cloud-starter-netflix-eureka-client")
 
+    // Resilience4j — CircuitBreaker + Retry (cross-service 호출 장애 격리)
+    // spring-cloud-dependencies BOM 이 spring6 모듈을 2.2.0 으로 downgrade 하여
+    // spring-boot3 2.3.0 jar 의 FallbackConfigurationOnMissingBean 과 버전 불일치가 발생한다.
+    // spring6 모듈도 2.3.0 으로 강제하여 클래스 참조를 일치시킨다.
+    implementation("org.springframework.boot:spring-boot-starter-aop")
+    implementation("io.github.resilience4j:resilience4j-spring-boot3:2.3.0")
+    implementation("io.github.resilience4j:resilience4j-spring6:2.3.0")
+
     // Prometheus 메트릭
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
 
