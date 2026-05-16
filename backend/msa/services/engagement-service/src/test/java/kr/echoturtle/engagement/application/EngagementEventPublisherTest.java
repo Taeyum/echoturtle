@@ -112,7 +112,7 @@ class EngagementEventPublisherTest {
             // given
             stubClock();
             stubUuid(UUID.randomUUID());
-            final RaidActivatedEvent event = new RaidActivatedEvent(UUID.randomUUID(), OffsetDateTime.now());
+            final RaidActivatedEvent event = new RaidActivatedEvent(UUID.randomUUID(), RaidType.OFFICIAL, OffsetDateTime.now());
             final ArgumentCaptor<String> topicCaptor = ArgumentCaptor.forClass(String.class);
             final ArgumentCaptor<CloudEventEnvelope> envelopeCaptor =
                     ArgumentCaptor.forClass(CloudEventEnvelope.class);

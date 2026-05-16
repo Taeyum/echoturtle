@@ -209,13 +209,5 @@ class CollectionStatsControllerSliceTest {
             mockMvc.perform(get("/api/v1/collections/today-stats/nonexistent"))
                     .andExpect(status().is4xxClientError());
         }
-
-        @Test
-        @DisplayName("GET /cumulative/official-count — 제거된 endpoint 는 4xx 응답")
-        void cumulativeOfficialCount_제거됨_4xx() throws Exception {
-            // endpoint 가 제거되고 인증도 없으므로 anyRequest().authenticated() 에 걸려 4xx 응답
-            mockMvc.perform(get("/api/v1/collections/cumulative/official-count"))
-                    .andExpect(status().is4xxClientError());
-        }
     }
 }
