@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import java.time.OffsetDateTime;
 
@@ -22,7 +23,7 @@ import java.time.OffsetDateTime;
  *
  * <p>record 를 채택하는 이유: DTO/Projection 에 record 우선 (coding-standards Records &amp; Sealed 규칙).</p>
  *
- * @param trashId       쓰레기 식별자 — 형식 {@code trash_YYYYMMDD_NNNN} (IoT 발행, dedup key)
+ * @param trashId       쓰레기 식별자 — 64자 이내 영숫자/언더스코어/하이픈 (IoT 발행, dedup key)
  * @param classId       쓰레기 분류 코드 (0~8, {@link TrashClass} 참조)
  * @param className     쓰레기 분류 이름 (선택, 미제공 시 null)
  * @param position      3D 위치 정보 (필수)
@@ -40,7 +41,8 @@ public record TrashDetectionPayload(
 
         @JsonProperty("trash_id")
         @NotBlank
-        @Pattern(regexp = "^trash_\\d{8}_\\d{4,}$")
+        @Size(max = 64)
+        @Pattern(regexp = "^[a-zA-Z0-9_-]{1,64}$")
         String trashId,
 
         @JsonProperty("class_id")
