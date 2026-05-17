@@ -5,6 +5,8 @@ spring:
   application:
     name: gateway-service
   cloud:
+    compatibility-verifier:
+      enabled: false
     gateway:
       discovery:
         locator:
@@ -101,7 +103,9 @@ management:
       show-details: never   # prod 기본값. local 프로파일에서만 always override
 
 ---
-# local 프로파일: 로컬 개발 환경 (Eureka 기반 서비스 디스커버리)
+# local 프로파일: 로컬 개발 환경 (localhost 직접 라우팅 — lb:// 해결 실패 회피)
+# loadBalancer 가 동작하지 않는 환경에서 reactor-netty 가 service 이름을 DNS 조회 시도하여
+# UnknownHostException 발생. 명시 localhost 포트 라우팅으로 우회한다. (Eureka 등록은 유지)
 spring:
   config:
     activate:
@@ -113,12 +117,55 @@ spring:
           # H-3: local 환경에서도 자동 라우트 비활성화 (명시 라우트 allowlist 유지)
           # 내부 서비스 노출 방지 + 명시 allowlist 일관성을 위해 false 유지
           enabled: false
+      routes:
+        - id: auth
+          uri: http://localhost:8081
+          predicates:
+            - Path=/api/v1/auth/**
+          filters:
+            - GuestSessionInvalidation
+
+        - id: user
+          uri: http://localhost:8082
+          predicates:
+            - Path=/api/v1/users/**, /api/v1/admin/users/**
+
+        - id: notif
+          uri: http://localhost:8082
+          predicates:
+            - Path=/api/v1/notifications/**
+
+        - id: rdev
+          uri: http://localhost:8085
+          predicates:
+            - Path=/api/v1/robot-devices/**
+
+        - id: eng
+          uri: http://localhost:8087
+          predicates:
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/badges/**
+
+        - id: rcoll
+          uri: http://localhost:8089
+          predicates:
+            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/trash-summary/**
+
+        - id: chat
+          uri: http://localhost:8088
+          predicates:
+            - Path=/api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+
+# JWT JWKS local override — auth-service 가 localhost:8081 에서 동작
+jwt:
+  jwks-uri: ${JWT_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
 
 management:
   endpoints:
     web:
       exposure:
-        include: health, info, metrics, prometheus
+        # local: gateway route 정의 (allowlist) 검증 위해 'gateway' 엔드포인트 노출.
+        # prod profile 에서는 노출 제외 — 라우팅 테이블 누설 방지.
+        include: health, info, metrics, prometheus, gateway
   endpoint:
     health:
       show-details: always

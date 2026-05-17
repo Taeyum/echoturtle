@@ -1,0 +1,76 @@
+package kr.echoturtle.chatmedia.config;
+
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+
+import java.net.URI;
+
+/**
+ * AWS SDK v2 S3Presigner 빈 설정.
+ *
+ * <p>endpoint 프로퍼티가 설정되면 MinIO/LocalStack 호환 모드(path-style 강제)로 동작하고,
+ * 설정되지 않으면 AWS S3 기본 credential chain(IAM role, 환경 변수 등)을 사용한다.</p>
+ *
+ * @since 2026-05-14
+ */
+@Configuration
+@EnableConfigurationProperties(ChatMediaS3Properties.class)
+public class S3PresignerConfig {
+
+    /**
+     * S3Presigner 빈을 생성한다.
+     *
+     * <p>accessKey/secretKey 가 설정되면 StaticCredentialsProvider 를 사용하고,
+     * 그렇지 않으면 DefaultCredentialsProvider 를 사용한다.
+     * endpoint 가 설정되면 path-style access 를 강제하여 MinIO/LocalStack 와 호환한다.</p>
+     *
+     * @param props S3 연결 설정 프로퍼티
+     * @return 설정된 {@link S3Presigner}
+     * @since 2026-05-14
+     */
+    @Bean
+    public S3Presigner s3Presigner(final ChatMediaS3Properties props) {
+        final AwsCredentialsProvider credentialsProvider = resolveCredentials(props);
+        final Region region = Region.of(props.region());
+        final boolean hasCustomEndpoint = props.endpoint() != null && !props.endpoint().isBlank();
+
+        final S3Configuration serviceConfig = S3Configuration.builder()
+                .pathStyleAccessEnabled(hasCustomEndpoint)
+                .build();
+
+        final S3Presigner.Builder builder = S3Presigner.builder()
+                .region(region)
+                .credentialsProvider(credentialsProvider)
+                .serviceConfiguration(serviceConfig);
+
+        if (hasCustomEndpoint) {
+            builder.endpointOverride(URI.create(props.endpoint()));
+        }
+
+        return builder.build();
+    }
+
+    /**
+     * accessKey/secretKey 존재 여부에 따라 자격증명 공급자를 선택한다.
+     *
+     * @param props S3 설정 프로퍼티
+     * @return 자격증명 공급자
+     */
+    private AwsCredentialsProvider resolveCredentials(final ChatMediaS3Properties props) {
+        if (props.accessKey() != null && !props.accessKey().isBlank()
+                && props.secretKey() != null && !props.secretKey().isBlank()) {
+            return StaticCredentialsProvider.create(
+                    AwsBasicCredentials.create(props.accessKey(), props.secretKey())
+            );
+        }
+        return DefaultCredentialsProvider.create();
+    }
+}

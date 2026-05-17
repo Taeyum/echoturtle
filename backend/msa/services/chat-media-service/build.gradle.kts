@@ -17,6 +17,7 @@ dependencyManagement {
     imports {
         mavenBom("org.springframework.cloud:spring-cloud-dependencies:2024.0.0")
         mavenBom("org.springframework.boot:spring-boot-dependencies:3.5.13")
+        mavenBom("software.amazon.awssdk:bom:2.31.26")
     }
 }
 
@@ -51,6 +52,10 @@ dependencies {
     // Prometheus 메트릭
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
 
+    // AWS SDK v2 — S3 presigned URL 발급 (S3Presigner 포함)
+    implementation("software.amazon.awssdk:s3")
+    implementation("software.amazon.awssdk:url-connection-client")
+
     // JSpecify null safety 어노테이션
     implementation("org.jspecify:jspecify:1.0.0")
 
@@ -67,4 +72,5 @@ dependencies {
     testImplementation("org.testcontainers:junit-jupiter")
     testImplementation("com.tngtech.archunit:archunit-junit5:1.3.0")
     testImplementation(project(":libs:common-archunit-rules"))
+    testImplementation("org.testcontainers:localstack")
 }

@@ -10,6 +10,8 @@ import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipati
 import kr.echoturtle.engagement.infrastructure.persistence.RaidRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +42,23 @@ public class RaidRecordQueryService {
 
     private final RaidRepository raidRepository;
     private final EngagementParticipationRepository participationRepository;
+
+    /**
+     * 지정 유형의 완료된 레이드를 페이지 단위로 조회한다.
+     *
+     * <p>기본 정렬은 {@code scheduledAt DESC} 이며, 호출자가 {@code Pageable} 로 재정의할 수 있다.
+     * 결과는 {@link RaidStatus#COMPLETED} 상태의 레이드만 포함한다.</p>
+     *
+     * @param raidType 조회할 레이드 유형
+     * @param pageable 페이지 설정 (정렬·크기 포함)
+     * @return 완료된 레이드 페이지
+     * @since 2026-05-17
+     */
+    public Page<Raid> findCompletedByType(final RaidType raidType, final Pageable pageable) {
+        Objects.requireNonNull(raidType, "raidType must not be null");
+        Objects.requireNonNull(pageable, "pageable must not be null");
+        return this.raidRepository.findByRaidTypeAndStatus(raidType, RaidStatus.COMPLETED, pageable);
+    }
 
     /**
      * 완료된 official 레이드를 단건 조회한다.

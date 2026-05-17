@@ -1,0 +1,13 @@
+### home-service smoke 테스트
+### 실행 전: home-service (8090) + robot-collection-service (8089) 기동 확인
+
+@baseUrl = http://localhost:8090
+
+### Actuator Health 확인
+GET {{baseUrl}}/actuator/health
+
+### GET /api/v1/home/active — composite 응답 검증
+# cumulativeStats.officialCollectedCount 필드가 0 이상의 long 값으로 채워져야 한다.
+# robot-collection-service 장애 시 0 이 반환되며 응답 자체는 200 이다.
+GET {{baseUrl}}/api/v1/home/active
+Accept: application/json

@@ -1,0 +1,54 @@
+spring:
+  main:
+    allow-bean-definition-overriding: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: chat
+  flyway:
+    schemas: chat
+    default-schema: chat
+    locations: classpath:db/migration
+  kafka:
+    consumer:
+      group-id: chat-media-service-bootstrap
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+  cloud:
+    discovery:
+      enabled: false
+    compatibility-verifier:
+      enabled: false
+
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+echoturtle:
+  security:
+    trusted-header-stripping:
+      enabled: false
+  common:
+    infra:
+      mongo:
+        enabled: true
+        ensure-index: true
+      scheduling:
+        enabled: false
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: false
+    outbox:
+      enabled: true
+      fixed-delay: 3600000

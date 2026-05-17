@@ -12,6 +12,7 @@ import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
 import kr.echoturtle.engagement.application.OfficialRecordQueryService;
 import kr.echoturtle.engagement.application.RaidRecordQueryService;
 import kr.echoturtle.engagement.config.SecurityConfig;
+import kr.echoturtle.engagement.record.application.TrashPhotoQueryService;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
 import kr.echoturtle.engagement.error.EngagementErrorCode;
@@ -63,6 +64,12 @@ class OfficialRecordControllerContractTest {
 
     @MockitoBean
     RaidRecordQueryService raidRecordQueryService;
+
+    @MockitoBean
+    TrashPhotoQueryService trashPhotoQueryService;
+
+    @MockitoBean
+    RaidResponseFactory raidResponseFactory;
 
     // ─── Happy Path ────────────────────────────────────────────────────────────
 

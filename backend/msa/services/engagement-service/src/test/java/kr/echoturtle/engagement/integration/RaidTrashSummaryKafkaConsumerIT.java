@@ -8,6 +8,7 @@ import kr.echoturtle.engagement.infrastructure.persistence.RaidTrashSummaryRepos
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -32,6 +33,7 @@ import static org.awaitility.Awaitility.await;
  *
  * @since 2026-05-13
  */
+@Tag("integration")
 @DisplayName("RaidTrashSummary Kafka consumer 런타임 통합 테스트")
 class RaidTrashSummaryKafkaConsumerIT extends EngagementIntegrationTestBase {
 

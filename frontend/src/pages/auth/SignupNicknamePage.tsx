@@ -1,4 +1,4 @@
-﻿import { useState, useRef } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Camera } from 'lucide-react'
@@ -17,6 +17,8 @@ const fadeUp = {
   }),
 }
 
+type NicknameCheckStatus = 'idle' | 'checking' | 'available' | 'duplicated' | 'error'
+
 export default function SignupNicknamePage() {
   const navigate = useNavigate()
   const { user, setUser, setSignupStatus } = useAuthStore()
@@ -26,13 +28,44 @@ export default function SignupNicknamePage() {
   const [profileImage, setProfileImage] = useState<string | null>(user?.profileImage ?? null)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [nicknameCheckStatus, setNicknameCheckStatus] = useState<NicknameCheckStatus>('idle')
 
   const isValid = nickname.length >= 2 && nickname.length <= 10 && !/[^가-힣a-zA-Z0-9]/.test(nickname)
   const charCount = nickname.length
+  const canSubmit = isValid && nicknameCheckStatus === 'available' && !isSubmitting
+
+  useEffect(() => {
+    if (!isValid) {
+      setNicknameCheckStatus('idle')
+      return
+    }
+
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      setNicknameCheckStatus('checking')
+      userApi.checkNickname(nickname)
+        .then((res) => {
+          if (cancelled) return
+          setNicknameCheckStatus(res.data.available ? 'available' : 'duplicated')
+          setError(res.data.available ? '' : '이미 사용 중인 닉네임이에요')
+        })
+        .catch(() => {
+          if (cancelled) return
+          setNicknameCheckStatus('error')
+          setError('닉네임 확인에 실패했어요. 다시 시도해주세요')
+        })
+    }, 400)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [isValid, nickname])
 
   function handleNicknameChange(value: string) {
     setNickname(value)
     setError('')
+    setNicknameCheckStatus('idle')
 
     if (value.length > 0 && value.length < 2) {
       setError('2자 이상 입력해주세요')
@@ -68,11 +101,19 @@ export default function SignupNicknamePage() {
   }
 
   async function handleSubmit() {
-    if (!isValid || isSubmitting) return
+    if (!canSubmit) return
 
     setIsSubmitting(true)
     try {
-      const res = await userApi.updateProfile({ nickname, profileImageUrl: profileImage })
+      const nicknameCheck = await userApi.checkNickname(nickname)
+      if (!nicknameCheck.data.available) {
+        setNicknameCheckStatus('duplicated')
+        setError('이미 사용 중인 닉네임이에요')
+        setIsSubmitting(false)
+        return
+      }
+
+      const res = await userApi.updateProfile({ nickname: nickname.trim(), profileImageUrl: profileImage })
       if (user) {
         setUser({ ...user, nickname: res.data.nickname, profileImage: res.data.profileImageUrl ?? profileImage })
       }
@@ -186,7 +227,7 @@ export default function SignupNicknamePage() {
               >
                 {error}
               </motion.p>
-            ) : nickname && isValid ? (
+            ) : nickname && isValid && nicknameCheckStatus === 'available' ? (
               <motion.p
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -223,11 +264,11 @@ export default function SignupNicknamePage() {
         className="px-6 pb-8 pt-4"
       >
         <motion.button
-          whileTap={isValid ? { scale: 0.97 } : {}}
+          whileTap={canSubmit ? { scale: 0.97 } : {}}
           onClick={handleSubmit}
-          disabled={!isValid || isSubmitting}
+          disabled={!canSubmit}
           className={`w-full py-4 rounded-2xl text-[15px] font-bold transition-all duration-300 ${
-            isValid
+            canSubmit
               ? 'bg-primary-500 text-white shadow-[0_8px_32px_rgba(34,197,94,0.3)] hover:bg-primary-600'
               : 'bg-gray-100 text-gray-300 cursor-not-allowed'
           }`}

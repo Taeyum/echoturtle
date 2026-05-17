@@ -1,8 +1,8 @@
 import type { RaidType, RaidStatus } from '@/types'
 
 export const RAID_TYPE_LABEL: Record<RaidType, string> = {
-  OFFICIAL: '공식 레이드',
-  CITIZEN: '시민 레이드',
+  OFFICIAL: '터틀 플로깅',
+  CITIZEN: '에코 플로깅',
 }
 
 export const RAID_STATUS_LABEL: Record<RaidStatus, string> = {

@@ -21,6 +21,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  *
  * <p>JWT 검증은 Gateway가 수행하므로 robot-collection-service는 신뢰 헤더를 그대로 사용한다.
  * {@code /internal/**}는 반드시 인증이 필요하다.
+ * {@code /internal/test-fixture/**}는 local 전용 픽스처 경로로 permitAll 이 적용된다
+ * (Gateway 라우트 외부이므로 외부 노출이 없으며, {@code @Profile("local")} Bean 으로 이중 격리된다).
  * Calico/NetworkPolicy는 defense-in-depth로만 사용한다.</p>
  *
  * @since 2026-05-12
@@ -56,6 +58,12 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/info").permitAll()
                         // Prometheus scrape
                         .requestMatchers("/actuator/prometheus").permitAll()
+                        // local 전용 테스트 픽스처 — Gateway 라우트 외부, @Profile("local") Bean 이중 격리
+                        .requestMatchers("/internal/test-fixture/**").permitAll()
+                        // today-stats — monolithic permitAll 정합 (FE 직접 호출 endpoint)
+                        .requestMatchers("/api/v1/collections/today-stats").permitAll()
+                        // cumulative/official-count — home-service cross-service 호출 (인증 없이 호출 가능)
+                        .requestMatchers("/api/v1/collections/cumulative/official-count").permitAll()
                         // internal/** — 서비스 간 내부 호출 (HMAC 인증 적용 예정)
                         .requestMatchers("/internal/**").authenticated()
                         // 그 외 모든 endpoint는 인증 필요

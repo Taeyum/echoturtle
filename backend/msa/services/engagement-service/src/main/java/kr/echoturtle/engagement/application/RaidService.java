@@ -2,10 +2,11 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
-import kr.echoturtle.engagement.api.dto.CitizenRaidLocationStatsResponse;
 import kr.echoturtle.engagement.api.dto.CitizenRaidSort;
-import kr.echoturtle.engagement.api.dto.RaidResponse;
+import kr.echoturtle.engagement.application.dto.HostQrSessionMetaResponse;
+import kr.echoturtle.engagement.application.dto.HostQrSessionResponse;
 import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
+import kr.echoturtle.engagement.application.event.RaidCancelledEvent;
 import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
 import kr.echoturtle.engagement.application.event.RaidCreatedEvent;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
@@ -50,11 +51,15 @@ public class RaidService {
     private static final List<ParticipationStatus> ACTIVE_STATUSES =
             List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED, ParticipationStatus.COMPLETED);
 
+    private static final List<ParticipationStatus> COMPLETION_NOTIFY_STATUSES =
+            List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED);
+
     private final RaidRepository raidRepository;
     private final EngagementParticipationRepository participationRepository;
     private final UuidV7Generator uuidV7Generator;
     private final Clock systemClock;
     private final EngagementEventPublisher eventPublisher;
+    private final HostQrTokenGenerator hostQrTokenGenerator;
 
     /**
      * 레이드 ID 로 단건을 조회한다.
@@ -116,37 +121,49 @@ public class RaidService {
         return this.raidRepository.findByCreatorIdAndRaidType(creatorId, RaidType.CITIZEN, pageable);
     }
 
-    public CitizenRaidLocationStatsResponse findCitizenLocationStats() {
+    /**
+     * 시민 레이드 위치 통계용 가시 레이드 목록과 메타 정보를 조회한다.
+     *
+     * <p>레이드 목록과 참여자 수 집계를 반환하며, 닉네임 조합은 Controller 계층에서
+     * {@link RaidResponseFactory} 를 통해 수행한다.</p>
+     *
+     * @return 가시 시민 레이드 메타 정보 (목록 + 참여자 수 맵 + 기준 시각)
+     * @since 2026-05-17
+     */
+    public CitizenRaidsMeta findCitizenRaidsMeta() {
         final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         final List<Raid> raids = this.findVisibleCitizenRaids(now);
         final Map<UUID, Long> counts = this.batchCount(raids);
-        final List<RaidResponse.Card> responses = raids.stream()
-                .map(raid -> RaidResponse.Card.from(
-                        raid,
-                        counts.getOrDefault(raid.getId(), 0L).intValue(),
-                        null,
-                        now))
-                .toList();
-        final List<RaidResponse.Card> hotRaids = responses.stream()
-                .sorted(Comparator.comparing(RaidResponse.Card::currentParticipants).reversed()
-                        .thenComparing(RaidResponse.Card::scheduledAt))
-                .limit(2)
-                .toList();
-        final int activeCount = (int) responses.stream()
-                .filter(raid -> raid.status() == RaidStatus.ACTIVE)
-                .count();
-        final int scheduledCount = (int) responses.stream()
-                .filter(raid -> raid.status() == RaidStatus.SCHEDULED)
-                .count();
-        return new CitizenRaidLocationStatsResponse(
-                responses.size(),
-                activeCount,
-                scheduledCount,
-                responses,
-                hotRaids);
+        return new CitizenRaidsMeta(raids, counts, now);
     }
 
-    public Page<RaidResponse.Card> exploreCitizenRaids(
+    /**
+     * 시민 레이드 메타 정보.
+     *
+     * @param raids       가시 레이드 목록
+     * @param countByRaid 레이드별 참여자 수 맵
+     * @param now         조회 기준 시각
+     */
+    public record CitizenRaidsMeta(
+            List<Raid> raids,
+            Map<UUID, Long> countByRaid,
+            OffsetDateTime now
+    ) {}
+
+    /**
+     * 탐색 정렬 조건으로 시민 레이드 페이지를 조회한다.
+     *
+     * <p>정렬 및 페이지 분할은 in-memory 로 수행된다. 닉네임 조합은 Controller 계층에서
+     * {@link RaidResponseFactory} 를 통해 수행한다.</p>
+     *
+     * @param sort     정렬 기준 (null 이면 LATEST)
+     * @param lat      기준 위도 (DISTANCE 정렬 시)
+     * @param lng      기준 경도 (DISTANCE 정렬 시)
+     * @param pageable 페이지 설정
+     * @return 정렬/페이지 분할된 레이드 페이지
+     * @since 2026-05-17
+     */
+    public Page<Raid> exploreCitizenRaidsSorted(
             final CitizenRaidSort sort,
             final Double lat,
             final Double lng,
@@ -171,14 +188,7 @@ public class RaidService {
         final List<Raid> sorted = raids.stream().sorted(comparator).toList();
         final int start = Math.min((int) pageable.getOffset(), sorted.size());
         final int end = Math.min(start + pageable.getPageSize(), sorted.size());
-        final List<RaidResponse.Card> content = sorted.subList(start, end).stream()
-                .map(raid -> RaidResponse.Card.from(
-                        raid,
-                        counts.getOrDefault(raid.getId(), 0L).intValue(),
-                        null,
-                        now))
-                .toList();
-        return new PageImpl<>(content, pageable, sorted.size());
+        return new PageImpl<>(sorted.subList(start, end), pageable, sorted.size());
     }
 
     /**
@@ -327,6 +337,54 @@ public class RaidService {
     }
 
     /**
+     * 레이드를 활성화하고 호스트 QR 세션 토큰을 발급한다 — SCHEDULED → ACTIVE 상태 전이.
+     *
+     * <p>상태 전이 성공 시 raw QR 토큰을 생성하여 1회 반환한다.
+     * 이미 활성 QR 세션이 존재하면 {@link EngagementErrorCode#HOST_QR_SESSION_CONFLICT} 를 던진다.</p>
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @return 호스트 QR 세션 응답 (raw 토큰 1회 포함)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                           활성화 시점 아님 (ENG_013), 상태 전이 불가 (ENG_017),
+     *                           활성 QR 세션 충돌 (ENG_020)
+     * @since 2026-05-17
+     */
+    @Transactional
+    public HostQrSessionResponse activate(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaidForUpdate(raidId, requesterId);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (raid.isExpiredAt(now)) {
+            throw new BusinessException(EngagementErrorCode.RAID_EXPIRED);
+        }
+        if (!raid.canActivateAt(now)) {
+            throw new BusinessException(EngagementErrorCode.ACTIVATION_NOT_READY);
+        }
+        if (raid.hasUsableActiveQrSessionAt(now)) {
+            throw new BusinessException(EngagementErrorCode.HOST_QR_SESSION_CONFLICT);
+        }
+        try {
+            raid.activate(now);
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.INVALID_STATE_TRANSITION, e);
+        }
+
+        final String rawToken = this.hostQrTokenGenerator.generateRawToken();
+        final String tokenHash = this.hostQrTokenGenerator.hashToken(rawToken);
+        final OffsetDateTime expiresAt = now.plusMinutes(10);
+        final String hostQrUrl = "/api/v1/participations/verify?token=" + rawToken;
+        raid.issueActiveQrTokenHash(tokenHash, hostQrUrl, now, expiresAt);
+
+        this.eventPublisher.publish(new RaidActivatedEvent(raid.getId(), raid.getRaidType(), now));
+        log.info("레이드 활성화(신규 경로) — raidId={}, requesterId={}", raidId, requesterId);
+
+        return new HostQrSessionResponse(rawToken, hostQrUrl, expiresAt.toInstant());
+    }
+
+    /**
      * 레이드를 활성화한다 — SCHEDULED → ACTIVE 상태 전이.
      *
      * @param raidId      레이드 ID
@@ -353,9 +411,137 @@ public class RaidService {
         } catch (final IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
-        this.eventPublisher.publish(new RaidActivatedEvent(raid.getId(), now));
+        this.eventPublisher.publish(new RaidActivatedEvent(raid.getId(), raid.getRaidType(), now));
         log.info("레이드 활성화 — raidId={}, requesterId={}", raidId, requesterId);
         return raid;
+    }
+
+    /**
+     * 레이드를 완료 처리한다 — ACTIVE → COMPLETED 상태 전이 (신규 표준 경로).
+     *
+     * <p>ACTIVE 상태가 아닌 경우 {@link EngagementErrorCode#INVALID_COMPLETION_REQUEST} 를 던진다.</p>
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003), 완료 불가 상태 (ENG_019)
+     * @since 2026-05-17
+     */
+    @Transactional
+    public void complete(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaidForUpdate(raidId, requesterId);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        try {
+            raid.complete(now);
+            raid.clearActiveQrToken();
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.INVALID_COMPLETION_REQUEST, e);
+        }
+        final List<UUID> participantUserIds = this.participationRepository
+                .findByRaidIdAndStatusIn(raid.getId(), COMPLETION_NOTIFY_STATUSES)
+                .stream()
+                .map(EngagementParticipation::getUserId)
+                .toList();
+        this.eventPublisher.publish(new RaidCompletedEvent(
+                raid.getId(), raid.getRaidType(), now, participantUserIds));
+        log.info("레이드 완료 처리(신규 경로) — raidId={}, requesterId={}, participantCount={}",
+                raidId, requesterId, participantUserIds.size());
+    }
+
+    /**
+     * 활성 호스트 QR 세션 메타 정보를 조회한다 — raw 토큰 미포함.
+     *
+     * <p>레이드가 ACTIVE 상태이고 유효한 QR 세션이 존재할 때만 메타 정보를 반환한다.
+     * 활성 QR 세션이 없거나 만료된 경우 {@link EngagementErrorCode#HOST_QR_RELOAD_REQUIRED} 를 던진다.</p>
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @return 호스트 QR 세션 메타 응답 (URL + 만료 시각)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                           활성 QR 세션 없음 (ENG_016)
+     * @since 2026-05-17
+     */
+    public HostQrSessionMetaResponse getHostQrMeta(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaid(raidId, requesterId);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (!raid.hasUsableActiveQrSessionAt(now)) {
+            throw new BusinessException(EngagementErrorCode.HOST_QR_RELOAD_REQUIRED);
+        }
+        return new HostQrSessionMetaResponse(raid.getActiveQrUrl(), raid.getActiveQrExpiresAt().toInstant());
+    }
+
+    /**
+     * 호스트 QR 토큰을 재발급한다 — 이전 hash 를 무효화하고 새 raw 토큰을 1회 반환한다.
+     *
+     * <p>레이드가 ACTIVE 상태일 때만 재발급이 가능하다. 재발급 시 기존 QR hash 는 즉시 무효화되어
+     * 이전 토큰으로의 참여 인증이 차단된다.</p>
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @return 호스트 QR 세션 응답 (새 raw 토큰 1회 포함)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                           ACTIVE 아닌 상태에서 재발급 시도 (ENG_020)
+     * @since 2026-05-17
+     */
+    @Transactional
+    public HostQrSessionResponse reissueHostQr(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaidForUpdate(raidId, requesterId);
+        if (raid.getStatus() != RaidStatus.ACTIVE) {
+            throw new BusinessException(EngagementErrorCode.HOST_QR_SESSION_CONFLICT);
+        }
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        final String rawToken = this.hostQrTokenGenerator.generateRawToken();
+        final String tokenHash = this.hostQrTokenGenerator.hashToken(rawToken);
+        final OffsetDateTime expiresAt = now.plusMinutes(10);
+        final String hostQrUrl = "/api/v1/participations/verify?token=" + rawToken;
+        raid.issueActiveQrTokenHash(tokenHash, hostQrUrl, now, expiresAt);
+
+        log.info("호스트 QR 재발급 — raidId={}, requesterId={}", raidId, requesterId);
+        return new HostQrSessionResponse(rawToken, hostQrUrl, expiresAt.toInstant());
+    }
+
+    /**
+     * 레이드 취소를 요청한다 — SCHEDULED|ACTIVE → CANCELLED 상태 전이 (신규 표준 경로).
+     *
+     * <p>취소 불가 상태이면 {@link EngagementErrorCode#INVALID_CANCELLATION_REQUEST} 를 던진다.</p>
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                           취소 마감 경과 (ENG_014), 취소 불가 상태 (ENG_018)
+     * @since 2026-05-17
+     */
+    @Transactional
+    public void requestCancellation(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaid(raidId, requesterId);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (!raid.canCancelAt(now) && !raid.isDelayedAt(now)) {
+            throw new BusinessException(EngagementErrorCode.CANCELLATION_DEADLINE_PASSED);
+        }
+        try {
+            raid.cancel(now);
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.INVALID_CANCELLATION_REQUEST, e);
+        }
+        final List<UUID> participantUserIds = this.participationRepository
+                .findByRaidIdAndStatusIn(raid.getId(), COMPLETION_NOTIFY_STATUSES)
+                .stream()
+                .map(EngagementParticipation::getUserId)
+                .toList();
+        this.eventPublisher.publish(new RaidCancelledEvent(raid.getId(), raid.getRaidType(), now, participantUserIds));
+        log.info("레이드 취소 요청(신규 경로) — raidId={}, requesterId={}, participantCount={}",
+                raidId, requesterId, participantUserIds.size());
     }
 
     /**
@@ -381,7 +567,14 @@ public class RaidService {
         } catch (final IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
-        log.info("레이드 취소 — raidId={}, requesterId={}", raidId, requesterId);
+        final List<UUID> participantUserIds = this.participationRepository
+                .findByRaidIdAndStatusIn(raid.getId(), COMPLETION_NOTIFY_STATUSES)
+                .stream()
+                .map(EngagementParticipation::getUserId)
+                .toList();
+        this.eventPublisher.publish(new RaidCancelledEvent(raid.getId(), raid.getRaidType(), now, participantUserIds));
+        log.info("레이드 취소 — raidId={}, requesterId={}, participantCount={}",
+                raidId, requesterId, participantUserIds.size());
     }
 
     /**
@@ -405,8 +598,15 @@ public class RaidService {
         } catch (final IllegalStateException e) {
             throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE, e);
         }
-        this.eventPublisher.publish(new RaidCompletedEvent(raid.getId(), raid.getRaidType(), now));
-        log.info("레이드 완료 처리 — raidId={}, requesterId={}", raidId, requesterId);
+        final List<UUID> participantUserIds = this.participationRepository
+                .findByRaidIdAndStatusIn(raid.getId(), COMPLETION_NOTIFY_STATUSES)
+                .stream()
+                .map(EngagementParticipation::getUserId)
+                .toList();
+        this.eventPublisher.publish(new RaidCompletedEvent(
+                raid.getId(), raid.getRaidType(), now, participantUserIds));
+        log.info("레이드 완료 처리 — raidId={}, requesterId={}, participantCount={}",
+                raidId, requesterId, participantUserIds.size());
     }
 
     /**

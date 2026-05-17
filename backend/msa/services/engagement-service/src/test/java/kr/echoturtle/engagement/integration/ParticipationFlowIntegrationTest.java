@@ -9,6 +9,7 @@ import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.Raid;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -29,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * @since 2026-05-11
  */
+@Tag("integration")
 @DisplayName("Participation flow 통합 테스트")
 class ParticipationFlowIntegrationTest extends EngagementIntegrationTestBase {
 

@@ -43,6 +43,15 @@ public class NotificationPreference extends BaseEntity {
     private boolean systemEnabled;
 
     /**
+     * Web Push 알림 수신 활성화 여부.
+     *
+     * <p>notification-service 가 fanout 직전 projection 으로 조회하여
+     * {@code false} 인 사용자에게는 Web Push 를 발송하지 않는다.</p>
+     */
+    @Column(name = "web_push_enabled", nullable = false)
+    private boolean webPushEnabled;
+
+    /**
      * 기본 설정(모든 알림 활성)으로 알림 수신 설정을 생성한다.
      *
      * @param userId 사용자 ID
@@ -55,6 +64,7 @@ public class NotificationPreference extends BaseEntity {
         pref.raidEventsEnabled = true;
         pref.chatEventsEnabled = true;
         pref.systemEnabled = true;
+        pref.webPushEnabled = true;
         return pref;
     }
 
@@ -83,6 +93,15 @@ public class NotificationPreference extends BaseEntity {
      */
     public void updateSystem(boolean enabled) {
         this.systemEnabled = enabled;
+    }
+
+    /**
+     * Web Push 알림 수신 여부를 변경한다.
+     *
+     * @param enabled 활성화 여부
+     */
+    public void updateWebPush(boolean enabled) {
+        this.webPushEnabled = enabled;
     }
 
     /**

@@ -17,7 +17,10 @@ public enum UserErrorCode implements ErrorCode {
     ALREADY_REGISTERED(HttpStatus.CONFLICT, "USER_002", "이미 소셜 로그인이 완료된 사용자입니다."),
     OAUTH_LINK_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER_003", "이미 연결된 소셜 계정입니다."),
     NICKNAME_REQUIRED(HttpStatus.BAD_REQUEST, "USER_004", "닉네임을 입력해주세요."),
-    INVALID_ACCOUNT_STATE(HttpStatus.BAD_REQUEST, "USER_005", "현재 계정 상태에서 수행할 수 없는 작업입니다.");
+    INVALID_ACCOUNT_STATE(HttpStatus.BAD_REQUEST, "USER_005", "현재 계정 상태에서 수행할 수 없는 작업입니다."),
+    EMAIL_REQUIRED(HttpStatus.BAD_REQUEST, "USER_006", "이메일이 필요합니다. provider 가 email 동의를 제공하지 않았습니다."),
+    NICKNAME_DUPLICATED(HttpStatus.CONFLICT, "USER_007", "이미 사용 중인 닉네임입니다."),
+    NICKNAME_INVALID_FORMAT(HttpStatus.BAD_REQUEST, "USER_008", "닉네임 형식이 올바르지 않습니다. 한글·영문·숫자 2~10자로 입력해주세요.");
 
     private final HttpStatus status;
     private final String code;

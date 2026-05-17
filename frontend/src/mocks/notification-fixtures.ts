@@ -22,8 +22,8 @@ const seedNotifications: NotificationDto[] = [
   {
     notificationId: 'notif-002',
     type: 'RAID_END',
-    title: '레이드가 종료되었어요',
-    body: '참여한 레이드가 종료되어 결과를 확인할 수 있어요.',
+    title: '에코 플로깅이 종료되었어요',
+    body: '참여한 에코 플로깅이 종료되어 결과를 확인할 수 있어요.',
     linkUrl: '/raid',
     isRead: false,
     readAt: null,
@@ -32,8 +32,8 @@ const seedNotifications: NotificationDto[] = [
   {
     notificationId: 'notif-003',
     type: 'RAID_START',
-    title: '레이드가 곧 시작돼요',
-    body: '예정된 레이드 시작 시간이 다가오고 있어요.',
+    title: '터틀 플로깅이 곧 시작돼요',
+    body: '예정된 터틀 플로깅 시작 시간이 다가오고 있어요.',
     linkUrl: '/raid',
     isRead: true,
     readAt: '2026-04-28T10:05:00Z',

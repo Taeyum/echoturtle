@@ -8,6 +8,8 @@ spring:
   cloud:
     discovery:
       enabled: false
+    compatibility-verifier:
+      enabled: false
   jpa:
     open-in-view: false
     properties:
@@ -118,6 +120,10 @@ app:
 cookie:
   secure: false
 
+auth:
+  test-fixture:
+    enabled: true
+
 auth-service:
   user-service:
     base-url: ${USER_SERVICE_URL:http://localhost:8082}
@@ -132,4 +138,6 @@ echoturtle:
       fixed-delay: 5000
   security:
     trusted-header-stripping:
-      enabled: true
+      # downstream service 는 Gateway 가 stripping 을 전담한다. 재차 strip 하면
+      # Gateway 재주입 신뢰 헤더까지 제거되므로 false 로 유지한다.
+      enabled: false

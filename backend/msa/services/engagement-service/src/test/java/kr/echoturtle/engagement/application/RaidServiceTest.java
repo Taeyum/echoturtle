@@ -3,8 +3,11 @@ package kr.echoturtle.engagement.application;
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
+import kr.echoturtle.engagement.application.event.RaidCancelledEvent;
 import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
 import kr.echoturtle.engagement.application.event.RaidCreatedEvent;
+import kr.echoturtle.engagement.domain.EngagementParticipation;
+import kr.echoturtle.engagement.domain.ParticipationStatus;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
@@ -15,18 +18,22 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -186,22 +193,40 @@ class RaidServiceTest {
         }
 
         @Test
-        @DisplayName("cancelRaid — 소유자가 SCHEDULED 레이드를 canCancelAt 조건 만족 시 취소한다")
-        void cancelRaid_owner_canCancelAtTrue_cancels() {
+        @DisplayName("cancelRaid — 소유자가 SCHEDULED 레이드를 취소하고 APPLIED+VERIFIED 참여자 목록을 RaidCancelledEvent 에 담아 Outbox 에 저장한다")
+        void cancelRaid_owner_canCancelAtTrue_cancelsAndPublishesEventWithParticipants() {
             // given
             final UUID creatorId = UUID.randomUUID();
             final UUID raidId = UUID.randomUUID();
+            final UUID participantA = UUID.randomUUID();
+            final UUID participantB = UUID.randomUUID();
             final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED, creatorId,
                     OffsetDateTime.now().plusHours(5));
             when(raidRepository.findById(raidId)).thenReturn(Optional.of(raid));
             when(systemClock.instant()).thenReturn(java.time.Instant.now());
             when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
 
+            final EngagementParticipation participation1 = mock(EngagementParticipation.class);
+            final EngagementParticipation participation2 = mock(EngagementParticipation.class);
+            when(participation1.getUserId()).thenReturn(participantA);
+            when(participation2.getUserId()).thenReturn(participantB);
+            when(participationRepository.findByRaidIdAndStatusIn(
+                    eq(raidId),
+                    eq(List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED))))
+                    .thenReturn(List.of(participation1, participation2));
+
             // when
             raidService.cancelRaid(raidId, creatorId);
 
             // then
             assertThat(raid.getStatus()).isEqualTo(RaidStatus.CANCELLED);
+            final ArgumentCaptor<RaidCancelledEvent> eventCaptor =
+                    ArgumentCaptor.forClass(RaidCancelledEvent.class);
+            verify(eventPublisher).publish(eventCaptor.capture());
+            final RaidCancelledEvent published = eventCaptor.getValue();
+            assertThat(published.raidId()).isEqualTo(raidId);
+            assertThat(published.participantUserIds())
+                    .containsExactlyInAnyOrder(participantA, participantB);
         }
 
         @Test
@@ -219,23 +244,41 @@ class RaidServiceTest {
                             .isEqualTo(EngagementErrorCode.RAID_NOT_FOUND));
         }
         @Test
-        @DisplayName("completeRaid — ACTIVE 레이드를 완료하고 RaidCompletedEvent 를 Outbox 에 저장한다")
-        void completeRaid_active_completesAndPublishesEvent() {
+        @DisplayName("completeRaid — ACTIVE 레이드를 완료하고 APPLIED+VERIFIED 참여자 목록을 RaidCompletedEvent 에 담아 Outbox 에 저장한다")
+        void completeRaid_active_completesAndPublishesEventWithParticipants() {
             // given
             final UUID creatorId = UUID.randomUUID();
             final UUID raidId = UUID.randomUUID();
+            final UUID participantA = UUID.randomUUID();
+            final UUID participantB = UUID.randomUUID();
             final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.ACTIVE, creatorId,
                     OffsetDateTime.now().minusHours(1));
             when(raidRepository.findByIdForUpdate(raidId)).thenReturn(Optional.of(raid));
             when(systemClock.instant()).thenReturn(java.time.Instant.now());
             when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
 
+            final EngagementParticipation participation1 = mock(EngagementParticipation.class);
+            final EngagementParticipation participation2 = mock(EngagementParticipation.class);
+            when(participation1.getUserId()).thenReturn(participantA);
+            when(participation2.getUserId()).thenReturn(participantB);
+            when(participationRepository.findByRaidIdAndStatusIn(
+                    eq(raidId),
+                    eq(List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED))))
+                    .thenReturn(List.of(participation1, participation2));
+
             // when
             raidService.completeRaid(raidId, creatorId);
 
             // then
             assertThat(raid.getStatus()).isEqualTo(RaidStatus.COMPLETED);
-            verify(eventPublisher).publish(any(RaidCompletedEvent.class));
+            final ArgumentCaptor<RaidCompletedEvent> eventCaptor =
+                    ArgumentCaptor.forClass(RaidCompletedEvent.class);
+            verify(eventPublisher).publish(eventCaptor.capture());
+            final RaidCompletedEvent published = eventCaptor.getValue();
+            assertThat(published.raidId()).isEqualTo(raidId);
+            assertThat(published.raidType()).isEqualTo(RaidType.CITIZEN);
+            assertThat(published.participantUserIds())
+                    .containsExactlyInAnyOrder(participantA, participantB);
         }
     }
 

@@ -38,6 +38,8 @@ services:
         condition: service_healthy
       mongo:
         condition: service_healthy
+      mosquitto:
+        condition: service_healthy
     networks:
       - echoturtle-prod-net
     deploy:
@@ -198,6 +200,52 @@ services:
         max-size: "50m"
         max-file: "5"
 
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: echoturtle-mosquitto-prod
+    restart: always
+    environment:
+      IOT_MQTT_USERNAME: ${IOT_MQTT_USERNAME}
+      IOT_MQTT_PASSWORD: ${IOT_MQTT_PASSWORD}
+    expose:
+      - "1883"
+    ports:
+      # 외부 디바이스(젯슨) TLS 접속용. 1883 은 호스트 미노출 (compose 내부 통신만)
+      - "8883:8883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/passwd:/mosquitto/config/passwd:ro
+      # Let's Encrypt 인증서 — certbot deploy hook 으로 갱신 (scripts/letsencrypt-mosquitto-deploy.sh)
+      - ./mosquitto/certs:/mosquitto/certs:ro
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-log:/mosquitto/log
+    networks:
+      - echoturtle-prod-net
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+        reservations:
+          cpus: "0.1"
+          memory: 64M
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mosquitto_sub -h localhost -p 1883
+          -u "$$IOT_MQTT_USERNAME" -P "$$IOT_MQTT_PASSWORD"
+          -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null 2>&1
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
 volumes:
   postgres-data:
     name: echoturtle-postgres-data
@@ -205,6 +253,10 @@ volumes:
     name: echoturtle-redis-data
   mongo-data:
     name: echoturtle-mongo-data
+  mosquitto-data:
+    name: echoturtle-mosquitto-data
+  mosquitto-log:
+    name: echoturtle-mosquitto-log
 
 networks:
   echoturtle-prod-net:

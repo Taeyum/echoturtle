@@ -8,6 +8,7 @@ import kr.echoturtle.engagement.domain.Badge;
 import kr.echoturtle.engagement.domain.TurtleStats;
 import kr.echoturtle.engagement.infrastructure.persistence.BadgeRepository;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -27,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * @since 2026-05-11
  */
+@Tag("integration")
 @DisplayName("TurtleStats 보상 통합 테스트")
 class TurtleStatsRewardIntegrationTest extends EngagementIntegrationTestBase {
 

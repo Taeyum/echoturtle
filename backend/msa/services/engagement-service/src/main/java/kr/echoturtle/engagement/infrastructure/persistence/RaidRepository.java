@@ -81,6 +81,34 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
     Optional<Raid> findTopByRaidTypeAndStatusOrderByStartAtDesc(RaidType raidType, RaidStatus status);
 
     /**
+     * endAt 필터를 포함하여 유형·상태가 일치하는 레이드를 조회한다.
+     *
+     * <p>{@code endAt IS NULL} 인 레이드는 만료되지 않은 것으로 간주하여 결과에 포함한다.
+     * {@code endAt > now} 조건으로 이미 만료된 레이드를 DB 레벨에서 제거하여
+     * 스케줄러 지연 시에도 만료 레이드가 노출되지 않는다.</p>
+     *
+     * @param raidType 레이드 유형
+     * @param status   레이드 상태
+     * @param now      현재 시각 (endAt 비교 기준)
+     * @param pageable 조회 크기 제한 (top 1 조회 시 {@code PageRequest.of(0, 1)})
+     * @return 만료되지 않은 레이드 목록 (startAt 내림차순)
+     * @since 2026-05-16
+     */
+    @Query("""
+            SELECT r
+            FROM Raid r
+            WHERE r.raidType = :raidType
+              AND r.status = :status
+              AND (r.endAt IS NULL OR r.endAt > :now)
+            ORDER BY r.startAt DESC
+            """)
+    List<Raid> findVisibleActiveRaids(
+            @Param("raidType") RaidType raidType,
+            @Param("status") RaidStatus status,
+            @Param("now") OffsetDateTime now,
+            Pageable pageable);
+
+    /**
      * 복수 상태로 조회하여 예정 일시 오름차순으로 반환한다.
      *
      * @param statuses 레이드 상태 목록
@@ -119,6 +147,74 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
      * @since 2026-05-11
      */
     long countByStatus(RaidStatus status);
+
+    /**
+     * endAt 필터를 포함하여 유형·상태가 일치하는 레이드 수를 집계한다.
+     *
+     * <p>{@code endAt IS NULL} 인 레이드는 만료되지 않은 것으로 간주하여 집계에 포함한다.
+     * monolithic 의 {@code countByStatus(ACTIVE)} 와 달리 만료 레이드를 제외하여 정확도를 높인다.</p>
+     *
+     * @param raidType 레이드 유형
+     * @param status   레이드 상태
+     * @param now      현재 시각 (endAt 비교 기준)
+     * @return 만료되지 않은 해당 유형·상태 레이드 수
+     * @since 2026-05-16
+     */
+    @Query("""
+            SELECT count(r)
+            FROM Raid r
+            WHERE r.raidType = :raidType
+              AND r.status = :status
+              AND (r.endAt IS NULL OR r.endAt > :now)
+            """)
+    long countVisibleActive(
+            @Param("raidType") RaidType raidType,
+            @Param("status") RaidStatus status,
+            @Param("now") OffsetDateTime now);
+
+    /**
+     * 모든 유형에서 만료되지 않은 활성 레이드를 startAt 내림차순으로 페이지 조회한다.
+     *
+     * <p>home 화면 active 탭 전용 — 유형 필터 없이 모든 레이드를 반환한다.
+     * {@code endAt IS NULL} 인 레이드는 만료되지 않은 것으로 간주하여 결과에 포함한다.</p>
+     *
+     * @param status   레이드 상태 (ACTIVE)
+     * @param now      현재 시각 (endAt 비교 기준)
+     * @param pageable 페이지 설정
+     * @return 만료되지 않은 활성 레이드 페이지 (startAt 내림차순)
+     * @since 2026-05-17
+     */
+    @Query("""
+            SELECT r
+            FROM Raid r
+            WHERE r.status = :status
+              AND (r.endAt IS NULL OR r.endAt > :now)
+            ORDER BY r.startAt DESC
+            """)
+    Page<Raid> findActiveHomeRaids(
+            @Param("status") RaidStatus status,
+            @Param("now") OffsetDateTime now,
+            Pageable pageable);
+
+    /**
+     * 예정 레이드를 scheduledAt 오름차순으로 조회한다.
+     *
+     * <p>home 화면 idle 탭 전용 — {@code PageRequest.of(0, 5)} 로 상위 5건만 반환한다.</p>
+     *
+     * @param status   레이드 상태 (SCHEDULED)
+     * @param pageable 페이지 설정 (크기 = 5 고정)
+     * @return SCHEDULED 상태 레이드 목록 (scheduledAt 오름차순)
+     * @since 2026-05-17
+     */
+    @Query("""
+            SELECT r
+            FROM Raid r
+            WHERE r.status = :status
+            ORDER BY r.scheduledAt ASC
+            """)
+    List<Raid> findIdleHomeRaids(
+            @Param("status") RaidStatus status,
+            Pageable pageable);
 
     /**
      * 지정 상태이면서 endAt 이 기준 시각보다 이전인 만료 레이드 ID 목록을 조회한다.

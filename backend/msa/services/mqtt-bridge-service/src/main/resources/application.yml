@@ -7,6 +7,9 @@ spring:
   web:
     resources:
       add-mappings: false
+  cloud:
+    compatibility-verifier:
+      enabled: false
 
 server:
   port: 8086
@@ -56,17 +59,19 @@ eureka:
 
 mqtt:
   broker:
-    url: tcp://localhost:1883
+    url: ${IOT_MQTT_BROKER_URL:tcp://localhost:1883}
     client-id: mqtt-bridge-service-local
-    username: ${MQTT_USERNAME:turtle}
-    password: ${MQTT_PASSWORD:turtle}
+    username: ${IOT_MQTT_USERNAME:turtle}
+    password: ${IOT_MQTT_PASSWORD:turtle}
   topics:
     uplink:
-      - "robot/+/status"
-      - "robot/+/telemetry"
-      - "robot/+/trash"
+      - "eco-turtle/robots/+/status"
+      - "eco-turtle/robots/+/events"
+      - "eco-turtle/robots/+/errors"
+      - "eco-turtle/bins/+/status"
+      - "eco-turtle/bins/+/events"
     downlink:
-      - "robot/+/command"
+      - "eco-turtle/robots/+/command"
 
 echoturtle:
   security:
@@ -78,6 +83,13 @@ echoturtle:
         enabled: true
       consumer:
         enabled: true
+  mqtt-bridge:
+    trash-detection:
+      # 운영 cut-over 전 의도된 기본값 false — Jetson → MQTT → Kafka 정합 검증 시 아래 중 하나로 override:
+      #   (a) JVM arg:  -Dechoturtle.mqtt-bridge.trash-detection.kafka-publish-enabled=true
+      #   (b) ENV:      ECHOTURTLE_MQTTBRIDGE_TRASHDETECTION_KAFKAPUBLISHENABLED=true
+      #   (c) application-local.yml: echoturtle.mqtt-bridge.trash-detection.kafka-publish-enabled: true
+      kafka-publish-enabled: false
 
 ---
 spring:
@@ -103,17 +115,19 @@ eureka:
 
 mqtt:
   broker:
-    url: ${MQTT_BROKER_URL}
+    url: ${IOT_MQTT_BROKER_URL:tcp://mosquitto:1883}
     client-id: mqtt-bridge-service-${HOSTNAME:prod}
-    username: ${MQTT_USERNAME}
-    password: ${MQTT_PASSWORD}
+    username: ${IOT_MQTT_USERNAME}
+    password: ${IOT_MQTT_PASSWORD}
   topics:
     uplink:
-      - "robot/+/status"
-      - "robot/+/telemetry"
-      - "robot/+/trash"
+      - "eco-turtle/robots/+/status"
+      - "eco-turtle/robots/+/events"
+      - "eco-turtle/robots/+/errors"
+      - "eco-turtle/bins/+/status"
+      - "eco-turtle/bins/+/events"
     downlink:
-      - "robot/+/command"
+      - "eco-turtle/robots/+/command"
 
 echoturtle:
   security:
@@ -125,3 +139,7 @@ echoturtle:
         enabled: true
       consumer:
         enabled: true
+  mqtt-bridge:
+    trash-detection:
+      # 운영 cut-over 전 의도된 기본값 false — 전환 시 ENV ECHOTURTLE_MQTTBRIDGE_TRASHDETECTION_KAFKAPUBLISHENABLED=true 로 override
+      kafka-publish-enabled: false

@@ -87,6 +87,12 @@ alertmanager:
         - receiver: 'null'
           matchers:
             - alertname = "Watchdog"
+        # InfoInhibitor는 메타 alert (severity=info inhibit helper) — 자기 자신은 알림 의미 X.
+        # CI build trigger 시 ephemeral Pod이 일시 info alert(KubePodNotReady 등) 발생 → InfoInhibitor도 fire → Mattermost noise.
+        # null receiver로 라우팅하여 Mattermost 알림 차단 (#317).
+        - receiver: 'null'
+          matchers:
+            - alertname = "InfoInhibitor"
     receivers:
       - name: 'null'
       - name: mattermost

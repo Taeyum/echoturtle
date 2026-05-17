@@ -1,0 +1,125 @@
+spring:
+  application:
+    name: home-service
+  mvc:
+    problemdetails:
+      enabled: true
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      add-mappings: false
+  cloud:
+    discovery:
+      enabled: false
+    compatibility-verifier:
+      enabled: false
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration
+      - org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration
+      - org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+
+server:
+  port: 8090
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+
+logging:
+  level:
+    kr.echoturtle: INFO
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: false
+    outbox:
+      enabled: false
+  security:
+    trusted-header-stripping:
+      # Gateway가 외부 헤더 stripping을 전담한다. downstream service에서 재차 strip하면
+      # Gateway가 재주입한 신뢰 헤더까지 제거되므로 false로 유지한다.
+      enabled: false
+
+robot-collection-service:
+  base-url: http://robot-collection-service:8089
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      robot-collection-cumulative:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+  retry:
+    instances:
+      robot-collection-cumulative:
+        maxAttempts: 2
+        waitDuration: 500ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.client.ResourceAccessException
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  cloud:
+    discovery:
+      enabled: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    registry-fetch-interval-seconds: 10
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+echoturtle:
+  security:
+    trusted-header-stripping:
+      enabled: false
+
+robot-collection-service:
+  base-url: http://localhost:8089
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: true
+
+eureka:
+  client:
+    enabled: false
+
+echoturtle:
+  security:
+    trusted-header-stripping:
+      enabled: false
+
+robot-collection-service:
+  base-url: http://robot-collection-service:8089

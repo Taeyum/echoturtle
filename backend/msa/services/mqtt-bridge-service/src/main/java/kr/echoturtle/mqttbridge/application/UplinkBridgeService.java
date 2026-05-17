@@ -2,17 +2,26 @@ package kr.echoturtle.mqttbridge.application;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validator;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.Set;
 import java.util.UUID;
 import kr.echoturtle.common.event.CloudEventEnvelope;
+import kr.echoturtle.common.event.TurtleEventTypes;
 import kr.echoturtle.common.event.TurtleTopics;
+import kr.echoturtle.common.event.payload.TrashDetectionPayload;
+import kr.echoturtle.common.event.payload.TrashDetectionValidationResult;
+import kr.echoturtle.common.event.payload.ValidationError;
 import kr.echoturtle.mqttbridge.domain.MqttBridgeTopics;
+import kr.echoturtle.mqttbridge.domain.MqttEnvelope;
 import kr.echoturtle.mqttbridge.domain.RobotStatusPayload;
 import kr.echoturtle.mqttbridge.domain.RobotTelemetryPayload;
 import kr.echoturtle.mqttbridge.domain.UplinkEventPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.Message;
@@ -22,7 +31,7 @@ import org.springframework.stereotype.Service;
 /**
  * MQTT 업링크 메시지를 Kafka 이벤트로 변환하여 발행하는 서비스.
  *
- * <p>로봇이 MQTT 로 전송한 상태/텔레메트리 메시지를 CloudEvents 1.0 envelope 으로 래핑하여
+ * <p>로봇이 MQTT 로 전송한 상태/텔레메트리/쓰레기감지 메시지를 CloudEvents 1.0 envelope 으로 래핑하여
  * Kafka 토픽에 발행한다. mqtt-bridge-service 는 DB 가 없으므로 Outbox 패턴 대신
  * {@link KafkaTemplate} 을 직접 사용하여 at-least-once 발행을 수행한다.</p>
  *
@@ -42,6 +51,10 @@ public class UplinkBridgeService implements UplinkEventPort {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final Validator validator;
+
+    @Value("${echoturtle.mqtt-bridge.trash-detection.kafka-publish-enabled:false}")
+    private boolean trashDetectionKafkaPublishEnabled;
 
     /**
      * 로봇 상태 페이로드를 Kafka 에 발행한다.
@@ -84,13 +97,65 @@ public class UplinkBridgeService implements UplinkEventPort {
     }
 
     /**
+     * 쓰레기 감지 페이로드를 Kafka 에 발행한다.
+     *
+     * <p>MQTT envelope 의 {@code data} Map 을 {@link TrashDetectionPayload} 로 역직렬화하고
+     * {@link TrashDetectionValidationResult} 로 class_id ↔ class_name 정합성을 검증한다.
+     * 역직렬화 또는 검증 실패 시 로그만 남기고 발행하지 않는다.
+     * feature flag {@code echoturtle.mqtt-bridge.trash-detection.kafka-publish-enabled} 가
+     * {@code false} 이면 즉시 반환한다.</p>
+     *
+     * @param deviceId     감지를 수행한 로봇(디바이스) 식별자
+     * @param mqttEnvelope 수신된 MqttEnvelope (type="trash_detected")
+     */
+    public void publishTrashDetection(final String deviceId, final MqttEnvelope mqttEnvelope) {
+        if (!this.trashDetectionKafkaPublishEnabled) {
+            log.debug("trash-detection Kafka 발행 비활성화: deviceId={}", deviceId);
+            return;
+        }
+
+        final TrashDetectionPayload payload;
+        try {
+            payload = this.objectMapper.convertValue(mqttEnvelope.data(), TrashDetectionPayload.class);
+        } catch (IllegalArgumentException e) {
+            log.warn("trash-detection payload 역직렬화 실패: deviceId={} messageId={} error={}",
+                    deviceId, mqttEnvelope.messageId(), e.getMessage());
+            return;
+        }
+
+        final Set<ConstraintViolation<TrashDetectionPayload>> violations = this.validator.validate(payload);
+        if (!violations.isEmpty()) {
+            final ConstraintViolation<TrashDetectionPayload> first = violations.iterator().next();
+            log.warn("trash-detection payload constraint 위반: deviceId={} messageId={} path={} message={}",
+                    deviceId, mqttEnvelope.messageId(), first.getPropertyPath(), first.getMessage());
+            return;
+        }
+
+        final TrashDetectionValidationResult validationResult = payload.validateClassNameConsistency();
+        validationResult.fold(
+                valid -> {
+                    CloudEventEnvelope envelope = CloudEventEnvelope.of(
+                            UUID.randomUUID().toString(),
+                            CE_SOURCE,
+                            TurtleEventTypes.TRASH_DETECTED_V1,
+                            OffsetDateTime.now(this.clock),
+                            valid.payload()
+                    );
+                    send(TurtleTopics.TRASH_DETECTED_V1, deviceId, envelope);
+                },
+                failure -> log.warn(
+                        "trash-detection payload 검증 실패: deviceId={} messageId={} error={} message={}",
+                        deviceId, mqttEnvelope.messageId(), failure.error(), failure.message()
+                )
+        );
+    }
+
+    /**
      * CloudEvents Kafka Binding 1.0 (Structured-mode 변형) 형태로 Kafka 메시지를 전송한다.
      *
      * <p>JSON payload 안에 envelope 필드 (id/source/type) 가 모두 포함되지만, downstream consumer 가
      * {@code @Header("ce_source")} 등으로 envelope 검증을 수행할 수 있도록 동일 값을 Kafka header
-     * 에도 함께 부착한다. 이는 robot-device-service 등 downstream {@code KafkaListener} 의
-     * {@code ce_source} 검증 (NO_SELF_CONSUME / source allowlist) 가 message-conversion 단계에서
-     * 실패하지 않도록 하는 contract 의 일부다.</p>
+     * 에도 함께 부착한다.</p>
      */
     private void send(final String topic, final String partitionKey, final CloudEventEnvelope envelope) {
         try {
