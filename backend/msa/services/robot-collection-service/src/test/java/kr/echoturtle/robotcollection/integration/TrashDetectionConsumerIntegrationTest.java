@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -111,7 +111,7 @@ class TrashDetectionConsumerIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @MockBean
+    @MockitoBean
     private RobotDeviceCurrentRaidClient robotDeviceCurrentRaidClient;
 
     @Autowired
@@ -242,9 +242,10 @@ class TrashDetectionConsumerIntegrationTest {
             when(robotDeviceCurrentRaidClient.findCurrentRaidId(anyString()))
                     .thenReturn(Optional.of(RAID_ID));
 
-            // when — 동일 이벤트 2 회 발행
+            // when — 첫 번째 이벤트 발행 후 PG row 생성 확인 후 두 번째 발행 (dedup 목적)
             publish(trashId, deviceId, "DETECTED");
-            Thread.sleep(300); // 첫 번째 consumer 처리 대기
+            await().atMost(8, TimeUnit.SECONDS).until(() ->
+                    trashDetectionRepository.findByDeviceIdAndTrashId(deviceId, trashId).isPresent());
             publish(trashId, deviceId, "DETECTED");
 
             // then — 1 건만 존재
@@ -267,6 +268,7 @@ class TrashDetectionConsumerIntegrationTest {
                 NOW,
                 null,
                 new TrashDetectionDetectedEvent.Position(1.0, 2.0, 0.0),
+                null,
                 new TrashDetectionDetectedEvent.Size(0.3, 0.3, 0.1),
                 0.95,
                 null

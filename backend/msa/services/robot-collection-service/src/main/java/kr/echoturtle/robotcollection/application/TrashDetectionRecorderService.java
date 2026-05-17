@@ -90,8 +90,6 @@ public class TrashDetectionRecorderService {
         }
 
         // ─── 4. Entity 생성 및 INSERT ─────────────────────────────────────────────
-        // positionFrameId 는 현재 wire event 에 미포함 — Story 12.04 에서 event 필드 추가 예정.
-        // 그 전까지 null 전달 → Entity 기본값 "map" 으로 처리된다.
         final TrashDetectionEntity entityToSave = TrashDetectionEntity.create(
                 event.trashId(),
                 event.deviceId(),
@@ -101,7 +99,7 @@ public class TrashDetectionRecorderService {
                 detectionStatus,
                 event.confidence(),
                 toEntityPosition(event.position()),
-                null,
+                event.positionFrameId(),
                 toEntitySize(event.size()),
                 event.imageUrl(),
                 event.observedAt(),
@@ -143,6 +141,6 @@ public class TrashDetectionRecorderService {
         if (size == null) {
             return null;
         }
-        return new TrashDetectionEntity.Size(size.w(), size.h(), size.d());
+        return new TrashDetectionEntity.Size(size.dx(), size.dy(), size.dz());
     }
 }

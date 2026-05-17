@@ -16,17 +16,18 @@ import java.util.UUID;
  * <p>{@code raidId} 는 MQTT 수신 시점에 null 일 수 있다. robot-collection-service 가
  * {@code RobotDeviceCurrentRaidClient} 를 통해 현재 레이드 ID 를 보강한다.</p>
  *
- * @param trashId         IoT 기기 로컬 쓰레기 식별자
- * @param deviceId        IoT 기기 식별자 (device serial)
- * @param classId         검출 클래스 번호
- * @param className       검출 클래스 명칭
- * @param detectionStatus 검출 상태 문자열 (DETECTED / TRACKED / LOST)
- * @param observedAt      센서 관측 일시 (UTC)
- * @param raidId          레이드 ID. MQTT 브리지 시점 null 가능
- * @param position        3D 위치 좌표
- * @param size            3D 바운딩 박스 크기 (nullable)
- * @param confidence      신뢰도 (0.0~1.0)
- * @param imageUrl        캡처 이미지 URL (nullable)
+ * @param trashId          IoT 기기 로컬 쓰레기 식별자
+ * @param deviceId         IoT 기기 식별자 (device serial)
+ * @param classId          검출 클래스 번호
+ * @param className        검출 클래스 명칭
+ * @param detectionStatus  검출 상태 문자열 (DETECTED / TRACKED / LOST)
+ * @param observedAt       센서 관측 일시 (UTC)
+ * @param raidId           레이드 ID. MQTT 브리지 시점 null 가능
+ * @param position         3D 위치 좌표
+ * @param positionFrameId  위치 기준 좌표계 프레임 ID (nullable, 기본값 "map")
+ * @param size             3D 바운딩 박스 크기 (nullable)
+ * @param confidence       신뢰도 (0.0~1.0)
+ * @param imageUrl         캡처 이미지 URL (nullable)
  * @since 2026-05-17
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -39,6 +40,7 @@ public record TrashDetectionDetectedEvent(
         OffsetDateTime observedAt,
         UUID raidId,
         Position position,
+        String positionFrameId,
         Size size,
         double confidence,
         String imageUrl
@@ -59,12 +61,14 @@ public record TrashDetectionDetectedEvent(
     /**
      * 3D 바운딩 박스 크기 record. nullable 필드를 허용하기 위해 {@link Double} wrapper 를 사용한다.
      *
-     * @param w 가로 (미터), null 허용
-     * @param h 세로 (미터), null 허용
-     * @param d 깊이 (미터), null 허용
+     * <p>필드명 {@code dx/dy/dz} 는 wire {@code SizePayload.dx/dy/dz} 와 정합된다.</p>
+     *
+     * @param dx 가로 (미터), null 허용
+     * @param dy 세로 (미터), null 허용
+     * @param dz 깊이 (미터), null 허용
      * @since 2026-05-17
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Size(Double w, Double h, Double d) {
+    public record Size(Double dx, Double dy, Double dz) {
     }
 }

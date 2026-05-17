@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *
  * @since 2026-05-17
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Testcontainers
 @ActiveProfiles("integration")
 @Tag("integration")
@@ -238,7 +238,7 @@ class TrashDetectionRepositoryIntegrationTest {
 
             final TrashDetectionEntity.Size size = found.get().getSize();
             assertThat(size).isNotNull();
-            assertThat(size.w()).isEqualTo(0.3);
+            assertThat(size.dx()).isEqualTo(0.3);
         }
 
         @Test

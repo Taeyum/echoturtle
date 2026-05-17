@@ -6,7 +6,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -17,9 +16,11 @@ import java.util.UUID;
  * <p>robot-device-service {@code GET /internal/devices/by-serial/{serial}/current-raid}
  * 를 동기 호출하여 기기의 현재 활성 레이드 ID 를 조회한다.</p>
  *
- * <p>Resilience4j {@code @CircuitBreaker} + {@code @Retry} 로 장애를 격리한다.
+ * <p>Resilience4j {@code @CircuitBreaker} 로 장애를 격리한다.
  * timeout / 5xx / 서킷 오픈 발생 시 {@link #fallback(String, Throwable)} 가 호출되어
- * {@link Optional#empty()} 를 반환한다 (fail-closed).</p>
+ * {@link Optional#empty()} 를 반환한다 (fail-closed).
+ * {@code @Retry} fallbackMethod 를 함께 선언하면 retry 예외가 CB failure counter 에 중복 반영되므로
+ * fallback 은 CB 단독으로만 선언한다.</p>
  *
  * <p>fallback 발동 시 {@code trash_detection.raid_lookup.failed} 메트릭을 기록하여
  * 외부 서비스 장애 빈도를 모니터링한다.</p>
@@ -37,11 +38,11 @@ public class RestClientRobotDeviceCurrentRaidClient implements RobotDeviceCurren
      * {@inheritDoc}
      *
      * <p>CircuitBreaker {@code robot-device-current-raid} 가 오픈된 경우 즉시 fallback ({@link Optional#empty()}) 을 반환한다.
-     * Retry 횟수 소진 후에도 fallback 으로 전이된다.</p>
+     * {@code @Retry} 는 fallbackMethod 없이 선언하여 retry 소진 후 CB 로 예외를 전파한다.</p>
      */
     @Override
     @CircuitBreaker(name = "robot-device-current-raid", fallbackMethod = "fallback")
-    @Retry(name = "robot-device-current-raid", fallbackMethod = "fallback")
+    @Retry(name = "robot-device-current-raid")
     public Optional<UUID> findCurrentRaidId(final String deviceSerial) {
         final CurrentRaidResponse response = this.robotDeviceRestClient.get()
                 .uri("/internal/devices/by-serial/{serial}/current-raid", deviceSerial)
