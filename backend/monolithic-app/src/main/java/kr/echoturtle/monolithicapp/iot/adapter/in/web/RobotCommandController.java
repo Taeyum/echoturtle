@@ -48,7 +48,7 @@ public class RobotCommandController {
      * Origin:        https://echoturtle.kr
      * Content-Type:  application/json
      *
-     * {"action":"CLEAN_TRASH","data":{"trash_id":"trash_0001","cleaning_method":"SUCTION","position":{"x":1.8,"y":3.9,"z":0}}}
+     * {"action":"SPEAK","data":{"text":"쓰레기를 발견했어요"}}
      * }</pre>
      *
      * @param robotId 대상 로봇 식별자 (path)

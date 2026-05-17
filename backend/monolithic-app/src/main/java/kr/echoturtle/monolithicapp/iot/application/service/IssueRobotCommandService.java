@@ -23,7 +23,7 @@ import java.util.Objects;
  * {@link IssueRobotCommandUseCase} 구현.
  *
  * <p>action 별 envelope.data 필수 필드를 검증한 뒤 command_id / message_id 를 발급하고
- * {@link RobotCommandPublisher} 로 publish. 명세 11종 action 만 허용 (그 외 reject).</p>
+ * {@link RobotCommandPublisher} 로 publish. 명세 10종 action 만 허용 (그 외 reject).</p>
  *
  * @since 2026-05
  */

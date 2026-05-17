@@ -8,7 +8,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 백엔드 → 잿슨 명령 (`command` envelope.data.action) 의 11종 가능값.
+ * 백엔드 → 잿슨 명령 (`command` envelope.data.action) 의 10종 가능값.
  *
  * <p>하드웨어팀 명세 (`hw_api/messages/message_schema.md` 5절) 와 1:1.
  * 각 action 은 envelope.data 안에 필요한 추가 필드(`requiredFields`) 를 명시한다 —
@@ -30,8 +30,6 @@ public enum RobotCommandAction {
     EMERGENCY_STOP(Set.of()),
     /** 비상정지/일시정지 해제. */
     RESUME(Set.of()),
-    /** 특정 쓰레기 처리. */
-    CLEAN_TRASH(Set.of("trash_id", "cleaning_method", "position")),
     /** 지정 지점으로 복귀 (데이터 없음 또는 좌표 — 명세 미상세). */
     RETURN_TO_POINT(Set.of()),
     /** 수동조종 모드 진입. */
