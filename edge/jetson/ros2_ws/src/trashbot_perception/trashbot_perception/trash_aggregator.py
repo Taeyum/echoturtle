@@ -54,6 +54,8 @@ DEFAULT_DISTANCE_THRESHOLD_M = 0.5
 DEFAULT_CONFIRM_THRESHOLD_N = 3
 
 # §3 — YOLO 영문 소문자 → API 대문자 코드
+# Current fine-tuned 9-class model labels are kept explicit here so
+# /confirmed_trash does not collapse useful detections into UNKNOWN_TRASH.
 YOLO_TO_API_TRASH_TYPE: Dict[str, str] = {
     "cigarette": "CIGARETTE_BUTT",
     "bottle_cap": "BOTTLE_CAP",
