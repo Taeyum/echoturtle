@@ -8,6 +8,8 @@ import com.tngtech.archunit.library.freeze.FreezingArchRule;
 import kr.echoturtle.common.archunitrules.KafkaConsumerMustVerifyCeSource;
 import kr.echoturtle.common.archunitrules.NoSelfConsume;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 
 /**
@@ -74,4 +76,19 @@ class EngagementArchTest {
     static final ArchRule ceSourceVerification =
             KafkaConsumerMustVerifyCeSource.forPackage("kr.echoturtle.engagement")
                     .allowEmptyShould(true);
+
+    /**
+     * api.dto 패키지가 application 패키지를 직접 import 금지 규칙.
+     *
+     * <p>외부 API 응답 DTO (api.dto) 는 domain 타입만 직접 참조하며,
+     * application 계층 서비스/유스케이스를 직접 import 하지 않는다.
+     * application 패키지 내 Port 인터페이스는 infrastructure adapter 가 구현하며
+     * api 계층은 Port 를 직접 참조하지 않는다.</p>
+     */
+    @ArchTest
+    static final ArchRule apiDtoDoesNotImportApplicationLayer = noClasses()
+            .that(resideInAPackage("..api.dto.."))
+            .should().dependOnClassesThat(resideInAPackage("..application.."))
+            .allowEmptyShould(true)
+            .as("api.dto 패키지는 application 패키지를 직접 import 하지 않는다");
 }

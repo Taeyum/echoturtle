@@ -74,6 +74,9 @@ class RaidControllerTest {
     @MockitoBean
     RaidQueryService raidQueryService;
 
+    @MockitoBean
+    RaidResponseFactory raidResponseFactory;
+
     private static UserAuthentication userAuth() {
         return new UserAuthentication(
                 new UserPrincipal(UUID.randomUUID(), "USER", "ACTIVE", null));

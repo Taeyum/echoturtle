@@ -10,13 +10,17 @@ import kr.echoturtle.engagement.api.dto.CitizenRaidSort;
 import kr.echoturtle.engagement.api.dto.RaidParticipantsCountResponse;
 import kr.echoturtle.engagement.api.dto.RaidRequest;
 import kr.echoturtle.engagement.api.dto.RaidResponse;
+import kr.echoturtle.engagement.api.dto.UnifiedRaidResponse;
 import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidService;
+import kr.echoturtle.engagement.application.RaidService.CitizenRaidsMeta;
 import kr.echoturtle.engagement.domain.Raid;
+import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +37,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.time.OffsetDateTime;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -51,6 +58,7 @@ public class RaidController {
 
     private final RaidService raidService;
     private final RaidQueryService raidQueryService;
+    private final RaidResponseFactory raidResponseFactory;
 
     /**
      * 지정 유형의 활성 레이드 단건을 조회한다.
@@ -151,18 +159,56 @@ public class RaidController {
         return ResponseEntity.ok(page);
     }
 
+    /**
+     * 시민 레이드 위치 통계를 조회한다.
+     *
+     * <p>가시 레이드 전체 목록과 참여자 수 기준 Hot 레이드를 반환한다.
+     * 생성자 닉네임은 user-service 배치 조회로 조합하며, user-service 응답 불능 시 null 로 반환한다.</p>
+     *
+     * @return 시민 레이드 위치 통계 응답
+     */
     @GetMapping("/citizen/location-stats")
     public ResponseEntity<CitizenRaidLocationStatsResponse> getCitizenLocationStats() {
-        return ResponseEntity.ok(this.raidService.findCitizenLocationStats());
+        final CitizenRaidsMeta meta = this.raidService.findCitizenRaidsMeta();
+        final List<UnifiedRaidResponse> responses = this.raidResponseFactory
+                .toUnifiedResponseList(meta.raids(), meta.now());
+        final List<UnifiedRaidResponse> hotRaids = responses.stream()
+                .sorted(Comparator.comparing(UnifiedRaidResponse::currentParticipants).reversed()
+                        .thenComparing(UnifiedRaidResponse::scheduledAt))
+                .limit(2)
+                .toList();
+        final int activeCount = (int) responses.stream()
+                .filter(r -> r.status() == RaidStatus.ACTIVE)
+                .count();
+        final int scheduledCount = (int) responses.stream()
+                .filter(r -> r.status() == RaidStatus.SCHEDULED)
+                .count();
+        return ResponseEntity.ok(new CitizenRaidLocationStatsResponse(
+                responses.size(), activeCount, scheduledCount, responses, hotRaids));
     }
 
+    /**
+     * 정렬 조건으로 시민 레이드를 탐색한다.
+     *
+     * <p>생성자 닉네임은 user-service 배치 조회로 조합하며, user-service 응답 불능 시 null 로 반환한다.</p>
+     *
+     * @param sort     정렬 기준 (LATEST | PARTICIPANTS | DISTANCE)
+     * @param lat      기준 위도 (DISTANCE 정렬 시)
+     * @param lng      기준 경도 (DISTANCE 정렬 시)
+     * @param pageable 페이지 설정
+     * @return 시민 레이드 탐색 페이지
+     */
     @GetMapping("/citizen/explore")
-    public ResponseEntity<Page<RaidResponse.Card>> exploreCitizenRaids(
+    public ResponseEntity<Page<UnifiedRaidResponse>> exploreCitizenRaids(
             @RequestParam(defaultValue = "LATEST") final CitizenRaidSort sort,
             @RequestParam(required = false) final Double lat,
             @RequestParam(required = false) final Double lng,
             @PageableDefault(size = 20) final Pageable pageable) {
-        return ResponseEntity.ok(this.raidService.exploreCitizenRaids(sort, lat, lng, pageable));
+        final Page<Raid> raidPage = this.raidService.exploreCitizenRaidsSorted(sort, lat, lng, pageable);
+        final OffsetDateTime now = OffsetDateTime.now();
+        final List<UnifiedRaidResponse> content = this.raidResponseFactory
+                .toUnifiedResponseList(raidPage.getContent(), now);
+        return ResponseEntity.ok(new PageImpl<>(content, pageable, raidPage.getTotalElements()));
     }
 
     /**

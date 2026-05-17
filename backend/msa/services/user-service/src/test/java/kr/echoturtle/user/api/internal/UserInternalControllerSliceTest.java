@@ -7,6 +7,7 @@ import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.common.web.CommonWebAutoConfiguration;
 import kr.echoturtle.common.web.GlobalExceptionHandler;
 import kr.echoturtle.user.application.UserErrorCode;
+import kr.echoturtle.user.application.UserInternalBatchSummaryService;
 import kr.echoturtle.user.application.UserQueryService;
 import kr.echoturtle.user.application.UserSnapshot;
 import kr.echoturtle.user.config.SecurityConfig;
@@ -46,6 +47,9 @@ class UserInternalControllerSliceTest {
 
     @MockitoBean
     private UserQueryService userQueryService;
+
+    @MockitoBean
+    private UserInternalBatchSummaryService userInternalBatchSummaryService;
 
     @Nested
     @DisplayName("GET /internal/users/{userId}/snapshot")

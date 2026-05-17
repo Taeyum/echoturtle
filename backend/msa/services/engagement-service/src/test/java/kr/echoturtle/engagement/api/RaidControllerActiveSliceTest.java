@@ -59,6 +59,9 @@ class RaidControllerActiveSliceTest {
     @MockitoBean
     RaidQueryService raidQueryService;
 
+    @MockitoBean
+    RaidResponseFactory raidResponseFactory;
+
     // ─── Happy Path ────────────────────────────────────────────────────────────
 
     @Nested
