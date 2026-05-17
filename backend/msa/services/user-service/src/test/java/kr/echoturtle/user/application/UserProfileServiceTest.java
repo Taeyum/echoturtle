@@ -1,7 +1,12 @@
 package kr.echoturtle.user.application;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import kr.echoturtle.common.domain.UuidV7Generator;
+import kr.echoturtle.common.event.OutboxPublisher;
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.user.api.dto.ProfileUpdateRequest;
 import kr.echoturtle.user.api.dto.ProfileUpdateResponse;
@@ -20,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,12 +44,29 @@ class UserProfileServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private UuidV7Generator uuidV7Generator;
+
+    @Mock
+    private OutboxPublisher outboxPublisher;
+
     private UserProfileService sut;
 
     @BeforeEach
     void setUp() {
         // NicknamePolicy는 순수 도메인 로직(외부 의존 없음) — 실제 인스턴스 사용
-        this.sut = new UserProfileService(this.userRepository, new NicknamePolicy());
+        // Outbox 발행에 필요한 UuidV7Generator/OutboxPublisher는 Mock, Clock 은 고정 시각
+        final Clock fixedClock = Clock.fixed(Instant.parse("2026-05-17T00:00:00Z"), ZoneOffset.UTC);
+        this.sut = new UserProfileService(
+                this.userRepository,
+                new NicknamePolicy(),
+                this.uuidV7Generator,
+                this.outboxPublisher,
+                fixedClock
+        );
+        // Outbox 발행 경로에서 호출되는 UuidV7Generator.next() 의 default Mock 반환값 stub
+        // — 일부 negative test 는 발행에 진입하지 않으므로 lenient 사용
+        lenient().when(this.uuidV7Generator.next()).thenReturn(UUID.randomUUID());
     }
 
     private User registeredUser(UUID userId) {

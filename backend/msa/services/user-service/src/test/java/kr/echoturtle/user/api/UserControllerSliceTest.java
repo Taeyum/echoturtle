@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
 import org.springframework.http.MediaType;
@@ -41,23 +41,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(UserController.class)
 @Import({SecurityConfig.class, CommonWebAutoConfiguration.class, GlobalExceptionHandler.class})
-@MockBean(JpaMetamodelMappingContext.class)
+@MockitoBean(types = JpaMetamodelMappingContext.class)
 @DisplayName("UserController 슬라이스 테스트")
 class UserControllerSliceTest {
 
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private UserQueryService userQueryService;
 
-    @MockBean
+    @MockitoBean
     private UserCommandService userCommandService;
 
-    @MockBean
+    @MockitoBean
     private NicknameAvailabilityService nicknameAvailabilityService;
 
-    @MockBean
+    @MockitoBean
     private UserProfileService userProfileService;
 
     @Nested

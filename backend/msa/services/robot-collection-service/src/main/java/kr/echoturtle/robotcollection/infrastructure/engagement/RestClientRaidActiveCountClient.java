@@ -7,7 +7,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 
 /**
  * RestClient 기반 {@link RaidActiveCountClient} 구현체.
@@ -15,8 +14,9 @@ import org.springframework.web.client.RestClientException;
  * <p>engagement-service {@code GET /api/v1/raids/active-count?type={type}} 를 동기 호출하여
  * 활성 레이드 수를 조회한다.</p>
  *
- * <p>Resilience4j {@code @CircuitBreaker} + {@code @Retry} 로 장애를 격리한다.
- * timeout/5xx/서킷 오픈 발생 시 {@link #fallbackCount(String, Throwable)} 가 호출되어 {@code 0}을 반환한다.</p>
+ * <p>Resilience4j {@code @CircuitBreaker} 로 장애를 격리한다.
+ * timeout/5xx/서킷 오픈 발생 시 {@link #fallbackCount(String, Throwable)} 가 호출되어 {@code 0}을 반환한다.
+ * {@code @Retry} 는 fallbackMethod 없이 선언하여 retry 소진 후 CB 로 예외를 전파한다.</p>
  *
  * @since 2026-05-16
  */
@@ -31,11 +31,11 @@ public class RestClientRaidActiveCountClient implements RaidActiveCountClient {
      * {@inheritDoc}
      *
      * <p>CircuitBreaker {@code engagement-active-count} 가 오픈된 경우 즉시 fallback({@code 0})을 반환한다.
-     * Retry 횟수 소진 후에도 fallback으로 전이된다.</p>
+     * {@code @Retry} 는 fallbackMethod 없이 선언하여 retry 소진 후 CB 로 예외를 전파한다.</p>
      */
     @Override
     @CircuitBreaker(name = "engagement-active-count", fallbackMethod = "fallbackCount")
-    @Retry(name = "engagement-active-count", fallbackMethod = "fallbackCount")
+    @Retry(name = "engagement-active-count")
     public int countActive(final String raidType) {
         final RaidActiveCountClientResponse response = this.engagementRestClient.get()
                 .uri("/api/v1/raids/active-count?type={type}", raidType)

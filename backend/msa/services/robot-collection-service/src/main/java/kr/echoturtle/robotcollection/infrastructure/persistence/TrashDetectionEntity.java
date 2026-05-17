@@ -35,8 +35,8 @@ import static lombok.AccessLevel.PROTECTED;
  * 관련 필드를 논리적으로 묶는다. JPA 매핑은 각 필드에 {@code @Column} 으로 직접 한다.</p>
  *
  * <p>V008 마이그레이션으로 size 컬럼명이 {@code size_w/h/d} 에서 {@code size_dx/dy/dz} 로 보정되었다.
- * Java 필드명 및 {@link Size} record 파라미터명 변경은 Story 12.04 에서 일괄 정합 예정.
- * 본 클래스는 {@code @Column(name=...)} 매핑만 V008 보정 결과에 맞춘다.</p>
+ * Java 필드명 ({@code sizeDx/sizeDy/sizeDz}) 및 {@link Size} record 파라미터명 ({@code dx/dy/dz}) 은
+ * 컬럼명 및 wire {@code SizePayload} 와 정합된다.</p>
  *
  * @since 2026-05-17
  */
@@ -60,15 +60,14 @@ public class TrashDetectionEntity {
     /**
      * 3D 바운딩 박스 크기 기록. nullable 필드를 허용하기 위해 {@link Double} wrapper 를 사용한다.
      *
-     * <p>파라미터명 {@code w/h/d} 는 V008 이전 컬럼명 기준이다. wire 정합명 ({@code dx/dy/dz}) 으로의
-     * 변경은 Story 12.04 에서 수행한다.</p>
+     * <p>파라미터명 {@code dx/dy/dz} 는 V008 컬럼명 및 wire {@code SizePayload.dx/dy/dz} 와 정합된다.</p>
      *
-     * @param w 가로 (미터, DB 컬럼 size_dx), null 허용
-     * @param h 세로 (미터, DB 컬럼 size_dy), null 허용
-     * @param d 깊이 (미터, DB 컬럼 size_dz), null 허용
+     * @param dx 가로 (미터, DB 컬럼 size_dx), null 허용
+     * @param dy 세로 (미터, DB 컬럼 size_dy), null 허용
+     * @param dz 깊이 (미터, DB 컬럼 size_dz), null 허용
      * @since 2026-05-17
      */
-    public record Size(Double w, Double h, Double d) {
+    public record Size(Double dx, Double dy, Double dz) {
     }
 
     @Id
@@ -109,17 +108,14 @@ public class TrashDetectionEntity {
     @Column(name = "position_frame_id", nullable = false, length = 32)
     private String positionFrameId;
 
-    /** V008 RENAME size_w -> size_dx. Java 필드명은 Story 12.04 에서 변경 예정. */
     @Column(name = "size_dx")
-    private Double sizeW;
+    private Double sizeDx;
 
-    /** V008 RENAME size_h -> size_dy. Java 필드명은 Story 12.04 에서 변경 예정. */
     @Column(name = "size_dy")
-    private Double sizeH;
+    private Double sizeDy;
 
-    /** V008 RENAME size_d -> size_dz. Java 필드명은 Story 12.04 에서 변경 예정. */
     @Column(name = "size_dz")
-    private Double sizeD;
+    private Double sizeDz;
 
     @Column(name = "image_url", columnDefinition = "TEXT")
     private String imageUrl;
@@ -162,9 +158,9 @@ public class TrashDetectionEntity {
         this.positionY = position.y();
         this.positionZ = position.z();
         this.positionFrameId = (positionFrameId != null) ? positionFrameId : "map";
-        this.sizeW = (size != null) ? size.w() : null;
-        this.sizeH = (size != null) ? size.h() : null;
-        this.sizeD = (size != null) ? size.d() : null;
+        this.sizeDx = (size != null) ? size.dx() : null;
+        this.sizeDy = (size != null) ? size.dy() : null;
+        this.sizeDz = (size != null) ? size.dz() : null;
         this.imageUrl = imageUrl;
         this.observedAt = observedAt;
         this.receivedAt = receivedAt;
@@ -283,9 +279,9 @@ public class TrashDetectionEntity {
      * @since 2026-05-17
      */
     public Size getSize() {
-        if (this.sizeW == null && this.sizeH == null && this.sizeD == null) {
+        if (this.sizeDx == null && this.sizeDy == null && this.sizeDz == null) {
             return null;
         }
-        return new Size(this.sizeW, this.sizeH, this.sizeD);
+        return new Size(this.sizeDx, this.sizeDy, this.sizeDz);
     }
 }

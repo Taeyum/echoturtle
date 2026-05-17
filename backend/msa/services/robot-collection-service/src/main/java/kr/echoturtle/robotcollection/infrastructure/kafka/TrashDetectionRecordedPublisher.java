@@ -121,7 +121,7 @@ public class TrashDetectionRecordedPublisher {
                 new TrashDetectionRecordedPayload.Position(pos.x(), pos.y(), pos.z());
 
         final TrashDetectionRecordedPayload.Size payloadSize = (size != null)
-                ? new TrashDetectionRecordedPayload.Size(size.w(), size.h(), size.d())
+                ? new TrashDetectionRecordedPayload.Size(size.dx(), size.dy(), size.dz())
                 : null;
 
         return new TrashDetectionRecordedPayload(
@@ -135,7 +135,11 @@ public class TrashDetectionRecordedPublisher {
                 entity.getObservedAt(),
                 entity.getReceivedAt(),
                 payloadPos,
+                entity.getPositionFrameId(),
                 payloadSize,
+                (size != null) ? size.dx() : null,
+                (size != null) ? size.dy() : null,
+                (size != null) ? size.dz() : null,
                 entity.getConfidence(),
                 entity.getImageUrl()
         );

@@ -13,8 +13,9 @@ import org.springframework.web.client.RestClient;
  * <p>robot-collection-service {@code GET /api/v1/collections/cumulative/official-count} 를 동기 호출하여
  * OFFICIAL 레이드 누적 수거 건수를 조회한다.</p>
  *
- * <p>Resilience4j {@code @CircuitBreaker} + {@code @Retry} 로 장애를 격리한다.
- * timeout/5xx/서킷 오픈 발생 시 {@link #fallbackCount(Throwable)} 가 호출되어 {@code 0}을 반환한다.</p>
+ * <p>Resilience4j {@code @CircuitBreaker} 로 장애를 격리한다.
+ * timeout/5xx/서킷 오픈 발생 시 {@link #fallbackCount(Throwable)} 가 호출되어 {@code 0}을 반환한다.
+ * {@code @Retry} 는 fallbackMethod 없이 선언하여 retry 소진 후 CB 로 예외를 전파한다.</p>
  *
  * @since 2026-05-17
  */
@@ -29,11 +30,11 @@ public class RestClientCumulativeOfficialCountClient implements CumulativeOffici
      * {@inheritDoc}
      *
      * <p>CircuitBreaker {@code robot-collection-cumulative} 가 오픈된 경우 즉시 fallback({@code 0})을 반환한다.
-     * Retry 횟수 소진 후에도 fallback 으로 전이된다.</p>
+     * {@code @Retry} 는 fallbackMethod 없이 선언하여 retry 소진 후 CB 로 예외를 전파한다.</p>
      */
     @Override
     @CircuitBreaker(name = "robot-collection-cumulative", fallbackMethod = "fallbackCount")
-    @Retry(name = "robot-collection-cumulative", fallbackMethod = "fallbackCount")
+    @Retry(name = "robot-collection-cumulative")
     public long count() {
         final CumulativeOfficialCountResponse response = this.robotCollectionRestClient.get()
                 .uri("/api/v1/collections/cumulative/official-count")
