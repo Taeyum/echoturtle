@@ -17,8 +17,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -131,6 +136,24 @@ class RaidRecordQueryServiceTest {
             assertThat(result.getRaidType()).isEqualTo(RaidType.OFFICIAL);
             assertThat(result.getStatus()).isEqualTo(RaidStatus.COMPLETED);
         }
+
+        @Test
+        @DisplayName("findCompletedByType — CITIZEN 완료 레이드 페이지를 반환한다")
+        void findCompletedByType_citizenType_returnsPage() {
+            // given
+            final PageRequest pageable = PageRequest.of(0, 5, Sort.by("scheduledAt").descending());
+            final Raid raid = completedOfficialRaid();
+            final Page<Raid> expected = new PageImpl<>(List.of(raid), pageable, 1);
+            when(raidRepository.findByRaidTypeAndStatus(RaidType.CITIZEN, RaidStatus.COMPLETED, pageable))
+                    .thenReturn(expected);
+
+            // when
+            final Page<Raid> result = queryService.findCompletedByType(RaidType.CITIZEN, pageable);
+
+            // then
+            assertThat(result.getTotalElements()).isEqualTo(1);
+            assertThat(result.getContent()).hasSize(1);
+        }
     }
 
     // ─── Edge Cases ────────────────────────────────────────────────────────────
@@ -193,6 +216,22 @@ class RaidRecordQueryServiceTest {
 
             // when & then
             assertThat(queryService.canReadRaidOnly(raid, null, null)).isFalse();
+        }
+
+        @Test
+        @DisplayName("findCompletedByType — 완료된 레이드가 없으면 빈 페이지를 반환한다")
+        void findCompletedByType_noCompletedRaids_returnsEmptyPage() {
+            // given
+            final PageRequest pageable = PageRequest.of(0, 5, Sort.by("scheduledAt").descending());
+            when(raidRepository.findByRaidTypeAndStatus(RaidType.OFFICIAL, RaidStatus.COMPLETED, pageable))
+                    .thenReturn(Page.empty(pageable));
+
+            // when
+            final Page<Raid> result = queryService.findCompletedByType(RaidType.OFFICIAL, pageable);
+
+            // then
+            assertThat(result.getTotalElements()).isZero();
+            assertThat(result.getContent()).isEmpty();
         }
     }
 
@@ -257,6 +296,25 @@ class RaidRecordQueryServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(EngagementErrorCode.RAID_NOT_FOUND));
+        }
+
+        @Test
+        @DisplayName("findCompletedByType — raidType null 이면 NullPointerException 을 던진다")
+        void findCompletedByType_nullRaidType_throwsNpe() {
+            // given
+            final PageRequest pageable = PageRequest.of(0, 5);
+
+            // when & then
+            assertThatThrownBy(() -> queryService.findCompletedByType(null, pageable))
+                    .isInstanceOf(NullPointerException.class);
+        }
+
+        @Test
+        @DisplayName("findCompletedByType — pageable null 이면 NullPointerException 을 던진다")
+        void findCompletedByType_nullPageable_throwsNpe() {
+            // when & then
+            assertThatThrownBy(() -> queryService.findCompletedByType(RaidType.CITIZEN, null))
+                    .isInstanceOf(NullPointerException.class);
         }
     }
 }
