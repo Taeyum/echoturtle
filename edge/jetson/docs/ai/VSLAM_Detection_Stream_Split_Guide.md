@@ -5,7 +5,9 @@
 관련 파일:
 
 - `edge/jetson/ros2_ws/src/trashbot_perception/launch/ai_pipeline.launch.py`
+- `edge/jetson/ros2_ws/src/trashbot_perception/launch/realsense_stream_splitter.launch.py`
 - `edge/jetson/ros2_ws/src/trashbot_perception/trashbot_perception/realsense_3d_publisher.py`
+- `edge/jetson/ros2_ws/src/trashbot_perception/trashbot_perception/realsense_stream_splitter.py`
 
 ## 목적
 
@@ -120,7 +122,7 @@ YOLO 입력:
 /camera/camera/color/camera_info
 ```
 
-앞단 resize/relay node가 들어오면 아래처럼 나누는 것을 목표로 한다.
+현재 `realsense_stream_splitter`가 아래처럼 목적별 topic을 나눈다.
 
 ```text
 /camera/detection/color/image_raw
@@ -147,7 +149,45 @@ VSLAM stream:
 RTAB-Map / RGB-D odometry에 사용
 ```
 
-## 현재 코드에서 준비된 부분
+## 현재 코드에서 구현된 부분
+
+`realsense_stream_splitter.py`는 RealSense 원본 topic을 받아 아래 두 갈래로 publish한다.
+
+```text
+입력:
+  /camera/camera/color/image_raw
+  /camera/camera/aligned_depth_to_color/image_raw
+  /camera/camera/color/camera_info
+
+출력 1: detection용 원본 relay
+  /camera/detection/color/image_raw
+  /camera/detection/aligned_depth_to_color/image_raw
+  /camera/detection/color/camera_info
+
+출력 2: VSLAM용 resize stream
+  /camera/vslam/color/image_raw
+  /camera/vslam/aligned_depth_to_color/image_raw
+  /camera/vslam/color/camera_info
+```
+
+detection용은 작은 객체 픽셀 정보를 보존하기 위해 원본을 그대로 relay한다. VSLAM용은 기본 `640x480`으로 resize한다.
+
+```bash
+ros2 launch trashbot_perception realsense_stream_splitter.launch.py \
+  vslam_width:=640 \
+  vslam_height:=480
+```
+
+`CameraInfo`는 단순히 width/height만 바꾸면 안 된다. resize 비율에 맞춰 `K`, `P` 행렬의 focal length와 principal point도 함께 보정해야 한다.
+
+```text
+fx, cx: x scale 적용
+fy, cy: y scale 적용
+```
+
+현재 splitter는 VSLAM용 camera_info를 publish할 때 이 값을 같이 보정한다.
+
+## detection 노드에서 준비된 부분
 
 `realsense_3d_publisher.py`는 detection 입력 topic을 인자로 받을 수 있다.
 
@@ -167,7 +207,7 @@ ros2 launch trashbot_perception ai_pipeline.launch.py \
   camera_info_topic:=/camera/detection/color/camera_info
 ```
 
-즉 resize/relay node가 생기면 detection 코드를 크게 바꾸지 않고 topic 연결만 바꿀 수 있다.
+즉 detection 코드는 크게 바꾸지 않고 topic 연결만 detection 전용 topic으로 바꾸면 된다.
 
 ## 전체 연동 때의 실행 흐름
 

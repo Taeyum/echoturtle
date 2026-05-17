@@ -52,6 +52,7 @@
 
 - [Jetson AI 문서](ai/README.md)
 - [AI Pipeline Launch 가이드](ai/AI_Pipeline_Launch_Guide.md)
+- [Duri Nav2 + AI + MQTT 통합 가이드](ai/Duri_Nav2_AI_MQTT_Integration_Guide.md)
 - [VSLAM/Detection stream 분리 가이드](ai/VSLAM_Detection_Stream_Split_Guide.md)
 - [Trash Task Coordinator 설계](ai/Trash_Task_Coordinator_Design.md)
 

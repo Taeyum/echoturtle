@@ -35,6 +35,7 @@ setup(
             'detection_visualizer = trashbot_perception.detection_visualizer:main',
             'trash_aggregator = trashbot_perception.trash_aggregator:main',
             'mock_detection_publisher = trashbot_perception.mock_detection_publisher:main',
+            'realsense_stream_splitter = trashbot_perception.realsense_stream_splitter:main',
         ],
     },
 )
