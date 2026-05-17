@@ -108,7 +108,10 @@ public class SecurityConfig {
                                 // home-service / robot-collection-service composite 용 downstream read — 인증 불필요
                                 "/api/v1/raids/active",
                                 "/api/v1/raids/active-count",
-                                "/api/v1/raids/{raidId}/participants-count"
+                                "/api/v1/raids/{raidId}/participants-count",
+                                // home 화면 active/idle 탭 — 비회원 공개
+                                "/api/v1/raids/home/active",
+                                "/api/v1/raids/home/idle"
                         ).permitAll()
                         // 그 외 모든 endpoint 는 인증 필요
                         .anyRequest().authenticated()

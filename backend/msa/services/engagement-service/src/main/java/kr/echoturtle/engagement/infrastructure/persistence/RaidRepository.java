@@ -173,6 +173,50 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
             @Param("now") OffsetDateTime now);
 
     /**
+     * 모든 유형에서 만료되지 않은 활성 레이드를 startAt 내림차순으로 페이지 조회한다.
+     *
+     * <p>home 화면 active 탭 전용 — 유형 필터 없이 모든 레이드를 반환한다.
+     * {@code endAt IS NULL} 인 레이드는 만료되지 않은 것으로 간주하여 결과에 포함한다.</p>
+     *
+     * @param status   레이드 상태 (ACTIVE)
+     * @param now      현재 시각 (endAt 비교 기준)
+     * @param pageable 페이지 설정
+     * @return 만료되지 않은 활성 레이드 페이지 (startAt 내림차순)
+     * @since 2026-05-17
+     */
+    @Query("""
+            SELECT r
+            FROM Raid r
+            WHERE r.status = :status
+              AND (r.endAt IS NULL OR r.endAt > :now)
+            ORDER BY r.startAt DESC
+            """)
+    Page<Raid> findActiveHomeRaids(
+            @Param("status") RaidStatus status,
+            @Param("now") OffsetDateTime now,
+            Pageable pageable);
+
+    /**
+     * 예정 레이드를 scheduledAt 오름차순으로 조회한다.
+     *
+     * <p>home 화면 idle 탭 전용 — {@code PageRequest.of(0, 5)} 로 상위 5건만 반환한다.</p>
+     *
+     * @param status   레이드 상태 (SCHEDULED)
+     * @param pageable 페이지 설정 (크기 = 5 고정)
+     * @return SCHEDULED 상태 레이드 목록 (scheduledAt 오름차순)
+     * @since 2026-05-17
+     */
+    @Query("""
+            SELECT r
+            FROM Raid r
+            WHERE r.status = :status
+            ORDER BY r.scheduledAt ASC
+            """)
+    List<Raid> findIdleHomeRaids(
+            @Param("status") RaidStatus status,
+            Pageable pageable);
+
+    /**
      * 지정 상태이면서 endAt 이 기준 시각보다 이전인 만료 레이드 ID 목록을 조회한다.
      *
      * <p>자동 완료/취소 스케줄러가 chunk 단위로 호출한다.
