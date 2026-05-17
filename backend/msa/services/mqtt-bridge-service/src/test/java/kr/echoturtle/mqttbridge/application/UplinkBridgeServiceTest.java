@@ -7,14 +7,13 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import kr.echoturtle.common.event.TurtleEventTypes;
 import kr.echoturtle.common.event.TurtleTopics;
 import kr.echoturtle.mqttbridge.domain.MqttBridgeTopics;
+import kr.echoturtle.mqttbridge.domain.MqttEnvelope;
 import kr.echoturtle.mqttbridge.domain.RobotStatusPayload;
 import kr.echoturtle.mqttbridge.domain.RobotTelemetryPayload;
-import kr.echoturtle.mqttbridge.domain.TrashDetectionPayload;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.BeforeEach;
@@ -188,10 +187,10 @@ class UplinkBridgeServiceTest {
             // Given
             ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", true);
             stubKafkaSuccess();
-            TrashDetectionPayload payload = buildTrashPayload("TRASH-001", "TURTLE-001");
+            MqttEnvelope envelope = buildTrashEnvelope("TRASH-001", "TURTLE-001");
 
             // When
-            sut.publishTrashDetection("TURTLE-001", payload);
+            sut.publishTrashDetection("TURTLE-001", envelope);
 
             // Then
             @SuppressWarnings("unchecked")
@@ -210,44 +209,41 @@ class UplinkBridgeServiceTest {
         }
 
         @Test
-        @DisplayName("[Happy] payload 12 필드가 CloudEventEnvelope data 에 직렬화된다")
-        void payloadFieldsAreSerializedIntoEnvelopeData() {
+        @DisplayName("[Happy] envelope.data 의 Map 필드가 CloudEventEnvelope data 에 직렬화된다")
+        void envelopeDataIsSerializedIntoCloudEventData() {
             // Given
             ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", true);
             stubKafkaSuccess();
-            TrashDetectionPayload payload = buildTrashPayload("TRASH-002", "TURTLE-002");
+            MqttEnvelope envelope = buildTrashEnvelope("TRASH-002", "TURTLE-002");
 
             // When
-            sut.publishTrashDetection("TURTLE-002", payload);
+            sut.publishTrashDetection("TURTLE-002", envelope);
 
             // Then
             @SuppressWarnings("unchecked")
             ArgumentCaptor<Message<String>> messageCaptor = ArgumentCaptor.forClass(Message.class);
             verify(kafkaTemplate).send(messageCaptor.capture());
             String json = messageCaptor.getValue().getPayload();
-            assertThat(json).contains("\"trashId\":\"TRASH-002\"");
-            assertThat(json).contains("\"deviceId\":\"TURTLE-002\"");
-            assertThat(json).contains("\"classId\":1");
-            assertThat(json).contains("\"className\":\"plastic_bottle\"");
-            assertThat(json).contains("\"detectionStatus\":\"DETECTED\"");
+            assertThat(json).contains("\"trash_id\":\"TRASH-002\"");
+            assertThat(json).contains("\"device_id\":\"TURTLE-002\"");
+            assertThat(json).contains("\"class_name\":\"plastic_bottle\"");
             assertThat(json).contains("\"confidence\":0.95");
         }
 
         @Test
-        @DisplayName("[Edge] raidId 가 null 인 페이로드도 정상 발행한다")
-        void publishesWithNullRaidId() {
+        @DisplayName("[Edge] data 가 빈 Map 인 envelope 도 정상 발행한다")
+        void publishesWithEmptyData() {
             // Given
             ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", true);
             stubKafkaSuccess();
-            TrashDetectionPayload payload = new TrashDetectionPayload(
-                    "TRASH-003", "TURTLE-003", 2, "can", "TRACKED",
-                    OffsetDateTime.now(), null,
-                    new TrashDetectionPayload.Position(1.0, 2.0, 0.0),
-                    new TrashDetectionPayload.Size(0.1, 0.2, 0.1),
-                    0.88, null);
+            MqttEnvelope envelope = new MqttEnvelope(
+                    "msg_20260517_000001",
+                    "trash_detected",
+                    OffsetDateTime.now(),
+                    Map.of());
 
             // When / Then
-            assertThatCode(() -> sut.publishTrashDetection("TURTLE-003", payload))
+            assertThatCode(() -> sut.publishTrashDetection("TURTLE-003", envelope))
                     .doesNotThrowAnyException();
         }
 
@@ -256,10 +252,10 @@ class UplinkBridgeServiceTest {
         void doesNotPublishWhenFlagDisabled() {
             // Given — flag default: false (설정 없으면 false)
             ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", false);
-            TrashDetectionPayload payload = buildTrashPayload("TRASH-004", "TURTLE-004");
+            MqttEnvelope envelope = buildTrashEnvelope("TRASH-004", "TURTLE-004");
 
             // When
-            sut.publishTrashDetection("TURTLE-004", payload);
+            sut.publishTrashDetection("TURTLE-004", envelope);
 
             // Then
             verify(kafkaTemplate, never()).send(any(Message.class));
@@ -274,20 +270,24 @@ class UplinkBridgeServiceTest {
             failedFuture.completeExceptionally(new RuntimeException("Kafka 연결 실패"));
             when(kafkaTemplate.send(any(Message.class))).thenReturn(failedFuture);
 
-            TrashDetectionPayload payload = buildTrashPayload("TRASH-005", "TURTLE-005");
+            MqttEnvelope envelope = buildTrashEnvelope("TRASH-005", "TURTLE-005");
 
             // When / Then
-            assertThatCode(() -> sut.publishTrashDetection("TURTLE-005", payload))
+            assertThatCode(() -> sut.publishTrashDetection("TURTLE-005", envelope))
                     .doesNotThrowAnyException();
         }
 
-        private TrashDetectionPayload buildTrashPayload(final String trashId, final String deviceId) {
-            return new TrashDetectionPayload(
-                    trashId, deviceId, 1, "plastic_bottle", "DETECTED",
-                    OffsetDateTime.now(), UUID.randomUUID(),
-                    new TrashDetectionPayload.Position(1.5, 2.3, 0.0),
-                    new TrashDetectionPayload.Size(0.15, 0.25, 0.15),
-                    0.95, "https://example.com/img.jpg");
+        private MqttEnvelope buildTrashEnvelope(final String trashId, final String deviceId) {
+            return new MqttEnvelope(
+                    "msg_20260517_000001",
+                    "trash_detected",
+                    OffsetDateTime.now(),
+                    Map.of(
+                            "trash_id", trashId,
+                            "device_id", deviceId,
+                            "class_name", "plastic_bottle",
+                            "confidence", 0.95
+                    ));
         }
     }
 

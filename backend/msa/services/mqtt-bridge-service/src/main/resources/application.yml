@@ -65,11 +65,13 @@ mqtt:
     password: ${MQTT_PASSWORD:turtle}
   topics:
     uplink:
-      - "robot/+/status"
-      - "robot/+/telemetry"
-      - "robot/+/trash"
+      - "eco-turtle/robots/+/status"
+      - "eco-turtle/robots/+/events"
+      - "eco-turtle/robots/+/errors"
+      - "eco-turtle/bins/+/status"
+      - "eco-turtle/bins/+/events"
     downlink:
-      - "robot/+/command"
+      - "eco-turtle/robots/+/command"
 
 echoturtle:
   security:
@@ -115,11 +117,13 @@ mqtt:
     password: ${MQTT_PASSWORD}
   topics:
     uplink:
-      - "robot/+/status"
-      - "robot/+/telemetry"
-      - "robot/+/trash"
+      - "eco-turtle/robots/+/status"
+      - "eco-turtle/robots/+/events"
+      - "eco-turtle/robots/+/errors"
+      - "eco-turtle/bins/+/status"
+      - "eco-turtle/bins/+/events"
     downlink:
-      - "robot/+/command"
+      - "eco-turtle/robots/+/command"
 
 echoturtle:
   security:

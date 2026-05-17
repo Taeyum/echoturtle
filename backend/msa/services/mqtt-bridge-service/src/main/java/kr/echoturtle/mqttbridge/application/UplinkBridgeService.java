@@ -9,9 +9,9 @@ import kr.echoturtle.common.event.CloudEventEnvelope;
 import kr.echoturtle.common.event.TurtleEventTypes;
 import kr.echoturtle.common.event.TurtleTopics;
 import kr.echoturtle.mqttbridge.domain.MqttBridgeTopics;
+import kr.echoturtle.mqttbridge.domain.MqttEnvelope;
 import kr.echoturtle.mqttbridge.domain.RobotStatusPayload;
 import kr.echoturtle.mqttbridge.domain.RobotTelemetryPayload;
-import kr.echoturtle.mqttbridge.domain.TrashDetectionPayload;
 import kr.echoturtle.mqttbridge.domain.UplinkEventPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -90,17 +90,17 @@ public class UplinkBridgeService implements UplinkEventPort {
     }
 
     /**
-     * 쓰레기 감지 페이로드를 Kafka 에 발행한다.
+     * 쓰레기 감지 데이터를 Kafka 에 발행한다.
      *
-     * <p>MQTT 토픽 {@code robot/{deviceId}/trash} 수신 메시지를
+     * <p>eco-turtle MQTT envelope 의 {@code type="trash_detected"} 수신 메시지를
      * {@code turtle.trash.detected.v1} Kafka 토픽으로 bridge 한다.
      * feature flag {@code echoturtle.mqtt-bridge.trash-detection.kafka-publish-enabled} 가
      * {@code false} 이면 발행 없이 반환한다.</p>
      *
      * @param deviceId 감지를 수행한 로봇(디바이스) 식별자
-     * @param payload  쓰레기 감지 페이로드
+     * @param mqttEnvelope 수신된 MqttEnvelope (type="trash_detected")
      */
-    public void publishTrashDetection(final String deviceId, final TrashDetectionPayload payload) {
+    public void publishTrashDetection(final String deviceId, final MqttEnvelope mqttEnvelope) {
         if (!this.trashDetectionKafkaPublishEnabled) {
             log.debug("trash-detection Kafka 발행 비활성화: deviceId={}", deviceId);
             return;
@@ -110,7 +110,7 @@ public class UplinkBridgeService implements UplinkEventPort {
                 CE_SOURCE,
                 TurtleEventTypes.TRASH_DETECTED_V1,
                 OffsetDateTime.now(this.clock),
-                payload
+                mqttEnvelope.data()
         );
         send(TurtleTopics.TRASH_DETECTED_V1, deviceId, envelope);
     }

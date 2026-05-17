@@ -3,14 +3,13 @@ package kr.echoturtle.mqttbridge.integration;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.UUID;
+import java.util.Map;
 import kr.echoturtle.common.event.TurtleEventTypes;
 import kr.echoturtle.common.event.TurtleTopics;
 import kr.echoturtle.mqttbridge.application.UplinkBridgeService;
-import kr.echoturtle.mqttbridge.domain.TrashDetectionPayload;
+import kr.echoturtle.mqttbridge.domain.MqttEnvelope;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -105,15 +104,19 @@ class TrashDetectionPublishIntegrationTest {
     @DisplayName("[Happy] publishTrashDetection 호출 시 TRASH_DETECTED_V1 토픽에 CloudEvents envelope 이 발행된다")
     void publishesTrashDetectionToKafkaTopic() throws Exception {
         // Given
-        TrashDetectionPayload payload = new TrashDetectionPayload(
-                "TRASH-IT-001", "TURTLE-001", 1, "plastic_bottle", "DETECTED",
-                OffsetDateTime.now(ZoneOffset.UTC), UUID.randomUUID(),
-                new TrashDetectionPayload.Position(1.5, 2.3, 0.0),
-                new TrashDetectionPayload.Size(0.15, 0.25, 0.15),
-                0.95, "https://example.com/trash.jpg");
+        MqttEnvelope envelope = new MqttEnvelope(
+                "msg_20260517_000001",
+                "trash_detected",
+                OffsetDateTime.now(ZoneOffset.UTC),
+                Map.of(
+                        "trash_id", "TRASH-IT-001",
+                        "device_id", "TURTLE-001",
+                        "class_name", "plastic_bottle",
+                        "confidence", 0.95
+                ));
 
         // When
-        this.uplinkBridgeService.publishTrashDetection("TURTLE-001", payload);
+        this.uplinkBridgeService.publishTrashDetection("TURTLE-001", envelope);
 
         // Then
         ConsumerRecord<String, String> received = this.records.poll(10, TimeUnit.SECONDS);
@@ -121,8 +124,8 @@ class TrashDetectionPublishIntegrationTest {
         assertThat(received.key()).isEqualTo("TURTLE-001");
         assertThat(received.value()).contains("\"type\":\"" + TurtleEventTypes.TRASH_DETECTED_V1 + "\"");
         assertThat(received.value()).contains("\"source\":\"/turtle/mqtt-bridge-service\"");
-        assertThat(received.value()).contains("\"trashId\":\"TRASH-IT-001\"");
-        assertThat(received.value()).contains("\"deviceId\":\"TURTLE-001\"");
+        assertThat(received.value()).contains("trash_id");
+        assertThat(received.value()).contains("TRASH-IT-001");
 
         // CloudEvents header 검증
         var ceTypeHeader = received.headers().lastHeader("ce_type");
@@ -135,15 +138,14 @@ class TrashDetectionPublishIntegrationTest {
     void doesNotPublishWhenFlagDisabled() throws Exception {
         // Given
         ReflectionTestUtils.setField(this.uplinkBridgeService, "trashDetectionKafkaPublishEnabled", false);
-        TrashDetectionPayload payload = new TrashDetectionPayload(
-                "TRASH-IT-002", "TURTLE-002", 2, "can", "TRACKED",
-                OffsetDateTime.now(ZoneOffset.UTC), null,
-                new TrashDetectionPayload.Position(0.5, 1.0, 0.0),
-                new TrashDetectionPayload.Size(0.08, 0.12, 0.08),
-                0.88, null);
+        MqttEnvelope envelope = new MqttEnvelope(
+                "msg_20260517_000002",
+                "trash_detected",
+                OffsetDateTime.now(ZoneOffset.UTC),
+                Map.of("trash_id", "TRASH-IT-002", "device_id", "TURTLE-002"));
 
         // When
-        this.uplinkBridgeService.publishTrashDetection("TURTLE-002", payload);
+        this.uplinkBridgeService.publishTrashDetection("TURTLE-002", envelope);
 
         // Then — 메시지가 발행되지 않으므로 timeout 후 null 반환
         ConsumerRecord<String, String> received = this.records.poll(2, TimeUnit.SECONDS);
