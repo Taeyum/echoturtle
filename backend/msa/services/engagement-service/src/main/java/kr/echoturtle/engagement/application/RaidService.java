@@ -3,6 +3,7 @@ package kr.echoturtle.engagement.application;
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.engagement.api.dto.CitizenRaidSort;
+import kr.echoturtle.engagement.application.dto.HostQrSessionResponse;
 import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
 import kr.echoturtle.engagement.application.event.RaidCancelledEvent;
 import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
@@ -23,10 +24,15 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -336,6 +342,55 @@ public class RaidService {
     }
 
     /**
+     * 레이드를 활성화하고 호스트 QR 세션 토큰을 발급한다 — SCHEDULED → ACTIVE 상태 전이.
+     *
+     * <p>상태 전이 성공 시 raw QR 토큰을 생성하여 1회 반환한다.
+     * 이미 활성 QR 세션이 존재하면 {@link EngagementErrorCode#HOST_QR_SESSION_CONFLICT} 를 던진다.</p>
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @return 호스트 QR 세션 응답 (raw 토큰 1회 포함)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                           활성화 시점 아님 (ENG_013), 상태 전이 불가 (ENG_017),
+     *                           활성 QR 세션 충돌 (ENG_020)
+     * @since 2026-05-17
+     */
+    @Transactional
+    public HostQrSessionResponse activate(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaidForUpdate(raidId, requesterId);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (raid.isExpiredAt(now)) {
+            throw new BusinessException(EngagementErrorCode.RAID_EXPIRED);
+        }
+        if (!raid.canActivateAt(now)) {
+            throw new BusinessException(EngagementErrorCode.ACTIVATION_NOT_READY);
+        }
+        if (raid.hasUsableActiveQrSessionAt(now)) {
+            throw new BusinessException(EngagementErrorCode.HOST_QR_SESSION_CONFLICT);
+        }
+        try {
+            raid.activate(now);
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.INVALID_STATE_TRANSITION, e);
+        }
+
+        final String rawToken = UUID.randomUUID().toString().replace("-", "") + this.uuidV7Generator.next();
+        final String tokenHash = this.hashToken(rawToken);
+        final OffsetDateTime expiresAt = now.plusMinutes(10);
+        raid.issueActiveQrTokenHash(tokenHash, now, expiresAt);
+
+        final String hostQrUrl = "/api/v1/participations/verify?token=" + rawToken;
+
+        this.eventPublisher.publish(new RaidActivatedEvent(raid.getId(), raid.getRaidType(), now));
+        log.info("레이드 활성화(신규 경로) — raidId={}, requesterId={}", raidId, requesterId);
+
+        return new HostQrSessionResponse(rawToken, hostQrUrl, expiresAt.toInstant());
+    }
+
+    /**
      * 레이드를 활성화한다 — SCHEDULED → ACTIVE 상태 전이.
      *
      * @param raidId      레이드 ID
@@ -365,6 +420,76 @@ public class RaidService {
         this.eventPublisher.publish(new RaidActivatedEvent(raid.getId(), raid.getRaidType(), now));
         log.info("레이드 활성화 — raidId={}, requesterId={}", raidId, requesterId);
         return raid;
+    }
+
+    /**
+     * 레이드를 완료 처리한다 — ACTIVE → COMPLETED 상태 전이 (신규 표준 경로).
+     *
+     * <p>ACTIVE 상태가 아닌 경우 {@link EngagementErrorCode#INVALID_COMPLETION_REQUEST} 를 던진다.</p>
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003), 완료 불가 상태 (ENG_019)
+     * @since 2026-05-17
+     */
+    @Transactional
+    public void complete(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaidForUpdate(raidId, requesterId);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        try {
+            raid.complete(now);
+            raid.clearActiveQrToken();
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.INVALID_COMPLETION_REQUEST, e);
+        }
+        final List<UUID> participantUserIds = this.participationRepository
+                .findByRaidIdAndStatusIn(raid.getId(), COMPLETION_NOTIFY_STATUSES)
+                .stream()
+                .map(EngagementParticipation::getUserId)
+                .toList();
+        this.eventPublisher.publish(new RaidCompletedEvent(
+                raid.getId(), raid.getRaidType(), now, participantUserIds));
+        log.info("레이드 완료 처리(신규 경로) — raidId={}, requesterId={}, participantCount={}",
+                raidId, requesterId, participantUserIds.size());
+    }
+
+    /**
+     * 레이드 취소를 요청한다 — SCHEDULED|ACTIVE → CANCELLED 상태 전이 (신규 표준 경로).
+     *
+     * <p>취소 불가 상태이면 {@link EngagementErrorCode#INVALID_CANCELLATION_REQUEST} 를 던진다.</p>
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                           취소 마감 경과 (ENG_014), 취소 불가 상태 (ENG_018)
+     * @since 2026-05-17
+     */
+    @Transactional
+    public void requestCancellation(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaid(raidId, requesterId);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (!raid.canCancelAt(now) && !raid.isDelayedAt(now)) {
+            throw new BusinessException(EngagementErrorCode.CANCELLATION_DEADLINE_PASSED);
+        }
+        try {
+            raid.cancel(now);
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.INVALID_CANCELLATION_REQUEST, e);
+        }
+        final List<UUID> participantUserIds = this.participationRepository
+                .findByRaidIdAndStatusIn(raid.getId(), COMPLETION_NOTIFY_STATUSES)
+                .stream()
+                .map(EngagementParticipation::getUserId)
+                .toList();
+        this.eventPublisher.publish(new RaidCancelledEvent(raid.getId(), raid.getRaidType(), now, participantUserIds));
+        log.info("레이드 취소 요청(신규 경로) — raidId={}, requesterId={}, participantCount={}",
+                raidId, requesterId, participantUserIds.size());
     }
 
     /**
@@ -478,6 +603,16 @@ public class RaidService {
         final double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
                 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
         return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    private String hashToken(final String rawToken) {
+        try {
+            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            final byte[] hashBytes = digest.digest(rawToken.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hashBytes);
+        } catch (final NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 알고리즘을 사용할 수 없습니다", e);
+        }
     }
 
     private Raid requireOwnedRaid(final UUID raidId, final UUID requesterId) {
