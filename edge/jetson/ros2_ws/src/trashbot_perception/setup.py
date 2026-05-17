@@ -33,6 +33,7 @@ setup(
             'detection_visualizer = trashbot_perception.detection_visualizer:main',
             'trash_aggregator = trashbot_perception.trash_aggregator:main',
             'mock_detection_publisher = trashbot_perception.mock_detection_publisher:main',
+            'duri_perception_pipeline_probe = trashbot_perception.duri_perception_pipeline_probe:main',
         ],
     },
 )

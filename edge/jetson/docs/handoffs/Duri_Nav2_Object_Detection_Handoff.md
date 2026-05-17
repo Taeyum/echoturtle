@@ -354,6 +354,33 @@ export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
 ros2 launch trashbot_perception ai_pipeline.launch.py
 ```
 
+실물 Jetson에서는 모델 경로를 명시하는 실행을 우선 권장한다.
+
+```bash
+ros2 launch trashbot_perception ai_pipeline.launch.py \
+  model:=/path/to/model.pt \
+  conf:=0.25 \
+  imgsz:=320 \
+  device:=cuda \
+  no_display:=true \
+  target_frame:=map \
+  robot_short:=duri \
+  distance_threshold_m:=0.5 \
+  confirm_threshold_n:=3
+```
+
+부분 실행이 필요하면 launch 인자로 단계별 노드를 끌 수 있다.
+
+```bash
+# detector만 끄고, 외부 YOLO 노드가 /detected_objects를 발행하는 경우
+ros2 launch trashbot_perception ai_pipeline.launch.py \
+  start_detector:=false \
+  start_transformer:=true \
+  start_aggregator:=true \
+  start_visualizer:=true \
+  target_frame:=map
+```
+
 개별 노드로 나눠서 볼 때:
 
 ```bash
@@ -410,6 +437,51 @@ ros2 topic echo /detected_objects --once
 ros2 topic echo /detected_objects_map --once
 ros2 topic echo /confirmed_trash --once
 ```
+
+---
+
+## 객체인식 파이프라인 한 번에 진단
+
+`duri_perception_pipeline_probe`는 읽기 전용 진단 노드다. 카메라, detector heartbeat, `/detected_objects`, `/detected_objects_map`, `/confirmed_trash`, RTAB-Map odom 상태, 주요 TF를 같이 본다.
+
+```bash
+cd /home/jetson/S14P31C205/edge/jetson/ros2_ws
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+
+export ROS_DOMAIN_ID=14
+export ROS_LOCALHOST_ONLY=0
+export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+
+ros2 run trashbot_perception duri_perception_pipeline_probe \
+  --watch 30 \
+  --target-frame map \
+  --camera-frame camera_color_optical_frame
+```
+
+출력 해석:
+
+```text
+Camera RGB-D topics are missing
+-> RealSense launch 또는 네트워크 DDS 확인
+
+Detector heartbeat is missing
+-> ai_pipeline 또는 realsense_3d_publisher 미실행
+
+Detector is alive but no /detected_objects arrived
+-> 모델 경로, class 필터, confidence, depth 범위 확인
+
+Camera-frame detections arrived, but map-frame detections did not
+-> map -> camera_color_optical_frame TF 확인
+
+Map-frame detections arrived, but no confirmed trash yet
+-> confirm_threshold_n, distance_threshold_m, 객체 위치 흔들림 확인
+
+Full perception pipeline reached /confirmed_trash
+-> 객체인식부터 map 좌표 확정까지 연결 완료
+```
+
+노트북에서 이 probe를 실행할 수도 있지만, 노트북 ROS 환경에 `vision_msgs`가 없으면 탐지 토픽 디코딩은 제한된다. 이 경우에도 카메라/TF/RTAB-Map 일부 상태는 확인할 수 있다.
 
 ---
 
