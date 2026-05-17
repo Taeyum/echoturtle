@@ -59,10 +59,10 @@ eureka:
 
 mqtt:
   broker:
-    url: tcp://localhost:1883
+    url: ${IOT_MQTT_BROKER_URL:tcp://localhost:1883}
     client-id: mqtt-bridge-service-local
-    username: ${MQTT_USERNAME:turtle}
-    password: ${MQTT_PASSWORD:turtle}
+    username: ${IOT_MQTT_USERNAME:turtle}
+    password: ${IOT_MQTT_PASSWORD:turtle}
   topics:
     uplink:
       - "eco-turtle/robots/+/status"
@@ -111,10 +111,10 @@ eureka:
 
 mqtt:
   broker:
-    url: ${MQTT_BROKER_URL}
+    url: ${IOT_MQTT_BROKER_URL:tcp://mosquitto:1883}
     client-id: mqtt-bridge-service-${HOSTNAME:prod}
-    username: ${MQTT_USERNAME}
-    password: ${MQTT_PASSWORD}
+    username: ${IOT_MQTT_USERNAME}
+    password: ${IOT_MQTT_PASSWORD}
   topics:
     uplink:
       - "eco-turtle/robots/+/status"
