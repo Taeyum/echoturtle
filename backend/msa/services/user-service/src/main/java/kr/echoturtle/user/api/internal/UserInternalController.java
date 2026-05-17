@@ -1,13 +1,19 @@
 package kr.echoturtle.user.api.internal;
 
+import jakarta.validation.Valid;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import kr.echoturtle.user.api.internal.dto.BatchUserSummaryRequest;
+import kr.echoturtle.user.api.internal.dto.BatchUserSummaryResponse;
+import kr.echoturtle.user.application.UserInternalBatchSummaryService;
 import kr.echoturtle.user.application.UserQueryService;
 import kr.echoturtle.user.application.UserSnapshot;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -26,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserInternalController {
 
     private final UserQueryService userQueryService;
+    private final UserInternalBatchSummaryService batchSummaryService;
 
     /**
      * auth-service 내부 호출용 사용자 스냅샷을 반환한다.
@@ -40,6 +47,22 @@ public class UserInternalController {
     public ResponseEntity<UserSnapshotResponse> getSnapshot(@PathVariable UUID userId) {
         UserSnapshot snapshot = this.userQueryService.getSnapshot(userId);
         return ResponseEntity.ok(UserSnapshotResponse.from(snapshot));
+    }
+
+    /**
+     * 사용자 요약 정보를 일괄 조회한다.
+     *
+     * <p>engagement-service 의 N+1 회피용 batch lookup endpoint이다.
+     * 요청 ID 중 존재하지 않는 ID는 결과에서 조용히 제외된다 (404 반환 없음).</p>
+     *
+     * @param request 조회할 사용자 ID 목록 (최대 100개)
+     * @return 사용자 요약 일괄 응답 (HTTP 200)
+     */
+    @PostMapping("/summary/batch")
+    public ResponseEntity<BatchUserSummaryResponse> getBatchSummary(
+            @Valid @RequestBody BatchUserSummaryRequest request) {
+        BatchUserSummaryResponse response = this.batchSummaryService.findBatch(request.userIds());
+        return ResponseEntity.ok(response);
     }
 
     /**

@@ -2,9 +2,7 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
-import kr.echoturtle.engagement.api.dto.CitizenRaidLocationStatsResponse;
 import kr.echoturtle.engagement.api.dto.CitizenRaidSort;
-import kr.echoturtle.engagement.api.dto.RaidResponse;
 import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
 import kr.echoturtle.engagement.application.event.RaidCancelledEvent;
 import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
@@ -33,6 +31,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+
+
 
 /**
  * 레이드 라이프사이클 서비스 — 생성/수정/취소/활성화/완료 및 상태 전이를 담당한다.
@@ -120,37 +120,49 @@ public class RaidService {
         return this.raidRepository.findByCreatorIdAndRaidType(creatorId, RaidType.CITIZEN, pageable);
     }
 
-    public CitizenRaidLocationStatsResponse findCitizenLocationStats() {
+    /**
+     * 시민 레이드 위치 통계용 가시 레이드 목록과 메타 정보를 조회한다.
+     *
+     * <p>레이드 목록과 참여자 수 집계를 반환하며, 닉네임 조합은 Controller 계층에서
+     * {@link RaidResponseFactory} 를 통해 수행한다.</p>
+     *
+     * @return 가시 시민 레이드 메타 정보 (목록 + 참여자 수 맵 + 기준 시각)
+     * @since 2026-05-17
+     */
+    public CitizenRaidsMeta findCitizenRaidsMeta() {
         final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
         final List<Raid> raids = this.findVisibleCitizenRaids(now);
         final Map<UUID, Long> counts = this.batchCount(raids);
-        final List<RaidResponse.Card> responses = raids.stream()
-                .map(raid -> RaidResponse.Card.from(
-                        raid,
-                        counts.getOrDefault(raid.getId(), 0L).intValue(),
-                        null,
-                        now))
-                .toList();
-        final List<RaidResponse.Card> hotRaids = responses.stream()
-                .sorted(Comparator.comparing(RaidResponse.Card::currentParticipants).reversed()
-                        .thenComparing(RaidResponse.Card::scheduledAt))
-                .limit(2)
-                .toList();
-        final int activeCount = (int) responses.stream()
-                .filter(raid -> raid.status() == RaidStatus.ACTIVE)
-                .count();
-        final int scheduledCount = (int) responses.stream()
-                .filter(raid -> raid.status() == RaidStatus.SCHEDULED)
-                .count();
-        return new CitizenRaidLocationStatsResponse(
-                responses.size(),
-                activeCount,
-                scheduledCount,
-                responses,
-                hotRaids);
+        return new CitizenRaidsMeta(raids, counts, now);
     }
 
-    public Page<RaidResponse.Card> exploreCitizenRaids(
+    /**
+     * 시민 레이드 메타 정보.
+     *
+     * @param raids       가시 레이드 목록
+     * @param countByRaid 레이드별 참여자 수 맵
+     * @param now         조회 기준 시각
+     */
+    public record CitizenRaidsMeta(
+            List<Raid> raids,
+            Map<UUID, Long> countByRaid,
+            OffsetDateTime now
+    ) {}
+
+    /**
+     * 탐색 정렬 조건으로 시민 레이드 페이지를 조회한다.
+     *
+     * <p>정렬 및 페이지 분할은 in-memory 로 수행된다. 닉네임 조합은 Controller 계층에서
+     * {@link RaidResponseFactory} 를 통해 수행한다.</p>
+     *
+     * @param sort     정렬 기준 (null 이면 LATEST)
+     * @param lat      기준 위도 (DISTANCE 정렬 시)
+     * @param lng      기준 경도 (DISTANCE 정렬 시)
+     * @param pageable 페이지 설정
+     * @return 정렬/페이지 분할된 레이드 페이지
+     * @since 2026-05-17
+     */
+    public Page<Raid> exploreCitizenRaidsSorted(
             final CitizenRaidSort sort,
             final Double lat,
             final Double lng,
@@ -175,14 +187,7 @@ public class RaidService {
         final List<Raid> sorted = raids.stream().sorted(comparator).toList();
         final int start = Math.min((int) pageable.getOffset(), sorted.size());
         final int end = Math.min(start + pageable.getPageSize(), sorted.size());
-        final List<RaidResponse.Card> content = sorted.subList(start, end).stream()
-                .map(raid -> RaidResponse.Card.from(
-                        raid,
-                        counts.getOrDefault(raid.getId(), 0L).intValue(),
-                        null,
-                        now))
-                .toList();
-        return new PageImpl<>(content, pageable, sorted.size());
+        return new PageImpl<>(sorted.subList(start, end), pageable, sorted.size());
     }
 
     /**
