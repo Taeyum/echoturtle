@@ -3,6 +3,7 @@ package kr.echoturtle.engagement.application;
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.engagement.api.dto.CitizenRaidSort;
+import kr.echoturtle.engagement.application.dto.HostQrSessionMetaResponse;
 import kr.echoturtle.engagement.application.dto.HostQrSessionResponse;
 import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
 import kr.echoturtle.engagement.application.event.RaidCancelledEvent;
@@ -24,21 +25,14 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-
-
 
 /**
  * 레이드 라이프사이클 서비스 — 생성/수정/취소/활성화/완료 및 상태 전이를 담당한다.
@@ -65,6 +59,7 @@ public class RaidService {
     private final UuidV7Generator uuidV7Generator;
     private final Clock systemClock;
     private final EngagementEventPublisher eventPublisher;
+    private final HostQrTokenGenerator hostQrTokenGenerator;
 
     /**
      * 레이드 ID 로 단건을 조회한다.
@@ -377,12 +372,11 @@ public class RaidService {
             throw new BusinessException(EngagementErrorCode.INVALID_STATE_TRANSITION, e);
         }
 
-        final String rawToken = UUID.randomUUID().toString().replace("-", "") + this.uuidV7Generator.next();
-        final String tokenHash = this.hashToken(rawToken);
+        final String rawToken = this.hostQrTokenGenerator.generateRawToken();
+        final String tokenHash = this.hostQrTokenGenerator.hashToken(rawToken);
         final OffsetDateTime expiresAt = now.plusMinutes(10);
-        raid.issueActiveQrTokenHash(tokenHash, now, expiresAt);
-
         final String hostQrUrl = "/api/v1/participations/verify?token=" + rawToken;
+        raid.issueActiveQrTokenHash(tokenHash, hostQrUrl, now, expiresAt);
 
         this.eventPublisher.publish(new RaidActivatedEvent(raid.getId(), raid.getRaidType(), now));
         log.info("레이드 활성화(신규 경로) — raidId={}, requesterId={}", raidId, requesterId);
@@ -454,6 +448,64 @@ public class RaidService {
                 raid.getId(), raid.getRaidType(), now, participantUserIds));
         log.info("레이드 완료 처리(신규 경로) — raidId={}, requesterId={}, participantCount={}",
                 raidId, requesterId, participantUserIds.size());
+    }
+
+    /**
+     * 활성 호스트 QR 세션 메타 정보를 조회한다 — raw 토큰 미포함.
+     *
+     * <p>레이드가 ACTIVE 상태이고 유효한 QR 세션이 존재할 때만 메타 정보를 반환한다.
+     * 활성 QR 세션이 없거나 만료된 경우 {@link EngagementErrorCode#HOST_QR_RELOAD_REQUIRED} 를 던진다.</p>
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @return 호스트 QR 세션 메타 응답 (URL + 만료 시각)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                           활성 QR 세션 없음 (ENG_016)
+     * @since 2026-05-17
+     */
+    public HostQrSessionMetaResponse getHostQrMeta(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaid(raidId, requesterId);
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        if (!raid.hasUsableActiveQrSessionAt(now)) {
+            throw new BusinessException(EngagementErrorCode.HOST_QR_RELOAD_REQUIRED);
+        }
+        return new HostQrSessionMetaResponse(raid.getActiveQrUrl(), raid.getActiveQrExpiresAt().toInstant());
+    }
+
+    /**
+     * 호스트 QR 토큰을 재발급한다 — 이전 hash 를 무효화하고 새 raw 토큰을 1회 반환한다.
+     *
+     * <p>레이드가 ACTIVE 상태일 때만 재발급이 가능하다. 재발급 시 기존 QR hash 는 즉시 무효화되어
+     * 이전 토큰으로의 참여 인증이 차단된다.</p>
+     *
+     * @param raidId      레이드 ID
+     * @param requesterId 요청자 ID (소유자 검증)
+     * @return 호스트 QR 세션 응답 (새 raw 토큰 1회 포함)
+     * @throws BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                           ACTIVE 아닌 상태에서 재발급 시도 (ENG_020)
+     * @since 2026-05-17
+     */
+    @Transactional
+    public HostQrSessionResponse reissueHostQr(final UUID raidId, final UUID requesterId) {
+        Objects.requireNonNull(raidId, "raidId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+
+        final Raid raid = this.requireOwnedRaidForUpdate(raidId, requesterId);
+        if (raid.getStatus() != RaidStatus.ACTIVE) {
+            throw new BusinessException(EngagementErrorCode.HOST_QR_SESSION_CONFLICT);
+        }
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        final String rawToken = this.hostQrTokenGenerator.generateRawToken();
+        final String tokenHash = this.hostQrTokenGenerator.hashToken(rawToken);
+        final OffsetDateTime expiresAt = now.plusMinutes(10);
+        final String hostQrUrl = "/api/v1/participations/verify?token=" + rawToken;
+        raid.issueActiveQrTokenHash(tokenHash, hostQrUrl, now, expiresAt);
+
+        log.info("호스트 QR 재발급 — raidId={}, requesterId={}", raidId, requesterId);
+        return new HostQrSessionResponse(rawToken, hostQrUrl, expiresAt.toInstant());
     }
 
     /**
@@ -603,16 +655,6 @@ public class RaidService {
         final double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
                 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
         return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    private String hashToken(final String rawToken) {
-        try {
-            final MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            final byte[] hashBytes = digest.digest(rawToken.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hashBytes);
-        } catch (final NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 알고리즘을 사용할 수 없습니다", e);
-        }
     }
 
     private Raid requireOwnedRaid(final UUID raidId, final UUID requesterId) {

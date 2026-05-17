@@ -55,6 +55,9 @@ class RaidControllerActiveCountSliceTest {
     RaidQueryService raidQueryService;
 
     @MockitoBean
+    kr.echoturtle.engagement.application.HomeRaidQueryService homeRaidQueryService;
+
+    @MockitoBean
     RaidResponseFactory raidResponseFactory;
 
     @MockitoBean

@@ -8,12 +8,14 @@ import kr.echoturtle.engagement.api.dto.ActiveRaidResponse;
 import kr.echoturtle.engagement.api.dto.CitizenRaidLocationStatsResponse;
 import kr.echoturtle.engagement.api.dto.CitizenRaidSort;
 import kr.echoturtle.engagement.api.dto.CreateRaidRequest;
+import kr.echoturtle.engagement.application.dto.HostQrSessionMetaResponse;
 import kr.echoturtle.engagement.application.dto.HostQrSessionResponse;
 import kr.echoturtle.engagement.api.dto.RaidParticipantsCountResponse;
 import kr.echoturtle.engagement.api.dto.RaidRequest;
 import kr.echoturtle.engagement.api.dto.RaidResponse;
 import kr.echoturtle.engagement.api.dto.UnifiedRaidResponse;
 import kr.echoturtle.engagement.api.dto.UpdateRaidRequest;
+import kr.echoturtle.engagement.application.HomeRaidQueryService;
 import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidService;
 import kr.echoturtle.engagement.application.RaidService.CitizenRaidsMeta;
@@ -22,11 +24,12 @@ import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
 import kr.echoturtle.engagement.error.EngagementErrorCode;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -67,6 +70,7 @@ public class RaidController {
 
     private final RaidService raidService;
     private final RaidQueryService raidQueryService;
+    private final HomeRaidQueryService homeRaidQueryService;
     private final RaidResponseFactory raidResponseFactory;
     private final RaidActorResolver raidActorResolver;
 
@@ -566,5 +570,86 @@ public class RaidController {
             @AuthenticationPrincipal final UserPrincipal principal) {
         this.raidService.cancelRaid(raidId, principal.userId());
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 만료되지 않은 활성 레이드 목록을 페이지 조회한다 — 비회원 공개.
+     *
+     * <p>home 화면 active 탭 전용 endpoint 이다.
+     * {@code endAt IS NULL OR endAt > now} 필터로 만료 레이드를 DB 레벨에서 제거하며,
+     * 모든 유형(CITIZEN + OFFICIAL)의 레이드를 {@code startAt} 내림차순으로 반환한다.</p>
+     *
+     * @param pageable 페이지 설정 (기본 size=5, sort=startedAt desc)
+     * @return 만료되지 않은 활성 레이드 통합 응답 페이지 (200 OK)
+     * @since 2026-05-17
+     */
+    @GetMapping("/home/active")
+    public ResponseEntity<Page<UnifiedRaidResponse>> listActiveHomeRaids(
+            @PageableDefault(size = 5, sort = "startAt", direction = Sort.Direction.DESC) final Pageable pageable) {
+        final OffsetDateTime now = OffsetDateTime.now();
+        final Page<Raid> raidPage = this.homeRaidQueryService.findActive(pageable);
+        final List<UnifiedRaidResponse> content = this.raidResponseFactory
+                .toUnifiedResponseList(raidPage.getContent(), now);
+        return ResponseEntity.ok(new PageImpl<>(content, pageable, raidPage.getTotalElements()));
+    }
+
+    /**
+     * 예정 레이드 상위 5건을 조회한다 — 비회원 공개.
+     *
+     * <p>home 화면 idle 탭 전용 endpoint 이다.
+     * SCHEDULED 상태의 레이드를 {@code scheduledAt} 오름차순으로 정렬하여 최대 5건을 반환한다.
+     * 페이지가 아닌 고정 List 로 반환한다.</p>
+     *
+     * @return 예정 레이드 통합 응답 목록 (최대 5건, 200 OK)
+     * @since 2026-05-17
+     */
+    @GetMapping("/home/idle")
+    public ResponseEntity<List<UnifiedRaidResponse>> listIdleHomeRaids() {
+        final OffsetDateTime now = OffsetDateTime.now();
+        final List<Raid> raids = this.homeRaidQueryService.findIdle();
+        return ResponseEntity.ok(this.raidResponseFactory.toUnifiedResponseList(raids, now));
+    }
+
+    /**
+     * 활성 호스트 QR 세션 메타 정보를 조회한다 — raw 토큰 미포함.
+     *
+     * <p>레이드 소유자만 조회 가능하다.
+     * 활성 QR 세션이 없거나 만료된 경우 404 를 반환한다.</p>
+     *
+     * @param raidId    레이드 ID
+     * @param principal 인증된 사용자 principal
+     * @return 호스트 QR 세션 메타 응답 (URL + 만료 시각, 200 OK)
+     * @throws kr.echoturtle.common.web.BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                                                    활성 QR 세션 없음 (ENG_016)
+     * @since 2026-05-17
+     */
+    @GetMapping("/{raidId}/host-qr")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<HostQrSessionMetaResponse> getHostQrMeta(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        return ResponseEntity.ok(this.raidService.getHostQrMeta(raidId, principal.userId()));
+    }
+
+    /**
+     * 호스트 QR 토큰을 재발급한다 — raw 토큰 1회 노출.
+     *
+     * <p>레이드 소유자만 재발급 가능하다. 재발급 시 이전 QR hash 가 즉시 무효화된다.
+     * raw 토큰은 이 응답에서만 1회 노출되며, 이후 재조회가 불가하다.</p>
+     *
+     * @param raidId    레이드 ID
+     * @param principal 인증된 사용자 principal
+     * @return 호스트 QR 세션 응답 (새 raw 토큰 포함, 201 Created)
+     * @throws kr.echoturtle.common.web.BusinessException 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                                                    ACTIVE 아닌 상태 재발급 시도 (ENG_020)
+     * @since 2026-05-17
+     */
+    @PostMapping("/{raidId}/host-qr/reissue")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<HostQrSessionResponse> reissueHostQr(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        final HostQrSessionResponse response = this.raidService.reissueHostQr(raidId, principal.userId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 }
