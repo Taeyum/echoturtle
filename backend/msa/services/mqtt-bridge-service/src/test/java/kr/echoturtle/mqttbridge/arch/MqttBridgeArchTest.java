@@ -7,6 +7,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import kr.echoturtle.common.archunitrules.KafkaConsumerMustVerifyCeSource;
 import kr.echoturtle.common.archunitrules.NoSelfConsume;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 
 /**
@@ -17,6 +18,7 @@ import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
  *   <li>3계층 의존성 방향 (application → domain ← infrastructure) — 이벤트 전용 서비스로 api 계층 없음</li>
  *   <li>Kafka self-consume 금지</li>
  *   <li>{@code @KafkaListener} 메서드의 {@code ce_source} 헤더 검증 필수</li>
+ *   <li>hexagonal 경계: {@code adapter.in} 패키지가 {@code adapter.out} 을 직접 import 금지</li>
  * </ol>
  * </p>
  *
@@ -63,4 +65,17 @@ class MqttBridgeArchTest {
     @ArchTest
     static final ArchRule kafkaConsumerCeSource =
             KafkaConsumerMustVerifyCeSource.forPackage(BASE_PACKAGE);
+
+    /**
+     * hexagonal 경계: {@code infrastructure.mqtt} (adapter.in) 이 {@code infrastructure.kafka} (adapter.out) 을 직접 import 금지.
+     *
+     * <p>MQTT 인바운드 어댑터가 Kafka 아웃바운드 어댑터를 직접 참조하면 Port 추상화가 무의미해진다.
+     * 반드시 domain Port 인터페이스를 통해서만 의존한다.</p>
+     */
+    @ArchTest
+    static final ArchRule mqttAdapterMustNotAccessKafkaAdapter =
+            noClasses()
+                    .that().resideInAPackage("..infrastructure.mqtt..")
+                    .should().accessClassesThat().resideInAPackage("..infrastructure.kafka..")
+                    .as("infrastructure.mqtt(inbound adapter) 은 infrastructure.kafka(outbound adapter) 를 직접 참조할 수 없다");
 }
