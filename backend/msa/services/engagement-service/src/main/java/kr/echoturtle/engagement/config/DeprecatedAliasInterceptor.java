@@ -20,7 +20,9 @@ import org.springframework.web.servlet.HandlerInterceptor;
  *
  * <p>인터셉터 등록은 {@link WebMvcConfig} 에서 수행한다.
  * deprecated alias 경로({@code POST /api/v1/raids/citizen},
- * {@code PATCH /api/v1/raids/citizen/{raidId}}, {@code GET /api/v1/raids/my}) 만 적용한다.</p>
+ * {@code PATCH /api/v1/raids/citizen/{raidId}}, {@code GET /api/v1/raids/my},
+ * {@code POST /api/v1/raids/{raidId}/start}, {@code POST /api/v1/raids/{raidId}/complete},
+ * {@code DELETE /api/v1/raids/{raidId}}) 만 적용한다.</p>
  *
  * @since 2026-05-17
  */
@@ -74,6 +76,18 @@ public class DeprecatedAliasInterceptor implements HandlerInterceptor {
         // GET /api/v1/raids/my → GET /api/v1/raids/me
         if ("GET".equalsIgnoreCase(method) && path.endsWith("/api/v1/raids/my")) {
             return "/api/v1/raids/me";
+        }
+        // POST /api/v1/raids/{raidId}/start → POST /api/v1/raids/{raidId}/activation
+        if ("POST".equalsIgnoreCase(method) && path.endsWith("/start")) {
+            return path.substring(0, path.lastIndexOf("/start")) + "/activation";
+        }
+        // POST /api/v1/raids/{raidId}/complete → POST /api/v1/raids/{raidId}/completion
+        if ("POST".equalsIgnoreCase(method) && path.endsWith("/complete")) {
+            return path.substring(0, path.lastIndexOf("/complete")) + "/completion";
+        }
+        // DELETE /api/v1/raids/{raidId} → POST /api/v1/raids/{raidId}/cancellation-requests
+        if ("DELETE".equalsIgnoreCase(method) && path.matches(".*/api/v1/raids/[^/]+$")) {
+            return path + "/cancellation-requests";
         }
         return null;
     }

@@ -8,6 +8,7 @@ import kr.echoturtle.engagement.api.dto.ActiveRaidResponse;
 import kr.echoturtle.engagement.api.dto.CitizenRaidLocationStatsResponse;
 import kr.echoturtle.engagement.api.dto.CitizenRaidSort;
 import kr.echoturtle.engagement.api.dto.CreateRaidRequest;
+import kr.echoturtle.engagement.application.dto.HostQrSessionResponse;
 import kr.echoturtle.engagement.api.dto.RaidParticipantsCountResponse;
 import kr.echoturtle.engagement.api.dto.RaidRequest;
 import kr.echoturtle.engagement.api.dto.RaidResponse;
@@ -442,16 +443,43 @@ public class RaidController {
     }
 
     /**
-     * 레이드를 활성화한다 — SCHEDULED → ACTIVE 상태 전이.
+     * 레이드를 활성화하고 호스트 QR 세션 토큰을 발급한다 — SCHEDULED → ACTIVE 상태 전이 (표준 경로).
+     *
+     * <p>raw QR 토큰은 이 응답에서만 1회 노출된다. 클라이언트는 즉시 QR 코드로 렌더링해야 한다.
+     * 이미 활성 QR 세션이 존재하면 409 Conflict 를 반환한다.</p>
+     *
+     * @param raidId    레이드 ID
+     * @param principal 인증된 사용자 principal
+     * @return 호스트 QR 세션 응답 (201 Created)
+     * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                           활성화 시점 아님 (ENG_013), 상태 전이 불가 (ENG_017),
+     *                           활성 QR 세션 충돌 (ENG_020)
+     * @since 2026-05-17
+     */
+    @PostMapping("/{raidId}/activation")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<HostQrSessionResponse> activateRaid(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        final HostQrSessionResponse response = this.raidService.activate(raidId, principal.userId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /**
+     * 레이드를 활성화한다 — SCHEDULED → ACTIVE 상태 전이 (Deprecated alias).
+     *
+     * <p>{@code POST /api/v1/raids/{raidId}/activation} 신규 경로로 이전하세요. 2026-08-15 서비스 종료 예정.</p>
      *
      * @param raidId    레이드 ID
      * @param principal 인증된 사용자 principal
      * @return 활성화된 레이드 응답
      * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003), 상태 전이 불가 (ENG_002)
      * @since 2026-05-11
+     * @deprecated {@code POST /api/v1/raids/{raidId}/activation} 을 사용하세요.
      */
     @PostMapping("/{raidId}/start")
     @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    @Deprecated(forRemoval = true)
     public ResponseEntity<RaidResponse.Detail> startRaid(
             @PathVariable final UUID raidId,
             @AuthenticationPrincipal final UserPrincipal principal) {
@@ -460,38 +488,83 @@ public class RaidController {
     }
 
     /**
-     * 레이드를 취소한다.
+     * 레이드를 완료 처리한다 — ACTIVE → COMPLETED 상태 전이 (표준 경로).
      *
      * @param raidId    레이드 ID
      * @param principal 인증된 사용자 principal
      * @return 204 No Content
-     * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003)
-     * @since 2026-05-11
+     * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003), 완료 불가 상태 (ENG_019)
+     * @since 2026-05-17
      */
-    @DeleteMapping("/{raidId}")
+    @PostMapping("/{raidId}/completion")
     @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
-    public ResponseEntity<Void> cancelRaid(
+    public ResponseEntity<Void> completeRaidV2(
             @PathVariable final UUID raidId,
             @AuthenticationPrincipal final UserPrincipal principal) {
-        this.raidService.cancelRaid(raidId, principal.userId());
+        this.raidService.complete(raidId, principal.userId());
         return ResponseEntity.noContent().build();
     }
 
     /**
-     * 레이드를 완료 처리한다 — ACTIVE → COMPLETED 상태 전이.
+     * 레이드를 완료 처리한다 — ACTIVE → COMPLETED 상태 전이 (Deprecated alias).
+     *
+     * <p>{@code POST /api/v1/raids/{raidId}/completion} 신규 경로로 이전하세요. 2026-08-15 서비스 종료 예정.</p>
      *
      * @param raidId    레이드 ID
      * @param principal 인증된 사용자 principal
      * @return 204 No Content
      * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003), 상태 전이 불가 (ENG_002)
      * @since 2026-05-11
+     * @deprecated {@code POST /api/v1/raids/{raidId}/completion} 을 사용하세요.
      */
     @PostMapping("/{raidId}/complete")
     @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    @Deprecated(forRemoval = true)
     public ResponseEntity<Void> completeRaid(
             @PathVariable final UUID raidId,
             @AuthenticationPrincipal final UserPrincipal principal) {
         this.raidService.completeRaid(raidId, principal.userId());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 레이드 취소를 요청한다 — SCHEDULED|ACTIVE → CANCELLED 상태 전이 (표준 경로).
+     *
+     * @param raidId    레이드 ID
+     * @param principal 인증된 사용자 principal
+     * @return 204 No Content
+     * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003),
+     *                           취소 마감 경과 (ENG_014), 취소 불가 상태 (ENG_018)
+     * @since 2026-05-17
+     */
+    @PostMapping("/{raidId}/cancellation-requests")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<Void> requestCancellation(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        this.raidService.requestCancellation(raidId, principal.userId());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 레이드를 취소한다 — Deprecated alias.
+     *
+     * <p>{@code POST /api/v1/raids/{raidId}/cancellation-requests} 신규 경로로 이전하세요. 2026-08-15 서비스 종료 예정.</p>
+     *
+     * @param raidId    레이드 ID
+     * @param principal 인증된 사용자 principal
+     * @return 204 No Content
+     * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003)
+     * @since 2026-05-11
+     * @deprecated {@code POST /api/v1/raids/{raidId}/cancellation-requests} 를 사용하세요.
+     */
+    @DeleteMapping("/{raidId}")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    @Deprecated(forRemoval = true)
+    public ResponseEntity<Void> cancelRaid(
+            @PathVariable final UUID raidId,
+            @AuthenticationPrincipal final UserPrincipal principal) {
+        this.raidService.cancelRaid(raidId, principal.userId());
         return ResponseEntity.noContent().build();
     }
 }

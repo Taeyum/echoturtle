@@ -5,6 +5,7 @@ import kr.echoturtle.common.security.UserAuthentication;
 import kr.echoturtle.common.security.UserPrincipal;
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.common.web.ProblemDetailFactory;
+import kr.echoturtle.engagement.application.dto.HostQrSessionResponse;
 import kr.echoturtle.engagement.api.dto.RaidRequest;
 import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
 import kr.echoturtle.engagement.application.RaidQueryService;
@@ -27,11 +28,14 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -39,6 +43,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -47,6 +52,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>{@link EngagementExceptionHandler} 를 @Import 하여 ProblemDetail 핸들링을 활성화한다.
  * {@link UserAuthentication} 을 통해 {@link UserPrincipal} 을 SecurityContext 에 주입한다.</p>
+ *
+ * <p>신규 lifecycle 표준 경로 ({@code /activation}, {@code /completion}, {@code /cancellation-requests}) 와
+ * deprecated alias ({@code /start}, {@code /complete}, {@code DELETE /{raidId}}) 의
+ * Deprecation 헤더 및 RFC 9457 ProblemDetail 응답을 검증한다.</p>
  */
 @WebMvcTest(RaidController.class)
 @Import({EngagementExceptionHandler.class, ProblemDetailFactory.class, SecurityConfig.class,
@@ -294,6 +303,229 @@ class RaidControllerTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors").isArray())
                     .andExpect(jsonPath("$.errors[0].field").value("title"));
+        }
+    }
+
+    // ─── Lifecycle 신규 표준 경로 Happy Path ───────────────────────────────────
+
+    @Nested
+    @DisplayName("Happy: 신규 lifecycle 표준 경로")
+    class LifecycleHappy {
+
+        @Test
+        @DisplayName("POST /{raidId}/activation — 소유자가 요청 시 201 + HostQrSessionResponse 반환")
+        void activateRaid_owner_returns201WithQrSession() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            final HostQrSessionResponse qrResponse = new HostQrSessionResponse(
+                    "raw-token-abc",
+                    "/api/v1/participations/verify?token=raw-token-abc",
+                    Instant.now().plusSeconds(600));
+            doReturn(qrResponse).when(raidService).activate(any(), any());
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/activation", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.qrToken").value("raw-token-abc"))
+                    .andExpect(jsonPath("$.hostQrUrl").isString())
+                    .andExpect(jsonPath("$.expiresAt").isNotEmpty());
+        }
+
+        @Test
+        @DisplayName("POST /{raidId}/activation — ADMIN 역할 요청 시 201 반환")
+        void activateRaid_admin_returns201() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            final HostQrSessionResponse qrResponse = new HostQrSessionResponse(
+                    "admin-token",
+                    "/api/v1/participations/verify?token=admin-token",
+                    Instant.now().plusSeconds(600));
+            doReturn(qrResponse).when(raidService).activate(any(), any());
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/activation", raidId)
+                            .with(csrf())
+                            .with(authentication(adminAuth())))
+                    .andExpect(status().isCreated());
+        }
+
+        @Test
+        @DisplayName("POST /{raidId}/completion — 소유자가 요청 시 204 No Content 반환")
+        void completeRaidV2_owner_returns204() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            doNothing().when(raidService).complete(any(), any());
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/completion", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isNoContent());
+        }
+
+        @Test
+        @DisplayName("POST /{raidId}/cancellation-requests — 소유자가 요청 시 204 No Content 반환")
+        void requestCancellation_owner_returns204() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            doNothing().when(raidService).requestCancellation(any(), any());
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/cancellation-requests", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isNoContent());
+        }
+    }
+
+    // ─── Lifecycle deprecated alias 헤더 검증 ────────────────────────────────
+
+    @Nested
+    @DisplayName("Edge: lifecycle deprecated alias Deprecation 헤더 검증")
+    class LifecycleDeprecatedAliasEdge {
+
+        @Test
+        @DisplayName("POST /{raidId}/start — 200 + Deprecation + Sunset 헤더 + successor Link 헤더")
+        void startAlias_returns200WithDeprecationHeader() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            when(raidService.activateRaid(any(), any()))
+                    .thenReturn(buildRaid(raidId, RaidType.CITIZEN, RaidStatus.ACTIVE));
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/start", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Deprecation", "true"))
+                    .andExpect(header().string("Sunset", "Fri, 15 Aug 2026 00:00:00 GMT"))
+                    .andExpect(header().string("Link",
+                            "<" + "/api/v1/raids/" + raidId + "/activation>; rel=\"successor-version\""));
+        }
+
+        @Test
+        @DisplayName("POST /{raidId}/complete — 204 + Deprecation + Sunset 헤더")
+        void completeAlias_returns204WithDeprecationHeader() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/complete", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isNoContent())
+                    .andExpect(header().string("Deprecation", "true"))
+                    .andExpect(header().string("Sunset", "Fri, 15 Aug 2026 00:00:00 GMT"));
+        }
+
+        @Test
+        @DisplayName("DELETE /{raidId} — 204 + Deprecation + Sunset 헤더")
+        void deleteAlias_returns204WithDeprecationHeader() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+
+            mockMvc.perform(delete("/api/v1/raids/{raidId}", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isNoContent())
+                    .andExpect(header().string("Deprecation", "true"))
+                    .andExpect(header().string("Sunset", "Fri, 15 Aug 2026 00:00:00 GMT"));
+        }
+    }
+
+    // ─── Lifecycle ProblemDetail Negative ─────────────────────────────────────
+
+    @Nested
+    @DisplayName("Negative: lifecycle 신규 경로 ProblemDetail RFC 9457 검증")
+    class LifecycleProblemDetailNegative {
+
+        @Test
+        @DisplayName("activation — 미인증 요청 시 403 반환")
+        void activation_unauthenticated_returns403() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/activation", raidId)
+                            .with(csrf()))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("activation — INVALID_STATE_TRANSITION(ENG_017) 시 400 ProblemDetail 반환")
+        void activation_invalidStateTransition_returns400() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            doThrow(new BusinessException(EngagementErrorCode.INVALID_STATE_TRANSITION))
+                    .when(raidService).activate(any(), any());
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/activation", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("ENG_017"))
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+
+        @Test
+        @DisplayName("activation — HOST_QR_SESSION_CONFLICT(ENG_020) 시 409 ProblemDetail 반환")
+        void activation_hostQrSessionConflict_returns409() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            doThrow(new BusinessException(EngagementErrorCode.HOST_QR_SESSION_CONFLICT))
+                    .when(raidService).activate(any(), any());
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/activation", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("ENG_020"))
+                    .andExpect(jsonPath("$.status").value(409));
+        }
+
+        @Test
+        @DisplayName("activation — ACTIVATION_NOT_READY(ENG_013) 시 422 ProblemDetail 반환")
+        void activation_notReady_returns422() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            doThrow(new BusinessException(EngagementErrorCode.ACTIVATION_NOT_READY))
+                    .when(raidService).activate(any(), any());
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/activation", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.code").value("ENG_013"))
+                    .andExpect(jsonPath("$.status").value(422));
+        }
+
+        @Test
+        @DisplayName("activation — RAID_NOT_FOUND(ENG_001) 시 404 ProblemDetail 반환")
+        void activation_raidNotFound_returns404() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            doThrow(new BusinessException(EngagementErrorCode.RAID_NOT_FOUND))
+                    .when(raidService).activate(any(), any());
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/activation", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("ENG_001"))
+                    .andExpect(jsonPath("$.status").value(404));
+        }
+
+        @Test
+        @DisplayName("completion — INVALID_COMPLETION_REQUEST(ENG_019) 시 400 ProblemDetail 반환")
+        void completion_invalidState_returns400() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            doThrow(new BusinessException(EngagementErrorCode.INVALID_COMPLETION_REQUEST))
+                    .when(raidService).complete(any(), any());
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/completion", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("ENG_019"))
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+
+        @Test
+        @DisplayName("cancellation-requests — INVALID_CANCELLATION_REQUEST(ENG_018) 시 400 ProblemDetail 반환")
+        void cancellationRequests_invalidState_returns400() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            doThrow(new BusinessException(EngagementErrorCode.INVALID_CANCELLATION_REQUEST))
+                    .when(raidService).requestCancellation(any(), any());
+
+            mockMvc.perform(post("/api/v1/raids/{raidId}/cancellation-requests", raidId)
+                            .with(csrf())
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("ENG_018"))
+                    .andExpect(jsonPath("$.status").value(400));
         }
     }
 

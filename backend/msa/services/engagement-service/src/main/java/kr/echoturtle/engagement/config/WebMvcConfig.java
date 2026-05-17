@@ -11,6 +11,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * <p>{@link DeprecatedAliasInterceptor} 를 deprecated alias 경로에만 선택적으로 등록하여
  * 신규 경로 요청에 불필요한 헤더가 부착되지 않도록 한다.</p>
  *
+ * <p>lifecycle 경로 alias 포함: {@code /start}, {@code /complete}, {@code DELETE /{raidId}}</p>
+ *
  * @since 2026-05-17
  */
 @Configuration
@@ -31,7 +33,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .addPathPatterns(
                         "/api/v1/raids/citizen",        // POST deprecated alias
                         "/api/v1/raids/citizen/**",     // PATCH deprecated alias
-                        "/api/v1/raids/my"              // GET deprecated alias
+                        "/api/v1/raids/my",             // GET deprecated alias
+                        "/api/v1/raids/*/start",        // POST activation deprecated alias
+                        "/api/v1/raids/*/complete",     // POST completion deprecated alias
+                        "/api/v1/raids/*"               // DELETE cancellation deprecated alias (단건 경로)
                 );
     }
 }
