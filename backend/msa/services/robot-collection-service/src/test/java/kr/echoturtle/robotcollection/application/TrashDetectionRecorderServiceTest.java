@@ -125,6 +125,7 @@ class TrashDetectionRecorderServiceTest {
                 status,
                 0.95,
                 new TrashDetectionEntity.Position(1.0, 2.0, 0.0),
+                null,
                 new TrashDetectionEntity.Size(0.3, 0.3, 0.1),
                 null,
                 NOW,
