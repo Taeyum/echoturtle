@@ -34,6 +34,10 @@ import static lombok.AccessLevel.PROTECTED;
  * <p>위치 정보({@link Position})와 크기 정보({@link Size})는 내포 record 로 선언하여
  * 관련 필드를 논리적으로 묶는다. JPA 매핑은 각 필드에 {@code @Column} 으로 직접 한다.</p>
  *
+ * <p>V008 마이그레이션으로 size 컬럼명이 {@code size_w/h/d} 에서 {@code size_dx/dy/dz} 로 보정되었다.
+ * Java 필드명 및 {@link Size} record 파라미터명 변경은 Story 12.04 에서 일괄 정합 예정.
+ * 본 클래스는 {@code @Column(name=...)} 매핑만 V008 보정 결과에 맞춘다.</p>
+ *
  * @since 2026-05-17
  */
 @Entity
@@ -56,9 +60,12 @@ public class TrashDetectionEntity {
     /**
      * 3D 바운딩 박스 크기 기록. nullable 필드를 허용하기 위해 {@link Double} wrapper 를 사용한다.
      *
-     * @param w 가로 (미터), null 허용
-     * @param h 세로 (미터), null 허용
-     * @param d 깊이 (미터), null 허용
+     * <p>파라미터명 {@code w/h/d} 는 V008 이전 컬럼명 기준이다. wire 정합명 ({@code dx/dy/dz}) 으로의
+     * 변경은 Story 12.04 에서 수행한다.</p>
+     *
+     * @param w 가로 (미터, DB 컬럼 size_dx), null 허용
+     * @param h 세로 (미터, DB 컬럼 size_dy), null 허용
+     * @param d 깊이 (미터, DB 컬럼 size_dz), null 허용
      * @since 2026-05-17
      */
     public record Size(Double w, Double h, Double d) {
@@ -84,7 +91,7 @@ public class TrashDetectionEntity {
     private String className;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "detection_status", nullable = false, length = 16)
+    @Column(name = "detection_status", nullable = false, length = 32)
     private DetectionStatus detectionStatus;
 
     @Column(name = "confidence", nullable = false, precision = 5, scale = 4)
@@ -99,13 +106,19 @@ public class TrashDetectionEntity {
     @Column(name = "position_z", nullable = false)
     private double positionZ;
 
-    @Column(name = "size_w")
+    @Column(name = "position_frame_id", nullable = false, length = 32)
+    private String positionFrameId;
+
+    /** V008 RENAME size_w -> size_dx. Java 필드명은 Story 12.04 에서 변경 예정. */
+    @Column(name = "size_dx")
     private Double sizeW;
 
-    @Column(name = "size_h")
+    /** V008 RENAME size_h -> size_dy. Java 필드명은 Story 12.04 에서 변경 예정. */
+    @Column(name = "size_dy")
     private Double sizeH;
 
-    @Column(name = "size_d")
+    /** V008 RENAME size_d -> size_dz. Java 필드명은 Story 12.04 에서 변경 예정. */
+    @Column(name = "size_dz")
     private Double sizeD;
 
     @Column(name = "image_url", columnDefinition = "TEXT")
@@ -133,6 +146,7 @@ public class TrashDetectionEntity {
             final DetectionStatus detectionStatus,
             final double confidence,
             final Position position,
+            final String positionFrameId,
             final Size size,
             final String imageUrl,
             final OffsetDateTime observedAt,
@@ -147,6 +161,7 @@ public class TrashDetectionEntity {
         this.positionX = position.x();
         this.positionY = position.y();
         this.positionZ = position.z();
+        this.positionFrameId = (positionFrameId != null) ? positionFrameId : "map";
         this.sizeW = (size != null) ? size.w() : null;
         this.sizeH = (size != null) ? size.h() : null;
         this.sizeD = (size != null) ? size.d() : null;
@@ -161,6 +176,8 @@ public class TrashDetectionEntity {
      * <p>PK 는 {@code @PrePersist} 시점에 {@link UUID#randomUUID()} (UUIDv4) 로 자동 발급된다.
      * {@code created_at}/{@code updated_at} 도 동일 시점에 초기화된다.</p>
      *
+     * <p>{@code positionFrameId} 가 null 이면 {@code "map"} 으로 기본값 처리된다.</p>
+     *
      * @param trashId         기기 로컬 쓰레기 식별자
      * @param deviceId        IoT 기기 식별자
      * @param raidId          레이드 ID (nullable)
@@ -169,6 +186,7 @@ public class TrashDetectionEntity {
      * @param detectionStatus 초기 검출 상태
      * @param confidence      신뢰도 (0.0~1.0)
      * @param position        3D 위치 좌표
+     * @param positionFrameId 위치 기준 좌표계 프레임 ID (null 시 "map")
      * @param size            3D 바운딩 박스 크기 (nullable)
      * @param imageUrl        캡처 이미지 URL (nullable)
      * @param observedAt      센서 관측 일시
@@ -185,6 +203,7 @@ public class TrashDetectionEntity {
             final DetectionStatus detectionStatus,
             final double confidence,
             final Position position,
+            final String positionFrameId,
             final Size size,
             final String imageUrl,
             final OffsetDateTime observedAt,
@@ -198,6 +217,7 @@ public class TrashDetectionEntity {
                 .detectionStatus(detectionStatus)
                 .confidence(confidence)
                 .position(position)
+                .positionFrameId(positionFrameId)
                 .size(size)
                 .imageUrl(imageUrl)
                 .observedAt(observedAt)

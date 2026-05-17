@@ -94,6 +94,7 @@ class TrashDetectionCumulativeQueryIntegrationTest {
                         new TrashDetectionEntity.Position(1.0, 2.0, 0.0),
                         null,
                         null,
+                        null,
                         OffsetDateTime.now().minusMinutes(1),
                         OffsetDateTime.now()));
     }

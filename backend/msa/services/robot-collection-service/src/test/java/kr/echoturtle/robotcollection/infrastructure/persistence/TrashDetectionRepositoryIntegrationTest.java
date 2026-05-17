@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -18,6 +19,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,10 +29,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * {@link TrashDetectionRepository} Testcontainers 통합 테스트.
  *
- * <p>Flyway V007 마이그레이션 적용 결과와 Repository CRUD, 파생 메서드, 제약 조건 위반을 검증한다.</p>
+ * <p>Flyway V001~V008 순차 마이그레이션 적용 결과와 Repository CRUD, 파생 메서드, 제약 조건 위반을 검증한다.
+ * V008 보정 내용 (size 컬럼명 rename, position_frame_id 추가, 누락 인덱스 5종) 을 중점 검증한다.</p>
  *
- * <p>테스트 구조는 인접 패턴({@code CollectionEventIntegrationTest})을 따른다.
- * V001 에서 PostGIS GEOGRAPHY 타입을 사용하므로 postgis/postgis 이미지를 사용한다.</p>
+ * <p>V001 에서 PostGIS GEOGRAPHY 타입을 사용하므로 postgis/postgis 이미지를 사용한다.</p>
  *
  * <p>Happy : Edge : Negative = 40 : 30 : 30 비율을 준수한다.</p>
  *
@@ -63,6 +65,9 @@ class TrashDetectionRepositoryIntegrationTest {
     @Autowired
     private TrashDetectionRepository trashDetectionRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     // ─── 헬퍼 ──────────────────────────────────────────────────────────────────
 
     private TrashDetectionEntity defaultEntity(final String trashId, final String deviceId) {
@@ -75,6 +80,7 @@ class TrashDetectionRepositoryIntegrationTest {
                 DetectionStatus.DETECTED,
                 0.9500,
                 new TrashDetectionEntity.Position(1.0, 2.0, 0.0),
+                null,
                 new TrashDetectionEntity.Size(0.3, 0.3, 0.1),
                 null,
                 OffsetDateTime.now().minusMinutes(1),
@@ -97,6 +103,7 @@ class TrashDetectionRepositoryIntegrationTest {
                 0.8800,
                 new TrashDetectionEntity.Position(3.0, 4.0, 0.5),
                 null,
+                null,
                 "https://example.com/image.jpg",
                 OffsetDateTime.now().minusMinutes(2),
                 OffsetDateTime.now()
@@ -106,7 +113,7 @@ class TrashDetectionRepositoryIntegrationTest {
     // ─── Happy (40%) ───────────────────────────────────────────────────────────
 
     @Nested
-    @DisplayName("Happy: Flyway V007 마이그레이션 및 기본 CRUD")
+    @DisplayName("Happy: Flyway V001~V008 마이그레이션 및 기본 CRUD")
     @Transactional
     class MigrationAndCrud {
 
@@ -140,6 +147,77 @@ class TrashDetectionRepositoryIntegrationTest {
         }
 
         @Test
+        @DisplayName("V008: position_frame_id 가 null 전달 시 기본값 'map' 으로 저장된다")
+        void v008_position_frame_id_기본값_map() {
+            // given — positionFrameId=null 로 생성 (V008 ADD COLUMN DEFAULT 'map')
+            final TrashDetectionEntity entity = defaultEntity("trash-f01", "device-F0");
+
+            // when
+            final TrashDetectionEntity saved = trashDetectionRepository.saveAndFlush(entity);
+
+            // then — DB 에서 직접 조회하여 position_frame_id 확인
+            final String frameId = jdbcTemplate.queryForObject(
+                    "SELECT position_frame_id FROM robot_collection.trash_detection WHERE id = ?::uuid",
+                    String.class,
+                    saved.getId().toString());
+            assertThat(frameId).isEqualTo("map");
+        }
+
+        @Test
+        @DisplayName("V008: position_frame_id 에 명시적 값 전달 시 정합하게 저장된다")
+        void v008_position_frame_id_명시적_값() {
+            // given
+            final TrashDetectionEntity entity = TrashDetectionEntity.create(
+                    "trash-f02", "device-F1", null, 1, "PLASTIC",
+                    DetectionStatus.DETECTED, 0.9000,
+                    new TrashDetectionEntity.Position(0.0, 0.0, 0.0),
+                    "odom",
+                    new TrashDetectionEntity.Size(0.1, 0.1, 0.1),
+                    null,
+                    OffsetDateTime.now().minusMinutes(1), OffsetDateTime.now());
+
+            // when
+            final TrashDetectionEntity saved = trashDetectionRepository.saveAndFlush(entity);
+
+            // then
+            final String frameId = jdbcTemplate.queryForObject(
+                    "SELECT position_frame_id FROM robot_collection.trash_detection WHERE id = ?::uuid",
+                    String.class,
+                    saved.getId().toString());
+            assertThat(frameId).isEqualTo("odom");
+        }
+
+        @Test
+        @DisplayName("V008: size_dx/dy/dz 컬럼이 테이블에 존재한다")
+        void v008_size_dx_dy_dz_컬럼_존재() {
+            // when — information_schema 로 V008 rename 결과 직접 확인
+            final List<String> columns = jdbcTemplate.queryForList(
+                    "SELECT column_name FROM information_schema.columns "
+                    + "WHERE table_schema = 'robot_collection' AND table_name = 'trash_detection' "
+                    + "AND column_name IN ('size_dx','size_dy','size_dz') "
+                    + "ORDER BY column_name",
+                    String.class);
+
+            // then
+            assertThat(columns).containsExactlyInAnyOrder("size_dx", "size_dy", "size_dz");
+        }
+
+        @Test
+        @DisplayName("V008: 구 컬럼명 size_w/h/d 가 테이블에 존재하지 않는다")
+        void v008_구_컬럼명_size_w_h_d_없음() {
+            // when
+            final List<String> columns = jdbcTemplate.queryForList(
+                    "SELECT column_name FROM information_schema.columns "
+                    + "WHERE table_schema = 'robot_collection' AND table_name = 'trash_detection' "
+                    + "AND column_name IN ('size_w','size_h','size_d') "
+                    + "ORDER BY column_name",
+                    String.class);
+
+            // then — V008 rename 이후 구 컬럼명은 없어야 함
+            assertThat(columns).isEmpty();
+        }
+
+        @Test
         @DisplayName("Position 과 Size 필드가 저장 후 정합하게 복원된다")
         void position_size_필드_정합() {
             // given
@@ -170,7 +248,7 @@ class TrashDetectionRepositoryIntegrationTest {
             final TrashDetectionEntity entity = TrashDetectionEntity.create(
                     "trash-003", "device-C", null, 3, "GLASS", DetectionStatus.TRACKED, 0.7500,
                     new TrashDetectionEntity.Position(0.0, 0.0, 0.0),
-                    null, null,
+                    null, null, null,
                     OffsetDateTime.now().minusMinutes(1), OffsetDateTime.now());
 
             // when
@@ -187,8 +265,33 @@ class TrashDetectionRepositoryIntegrationTest {
     // ─── Edge (30%) ────────────────────────────────────────────────────────────
 
     @Nested
-    @DisplayName("Edge: 파생 메서드 및 도메인 메서드 동작")
+    @DisplayName("Edge: V008 인덱스 존재 + 파생 메서드 동작")
     class EdgeCases {
+
+        @Test
+        @DisplayName("V008: 5종 누락 인덱스가 모두 존재한다")
+        void v008_누락_인덱스_5종_존재() {
+            // when — information_schema 로 인덱스 존재 확인 (pg_indexes 뷰 사용)
+            final List<String> indexes = jdbcTemplate.queryForList(
+                    "SELECT indexname FROM pg_indexes "
+                    + "WHERE schemaname = 'robot_collection' AND tablename = 'trash_detection' "
+                    + "AND indexname IN ("
+                    + "  'idx_trash_detection_status_observed',"
+                    + "  'idx_trash_detection_device_observed',"
+                    + "  'idx_trash_detection_raid_class',"
+                    + "  'idx_trash_detection_raid_id_id',"
+                    + "  'idx_trash_detection_raid_class_image'"
+                    + ") ORDER BY indexname",
+                    String.class);
+
+            // then
+            assertThat(indexes).containsExactlyInAnyOrder(
+                    "idx_trash_detection_status_observed",
+                    "idx_trash_detection_device_observed",
+                    "idx_trash_detection_raid_class",
+                    "idx_trash_detection_raid_id_id",
+                    "idx_trash_detection_raid_class_image");
+        }
 
         @Test
         @DisplayName("countByRaidIdAndDetectionStatusNot 은 LOST 제외 건수만 반환한다")
@@ -307,7 +410,7 @@ class TrashDetectionRepositoryIntegrationTest {
                     DetectionStatus.DETECTED,
                     1.5000,                  // 위반값
                     new TrashDetectionEntity.Position(0.0, 0.0, 0.0),
-                    null, null,
+                    null, null, null,
                     OffsetDateTime.now().minusMinutes(1), OffsetDateTime.now());
 
             // when & then
@@ -324,7 +427,7 @@ class TrashDetectionRepositoryIntegrationTest {
                     DetectionStatus.DETECTED,
                     -0.1000,                 // 위반값
                     new TrashDetectionEntity.Position(0.0, 0.0, 0.0),
-                    null, null,
+                    null, null, null,
                     OffsetDateTime.now().minusMinutes(1), OffsetDateTime.now());
 
             // when & then
