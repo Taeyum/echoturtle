@@ -1,16 +1,21 @@
 package kr.echoturtle.user.api;
 
 import jakarta.validation.Valid;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 import kr.echoturtle.common.security.AuthenticatedActor;
-import kr.echoturtle.common.security.UserPrincipal;
 import kr.echoturtle.user.api.dto.NicknameAvailabilityResponse;
 import kr.echoturtle.user.api.dto.NicknameUpdateRequest;
 import kr.echoturtle.user.api.dto.OAuthLinkResponse;
+import kr.echoturtle.user.api.dto.ProfileUpdateRequest;
+import kr.echoturtle.user.api.dto.ProfileUpdateResponse;
 import kr.echoturtle.user.api.dto.UserResponse;
 import kr.echoturtle.user.application.NicknameAvailabilityService;
 import kr.echoturtle.user.application.UserCommandService;
+import kr.echoturtle.user.application.UserProfileService;
 import kr.echoturtle.user.application.UserQueryService;
 import kr.echoturtle.user.domain.User;
 import kr.echoturtle.user.domain.UserOAuthLink;
@@ -18,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -41,9 +47,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class UserController {
 
+    private static final DateTimeFormatter RFC_1123 =
+            DateTimeFormatter.RFC_1123_DATE_TIME;
+
     private final UserQueryService userQueryService;
     private final UserCommandService userCommandService;
     private final NicknameAvailabilityService nicknameAvailabilityService;
+    private final UserProfileService userProfileService;
 
     /**
      * 현재 로그인 사용자의 정보를 조회한다.
@@ -59,19 +69,47 @@ public class UserController {
     }
 
     /**
+     * 현재 로그인 사용자의 프로필(닉네임, 프로필 이미지)을 수정한다.
+     *
+     * <p>닉네임과 profileImageUrl 모두 nullable partial update를 지원한다.
+     * null 필드는 기존 값을 유지한다.
+     * 닉네임이 non-null이면 형식 검증(400) 및 중복 검사(409)를 수행한다.</p>
+     *
+     * @param actor   인증된 행위자
+     * @param request 프로필 수정 요청
+     * @return 수정된 프로필 응답
+     */
+    @PatchMapping("/me")
+    public ResponseEntity<ProfileUpdateResponse> updateMyProfile(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @Valid @RequestBody ProfileUpdateRequest request) {
+        UUID userId = actor.userId();
+        ProfileUpdateResponse response = this.userProfileService.updateMyProfile(userId, request);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
      * 현재 로그인 사용자의 닉네임을 변경한다.
      *
      * @param actor   인증된 행위자
      * @param request 닉네임 변경 요청
      * @return 변경된 사용자 정보 응답
+     * @deprecated {@code PATCH /api/v1/users/me}로 통합되었다. 2026-06-17 이후 제거 예정.
      */
+    @Deprecated(since = "2026-05-17", forRemoval = true)
     @PatchMapping("/me/nickname")
     public ResponseEntity<UserResponse> updateNickname(
             @AuthenticationPrincipal AuthenticatedActor actor,
             @Valid @RequestBody NicknameUpdateRequest request) {
         UUID userId = actor.userId();
         User user = this.userCommandService.changeNickname(userId, request.nickname());
-        return ResponseEntity.ok(UserResponse.from(user));
+        final String sunsetDate = RFC_1123.format(
+                ZonedDateTime.of(2026, 6, 17, 0, 0, 0, 0, ZoneOffset.UTC));
+        return ResponseEntity.ok()
+            .header("Deprecation", "true")
+            .header("Sunset", sunsetDate)
+            .header(HttpHeaders.LINK, "</api/v1/users/me>; rel=\"successor-version\"")
+            .body(UserResponse.from(user));
     }
 
     /**
