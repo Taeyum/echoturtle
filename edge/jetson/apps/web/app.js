@@ -1,6 +1,7 @@
 const HEARTBEAT_INTERVAL_MS = 1000;
 const FALLBACK_TIMEOUT_MS = 2000;
 const SERVO_LIMIT_STEP_DEG = 5;
+const SERVO_INVERT_STORAGE_KEY = "jetsonRobotControl.servoInvert";
 const SERVO_FIELDS = [
   "head_x",
   "head_y",
@@ -39,6 +40,7 @@ const state = {
   speaker: null,
   webLimitsSignature: null,
   drive: { left: 0, right: 0 },
+  servoInvert: Object.fromEntries(SERVO_FIELDS.map((field) => [field, false])),
   limits: {
     mirrorMode: true,
     drive: {
@@ -206,6 +208,16 @@ function limitedServoNormalized(field) {
   return angleToNormalized(limitedAngle);
 }
 
+function servoInputToValue(field, value) {
+  const clamped = clamp(value);
+  return state.servoInvert[field] ? -clamped : clamped;
+}
+
+function servoValueToInput(field, value) {
+  const clamped = clamp(value);
+  return state.servoInvert[field] ? -clamped : clamped;
+}
+
 function normalizedToAngle(value) {
   return (clamp(value) + 1) * 90;
 }
@@ -228,6 +240,39 @@ function formatSpeed(speed) {
     return "0.00";
   }
   return number.toFixed(2);
+}
+
+function loadServoInvertSettings() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SERVO_INVERT_STORAGE_KEY) || "{}");
+    for (const field of SERVO_FIELDS) {
+      if (typeof saved[field] === "boolean") {
+        state.servoInvert[field] = saved[field];
+      }
+    }
+  } catch (error) {
+    console.warn("servo invert settings load failed", error);
+  }
+}
+
+function saveServoInvertSettings() {
+  try {
+    window.localStorage.setItem(SERVO_INVERT_STORAGE_KEY, JSON.stringify(state.servoInvert));
+  } catch (error) {
+    console.warn("servo invert settings save failed", error);
+  }
+}
+
+function setServoInvert(field, inverted) {
+  if (!SERVO_FIELDS.includes(field)) {
+    return;
+  }
+  const inputValue = servoValueToInput(field, state.servos[field]);
+  state.servoInvert[field] = Boolean(inverted);
+  state.servos[field] = servoInputToValue(field, inputValue);
+  saveServoInvertSettings();
+  render();
+  sendCurrentState();
 }
 
 function localServoAngle(field) {
@@ -725,23 +770,28 @@ function bindSliders() {
       continue;
     }
     slider.addEventListener("input", () => {
-      setServoValue(key, slider.value);
+      setServoInputValue(key, slider.value);
       render();
       sendCurrentState();
     });
   }
 }
 
-function setServoValue(field, value, skipMirror = false) {
+function setServoValue(field, value) {
   state.servos[field] = clamp(value);
   const slider = document.querySelector(`#${sliderIds[field]}`);
   if (slider) {
-    slider.value = String(state.servos[field]);
+    slider.value = String(servoValueToInput(field, state.servos[field]));
   }
+}
+
+function setServoInputValue(field, value, skipMirror = false) {
+  const inputValue = clamp(value);
+  setServoValue(field, servoInputToValue(field, inputValue));
   if (!skipMirror && state.limits.mirrorMode) {
     const mirror = mirrorFor(field);
     if (mirror) {
-      setServoValue(mirror.pair, mirrorServoValue(value, mirror), true);
+      setServoInputValue(mirror.pair, mirrorServoValue(inputValue, mirror), true);
     }
   }
 }
@@ -787,6 +837,7 @@ function renderServoLimitRows() {
     <span>Max</span>
     <span>Now</span>
     <span>Home</span>
+    <span>Rev</span>
     <span></span>
   `;
   elements.servoLimitRows.appendChild(header);
@@ -800,6 +851,7 @@ function renderServoLimitRows() {
       <input data-limit="max" type="number" min="0" max="180" step="${SERVO_LIMIT_STEP_DEG}" value="${state.limits.servos[field].max}" aria-label="${SERVO_LABELS[field]} max" />
       <span class="servo-current-angle" data-current-angle></span>
       <input data-limit="home" type="number" min="0" max="180" step="${SERVO_LIMIT_STEP_DEG}" value="${state.limits.servos[field].home}" aria-label="${SERVO_LABELS[field]} home" />
+      <input data-servo-invert type="checkbox" aria-label="${SERVO_LABELS[field]} reverse direction" />
       <button data-home="${field}" type="button">Home</button>
     `;
     elements.servoLimitRows.appendChild(row);
@@ -825,6 +877,12 @@ function renderServoLimitRows() {
       setServoValue(field, angleToNormalized(state.limits.servos[field].home), true);
       render();
       sendCurrentState();
+    });
+  });
+  elements.servoLimitRows.querySelectorAll("input[data-servo-invert]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const field = input.closest(".servo-limit-row").dataset.servo;
+      setServoInvert(field, input.checked);
     });
   });
   renderServoLimitInputs();
@@ -854,6 +912,7 @@ function renderServoLimitInputs() {
     row.querySelector('[data-limit="min"]').value = String(limit.min);
     row.querySelector('[data-limit="max"]').value = String(limit.max);
     row.querySelector('[data-limit="home"]').value = String(limit.home);
+    row.querySelector("[data-servo-invert]").checked = Boolean(state.servoInvert[field]);
     row.querySelector("[data-current-angle]").textContent = formatAngle(currentServoAngle(field));
   });
 }
@@ -921,16 +980,22 @@ function handleServoJoystickPointer(joystick, event) {
   const rect = joystick.getBoundingClientRect();
   const x = clamp(((event.clientX - rect.left) / rect.width - 0.5) * 2);
   const y = clamp((0.5 - (event.clientY - rect.top) / rect.height) * 2);
-  setServoValue(joystick.dataset.xServo, x);
-  setServoValue(joystick.dataset.yServo, y);
+  setServoInputValue(joystick.dataset.xServo, x);
+  setServoInputValue(joystick.dataset.yServo, y);
   render();
   sendCurrentState();
 }
 
 function renderServoJoysticks() {
   document.querySelectorAll(".servo-joystick").forEach((joystick) => {
-    const x = limitedServoNormalized(joystick.dataset.xServo);
-    const y = limitedServoNormalized(joystick.dataset.yServo);
+    const x = servoValueToInput(
+      joystick.dataset.xServo,
+      limitedServoNormalized(joystick.dataset.xServo),
+    );
+    const y = servoValueToInput(
+      joystick.dataset.yServo,
+      limitedServoNormalized(joystick.dataset.yServo),
+    );
     const stick = joystick.querySelector(".servo-joystick-stick");
     const rect = joystick.getBoundingClientRect();
     const radius = rect.width / 2;
@@ -978,6 +1043,7 @@ function bindButtons() {
 }
 
 elements.endpoint.value = defaultEndpoint();
+loadServoInvertSettings();
 bindLimits();
 bindSliders();
 bindJoystick();

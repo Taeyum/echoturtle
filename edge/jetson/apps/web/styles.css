@@ -229,12 +229,12 @@ input[type="number"] {
 .servo-limit-rows {
   display: grid;
   gap: 6px;
-  min-width: 470px;
+  min-width: 530px;
 }
 
 .servo-limit-row {
   display: grid;
-  grid-template-columns: 84px 64px 64px 68px 64px 56px;
+  grid-template-columns: 84px 64px 64px 68px 64px 44px 56px;
   gap: 8px;
   align-items: center;
 }
@@ -264,6 +264,13 @@ input[type="number"] {
 .servo-limit-row button {
   min-height: 30px;
   font-size: 12px;
+}
+
+.servo-limit-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  justify-self: center;
 }
 
 .servo-current-angle {
@@ -725,7 +732,7 @@ pre {
   }
 
   .servo-limit-row {
-    grid-template-columns: 84px 64px 64px 68px 64px 56px;
+    grid-template-columns: 84px 64px 64px 68px 64px 44px 56px;
     gap: 6px;
   }
 
