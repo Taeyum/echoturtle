@@ -9,11 +9,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RobotCommandActionTest {
 
     @Test
-    @DisplayName("from() 가 명세 11종 이름을 모두 인식한다")
-    void from_recognisesAll11Names() {
+    @DisplayName("from() 가 명세 10종 이름을 모두 인식한다")
+    void from_recognisesAll10Names() {
         final String[] names = {
                 "START_PATROL", "STOP", "END_PLOGGING", "EMERGENCY_STOP", "RESUME",
-                "CLEAN_TRASH", "RETURN_TO_POINT", "SET_MODE_MANUAL", "SET_MODE_AUTO",
+                "RETURN_TO_POINT", "SET_MODE_MANUAL", "SET_MODE_AUTO",
                 "SPEAK", "EXPRESS"
         };
         for (final String n : names) {
@@ -22,19 +22,13 @@ class RobotCommandActionTest {
     }
 
     @Test
-    @DisplayName("미지원 이름은 empty")
+    @DisplayName("미지원 이름은 empty (CLEAN_TRASH 포함 — 제거됨)")
     void from_unsupported_returnsEmpty() {
         assertThat(RobotCommandAction.from("WEIRD_ACTION")).isEmpty();
+        assertThat(RobotCommandAction.from("CLEAN_TRASH")).isEmpty();
         assertThat(RobotCommandAction.from("")).isEmpty();
         assertThat(RobotCommandAction.from(null)).isEmpty();
         assertThat(RobotCommandAction.from("start_patrol")).isEmpty(); // 대소문자 strict
-    }
-
-    @Test
-    @DisplayName("CLEAN_TRASH 의 requiredFields = {trash_id, cleaning_method, position}")
-    void cleanTrash_requiredFields() {
-        assertThat(RobotCommandAction.CLEAN_TRASH.requiredFields())
-                .containsExactlyInAnyOrder("trash_id", "cleaning_method", "position");
     }
 
     @Test

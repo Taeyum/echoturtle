@@ -8,7 +8,7 @@ import kr.echoturtle.monolithicapp.iot.adapter.out.mqtt.dto.ManualControlEnvelop
  *
  * <p>토픽:</p>
  * <ul>
- *   <li>{@code eco-turtle/robots/{robotId}/commands} — command envelope (11종 action)</li>
+ *   <li>{@code eco-turtle/robots/{robotId}/commands} — command envelope (10종 action)</li>
  *   <li>{@code eco-turtle/robots/{robotId}/manual-control} — manual_control envelope (조이스틱)</li>
  * </ul>
  *

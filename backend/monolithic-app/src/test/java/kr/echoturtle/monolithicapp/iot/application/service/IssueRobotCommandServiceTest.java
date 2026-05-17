@@ -67,32 +67,44 @@ class IssueRobotCommandServiceTest {
     }
 
     @Test
-    @DisplayName("CLEAN_TRASH — 필수 필드 모두 있을 때 정상")
-    void issue_cleanTrash_happy() {
+    @DisplayName("EXPRESS — 필수 필드 expression 있을 때 정상 publish")
+    void issue_express_happy() {
         when(uuidGen.next()).thenReturn(UUID.randomUUID());
 
         final Map<String, Object> data = new HashMap<>();
-        data.put("trash_id", "trash_0001");
-        data.put("cleaning_method", "SUCTION");
-        data.put("position", Map.of("x", 1.0, "y", 2.0, "z", 0.0));
+        data.put("expression", "HAPPY");
 
-        sut.issue(new IssueRobotCommandCommand("r1", null, "CLEAN_TRASH", data, null));
+        sut.issue(new IssueRobotCommandCommand("r1", null, "EXPRESS", data, null));
 
         verify(publisher).publishCommand(org.mockito.ArgumentMatchers.eq("r1"), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
-    @DisplayName("CLEAN_TRASH — trash_id 누락 시 IOT_009")
-    void issue_cleanTrash_missingTrashId() {
+    @DisplayName("EXPRESS — expression 누락 시 IOT_009")
+    void issue_express_missingExpression() {
         final Map<String, Object> data = new HashMap<>();
-        data.put("cleaning_method", "SUCTION");
-        data.put("position", Map.of("x", 1.0, "y", 2.0, "z", 0.0));
+
+        assertThatThrownBy(() -> sut.issue(
+                new IssueRobotCommandCommand("r1", null, "EXPRESS", data, null)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(IotErrorCode.ROBOT_COMMAND_REQUIRED_FIELD_MISSING);
+
+        verify(publisher, never()).publishCommand(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    @DisplayName("CLEAN_TRASH — 제거된 action 이라 IOT_008 (미지원)")
+    void issue_cleanTrash_removed() {
+        final Map<String, Object> data = new HashMap<>();
+        data.put("trash_id", "trash_0001");
 
         assertThatThrownBy(() -> sut.issue(
                 new IssueRobotCommandCommand("r1", null, "CLEAN_TRASH", data, null)))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
-                .isEqualTo(IotErrorCode.ROBOT_COMMAND_REQUIRED_FIELD_MISSING);
+                .isEqualTo(IotErrorCode.ROBOT_COMMAND_REQUEST_INVALID);
 
         verify(publisher, never()).publishCommand(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any());

@@ -30,7 +30,7 @@ import java.util.Map;
  * @param robotName 표시 이름 (옵션)
  * @param timestamp publish 시각 (ISO 8601 with timezone)
  * @param commandId 명령 식별자 — `cmd_YYYYMMDD_NNNN` (백엔드 발급, command_result 매칭 키)
- * @param data      action + action 별 추가 필드 (예: trash_id, position, text, expression)
+ * @param data      action + action 별 추가 필드 (예: text, expression)
  * @since 2026-05
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
