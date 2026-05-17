@@ -233,3 +233,64 @@ X-Account-State: REGISTERED
 }
 
 ###
+
+# ─────────────────────────────────────────────
+# 6. Admin API — 관리자 전용 사용자 조회
+# ─────────────────────────────────────────────
+
+### 6.1 관리자 사용자 목록 조회 — 기본 페이징 (GET /api/v1/admin/users)
+# 기대: 200 OK + entries 배열
+GET {{host}}/api/v1/admin/users?page=0&size=20&sort=createdAt,desc
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: ADMIN
+X-Account-State: REGISTERED
+
+###
+
+### 6.2 관리자 사용자 목록 조회 — 닉네임 검색 (GET /api/v1/admin/users?search=...)
+# 기대: 200 OK + nickname 또는 email에 "스모크"를 포함하는 사용자 목록
+GET {{host}}/api/v1/admin/users?search=스모크
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: ADMIN
+X-Account-State: REGISTERED
+
+###
+
+### 6.3 관리자 사용자 목록 조회 — 허용되지 않은 sort 필드 (400 기대)
+GET {{host}}/api/v1/admin/users?sort=invalidField,desc
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: ADMIN
+X-Account-State: REGISTERED
+
+###
+
+### 6.4 관리자 사용자 상세 조회 (GET /api/v1/admin/users/{userId})
+# 기대: 200 OK + 사용자 상세 정보
+GET {{host}}/api/v1/admin/users/{{userId}}
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: ADMIN
+X-Account-State: REGISTERED
+
+###
+
+### 6.5 관리자 사용자 상세 조회 — 존재하지 않는 userId (404 기대)
+GET {{host}}/api/v1/admin/users/00000000-0000-0000-0000-000000000099
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: ADMIN
+X-Account-State: REGISTERED
+
+###
+
+### 6.6 관리자 API 접근 — USER 역할로 403 기대
+GET {{host}}/api/v1/admin/users
+Accept: application/json
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###

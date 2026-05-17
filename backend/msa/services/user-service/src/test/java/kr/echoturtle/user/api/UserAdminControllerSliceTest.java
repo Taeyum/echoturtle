@@ -1,0 +1,247 @@
+package kr.echoturtle.user.api;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.common.web.CommonWebAutoConfiguration;
+import kr.echoturtle.common.web.GlobalExceptionHandler;
+import kr.echoturtle.user.application.UserAdminQueryService;
+import kr.echoturtle.user.application.UserErrorCode;
+import kr.echoturtle.user.application.dto.UserAdminDetailResponse;
+import kr.echoturtle.user.application.dto.UserAdminListResponse;
+import kr.echoturtle.user.config.SecurityConfig;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * {@link UserAdminController} 슬라이스 테스트.
+ *
+ * <p>ADMIN 인가 검증(401/403), 목록 조회 Happy/Edge/Negative 케이스,
+ * 단건 상세 조회 Happy/Negative 케이스를 검증한다.
+ * X-User-Id + X-User-Role 헤더 기반 Gateway 인증을 시뮬레이션한다.</p>
+ *
+ * @since 2026-05-18
+ */
+@WebMvcTest(UserAdminController.class)
+@Import({SecurityConfig.class, CommonWebAutoConfiguration.class, GlobalExceptionHandler.class})
+@MockitoBean(types = JpaMetamodelMappingContext.class)
+@DisplayName("UserAdminController 슬라이스 테스트")
+class UserAdminControllerSliceTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private UserAdminQueryService userAdminQueryService;
+
+    // ─── 공통 픽스처 ────────────────────────────────────────────────────────────
+
+    private static final UUID ADMIN_USER_ID = UUID.randomUUID();
+    private static final UUID TARGET_USER_ID = UUID.randomUUID();
+
+    private UserAdminListResponse emptyListResponse() {
+        return new UserAdminListResponse(List.of(), 0, 20, 0L, 0);
+    }
+
+    private UserAdminListResponse singleEntryResponse() {
+        UserAdminListResponse.Entry entry = new UserAdminListResponse.Entry(
+            TARGET_USER_ID, "test@example.com", "테스트유저", "USER", "REGISTERED",
+            OffsetDateTime.now()
+        );
+        return new UserAdminListResponse(List.of(entry), 0, 20, 1L, 1);
+    }
+
+    private UserAdminDetailResponse sampleDetailResponse() {
+        return new UserAdminDetailResponse(
+            TARGET_USER_ID,
+            "test@example.com",
+            "테스트유저",
+            "USER",
+            "REGISTERED",
+            OffsetDateTime.now(),
+            OffsetDateTime.now(),
+            OffsetDateTime.now()
+        );
+    }
+
+    // ─── GET /api/v1/admin/users ─────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("GET /api/v1/admin/users")
+    class ListUsers {
+
+        @Test
+        @DisplayName("Happy: ADMIN 인증 + 기본 페이징 → 200 + entries 목록 반환")
+        void happy_admin인증_기본페이징_200() throws Exception {
+            when(userAdminQueryService.listUsers(any(), isNull()))
+                .thenReturn(singleEntryResponse());
+
+            mockMvc.perform(get("/api/v1/admin/users")
+                    .header("X-User-Id", ADMIN_USER_ID.toString())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-Account-State", "REGISTERED")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries").isArray())
+                .andExpect(jsonPath("$.entries[0].userId").value(TARGET_USER_ID.toString()))
+                .andExpect(jsonPath("$.totalElements").value(1));
+        }
+
+        @Test
+        @DisplayName("Negative: 인증 헤더 없음 → 401")
+        void negative_인증없음_401() throws Exception {
+            mockMvc.perform(get("/api/v1/admin/users")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("Negative: USER 역할로 접근 → 403")
+        void negative_user역할_403() throws Exception {
+            mockMvc.perform(get("/api/v1/admin/users")
+                    .header("X-User-Id", UUID.randomUUID().toString())
+                    .header("X-User-Role", "USER")
+                    .header("X-Account-State", "REGISTERED")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("Edge: search 파라미터 있으면 서비스에 search 값으로 전달된다")
+        void edge_search파라미터_서비스전달() throws Exception {
+            when(userAdminQueryService.listUsers(any(), eq("홍길동")))
+                .thenReturn(emptyListResponse());
+
+            mockMvc.perform(get("/api/v1/admin/users")
+                    .header("X-User-Id", ADMIN_USER_ID.toString())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-Account-State", "REGISTERED")
+                    .param("search", "홍길동")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        }
+
+        @Test
+        @DisplayName("Negative: 허용되지 않은 sort 필드 → 400 ProblemDetail")
+        void negative_허용되지않은sort_400() throws Exception {
+            when(userAdminQueryService.listUsers(any(), isNull()))
+                .thenThrow(new BusinessException(UserErrorCode.INVALID_SORT_FIELD));
+
+            mockMvc.perform(get("/api/v1/admin/users")
+                    .header("X-User-Id", ADMIN_USER_ID.toString())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-Account-State", "REGISTERED")
+                    .param("sort", "invalidField,desc")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("Edge: size=200 요청 → 서비스가 clamp 처리 후 200 반환")
+        void edge_size200_clamp후200() throws Exception {
+            when(userAdminQueryService.listUsers(any(), isNull()))
+                .thenReturn(emptyListResponse());
+
+            mockMvc.perform(get("/api/v1/admin/users")
+                    .header("X-User-Id", ADMIN_USER_ID.toString())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-Account-State", "REGISTERED")
+                    .param("size", "200")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("Edge: search 파라미터 없으면 null로 서비스에 전달된다 (전체 조회)")
+        void edge_search없음_전체조회() throws Exception {
+            when(userAdminQueryService.listUsers(any(), isNull()))
+                .thenReturn(emptyListResponse());
+
+            mockMvc.perform(get("/api/v1/admin/users")
+                    .header("X-User-Id", ADMIN_USER_ID.toString())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-Account-State", "REGISTERED")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries").isArray());
+        }
+    }
+
+    // ─── GET /api/v1/admin/users/{userId} ────────────────────────────────────
+
+    @Nested
+    @DisplayName("GET /api/v1/admin/users/{userId}")
+    class GetUser {
+
+        @Test
+        @DisplayName("Happy: ADMIN 인증 + 유효한 userId → 200 + 사용자 상세 반환")
+        void happy_admin인증_유효userId_200() throws Exception {
+            when(userAdminQueryService.getUser(eq(TARGET_USER_ID)))
+                .thenReturn(sampleDetailResponse());
+
+            mockMvc.perform(get("/api/v1/admin/users/{userId}", TARGET_USER_ID)
+                    .header("X-User-Id", ADMIN_USER_ID.toString())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-Account-State", "REGISTERED")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(TARGET_USER_ID.toString()))
+                .andExpect(jsonPath("$.email").value("test@example.com"))
+                .andExpect(jsonPath("$.nickname").value("테스트유저"))
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.status").value("REGISTERED"));
+        }
+
+        @Test
+        @DisplayName("Negative: 존재하지 않는 userId → 404 ProblemDetail")
+        void negative_존재하지않는userId_404() throws Exception {
+            UUID unknownId = UUID.randomUUID();
+            when(userAdminQueryService.getUser(eq(unknownId)))
+                .thenThrow(new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+            mockMvc.perform(get("/api/v1/admin/users/{userId}", unknownId)
+                    .header("X-User-Id", ADMIN_USER_ID.toString())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-Account-State", "REGISTERED")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("Negative: 인증 헤더 없음 → 401")
+        void negative_인증없음_401() throws Exception {
+            mockMvc.perform(get("/api/v1/admin/users/{userId}", TARGET_USER_ID)
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("Negative: UUID 형식이 아닌 userId → 400 ProblemDetail")
+        void negative_uuid형식아닌userId_400() throws Exception {
+            mockMvc.perform(get("/api/v1/admin/users/not-a-uuid")
+                    .header("X-User-Id", ADMIN_USER_ID.toString())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-Account-State", "REGISTERED")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+        }
+    }
+}
