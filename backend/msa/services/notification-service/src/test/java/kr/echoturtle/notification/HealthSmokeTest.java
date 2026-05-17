@@ -2,6 +2,7 @@ package kr.echoturtle.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import kr.echoturtle.notification.domain.PushSubscriptionRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * notification-service 부트 + {@code /actuator/health} UP smoke 테스트.
@@ -34,6 +36,10 @@ import org.springframework.test.context.ActiveProfiles;
 @Tag("smoke")
 @DisplayName("notification-service 애플리케이션 smoke 테스트")
 class HealthSmokeTest {
+
+    /** DataSource 가 exclude 된 smoke 환경에서 인프라 빈 주입 실패를 방지하기 위해 mock 처리한다. */
+    @MockitoBean
+    private PushSubscriptionRepository pushSubscriptionRepository;
 
     @LocalServerPort
     private int port;
