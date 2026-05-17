@@ -13,6 +13,7 @@ import kr.echoturtle.monolithicapp.iot.application.port.in.IssueRobotCommandUseC
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,19 +21,18 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 로봇 명령 발신 REST Controller (운영자 / 관리자 전용).
+ * 로봇 명령 발신 REST Controller (SUPER_ADMIN 전용).
  *
- * <p>인증: {@link kr.echoturtle.monolithicapp.iot.config.AdminApiKeyAuthFilter} 가
- * {@code X-Admin-API-Key} 헤더로 검증. JWT 와 무관.</p>
- *
- * <p>경로 prefix {@code /api/v1/iot/robots} — Spring Security 체인이
- * {@code /api/v1/iot/robots/**} 패턴으로 분리되어 별도 보안 정책 적용.</p>
+ * <p>인증: 글로벌 JWT 체인 ({@code common/security/SecurityConfig}) 이 JWT 디코드 → role 추출.
+ * 클래스 레벨 {@link PreAuthorize} 가 SUPER_ADMIN role 만 통과시킨다.
+ * 다른 어드민 컨트롤러 ({@code UserAdminController}, {@code NotificationAdminController}) 와 동일 패턴.</p>
  *
  * @since 2026-05
  */
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/iot/robots")
+@PreAuthorize("hasRole('SUPER_ADMIN')")
 @RequiredArgsConstructor
 public class RobotCommandController {
 
@@ -44,9 +44,9 @@ public class RobotCommandController {
      *
      * <pre>{@code
      * POST /api/v1/iot/robots/turtle_small_001/commands
-     * X-Admin-API-Key: <ADMIN_API_KEY>
-     * Origin:          https://echoturtle.kr
-     * Content-Type:    application/json
+     * Authorization: Bearer <SUPER_ADMIN JWT>
+     * Origin:        https://echoturtle.kr
+     * Content-Type:  application/json
      *
      * {"action":"CLEAN_TRASH","data":{"trash_id":"trash_0001","cleaning_method":"SUCTION","position":{"x":1.8,"y":3.9,"z":0}}}
      * }</pre>
@@ -83,8 +83,8 @@ public class RobotCommandController {
      *
      * <pre>{@code
      * POST /api/v1/iot/robots/turtle_small_001/manual-control
-     * X-Admin-API-Key: <ADMIN_API_KEY>
-     * Origin:          https://echoturtle.kr
+     * Authorization: Bearer <SUPER_ADMIN JWT>
+     * Origin:        https://echoturtle.kr
      *
      * {"linear_x": 0.5, "angular_z": 0.1}
      * }</pre>
