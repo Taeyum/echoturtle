@@ -15,7 +15,7 @@ import cv2
 import rclpy
 from cv_bridge import CvBridge, CvBridgeError
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import CameraInfo, Image
 
 
@@ -85,6 +85,11 @@ class RealSenseStreamSplitter(Node):
         self.latest_camera_info: Optional[CameraInfo] = None
         self.color_count = 0
         self.depth_count = 0
+        self.camera_info_qos = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.VOLATILE,
+        )
 
         self.vslam_color_pub = self.create_publisher(
             Image, self.vslam_color_topic, qos_profile_sensor_data
@@ -93,7 +98,7 @@ class RealSenseStreamSplitter(Node):
             Image, self.vslam_depth_topic, qos_profile_sensor_data
         )
         self.vslam_info_pub = self.create_publisher(
-            CameraInfo, self.vslam_camera_info_topic, qos_profile_sensor_data
+            CameraInfo, self.vslam_camera_info_topic, self.camera_info_qos
         )
 
         self.detection_color_pub = None
@@ -107,7 +112,7 @@ class RealSenseStreamSplitter(Node):
                 Image, self.detection_depth_topic, qos_profile_sensor_data
             )
             self.detection_info_pub = self.create_publisher(
-                CameraInfo, self.detection_camera_info_topic, qos_profile_sensor_data
+                CameraInfo, self.detection_camera_info_topic, self.camera_info_qos
             )
 
         self.create_subscription(

@@ -188,6 +188,78 @@ ros2 run tf2_ros tf2_echo map camera_color_optical_frame
 
 다만 이 문서의 기본 흐름은 `duri_real_robot_bringup.launch.py` 하나를 navigation base로 사용하므로 별도 `duri_nav2_real_bringup.launch.py`를 추가로 실행하지 않는다.
 
+## runtime 자료: DB와 saved map
+
+실물 Nav2 goal 주행에는 RTAB-Map DB와 Nav2 saved map이 모두 필요하다.
+
+```text
+RTAB-Map DB:
+  RTAB-Map localization이 카메라 입력으로 현재 위치를 찾을 때 사용
+
+saved map .yaml/.pgm:
+  Nav2 map_server가 /map occupancy grid를 publish할 때 사용
+```
+
+중요한 점:
+
+```text
+RTAB-Map DB만으로는 Nav2 map_server를 바로 띄울 수 없다.
+Nav2 map_server에는 .yaml + .pgm saved map 세트가 필요하다.
+```
+
+현재 Jetson에서 확인된 최신 Duri RTAB-Map DB:
+
+```text
+/home/jetson/.ros/rtabmap/duri_mapping_pitch25_20260517_223127.db
+```
+
+이 DB는 Git에 올리지 않는다. Jetson 로컬 runtime artifact로 보관한다.
+
+saved map은 아래처럼 `.yaml`과 `.pgm`이 같은 디렉터리에 함께 있어야 한다.
+
+```text
+/home/jetson/S14P31C205/edge/jetson/maps/duri_rtabmap_YYYYMMDD_HHMMSS.yaml
+/home/jetson/S14P31C205/edge/jetson/maps/duri_rtabmap_YYYYMMDD_HHMMSS.pgm
+```
+
+`duri_nav2_empty.yaml/.pgm`은 smoke test용 빈 지도에 가깝다. 실물 goal 주행 검증에는 최신 실물 saved map을 사용하는 편이 맞다.
+
+### saved map 저장
+
+RTAB-Map이 `/rtabmap/map`을 publish 중일 때 저장한다.
+
+```bash
+cd /home/jetson/S14P31C205/edge/jetson/ros2_ws
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+
+export ROS_DOMAIN_ID=14
+export ROS_LOCALHOST_ONLY=0
+export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+
+ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist "{}"
+
+STAMP=$(date +%Y%m%d_%H%M%S)
+MAP_BASE="/home/jetson/S14P31C205/edge/jetson/maps/duri_rtabmap_${STAMP}"
+mkdir -p /home/jetson/S14P31C205/edge/jetson/maps
+
+ros2 run nav2_map_server map_saver_cli \
+  -t /rtabmap/map \
+  -f "$MAP_BASE" \
+  --fmt pgm \
+  --mode trinary \
+  --occ 0.65 \
+  --free 0.25 \
+  --ros-args \
+  -p map_subscribe_transient_local:=true \
+  -p save_map_timeout:=20.0
+
+ls -lh "${MAP_BASE}.yaml" "${MAP_BASE}.pgm"
+cat "${MAP_BASE}.yaml"
+```
+
+저장 후에는 `.yaml`과 `.pgm`을 반드시 세트로 보관한다. `.yaml` 안의 `image:` 값은 보통 `.pgm` 파일을 상대경로로 가리키므로 두 파일이 같은 위치에 있어야 한다.
+
 ## Jetson 공통 준비
 
 모든 Jetson 터미널에서 먼저 실행한다.
@@ -219,13 +291,32 @@ Navigation base를 실행한다.
 
 RealSense driver는 high-res 원본을 만들고, RTAB-Map은 stream splitter가 만든 VSLAM용 topic을 구독한다.
 
+실물 goal 주행에서는 최신 DB와 saved map을 명시한다.
+
 ```bash
+DB=/home/jetson/.ros/rtabmap/duri_mapping_pitch25_20260517_223127.db
+MAP=/home/jetson/S14P31C205/edge/jetson/maps/duri_rtabmap_YYYYMMDD_HHMMSS.yaml
+
 ros2 launch trashbot_navigation duri_real_robot_bringup.launch.py \
+  start_camera:=true \
+  start_robot_tf:=true \
+  start_rtabmap:=true \
+  rtabmap_localization:=true \
+  database_path:="$DB" \
+  start_map_server:=true \
+  map:="$MAP" \
   color_profile:=1280x720x30 \
   depth_profile:=848x480x30 \
+  camera_preset:=light \
+  camera_pitch:=0.436332 \
   rgb_topic:=/camera/vslam/color/image_raw \
   depth_topic:=/camera/vslam/aligned_depth_to_color/image_raw \
   camera_info_topic:=/camera/vslam/color/camera_info \
+  detection_rate:=1 \
+  max_features:=800 \
+  topic_queue_size:=30 \
+  sync_queue_size:=30 \
+  approx_sync_max_interval:=0.20 \
   start_nav2:=true \
   start_motor_bridge:=false
 ```
@@ -239,9 +330,21 @@ ros2 launch trashbot_navigation duri_real_robot_bringup.launch.py \
 stream splitter 없이 바로 붙여야 하는 경우에는 navigation과 detection이 같은 원본 camera topic을 사용한다. 이 방식은 단순하지만, VSLAM에도 high-res 입력이 들어가므로 부하가 커질 수 있다.
 
 ```bash
+DB=/home/jetson/.ros/rtabmap/duri_mapping_pitch25_20260517_223127.db
+MAP=/home/jetson/S14P31C205/edge/jetson/maps/duri_rtabmap_YYYYMMDD_HHMMSS.yaml
+
 ros2 launch trashbot_navigation duri_real_robot_bringup.launch.py \
+  start_camera:=true \
+  start_robot_tf:=true \
+  start_rtabmap:=true \
+  rtabmap_localization:=true \
+  database_path:="$DB" \
+  start_map_server:=true \
+  map:="$MAP" \
   color_profile:=1280x720x30 \
   depth_profile:=848x480x30 \
+  camera_preset:=light \
+  camera_pitch:=0.436332 \
   start_nav2:=true \
   start_motor_bridge:=false
 ```
@@ -277,7 +380,10 @@ stream splitter status: color=... depth=... camera_info=ok
 ros2 topic list | grep -E 'camera/(detection|vslam)'
 ros2 topic hz /camera/detection/color/image_raw
 ros2 topic hz /camera/vslam/color/image_raw
+ros2 topic echo /camera/detection/color/camera_info --once
 ```
+
+`camera_info`에서 QoS mismatch가 나면 `realsense_3d_publisher`가 intrinsic을 못 받아 3D detection을 발행하지 못한다. 이 경우 splitter가 최신 코드인지 확인하고 다시 build한다.
 
 ## 터미널 3: motor bridge 실행
 
@@ -436,6 +542,14 @@ ros2 topic list | grep -E 'camera|odom|map|cmd_vel|detected|confirmed|marker'
 /confirmed_trash
 ```
 
+Nav2/RTAB-Map runtime 자료 확인:
+
+```bash
+test -f "$DB" && echo "DB OK: $DB" || echo "DB MISSING: $DB"
+test -f "$MAP" && echo "MAP YAML OK: $MAP" || echo "MAP YAML MISSING: $MAP"
+test -f "$(dirname "$MAP")/$(grep '^image:' "$MAP" | awk '{print $2}')" && echo "MAP PGM OK" || echo "MAP PGM MISSING"
+```
+
 탐지 흐름 확인:
 
 ```bash
@@ -513,6 +627,8 @@ RealSense driver
 
 ## 완료 기준
 
+- 최신 RTAB-Map DB가 존재한다.
+- 최신 saved map `.yaml/.pgm`이 존재하고 `map_server`가 이를 사용한다.
 - Duri bringup에서 camera, odom, map, TF가 올라온다.
 - RViz에서 Nav2 goal을 찍으면 로봇이 이동한다.
 - AI pipeline이 같은 camera topic을 구독해서 `/detected_objects`를 발행한다.

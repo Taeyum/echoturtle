@@ -178,6 +178,15 @@ ros2 launch trashbot_perception realsense_stream_splitter.launch.py \
   vslam_height:=480
 ```
 
+`Image` topic은 `qos_profile_sensor_data`로 publish한다. 카메라 프레임은 고주파 stream이라 한 프레임을 놓쳐도 다음 프레임이 곧 오기 때문이다.
+
+`CameraInfo` topic은 reliable QoS로 publish한다. `realsense_3d_publisher`와 RTAB-Map 계열 노드가 camera intrinsic을 안정적으로 받아야 하고, reliable subscriber와 best-effort publisher가 만나면 아래처럼 QoS mismatch가 날 수 있기 때문이다.
+
+```text
+New publisher discovered on topic '/camera/detection/color/camera_info',
+offering incompatible QoS. Last incompatible policy: RELIABILITY
+```
+
 `CameraInfo`는 단순히 width/height만 바꾸면 안 된다. resize 비율에 맞춰 `K`, `P` 행렬의 focal length와 principal point도 함께 보정해야 한다.
 
 ```text
