@@ -5,9 +5,11 @@ import java.util.List;
 import java.util.UUID;
 import kr.echoturtle.common.security.AuthenticatedActor;
 import kr.echoturtle.common.security.UserPrincipal;
+import kr.echoturtle.user.api.dto.NicknameAvailabilityResponse;
 import kr.echoturtle.user.api.dto.NicknameUpdateRequest;
 import kr.echoturtle.user.api.dto.OAuthLinkResponse;
 import kr.echoturtle.user.api.dto.UserResponse;
+import kr.echoturtle.user.application.NicknameAvailabilityService;
 import kr.echoturtle.user.application.UserCommandService;
 import kr.echoturtle.user.application.UserQueryService;
 import kr.echoturtle.user.domain.User;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -40,6 +43,7 @@ public class UserController {
 
     private final UserQueryService userQueryService;
     private final UserCommandService userCommandService;
+    private final NicknameAvailabilityService nicknameAvailabilityService;
 
     /**
      * 현재 로그인 사용자의 정보를 조회한다.
@@ -84,6 +88,28 @@ public class UserController {
         List<OAuthLinkResponse> response = links.stream()
             .map(OAuthLinkResponse::from)
             .toList();
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * 지정한 닉네임이 현재 로그인 사용자에게 사용 가능한지 확인한다.
+     *
+     * <p>자기 자신이 현재 사용 중인 닉네임은 {@code available=true}를 반환한다.
+     * 형식 위반(정규식 불일치)이거나 다른 사용자가 사용 중이면 {@code available=false}를 반환한다.</p>
+     *
+     * @param actor    인증된 행위자
+     * @param nickname 검사할 닉네임 (query parameter)
+     * @return 닉네임 사용 가능 여부 응답
+     */
+    @GetMapping("/nickname/check")
+    public ResponseEntity<NicknameAvailabilityResponse> checkNicknameAvailability(
+            @AuthenticationPrincipal AuthenticatedActor actor,
+            @RequestParam String nickname) {
+        UUID userId = actor.userId();
+        boolean available = this.nicknameAvailabilityService.isAvailable(userId, nickname);
+        NicknameAvailabilityResponse response = available
+                ? NicknameAvailabilityResponse.ofAvailable()
+                : NicknameAvailabilityResponse.ofUnavailable();
         return ResponseEntity.ok(response);
     }
 
