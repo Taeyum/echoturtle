@@ -44,11 +44,15 @@ dependencies {
     implementation("org.springframework.kafka:spring-kafka")
 
     // Resilience4j — CircuitBreaker + Retry (cross-service 호출 장애 격리)
-    // resilience4j-rxjava3 는 spring-boot3 starter 의 SpringBootCommonConfiguration 이
-    // reflection 으로 RxJava3FallbackDecorator 를 참조하므로 classpath 에 필수.
-    // 미포함 시 bean 초기화 시점에 NoClassDefFoundError 로 기동 실패.
+    // resilience4j-spring-boot3 의 SpringBootCommonConfiguration 이 reflection 으로
+    // io.github.resilience4j.spring6.fallback.RxJava3FallbackDecorator 를 참조한다.
+    // Spring Boot 3.5 BOM 이 resilience4j 를 2.2.0 으로 downgrade 하면서
+    // 해당 decorator 클래스가 resilience4j-rxjava3 별도 모듈로 분리되어
+    // resilience4j-spring-boot3 transitive 에 포함되지 않는다.
+    // 명시적으로 resilience4j-rxjava3 를 추가하여 NoClassDefFoundError 방지.
     implementation("org.springframework.boot:spring-boot-starter-aop")
     implementation("io.github.resilience4j:resilience4j-spring-boot3:2.3.0")
+    implementation("io.github.resilience4j:resilience4j-rxjava3:2.3.0")
 
     // Prometheus 메트릭
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
