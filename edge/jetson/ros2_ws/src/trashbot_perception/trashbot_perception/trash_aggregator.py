@@ -56,11 +56,14 @@ DEFAULT_CONFIRM_THRESHOLD_N = 3
 # §3 — YOLO 영문 소문자 → API 대문자 코드
 YOLO_TO_API_TRASH_TYPE: Dict[str, str] = {
     "cigarette": "CIGARETTE_BUTT",
-    "bottle": "PLASTIC_BOTTLE",
-    "can": "CAN",
-    "cup": "CUP",
-    "paper": "PAPER",
+    "bottle_cap": "BOTTLE_CAP",
     "plastic_bag": "PLASTIC_BAG",
+    "paper": "PAPER",
+    "plastic_bottle": "PLASTIC_BOTTLE",
+    "can": "CAN",
+    "plastic_container": "PLASTIC_CONTAINER",
+    "styrofoam": "STYROFOAM",
+    "glass_bottle": "GLASS_BOTTLE",
 }
 UNKNOWN_TRASH_TYPE = "UNKNOWN_TRASH"
 
