@@ -22,6 +22,7 @@
 - [Duri Nav2 Gazebo bringup](navigation/Duri_Nav2_Gazebo_Bringup_Guide.md)
 - [Duri 실환경 Nav2 goal 주행](navigation/Duri_Real_Nav2_Goal_Drive_Guide.md)
 - [Duri 원격 teleop 및 센서 모니터링](navigation/Duri_Remote_Teleop_Sensor_Monitoring_Guide.md)
+- [Duri Nav2 객체인식 인수인계](handoffs/Duri_Nav2_Object_Detection_Handoff.md)
 - [Gazebo 25deg RTAB-Map 멀티세션](guides/37_Gazebo_25deg_RTABMap_Multisession_Guide.md)
 - [Trash pose projector mock](guides/38_Trash_Pose_Projector_Mock_Guide.md)
 
@@ -42,6 +43,10 @@
 - [Duri Nav2 Gazebo bringup 가이드](navigation/Duri_Nav2_Gazebo_Bringup_Guide.md)
 - [Duri 실환경 Nav2 goal 주행 가이드](navigation/Duri_Real_Nav2_Goal_Drive_Guide.md)
 - [Duri 원격 teleop 및 센서 모니터링 가이드](navigation/Duri_Remote_Teleop_Sensor_Monitoring_Guide.md)
+
+## 객체인식 / Perception
+
+- [Duri Nav2 객체인식 인수인계](handoffs/Duri_Nav2_Object_Detection_Handoff.md)
 
 ## 기록과 문제 노트
 
