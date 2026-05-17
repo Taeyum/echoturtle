@@ -203,10 +203,67 @@ class TrashDetectionPayloadTest {
         }
 
         @Test
-        @DisplayName("[Negative] trash_id 가 Pattern 불일치이면 violation 이 발생한다")
-        void invalidTrashIdPatternCausesViolation() {
+        @DisplayName("[Happy] trash_id = 'trash_0001' 은 유효한 regex 를 통과한다")
+        void trashIdShortFormPassesRegex() {
             final TrashDetectionPayload payload = new TrashDetectionPayload(
-                    "invalid-trash-id", 4, null,
+                    "trash_0001", 4, null,
+                    new TrashDetectionPayload.PositionPayload("map", 0.0, 0.0, 0.0, "m"),
+                    null, "detected", null,
+                    OffsetDateTime.now(), null, 0.9, null
+            );
+
+            final Set<ConstraintViolation<TrashDetectionPayload>> violations = validator.validate(payload);
+            assertThat(violations).noneMatch(v -> v.getPropertyPath().toString().contains("trashId"));
+        }
+
+        @Test
+        @DisplayName("[Happy] trash_id = 'abc123' 은 유효한 regex 를 통과한다")
+        void trashIdAlphanumericPassesRegex() {
+            final TrashDetectionPayload payload = new TrashDetectionPayload(
+                    "abc123", 4, null,
+                    new TrashDetectionPayload.PositionPayload("map", 0.0, 0.0, 0.0, "m"),
+                    null, "detected", null,
+                    OffsetDateTime.now(), null, 0.9, null
+            );
+
+            final Set<ConstraintViolation<TrashDetectionPayload>> violations = validator.validate(payload);
+            assertThat(violations).noneMatch(v -> v.getPropertyPath().toString().contains("trashId"));
+        }
+
+        @Test
+        @DisplayName("[Happy] trash_id = 'test_xx' 는 유효한 regex 를 통과한다")
+        void trashIdWithUnderscorePassesRegex() {
+            final TrashDetectionPayload payload = new TrashDetectionPayload(
+                    "test_xx", 4, null,
+                    new TrashDetectionPayload.PositionPayload("map", 0.0, 0.0, 0.0, "m"),
+                    null, "detected", null,
+                    OffsetDateTime.now(), null, 0.9, null
+            );
+
+            final Set<ConstraintViolation<TrashDetectionPayload>> violations = validator.validate(payload);
+            assertThat(violations).noneMatch(v -> v.getPropertyPath().toString().contains("trashId"));
+        }
+
+        @Test
+        @DisplayName("[Negative] trash_id 가 65자 이면 @Size(max=64) violation 이 발생한다")
+        void trashId65CharsCausesViolation() {
+            final String longId = "a".repeat(65);
+            final TrashDetectionPayload payload = new TrashDetectionPayload(
+                    longId, 4, null,
+                    new TrashDetectionPayload.PositionPayload("map", 0.0, 0.0, 0.0, "m"),
+                    null, "detected", null,
+                    OffsetDateTime.now(), null, 0.9, null
+            );
+
+            final Set<ConstraintViolation<TrashDetectionPayload>> violations = validator.validate(payload);
+            assertThat(violations).anyMatch(v -> v.getPropertyPath().toString().contains("trashId"));
+        }
+
+        @Test
+        @DisplayName("[Negative] trash_id 에 특수문자(!@#) 가 포함되면 Pattern violation 이 발생한다")
+        void trashIdWithSpecialCharsCausesViolation() {
+            final TrashDetectionPayload payload = new TrashDetectionPayload(
+                    "invalid!@#", 4, null,
                     new TrashDetectionPayload.PositionPayload("map", 0.0, 0.0, 0.0, "m"),
                     null, "detected", null,
                     OffsetDateTime.now(), null, 0.9, null
