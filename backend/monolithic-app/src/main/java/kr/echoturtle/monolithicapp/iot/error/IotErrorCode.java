@@ -31,7 +31,19 @@ public enum IotErrorCode implements ErrorCode {
     IOT_MEDIA_OBJECT_NOT_FOUND(HttpStatus.NOT_FOUND, "IOT_006", "요청한 IoT 미디어를 찾을 수 없습니다"),
 
     /** binary relay 중 S3 SDK 호출 실패. */
-    IOT_MEDIA_STORAGE_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "IOT_007", "IoT 미디어 저장소를 일시적으로 사용할 수 없습니다");
+    IOT_MEDIA_STORAGE_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "IOT_007", "IoT 미디어 저장소를 일시적으로 사용할 수 없습니다"),
+
+    /** 로봇 명령 요청 본문 검증 실패 (action 미지원, robotId 비어있음 등). */
+    ROBOT_COMMAND_REQUEST_INVALID(HttpStatus.BAD_REQUEST, "IOT_008", "유효하지 않은 로봇 명령 요청입니다"),
+
+    /** 로봇 명령의 envelope.data 가 action 별 필수 필드 누락. */
+    ROBOT_COMMAND_REQUIRED_FIELD_MISSING(HttpStatus.BAD_REQUEST, "IOT_009", "필수 명령 필드가 누락됐습니다"),
+
+    /** 로봇 명령 envelope JSON 직렬화 실패 (내부 오류). */
+    ROBOT_COMMAND_SERIALIZE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "IOT_010", "로봇 명령 직렬화에 실패했습니다"),
+
+    /** MQTT broker 로 명령 publish 실패 (broker 다운/네트워크 등). */
+    ROBOT_COMMAND_PUBLISH_FAILED(HttpStatus.BAD_GATEWAY, "IOT_011", "로봇 명령 송신에 실패했습니다");
 
     private final HttpStatus httpStatus;
     private final String code;
