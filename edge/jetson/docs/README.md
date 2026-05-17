@@ -20,6 +20,7 @@
 - [Mari Gazebo 실행 가이드](modeling/Mari_Gazebo_Run_Guide.md)
 - [Duri Nav2 적용 분석](navigation/Duri_Nav2_Mari_Baseline_Transfer_Analysis.md)
 - [Duri Nav2 Gazebo bringup](navigation/Duri_Nav2_Gazebo_Bringup_Guide.md)
+- [Duri 실환경 Nav2 goal 주행](navigation/Duri_Real_Nav2_Goal_Drive_Guide.md)
 - [Duri 원격 teleop 및 센서 모니터링](navigation/Duri_Remote_Teleop_Sensor_Monitoring_Guide.md)
 - [Gazebo 25deg RTAB-Map 멀티세션](guides/37_Gazebo_25deg_RTABMap_Multisession_Guide.md)
 
@@ -38,6 +39,7 @@
 
 - [Duri Nav2 Mari 기준선 적용 분석](navigation/Duri_Nav2_Mari_Baseline_Transfer_Analysis.md)
 - [Duri Nav2 Gazebo bringup 가이드](navigation/Duri_Nav2_Gazebo_Bringup_Guide.md)
+- [Duri 실환경 Nav2 goal 주행 가이드](navigation/Duri_Real_Nav2_Goal_Drive_Guide.md)
 - [Duri 원격 teleop 및 센서 모니터링 가이드](navigation/Duri_Remote_Teleop_Sensor_Monitoring_Guide.md)
 
 ## 기록과 문제 노트

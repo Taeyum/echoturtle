@@ -40,9 +40,13 @@ class RobotRuntime:
         telemetry_imu_enabled: bool | None = None,
         telemetry_gps_enabled: bool | None = None,
         telemetry_encoder_enabled: bool | None = None,
+        control_servo_enabled: bool | None = None,
     ) -> "RobotRuntime":
         robot_config = load_robot_config(config_path)
-        controller = build_combined_drive_controller(robot_config)
+        controller = build_combined_drive_controller(
+            robot_config,
+            servo_enabled=control_servo_enabled,
+        )
         drive = DriveControlService.from_robot_config(controller, robot_config)
         telemetry = SensorTelemetryService.from_robot_config(
             robot_config,
