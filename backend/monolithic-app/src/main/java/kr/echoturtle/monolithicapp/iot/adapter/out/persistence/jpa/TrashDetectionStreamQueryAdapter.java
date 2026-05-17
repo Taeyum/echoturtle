@@ -41,7 +41,8 @@ public class TrashDetectionStreamQueryAdapter implements TrashDetectionStreamQue
                 entity.getConfidence().doubleValue(),
                 entity.getDetectionStatus(),
                 entity.getObservedAt(),
-                entity.getReceivedAt()
+                entity.getReceivedAt(),
+                entity.getImageUrl()
         );
     }
 }

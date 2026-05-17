@@ -38,6 +38,10 @@ import java.util.Map;
  *
  * @param messageId envelope 식별자 — 형식 {@code msg_YYYYMMDD_######}
  * @param type      11종 메시지 타입 (소문자 snake_case)
+ * @param robotId   로봇 식별자 (robots 채널 메시지에서만 채워짐 — 명세 envelope 레벨)
+ * @param robotName 로봇 표시 이름 (옵션)
+ * @param binId     쓰레기통 식별자 (bins 채널 메시지에서만 채워짐)
+ * @param commandId 명령 식별자 (command_result 등에서만 채워짐)
  * @param timestamp 메시지 생성 시각 (ISO 8601 with timezone)
  * @param data      type 에 종속된 본문 — 원본 JSON object 를 {@code Map<String, Object>} 로 보존
  * @since 2026-05
@@ -51,6 +55,18 @@ public record MqttEnvelope(
 
         @NotBlank
         String type,
+
+        @JsonProperty("robot_id")
+        String robotId,
+
+        @JsonProperty("robot_name")
+        String robotName,
+
+        @JsonProperty("bin_id")
+        String binId,
+
+        @JsonProperty("command_id")
+        String commandId,
 
         @NotNull
         OffsetDateTime timestamp,
