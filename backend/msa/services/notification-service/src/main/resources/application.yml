@@ -14,9 +14,9 @@ spring:
     compatibility-verifier:
       enabled: false
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/turtle}
-    username: ${SPRING_DATASOURCE_USERNAME:turtle}
-    password: ${SPRING_DATASOURCE_PASSWORD:turtle}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:${MSA_POSTGRES_PORT:15432}/turtle?currentSchema=notification_core&reWriteBatchedInserts=true}
+    username: ${SPRING_DATASOURCE_USERNAME:notification_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:local}
   jpa:
     open-in-view: false
     properties:
