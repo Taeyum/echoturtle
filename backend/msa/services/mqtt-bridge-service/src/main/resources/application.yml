@@ -85,6 +85,10 @@ echoturtle:
         enabled: true
   mqtt-bridge:
     trash-detection:
+      # 운영 cut-over 전 의도된 기본값 false — Jetson → MQTT → Kafka 정합 검증 시 아래 중 하나로 override:
+      #   (a) JVM arg:  -Dechoturtle.mqtt-bridge.trash-detection.kafka-publish-enabled=true
+      #   (b) ENV:      ECHOTURTLE_MQTTBRIDGE_TRASHDETECTION_KAFKAPUBLISHENABLED=true
+      #   (c) application-local.yml: echoturtle.mqtt-bridge.trash-detection.kafka-publish-enabled: true
       kafka-publish-enabled: false
 
 ---
@@ -137,4 +141,5 @@ echoturtle:
         enabled: true
   mqtt-bridge:
     trash-detection:
+      # 운영 cut-over 전 의도된 기본값 false — 전환 시 ENV ECHOTURTLE_MQTTBRIDGE_TRASHDETECTION_KAFKAPUBLISHENABLED=true 로 override
       kafka-publish-enabled: false
