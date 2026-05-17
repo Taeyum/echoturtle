@@ -13,6 +13,7 @@ import websockets
 from jetson.libs.services.audio import SpeakerService
 from jetson.libs.services.control import ControlCommand, DriveControlService
 from jetson.libs.services.telemetry import SensorTelemetryService
+from jetson.apps.server_http import web_limits_payload
 
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,7 @@ async def websocket_handler(
     telemetry: SensorTelemetryService,
     speaker_service: SpeakerService,
     *,
+    robot_config=None,
     heartbeat_timeout_s: float,
     watchdog_interval_s: float,
     telemetry_interval_s: float,
@@ -70,6 +72,8 @@ async def websocket_handler(
                     snapshot = await asyncio.to_thread(telemetry.read_snapshot)
                 snapshot["actuators"] = service.status_payload()
                 snapshot["speaker"] = await asyncio.to_thread(speaker_service.status_payload)
+                if robot_config is not None:
+                    snapshot["web_limits"] = web_limits_payload(robot_config)["limits"]
                 await send_json(snapshot)
             except websockets.exceptions.ConnectionClosed:
                 return

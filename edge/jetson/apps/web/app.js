@@ -1,5 +1,6 @@
 const HEARTBEAT_INTERVAL_MS = 1000;
 const FALLBACK_TIMEOUT_MS = 2000;
+const SERVO_LIMIT_STEP_DEG = 5;
 const SERVO_FIELDS = [
   "head_x",
   "head_y",
@@ -36,6 +37,7 @@ const state = {
   telemetry: null,
   actuators: null,
   speaker: null,
+  webLimitsSignature: null,
   drive: { left: 0, right: 0 },
   limits: {
     mirrorMode: true,
@@ -129,6 +131,12 @@ function clamp(value) {
 
 function clampRange(value, min, max) {
   return Math.max(min, Math.min(max, Number(value) || 0));
+}
+
+function clampServoLimitAngle(value, min = 0, max = 180) {
+  const angle = clampRange(value, min, max);
+  const stepped = Math.round(angle / SERVO_LIMIT_STEP_DEG) * SERVO_LIMIT_STEP_DEG;
+  return clampRange(stepped, min, max);
 }
 
 function setStatus(status, text) {
@@ -287,6 +295,10 @@ function setLimitsStatus(text) {
   }
 }
 
+function webLimitsSignature(limits) {
+  return JSON.stringify(limits || {});
+}
+
 async function loadWebLimits() {
   setLimitsStatus("loading");
   try {
@@ -345,13 +357,27 @@ function applyWebLimits(limits) {
       if (!source) {
         continue;
       }
-      updateServoLimit(field, "min", source.min, true);
-      updateServoLimit(field, "max", source.max, true);
-      updateServoLimit(field, "home", source.home, true);
+      updateServoLimit(field, "min", source.min);
+      updateServoLimit(field, "max", source.max);
+      updateServoLimit(field, "home", source.home);
     }
   }
+  state.webLimitsSignature = webLimitsSignature(limitsPayload());
   render();
   sendCurrentState();
+}
+
+function applyServerWebLimits(limits) {
+  if (!limits) {
+    return;
+  }
+  const signature = webLimitsSignature(limits);
+  if (signature === state.webLimitsSignature) {
+    return;
+  }
+  applyWebLimits(limits);
+  state.webLimitsSignature = signature;
+  setLimitsStatus("synced");
 }
 
 function sendPayload(payload) {
@@ -445,6 +471,7 @@ function handleServerMessage(raw) {
   }
   state.telemetry = message;
   state.actuators = message.actuators || null;
+  applyServerWebLimits(message.web_limits);
   if (message.speaker) {
     state.speaker = message.speaker;
   }
@@ -509,7 +536,7 @@ function stopDrive(forceSend = false) {
 function stopAll() {
   stopDrive();
   for (const key of Object.keys(state.servos)) {
-    setServoValue(key, angleToNormalized(state.limits.servos[key].home));
+    setServoValue(key, angleToNormalized(state.limits.servos[key].home), true);
   }
   render();
   sendCurrentState();
@@ -517,7 +544,7 @@ function stopAll() {
 
 function centerHead() {
   for (const key of ["head_x", "head_y"]) {
-    setServoValue(key, angleToNormalized(state.limits.servos[key].home));
+    setServoValue(key, angleToNormalized(state.limits.servos[key].home), true);
   }
   render();
   sendCurrentState();
@@ -525,7 +552,7 @@ function centerHead() {
 
 function centerLegs() {
   for (const key of Object.keys(state.servos).filter((item) => !item.startsWith("head"))) {
-    setServoValue(key, angleToNormalized(state.limits.servos[key].home));
+    setServoValue(key, angleToNormalized(state.limits.servos[key].home), true);
   }
   render();
   sendCurrentState();
@@ -580,7 +607,7 @@ function render() {
   elements.legReadout.textContent =
     `FL ${formatAngle(localServoAngle("front_left_y"))} / FR ${formatAngle(localServoAngle("front_right_y"))}`;
   elements.payloadPreview.textContent = JSON.stringify(buildPayload(), null, 2);
-  renderServoRanges();
+  renderServoLimitInputs();
   renderServoJoysticks();
   renderTelemetry();
   renderActuators();
@@ -705,13 +732,13 @@ function bindSliders() {
   }
 }
 
-function setServoValue(field, value, fromMirror = false) {
+function setServoValue(field, value, skipMirror = false) {
   state.servos[field] = clamp(value);
   const slider = document.querySelector(`#${sliderIds[field]}`);
   if (slider) {
     slider.value = String(state.servos[field]);
   }
-  if (!fromMirror && state.limits.mirrorMode) {
+  if (!skipMirror && state.limits.mirrorMode) {
     const mirror = mirrorFor(field);
     if (mirror) {
       setServoValue(mirror.pair, mirrorServoValue(value, mirror), true);
@@ -726,19 +753,6 @@ function mirrorFor(field) {
 function mirrorServoValue(value, mirror) {
   const clamped = clamp(value);
   return mirror.invert ? -clamped : clamped;
-}
-
-function mirrorLimitValue(sourceLimit, key, mirror) {
-  if (!mirror.invert) {
-    return sourceLimit[key];
-  }
-  if (key === "min") {
-    return 180 - sourceLimit.max;
-  }
-  if (key === "max") {
-    return 180 - sourceLimit.min;
-  }
-  return 180 - sourceLimit.home;
 }
 
 function bindLimits() {
@@ -769,8 +783,8 @@ function renderServoLimitRows() {
   header.className = "servo-limit-row servo-limit-header";
   header.innerHTML = `
     <span>Servo</span>
-    <span>Range</span>
-    <span>Window</span>
+    <span>Min</span>
+    <span>Max</span>
     <span>Now</span>
     <span>Home</span>
     <span></span>
@@ -782,48 +796,43 @@ function renderServoLimitRows() {
     row.dataset.servo = field;
     row.innerHTML = `
       <span>${SERVO_LABELS[field]}</span>
-      <div class="servo-range" data-servo-range="${field}">
-        <div class="servo-range-track"></div>
-        <div class="servo-range-fill" data-range-fill></div>
-        <button class="servo-thumb servo-thumb-min" data-thumb="min" type="button" aria-label="${SERVO_LABELS[field]} min"></button>
-        <button class="servo-thumb servo-thumb-max" data-thumb="max" type="button" aria-label="${SERVO_LABELS[field]} max"></button>
-      </div>
-      <span class="servo-range-readout" data-range-readout></span>
+      <input data-limit="min" type="number" min="0" max="180" step="${SERVO_LIMIT_STEP_DEG}" value="${state.limits.servos[field].min}" aria-label="${SERVO_LABELS[field]} min" />
+      <input data-limit="max" type="number" min="0" max="180" step="${SERVO_LIMIT_STEP_DEG}" value="${state.limits.servos[field].max}" aria-label="${SERVO_LABELS[field]} max" />
       <span class="servo-current-angle" data-current-angle></span>
-      <input data-limit="home" type="number" min="0" max="180" step="1" value="${state.limits.servos[field].home}" aria-label="${SERVO_LABELS[field]} home" />
+      <input data-limit="home" type="number" min="0" max="180" step="${SERVO_LIMIT_STEP_DEG}" value="${state.limits.servos[field].home}" aria-label="${SERVO_LABELS[field]} home" />
       <button data-home="${field}" type="button">Home</button>
     `;
     elements.servoLimitRows.appendChild(row);
   }
 
-  elements.servoLimitRows.querySelectorAll("input[data-limit='home']").forEach((input) => {
-    input.addEventListener("input", () => {
+  elements.servoLimitRows.querySelectorAll("input[data-limit]").forEach((input) => {
+    input.addEventListener("change", () => {
       const field = input.closest(".servo-limit-row").dataset.servo;
-      updateServoLimit(field, "home", input.value);
-      renderServoRanges();
+      updateServoLimit(field, input.dataset.limit, input.value);
       render();
       sendCurrentState();
     });
-  });
-
-  elements.servoLimitRows.querySelectorAll(".servo-thumb").forEach((thumb) => {
-    thumb.addEventListener("pointerdown", startServoRangeDrag);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        input.blur();
+      }
+    });
   });
 
   elements.servoLimitRows.querySelectorAll("button[data-home]").forEach((button) => {
     button.addEventListener("click", () => {
       const field = button.dataset.home;
-      setServoValue(field, angleToNormalized(state.limits.servos[field].home));
+      setServoValue(field, angleToNormalized(state.limits.servos[field].home), true);
       render();
       sendCurrentState();
     });
   });
-  renderServoRanges();
+  renderServoLimitInputs();
 }
 
-function updateServoLimit(field, key, rawValue, fromMirror = false) {
+function updateServoLimit(field, key, rawValue) {
   const limit = state.limits.servos[field];
-  const value = clampRange(rawValue, 0, 180);
+  const value = clampServoLimitAngle(rawValue);
   limit[key] = value;
   if (limit.min > limit.max) {
     if (key === "min") {
@@ -832,84 +841,21 @@ function updateServoLimit(field, key, rawValue, fromMirror = false) {
       limit.min = limit.max;
     }
   }
-  if (key !== "home") {
-    limit.home = clampRange(limit.home, limit.min, limit.max);
-  } else {
-    limit.home = clampRange(limit.home, limit.min, limit.max);
-  }
-  if (!fromMirror && state.limits.mirrorMode) {
-    const mirror = mirrorFor(field);
-    if (mirror) {
-      const mirroredValue = mirrorLimitValue(limit, key, mirror);
-      updateServoLimit(mirror.pair, key, mirroredValue, true);
-    }
-  }
+  limit.home = clampServoLimitAngle(limit.home, limit.min, limit.max);
 }
 
-function renderServoRanges() {
+function renderServoLimitInputs() {
   elements.servoLimitRows.querySelectorAll(".servo-limit-row").forEach((row) => {
     const field = row.dataset.servo;
     if (!field) {
       return;
     }
     const limit = state.limits.servos[field];
-    const minPct = angleToPercent(limit.min);
-    const maxPct = angleToPercent(limit.max);
-    row.querySelector('[data-thumb="min"]').style.left = `${minPct}%`;
-    row.querySelector('[data-thumb="max"]').style.left = `${maxPct}%`;
-    const fill = row.querySelector("[data-range-fill]");
-    fill.style.left = `${minPct}%`;
-    fill.style.width = `${Math.max(0, maxPct - minPct)}%`;
+    row.querySelector('[data-limit="min"]').value = String(limit.min);
+    row.querySelector('[data-limit="max"]').value = String(limit.max);
     row.querySelector('[data-limit="home"]').value = String(limit.home);
-    row.querySelector("[data-range-readout]").textContent =
-      `${Math.round(limit.min)}-${Math.round(limit.max)} deg`;
     row.querySelector("[data-current-angle]").textContent = formatAngle(currentServoAngle(field));
   });
-}
-
-function startServoRangeDrag(event) {
-  event.preventDefault();
-  const thumb = event.currentTarget;
-  const row = thumb.closest(".servo-limit-row");
-  const range = thumb.closest(".servo-range");
-  const field = row.dataset.servo;
-  const target = thumb.dataset.thumb;
-  range.setPointerCapture(event.pointerId);
-
-  const move = (moveEvent) => {
-    moveEvent.preventDefault();
-    updateServoRangeFromPointer(field, target, moveEvent.clientX, range);
-    renderServoRanges();
-    render();
-    sendCurrentState();
-  };
-  const stop = (stopEvent) => {
-    if (range.hasPointerCapture(stopEvent.pointerId)) {
-      range.releasePointerCapture(stopEvent.pointerId);
-    }
-    range.removeEventListener("pointermove", move);
-    range.removeEventListener("pointerup", stop);
-    range.removeEventListener("pointercancel", stop);
-  };
-
-  range.addEventListener("pointermove", move);
-  range.addEventListener("pointerup", stop);
-  range.addEventListener("pointercancel", stop);
-  updateServoRangeFromPointer(field, target, event.clientX, range);
-  renderServoRanges();
-  render();
-  sendCurrentState();
-}
-
-function updateServoRangeFromPointer(field, target, clientX, range) {
-  const rect = range.getBoundingClientRect();
-  const ratio = clampRange((clientX - rect.left) / rect.width, 0, 1);
-  const angle = Math.round(ratio * 180);
-  updateServoLimit(field, target, angle);
-}
-
-function angleToPercent(angle) {
-  return clampRange(angle, 0, 180) / 180 * 100;
 }
 
 function bindJoystick() {

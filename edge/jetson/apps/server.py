@@ -103,6 +103,7 @@ async def main():
                 service,
                 telemetry,
                 speaker_service,
+                robot_config=runtime.robot_config,
                 heartbeat_timeout_s=runtime.server.heartbeat_timeout_s,
                 watchdog_interval_s=runtime.server.watchdog_interval_s,
                 telemetry_interval_s=runtime.server.telemetry_interval_s,

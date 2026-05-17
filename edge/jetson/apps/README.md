@@ -25,7 +25,7 @@
 - Control payload는 조작 이벤트가 있을 때만 `seq`를 붙여 전송하고, heartbeat는 1초마다 전송한다.
 - 서버는 연결별 마지막 control `seq`보다 오래된 명령을 무시하고 최신 명령만 반영한다.
 - 서버는 `robot profile`의 `runtime.watchdog` 값을 기준으로 heartbeat timeout 시 `stop_all()`을 실행한다.
-- 서버는 `runtime.telemetry.publish_interval_s` 주기로 telemetry를 브라우저로 push하고, 마지막 적용 actuator 속도/서보 각도를 함께 보낸다.
+- 서버는 `runtime.telemetry.publish_interval_s` 주기로 telemetry를 브라우저로 push하고, 마지막 적용 actuator 속도/서보 각도와 웹 조작 제한값을 함께 보낸다.
 - 웹 패널에서 Bluetooth speaker 상태 조회, 연결, WAV 재생 명령을 보낼 수 있다.
 - telemetry 계층은 IMU와 encoder를 별도 process에서 읽어 GPIO 충돌 가능성을 낮춘다.
 

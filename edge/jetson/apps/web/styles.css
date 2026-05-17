@@ -229,12 +229,12 @@ input[type="number"] {
 .servo-limit-rows {
   display: grid;
   gap: 6px;
-  min-width: 620px;
+  min-width: 470px;
 }
 
 .servo-limit-row {
   display: grid;
-  grid-template-columns: 78px minmax(150px, 1fr) 82px 62px 58px 52px;
+  grid-template-columns: 84px 64px 64px 68px 64px 56px;
   gap: 8px;
   align-items: center;
 }
@@ -257,60 +257,13 @@ input[type="number"] {
   min-height: 30px;
   padding: 0 6px;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .servo-limit-row button {
   min-height: 30px;
   font-size: 12px;
-}
-
-.servo-range {
-  position: relative;
-  height: 30px;
-  touch-action: none;
-}
-
-.servo-range-track,
-.servo-range-fill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 6px;
-  border-radius: 999px;
-  transform: translateY(-50%);
-}
-
-.servo-range-track {
-  background: #303742;
-}
-
-.servo-range-fill {
-  right: auto;
-  background: rgba(74, 163, 255, 0.42);
-}
-
-.servo-thumb {
-  position: absolute;
-  top: 50%;
-  width: 18px;
-  min-height: 18px;
-  height: 18px;
-  padding: 0;
-  border-radius: 999px;
-  transform: translate(-50%, -50%);
-  z-index: 2;
-}
-
-.servo-thumb-min,
-.servo-thumb-max {
-  background: var(--accent-2);
-}
-
-.servo-range-readout {
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 .servo-current-angle {
@@ -772,7 +725,7 @@ pre {
   }
 
   .servo-limit-row {
-    grid-template-columns: 78px minmax(150px, 1fr) 82px 62px 58px 52px;
+    grid-template-columns: 84px 64px 64px 68px 64px 56px;
     gap: 6px;
   }
 

@@ -11,6 +11,8 @@ from urllib.parse import unquote
 
 import yaml
 
+SERVO_LIMIT_STEP_DEG = 5.0
+
 
 def build_http_handler(web_dir: Path, robot_config=None):
     async def http_handler(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
@@ -158,11 +160,26 @@ def normalized_servo_limits(servos) -> dict:
         source = servos.get(field, {})
         if not isinstance(source, dict):
             source = {}
-        min_angle = _clamped_float(source.get("min", 45), 0.0, 180.0)
-        max_angle = _clamped_float(source.get("max", 135), 0.0, 180.0)
+        min_angle = _clamped_stepped_float(
+            source.get("min", 45),
+            0.0,
+            180.0,
+            SERVO_LIMIT_STEP_DEG,
+        )
+        max_angle = _clamped_stepped_float(
+            source.get("max", 135),
+            0.0,
+            180.0,
+            SERVO_LIMIT_STEP_DEG,
+        )
         if min_angle > max_angle:
             min_angle, max_angle = max_angle, min_angle
-        home_angle = _clamped_float(source.get("home", 90), min_angle, max_angle)
+        home_angle = _clamped_stepped_float(
+            source.get("home", 90),
+            min_angle,
+            max_angle,
+            SERVO_LIMIT_STEP_DEG,
+        )
         result[field] = {
             "min": min_angle,
             "max": max_angle,
@@ -174,6 +191,12 @@ def normalized_servo_limits(servos) -> dict:
 def _clamped_float(value, minimum: float, maximum: float) -> float:
     number = float(value)
     return max(minimum, min(maximum, number))
+
+
+def _clamped_stepped_float(value, minimum: float, maximum: float, step: float) -> float:
+    number = _clamped_float(value, minimum, maximum)
+    stepped = int(number / step + 0.5) * step
+    return _clamped_float(stepped, minimum, maximum)
 
 
 async def serve_web_path(writer: asyncio.StreamWriter, raw_path: str, web_dir: Path) -> None:

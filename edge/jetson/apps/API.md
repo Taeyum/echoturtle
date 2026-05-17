@@ -164,26 +164,19 @@ home  0 ~ 180 deg, 기본값 90
 
 브라우저는 servo normalized 값을 angle로 변환한 뒤 min/max로 제한하고, 다시 normalized 값으로 변환해서 서버에 보낸다.
 
-웹 UI에서 min/max는 각 서보별 0~180도 범위 슬라이더로 표현한다.
-
-```text
-left thumb   min
-right thumb  max
-```
+웹 UI에서 min/max/home은 각 서보별 숫자 입력으로 편집한다. 저장 시 서버도 이 값을 5도 단위로 정규화한다.
 
 현재 제어값은 2축 세트인 `head`, `front_left`, `front_right`는 사각 조이스틱으로 조작하고, 단일축인 `rear_left_x`, `rear_right_x`는 슬라이더로 조작한다. `home`은 같은 행의 숫자 입력과 Home 버튼으로 제어한다.
 
 ### 미러 모드
 
-Mirror mode가 켜져 있으면 좌우 servo 조작과 설정 변경이 동시에 적용된다. X축 좌우 쌍은 값이 반전된다.
+Mirror mode가 켜져 있으면 좌우 servo 조작이 동시에 적용된다. X축 좌우 쌍은 값이 반전된다. 웹 제한값 min/max/home 편집은 미러 모드와 독립적으로 각 서보에만 적용된다.
 
 ```text
 front_left_x  <-> front_right_x  inverted
 front_left_y  <-> front_right_y  same direction
 rear_left_x   <-> rear_right_x   inverted
 ```
-
-X축 angle 제한은 180도를 기준으로 반사된다. 예를 들어 left X가 `min=40`, `max=130`, `home=80`이면 right X는 `min=50`, `max=140`, `home=100`이 된다.
 
 ## 하트비트
 
@@ -346,9 +339,26 @@ disabled  환경 변수로 비활성화됨
     "paired": true,
     "trusted": true,
     "connected": true
+  },
+  "web_limits": {
+    "mirrorMode": true,
+    "drive": {
+      "maxForward": 0.5,
+      "maxReverse": 0.5,
+      "maxTurn": 0.5
+    },
+    "servos": {
+      "head_x": {
+        "min": 45.0,
+        "max": 135.0,
+        "home": 90.0
+      }
+    }
   }
 }
 ```
+
+`web_limits`는 `control.web.limits`를 정규화한 값이다. 브라우저는 이 값이 바뀐 경우에만 로컬 limit state를 갱신한다.
 
 ## 텔레메트리 환경 변수
 
