@@ -42,6 +42,15 @@ public interface PushSubscriptionRepository {
     );
 
     /**
+     * 구독 ID 로 구독을 조회한다 (활성/비활성 포함).
+     *
+     * @param id 조회할 구독 UUID
+     * @return 구독; 미존재 시 empty
+     * @since 2026-05-17
+     */
+    Optional<PushSubscription> findById(UUID id);
+
+    /**
      * endpoint 로 활성 구독을 조회한다.
      *
      * @param endpoint 조회할 endpoint URL

@@ -105,6 +105,19 @@ public class PushSubscriptionRepositoryImpl implements PushSubscriptionRepositor
     }
 
     /**
+     * 구독 ID 로 구독을 조회한다 (활성/비활성 포함).
+     *
+     * @param id 조회할 구독 UUID
+     * @return 구독; 미존재 시 empty
+     * @since 2026-05-17
+     */
+    @Override
+    public Optional<PushSubscription> findById(final UUID id) {
+        Objects.requireNonNull(id, "id must not be null");
+        return this.jpaRepository.findById(id);
+    }
+
+    /**
      * endpoint 로 활성 구독을 조회한다.
      *
      * @param endpoint 조회할 endpoint URL
