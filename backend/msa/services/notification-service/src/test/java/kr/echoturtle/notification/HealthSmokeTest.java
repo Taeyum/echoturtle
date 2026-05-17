@@ -41,6 +41,14 @@ class HealthSmokeTest {
     @MockitoBean
     private PushSubscriptionRepository pushSubscriptionRepository;
 
+    /** DataSource exclude 환경에서 NotificationAdminService 의존성 주입 실패를 방지한다. */
+    @MockitoBean
+    private kr.echoturtle.notification.infrastructure.persistence.NotificationJpaRepository notificationJpaRepository;
+
+    /** DataSource exclude 환경에서 NotificationPreferenceService 의존성 주입 실패를 방지한다. */
+    @MockitoBean
+    private kr.echoturtle.notification.infrastructure.persistence.NotificationPreferenceJpaRepository notificationPreferenceJpaRepository;
+
     @LocalServerPort
     private int port;
 
