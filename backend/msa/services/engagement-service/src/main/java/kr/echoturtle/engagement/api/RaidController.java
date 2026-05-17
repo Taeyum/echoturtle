@@ -7,16 +7,19 @@ import kr.echoturtle.engagement.api.dto.ActiveRaidCountResponse;
 import kr.echoturtle.engagement.api.dto.ActiveRaidResponse;
 import kr.echoturtle.engagement.api.dto.CitizenRaidLocationStatsResponse;
 import kr.echoturtle.engagement.api.dto.CitizenRaidSort;
+import kr.echoturtle.engagement.api.dto.CreateRaidRequest;
 import kr.echoturtle.engagement.api.dto.RaidParticipantsCountResponse;
 import kr.echoturtle.engagement.api.dto.RaidRequest;
 import kr.echoturtle.engagement.api.dto.RaidResponse;
 import kr.echoturtle.engagement.api.dto.UnifiedRaidResponse;
+import kr.echoturtle.engagement.api.dto.UpdateRaidRequest;
 import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidService;
 import kr.echoturtle.engagement.application.RaidService.CitizenRaidsMeta;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
+import kr.echoturtle.engagement.error.EngagementErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
@@ -25,6 +28,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,6 +53,10 @@ import java.util.UUID;
  * 공식 레이드 — ADMIN/SUPER_ADMIN 역할만 생성 가능.
  * 활성 레이드 조회 및 참여자 수 조회 — 인증 불필요 (home-service composite 용 downstream).</p>
  *
+ * <p>신규 표준 경로: {@code POST /api/v1/raids}, {@code PATCH /api/v1/raids/{raidId}}, {@code GET /api/v1/raids/me}.
+ * 기존 alias ({@code /citizen}, {@code /citizen/{raidId}}, {@code /my}) 는 Deprecated 처리하여
+ * 2026-08-15 서비스 종료 예정이다.</p>
+ *
  * @since 2026-05-11
  */
 @RestController
@@ -59,6 +67,7 @@ public class RaidController {
     private final RaidService raidService;
     private final RaidQueryService raidQueryService;
     private final RaidResponseFactory raidResponseFactory;
+    private final RaidActorResolver raidActorResolver;
 
     /**
      * 지정 유형의 활성 레이드 단건을 조회한다.
@@ -212,15 +221,38 @@ public class RaidController {
     }
 
     /**
-     * 내가 생성한 시민 레이드 목록을 조회한다.
+     * 내가 생성한 시민 레이드 목록을 조회한다 — 표준 경로.
+     *
+     * @param principal 인증된 사용자 principal
+     * @param pageable  페이지 설정
+     * @return 내 시민 레이드 목록 페이지 (200 OK)
+     * @since 2026-05-17
+     */
+    @GetMapping("/me")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<Page<RaidResponse.Summary>> listMyRaidsV2(
+            @AuthenticationPrincipal final UserPrincipal principal,
+            @PageableDefault(size = 20) final Pageable pageable) {
+        final Page<RaidResponse.Summary> page =
+                this.raidService.findMyRaids(principal.userId(), pageable)
+                        .map(RaidResponse.Summary::from);
+        return ResponseEntity.ok(page);
+    }
+
+    /**
+     * 내가 생성한 시민 레이드 목록을 조회한다 — Deprecated alias.
+     *
+     * <p>{@code GET /api/v1/raids/me} 신규 경로로 이전하세요. 2026-08-15 서비스 종료 예정.</p>
      *
      * @param principal 인증된 사용자 principal
      * @param pageable  페이지 설정
      * @return 내 시민 레이드 목록 페이지
      * @since 2026-05-11
+     * @deprecated {@code GET /api/v1/raids/me} 를 사용하세요.
      */
     @GetMapping("/my")
     @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    @Deprecated(forRemoval = true)
     public ResponseEntity<Page<RaidResponse.Summary>> listMyRaids(
             @AuthenticationPrincipal final UserPrincipal principal,
             @PageableDefault(size = 20) final Pageable pageable) {
@@ -231,15 +263,57 @@ public class RaidController {
     }
 
     /**
-     * 시민 레이드를 생성한다.
+     * 시민 레이드를 생성한다 — 표준 경로.
+     *
+     * <p>인증된 USER/ADMIN/SUPER_ADMIN 역할의 사용자가 시민 레이드를 생성한다.
+     * {@code scheduledAt < endAt} 위반 시 422 를 반환한다.</p>
+     *
+     * @param principal 인증된 사용자 principal
+     * @param request   생성 요청 DTO (Bean Validation 적용)
+     * @return 생성된 레이드의 {@link UnifiedRaidResponse} (201 Created + Location 헤더)
+     * @throws BusinessException 시간 순서 위반 시 (ENG_002)
+     * @since 2026-05-17
+     */
+    @PostMapping
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<UnifiedRaidResponse> createRaid(
+            @AuthenticationPrincipal final UserPrincipal principal,
+            @Valid @RequestBody final CreateRaidRequest request) {
+        if (!request.isScheduleWindowValid()) {
+            throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE);
+        }
+        final Raid raid = this.raidService.createCitizenRaid(
+                principal.userId(),
+                request.title(),
+                request.description(),
+                null,
+                request.lat(),
+                request.lng(),
+                request.capacity(),
+                request.scheduledAt(),
+                request.endAt()
+        );
+        final UnifiedRaidResponse response = this.raidResponseFactory.toUnifiedResponse(
+                raid, 0, OffsetDateTime.now());
+        return ResponseEntity
+                .created(URI.create("/api/v1/raids/" + raid.getId()))
+                .body(response);
+    }
+
+    /**
+     * 시민 레이드를 생성한다 — Deprecated alias.
+     *
+     * <p>{@code POST /api/v1/raids} 신규 경로로 이전하세요. 2026-08-15 서비스 종료 예정.</p>
      *
      * @param principal 인증된 사용자 principal
      * @param request   생성 요청 DTO
      * @return 생성된 레이드 응답 (201 Created)
      * @since 2026-05-11
+     * @deprecated {@code POST /api/v1/raids} 를 사용하세요.
      */
     @PostMapping("/citizen")
     @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    @Deprecated(forRemoval = true)
     public ResponseEntity<RaidResponse.Detail> createCitizenRaid(
             @AuthenticationPrincipal final UserPrincipal principal,
             @Valid @RequestBody final RaidRequest.Create request) {
@@ -289,7 +363,53 @@ public class RaidController {
     }
 
     /**
-     * 시민 레이드 정보를 수정한다 — 소유자만 가능하다.
+     * 레이드 정보를 수정한다 — 표준 경로.
+     *
+     * <p>레이드 소유자이거나 ADMIN/SUPER_ADMIN 역할이면 수정 가능하다.
+     * SpEL 권한 표현식 {@code @raidActorResolver.canUpdate} 가 역할을 사전 확인한 후,
+     * service 계층에서 소유자 검증을 추가로 수행한다.</p>
+     *
+     * @param raidId         레이드 ID
+     * @param authentication 현재 Authentication 객체 (SpEL 컨텍스트용)
+     * @param principal      인증된 사용자 principal
+     * @param request        수정 요청 DTO (Partial Update, null 필드 무시)
+     * @return 수정된 레이드 응답 {@link UnifiedRaidResponse} (200 OK)
+     * @throws BusinessException 레이드 미존재 (ENG_001), 권한 없음 (ENG_003), 시간 순서 위반 (ENG_002)
+     * @since 2026-05-17
+     */
+    @PatchMapping("/{raidId}")
+    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    public ResponseEntity<UnifiedRaidResponse> updateRaid(
+            @PathVariable final UUID raidId,
+            final Authentication authentication,
+            @AuthenticationPrincipal final UserPrincipal principal,
+            @Valid @RequestBody final UpdateRaidRequest request) {
+        if (!request.isScheduleWindowValid()) {
+            throw new BusinessException(EngagementErrorCode.INVALID_RAID_STATE);
+        }
+        final Raid raid = this.raidService.updateCitizenRaid(
+                raidId,
+                principal.userId(),
+                request.title(),
+                request.description(),
+                null,
+                request.lat(),
+                request.lng(),
+                request.capacity(),
+                request.scheduledAt(),
+                request.endAt()
+        );
+        final UnifiedRaidResponse response = this.raidResponseFactory.toUnifiedResponse(
+                raid,
+                (int) this.raidService.countActiveParticipants(raidId),
+                OffsetDateTime.now());
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * 시민 레이드 정보를 수정한다 — Deprecated alias.
+     *
+     * <p>{@code PATCH /api/v1/raids/{raidId}} 신규 경로로 이전하세요. 2026-08-15 서비스 종료 예정.</p>
      *
      * @param raidId    레이드 ID
      * @param principal 인증된 사용자 principal
@@ -297,9 +417,11 @@ public class RaidController {
      * @return 수정된 레이드 응답
      * @throws BusinessException 레이드 미존재 (ENG_001) 또는 권한 없음 (ENG_003)
      * @since 2026-05-11
+     * @deprecated {@code PATCH /api/v1/raids/{raidId}} 를 사용하세요.
      */
     @PatchMapping("/citizen/{raidId}")
     @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
+    @Deprecated(forRemoval = true)
     public ResponseEntity<RaidResponse.Detail> updateCitizenRaid(
             @PathVariable final UUID raidId,
             @AuthenticationPrincipal final UserPrincipal principal,

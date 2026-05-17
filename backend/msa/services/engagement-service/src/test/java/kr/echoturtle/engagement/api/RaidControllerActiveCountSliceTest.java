@@ -57,6 +57,9 @@ class RaidControllerActiveCountSliceTest {
     @MockitoBean
     RaidResponseFactory raidResponseFactory;
 
+    @MockitoBean
+    RaidActorResolver raidActorResolver;
+
     // ─── Happy Path ────────────────────────────────────────────────────────────
 
     @Nested
