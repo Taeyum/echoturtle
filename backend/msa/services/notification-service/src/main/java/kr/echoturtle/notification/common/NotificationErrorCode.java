@@ -33,7 +33,13 @@ public enum NotificationErrorCode implements ErrorCode {
     NOTIF_006(HttpStatus.BAD_REQUEST, "NOTIF_006", "Push 구독 만료 시각이 이미 지났습니다"),
 
     /** endpoint 호스트가 비어 있거나 파싱 불가한 경우. */
-    NOTIF_007(HttpStatus.BAD_REQUEST, "NOTIF_007", "Push endpoint 의 호스트를 파싱할 수 없습니다");
+    NOTIF_007(HttpStatus.BAD_REQUEST, "NOTIF_007", "Push endpoint 의 호스트를 파싱할 수 없습니다"),
+
+    /** 알림 생성 요청 정보(type, title, body 등)가 유효하지 않은 경우. */
+    NOTIF_008(HttpStatus.BAD_REQUEST, "NOTIF_008", "유효하지 않은 알림 생성 요청입니다"),
+
+    /** 알림 조회 파라미터 또는 환경설정 patch 필드가 유효하지 않은 경우. */
+    NOTIF_009(HttpStatus.BAD_REQUEST, "NOTIF_009", "유효하지 않은 알림 파라미터입니다");
 
     private final HttpStatus httpStatus;
     private final String code;
