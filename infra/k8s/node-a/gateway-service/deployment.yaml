@@ -19,7 +19,7 @@ spec:
         - name: ecr-credentials
       containers:
         - name: gateway-service
-          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-gateway-service:b4920b81
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-gateway-service:11a8d306
           ports:
             - containerPort: 8080
               name: http
