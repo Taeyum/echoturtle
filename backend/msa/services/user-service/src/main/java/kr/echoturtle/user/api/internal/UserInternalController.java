@@ -5,6 +5,10 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 import kr.echoturtle.user.api.internal.dto.BatchUserSummaryRequest;
 import kr.echoturtle.user.api.internal.dto.BatchUserSummaryResponse;
+import kr.echoturtle.user.api.internal.dto.ClaimGuestRequest;
+import kr.echoturtle.user.api.internal.dto.ClaimGuestResponse;
+import kr.echoturtle.user.application.UserClaimService;
+import kr.echoturtle.user.application.UserClaimService.ClaimResult;
 import kr.echoturtle.user.application.UserInternalBatchSummaryService;
 import kr.echoturtle.user.application.UserQueryService;
 import kr.echoturtle.user.application.UserSnapshot;
@@ -33,6 +37,7 @@ public class UserInternalController {
 
     private final UserQueryService userQueryService;
     private final UserInternalBatchSummaryService batchSummaryService;
+    private final UserClaimService userClaimService;
 
     /**
      * auth-service 내부 호출용 사용자 스냅샷을 반환한다.
@@ -63,6 +68,24 @@ public class UserInternalController {
             @Valid @RequestBody BatchUserSummaryRequest request) {
         BatchUserSummaryResponse response = this.batchSummaryService.findBatch(request.userIds());
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * 게스트 자격을 등록 사용자에 흡수한다.
+     *
+     * <p>auth-service가 GUEST_SESSION 쿠키 검증 후 호출한다.
+     * 동일 (userId, guestId) 쌍으로 재호출 시 멱등하게 처리된다.</p>
+     *
+     * @param userId  자격을 흡수할 REGISTERED 사용자 ID (path variable)
+     * @param request 흡수 요청 ({@code guestId})
+     * @return 자격 흡수 응답 (HTTP 200)
+     */
+    @PostMapping("/{userId}/claim-guest")
+    public ResponseEntity<ClaimGuestResponse> claimGuest(
+            @PathVariable UUID userId,
+            @Valid @RequestBody ClaimGuestRequest request) {
+        final ClaimResult result = this.userClaimService.claim(userId, request.guestId());
+        return ResponseEntity.ok(ClaimGuestResponse.from(result));
     }
 
     /**
