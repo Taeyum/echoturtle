@@ -27,8 +27,8 @@ spring:
       #                 |                             | /api/v1/rewards/**, /api/v1/qr/**
       #                 |                             | /api/v1/turtle/**, /api/v1/turtle-stats/**
       #                 |                             | /api/v1/turtles/**, /api/v1/badges/**
-      # rcoll           | robot-collection-service    | /api/v1/heatmap/**, /api/v1/collections/**
-      #                 |                             | /api/v1/robot-collections/**, /api/v1/trash-summary/**
+      # rcoll           | robot-collection-service    | /api/v1/heatmaps/**, /api/v1/collections/**
+      #                 |                             | /api/v1/robot-collections/**
       # chat            | chat-media-service          | /api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
       #
       # eng-user-alias 는 engagement-service 의 `UsersMeParticipationsAliasController`
@@ -72,7 +72,7 @@ spring:
         - id: rcoll
           uri: lb://robot-collection-service
           predicates:
-            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/robot-collections/**, /api/v1/trash-summary/**
+            - Path=/api/v1/heatmaps/**, /api/v1/collections/**, /api/v1/robot-collections/**
 
         - id: chat
           uri: lb://chat-media-service
@@ -165,7 +165,7 @@ spring:
         - id: rcoll
           uri: http://localhost:8089
           predicates:
-            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/robot-collections/**, /api/v1/trash-summary/**
+            - Path=/api/v1/heatmaps/**, /api/v1/collections/**, /api/v1/robot-collections/**
 
         - id: chat
           uri: http://localhost:8088
@@ -244,7 +244,7 @@ spring:
         - id: rcoll
           uri: http://robot-collection-service:8080
           predicates:
-            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/robot-collections/**, /api/v1/trash-summary/**
+            - Path=/api/v1/heatmaps/**, /api/v1/collections/**, /api/v1/robot-collections/**
 
         - id: chat
           uri: http://chat-media-service:8080
