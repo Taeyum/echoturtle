@@ -135,7 +135,10 @@ public class SecurityConfig {
                                 // 참여 공유 카드 — SNS 공유용 공개 read (비회원 허용)
                                 "/api/v1/participations/*/share-card",
                                 // Kakao map static 이미지 proxy — SNS 공유용 공개 (비회원 허용)
-                                "/api/v1/share/map-image"
+                                "/api/v1/share/map-image",
+                                // 레이드 실시간 쓰레기 통계/사진 — monolithic permitAll 정합
+                                "/api/v1/raids/{raidId}/trash-stats/live",
+                                "/api/v1/raids/{raidId}/trash-photos/live"
                         ).permitAll()
                         // 그 외 모든 endpoint 는 인증 필요
                         .anyRequest().authenticated()
