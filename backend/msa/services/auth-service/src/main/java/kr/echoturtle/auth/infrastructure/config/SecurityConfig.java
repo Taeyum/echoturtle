@@ -57,6 +57,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/token/refresh").permitAll()
                         // 테스트 픽스처 — Gateway 라우트 외부이므로 외부 노출 차단, 서블릿 레벨 permitAll
                         .requestMatchers("/internal/test-fixture/**").permitAll()
+                        // 내부 서비스 전용 — k3s NetworkPolicy 로 클러스터 외부 접근 차단
+                        .requestMatchers("/internal/auth/**").permitAll()
                         // 그 외 모든 endpoint 는 기본 차단 — 신규 endpoint 추가 시 명시 허용 필요
                         .anyRequest().denyAll()
                 );

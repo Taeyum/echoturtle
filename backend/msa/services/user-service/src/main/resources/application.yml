@@ -95,6 +95,12 @@ echoturtle:
       # Gateway가 외부 헤더 stripping을 전담한다. downstream service에서 재차 strip하면
       # Gateway가 재주입한 신뢰 헤더까지 제거되므로 false로 유지한다.
       enabled: false
+    # V007 마이그레이션에서 SUPER_ADMIN 으로 승격할 email 목록.
+    # local: cso@echoturtle.kr 고정. prod: ECHOTURTLE_SUPER_ADMIN_EMAILS env override.
+    super-admin-bootstrap-emails:
+      - "cso@echoturtle.kr"
+  auth-service:
+    base-url: http://auth-service:8083
   event:
     kafka:
       producer:
@@ -112,6 +118,7 @@ spring:
       on-profile: prod
   datasource:
     url: ${DB_URL}
+
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     hikari:
@@ -150,6 +157,10 @@ eureka:
     enabled: false
 
 echoturtle:
+  security:
+    # prod 환경: ECHOTURTLE_SUPER_ADMIN_EMAILS 환경 변수로 override.
+    # 콤마 구분 문자열을 Spring Boot 가 List<String> 으로 자동 변환한다.
+    super-admin-bootstrap-emails: ${ECHOTURTLE_SUPER_ADMIN_EMAILS:}
   event:
     kafka:
       producer:
