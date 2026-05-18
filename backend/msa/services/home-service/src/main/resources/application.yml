@@ -57,6 +57,12 @@ echoturtle:
 robot-collection-service:
   base-url: http://robot-collection-service:8089
 
+engagement-service:
+  base-url: http://engagement-service:8087
+
+robot-device-service:
+  base-url: http://robot-device-service:8085
+
 resilience4j:
   circuitbreaker:
     instances:
@@ -66,9 +72,57 @@ resilience4j:
         failureRateThreshold: 50
         waitDurationInOpenState: 30s
         permittedNumberOfCallsInHalfOpenState: 3
+      robot-collection-today-stats:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+      engagement-active-raid:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+      engagement-participants-count:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+      robot-device-active-positions:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
   retry:
     instances:
       robot-collection-cumulative:
+        maxAttempts: 2
+        waitDuration: 500ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.client.ResourceAccessException
+      robot-collection-today-stats:
+        maxAttempts: 2
+        waitDuration: 500ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.client.ResourceAccessException
+      engagement-active-raid:
+        maxAttempts: 2
+        waitDuration: 500ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.client.ResourceAccessException
+      engagement-participants-count:
+        maxAttempts: 2
+        waitDuration: 500ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.client.ResourceAccessException
+      robot-device-active-positions:
         maxAttempts: 2
         waitDuration: 500ms
         retryExceptions:
@@ -102,6 +156,12 @@ echoturtle:
 robot-collection-service:
   base-url: http://localhost:8089
 
+engagement-service:
+  base-url: http://localhost:8087
+
+robot-device-service:
+  base-url: http://localhost:8085
+
 ---
 spring:
   config:
@@ -123,3 +183,9 @@ echoturtle:
 
 robot-collection-service:
   base-url: http://robot-collection-service:8089
+
+engagement-service:
+  base-url: http://engagement-service:8087
+
+robot-device-service:
+  base-url: http://robot-device-service:8085

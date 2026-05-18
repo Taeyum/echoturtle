@@ -1,13 +1,30 @@
 ### home-service smoke 테스트
-### 실행 전: home-service (8090) + robot-collection-service (8089) 기동 확인
+### 실행 전: home-service (8090) + robot-collection-service (8089) + engagement-service (8087) + robot-device-service (8085) 기동 확인
 
 @baseUrl = http://localhost:8090
+@gatewayUrl = http://localhost:8080
+
+# 테스트용 userId — 실제 환경에서는 Gateway 가 JWT 에서 추출하여 재주입한다
+@userId = 00000000-0000-0000-0000-000000000001
 
 ### Actuator Health 확인
 GET {{baseUrl}}/actuator/health
 
-### GET /api/v1/home/active — composite 응답 검증
-# cumulativeStats.officialCollectedCount 필드가 0 이상의 long 값으로 채워져야 한다.
-# robot-collection-service 장애 시 0 이 반환되며 응답 자체는 200 이다.
+### GET /api/v1/home/active — home-service 직접 호출 (인증 헤더 수동 주입)
+# hasActiveRaid, todayStats, cumulativeStats, robots 필드 확인
+# 개별 downstream 장애 시 해당 필드만 0/빈목록이며 응답 자체는 200 이다.
 GET {{baseUrl}}/api/v1/home/active
+X-User-Id: {{userId}}
+Accept: application/json
+
+###
+
+### GET /api/v1/home/active — 인증 없음 (401 확인용)
+GET {{baseUrl}}/api/v1/home/active
+Accept: application/json
+
+###
+
+### GET /api/v1/home/active — Gateway 경유 호출 (로그인 후 Cookie jar 활성화 필요)
+GET {{gatewayUrl}}/api/v1/home/active
 Accept: application/json
