@@ -105,15 +105,19 @@ stages:
   services:
     - docker:24-dind
   before_script:
-    # Alpine 3.20 의 aws-cli apk 패키지가 pyexpat ABI 결함 (XML_SetAllocTrackerActivationThreshold
-    # 심볼 못 찾음) 라 apk 우회 후 pip 으로 awscli 설치. v1 도 ecr get-login-password 지원 (#410).
-    - apk add --no-cache python3 py3-pip
-    - pip3 install --break-system-packages --quiet awscli
-    - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_URL
+    # Alpine 3.20 의 Python 3.12 자체가 pyexpat ABI 결함 — #410 의 pip awscli 시도도 동일 이유로 fail.
+    # Python 우회: AWS 공식 docker-credential-ecr-login (Go binary) 로 ECR auth 처리 (#413).
+    # docker push 시점에 ~/.docker/config.json 의 credHelper 자동 호출 →
+    # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY env (GitLab CI Variables) 로 ECR token 발급.
+    - apk add --no-cache curl
+    - curl -fL https://amazon-ecr-credential-helper-releases.s3.us-east-2.amazonaws.com/0.8.0/linux-amd64/docker-credential-ecr-login -o /usr/local/bin/docker-credential-ecr-login
+    - chmod +x /usr/local/bin/docker-credential-ecr-login
+    - mkdir -p ~/.docker
+    - echo "{\"credHelpers\":{\"$ECR_URL\":\"ecr-login\"}}" > ~/.docker/config.json
   script:
     # build context = backend/msa/ (멀티모듈 gradle root) + -f 로 Dockerfile 명시 (#406 머지 산물)
     - docker build -t $ECR_URL/echoturtle-$SERVICE_NAME:$CI_COMMIT_SHORT_SHA -f backend/msa/$SERVICE_PATH/Dockerfile backend/msa/
-    - docker push $ECR_URL/echoturtle-$SERVICE_NAME:$CI_COMMIT_SHORT_SHA
+    - docker push $ECR_URL/echoturtle-$SERVICE_NAME:$CI_COMMIT_SHORT_SHA   # auto-auth via cred helper
 
 # ------------------------------------------------------------
 # auth-service (services/)
