@@ -26,6 +26,7 @@ import kr.echoturtle.engagement.error.EngagementErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -43,6 +44,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.time.OffsetDateTime;
@@ -579,13 +581,23 @@ public class RaidController {
      * {@code endAt IS NULL OR endAt > now} 필터로 만료 레이드를 DB 레벨에서 제거하며,
      * 모든 유형(CITIZEN + OFFICIAL)의 레이드를 {@code startAt} 내림차순으로 반환한다.</p>
      *
-     * @param pageable 페이지 설정 (기본 size=5, sort=startedAt desc)
+     * <p>{@code page} 파라미터가 음수이면 400 을 반환한다.</p>
+     *
+     * @param page     페이지 번호 (0 이상, 기본값 0)
+     * @param size     페이지 크기 (기본값 5)
      * @return 만료되지 않은 활성 레이드 통합 응답 페이지 (200 OK)
+     * @throws ResponseStatusException page 음수 시 400 BAD_REQUEST
      * @since 2026-05-17
      */
     @GetMapping("/home/active")
     public ResponseEntity<Page<UnifiedRaidResponse>> listActiveHomeRaids(
-            @PageableDefault(size = 5, sort = "startAt", direction = Sort.Direction.DESC) final Pageable pageable) {
+            @RequestParam(defaultValue = "0") final int page,
+            @RequestParam(defaultValue = "5") final int size) {
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page 파라미터는 0 이상이어야 합니다");
+        }
+        final Pageable pageable = PageRequest.of(page, size <= 0 ? 5 : size,
+                Sort.by(Sort.Direction.DESC, "startAt"));
         final OffsetDateTime now = OffsetDateTime.now();
         final Page<Raid> raidPage = this.homeRaidQueryService.findActive(pageable);
         final List<UnifiedRaidResponse> content = this.raidResponseFactory

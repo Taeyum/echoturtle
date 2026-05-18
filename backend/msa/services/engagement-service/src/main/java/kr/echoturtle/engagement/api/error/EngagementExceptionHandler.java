@@ -18,6 +18,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -167,6 +168,29 @@ public class EngagementExceptionHandler {
                 HttpStatus.FORBIDDEN, "ENG_003", "해당 리소스에 대한 접근 권한이 없습니다", req);
         log.warn("AccessDeniedException: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
+    }
+
+    /**
+     * {@link ResponseStatusException} 을 해당 HTTP 상태 코드의 ProblemDetail 로 변환한다.
+     *
+     * <p>컨트롤러에서 직접 발생시킨 파라미터 검증 오류 (예: page 음수) 를 올바른 상태 코드로 응답한다.
+     * Spring 기본 {@link org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler}
+     * 보다 본 핸들러가 {@link Ordered#HIGHEST_PRECEDENCE} 로 먼저 실행되므로 여기서 처리한다.</p>
+     *
+     * @param ex  상태 코드 지정 예외
+     * @param req 현재 HTTP 요청
+     * @return ex 의 HTTP 상태 코드를 그대로 사용하는 ProblemDetail 응답
+     * @since 2026-05-18
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ProblemDetail> handleResponseStatus(
+            final ResponseStatusException ex, final HttpServletRequest req) {
+        final HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        final HttpStatus resolved = status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR;
+        final ProblemDetail body = this.problemDetailFactory.of(
+                resolved, "REQUEST_ERROR", ex.getReason() != null ? ex.getReason() : ex.getMessage(), req);
+        log.warn("ResponseStatusException [{}] {}", resolved.value(), ex.getReason());
+        return ResponseEntity.status(resolved).body(body);
     }
 
     /**
