@@ -167,10 +167,10 @@ class TurtleStatsControllerTest {
     class NegativeCase {
 
         @Test
-        @DisplayName("GET /me — 미인증 시 403 반환")
-        void getMyStats_unauthenticated_returns403() throws Exception {
+        @DisplayName("GET /me — 미인증 시 401 반환")
+        void getMyStats_unauthenticated_returns401() throws Exception {
             mockMvc.perform(get("/api/v1/turtle-stats/me"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized());
         }
 
         @Test

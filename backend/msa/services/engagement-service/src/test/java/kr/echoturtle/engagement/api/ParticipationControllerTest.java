@@ -172,15 +172,15 @@ class ParticipationControllerTest {
     class NegativeCase {
 
         @Test
-        @DisplayName("POST / — 미인증 시 403 반환")
-        void apply_unauthenticated_returns403() throws Exception {
+        @DisplayName("POST / — 미인증 시 401 반환")
+        void apply_unauthenticated_returns401() throws Exception {
             final UUID raidId = UUID.randomUUID();
 
             mockMvc.perform(post("/api/v1/raids/{raidId}/participations", raidId)
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized());
         }
 
         @Test
