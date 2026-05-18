@@ -48,6 +48,8 @@ engagement:
     enabled: false
   user-service:
     url: http://user-service
+  robot-collection-service:
+    url: http://robot-collection-service:8089
 
 echoturtle:
   event:
@@ -149,6 +151,8 @@ engagement:
     enabled: true
   user-service:
     url: http://user-service
+  robot-collection-service:
+    url: http://localhost:8089
 
 ---
 spring:
