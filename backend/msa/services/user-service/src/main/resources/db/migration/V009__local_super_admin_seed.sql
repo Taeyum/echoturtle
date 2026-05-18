@@ -28,8 +28,11 @@ VALUES (
     NOW(),
     NOW()
 )
-ON CONFLICT (email) DO UPDATE
-SET role = 'SUPER_ADMIN',
+-- id 는 PRIMARY KEY 라 UNIQUE 보장. email 컬럼에는 UNIQUE 제약이 없을 수 있어
+-- ON CONFLICT (id) 로 idempotent 처리. 동일 id 충돌 시 SUPER_ADMIN 으로 재승격.
+ON CONFLICT (id) DO UPDATE
+SET email = EXCLUDED.email,
+    role = 'SUPER_ADMIN',
     account_state = 'REGISTERED',
     anonymized_at = NULL,
     updated_at = NOW();
