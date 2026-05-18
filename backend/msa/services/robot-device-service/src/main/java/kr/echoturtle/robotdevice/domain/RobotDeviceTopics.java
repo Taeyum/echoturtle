@@ -42,4 +42,14 @@ public final class RobotDeviceTopics {
      * MQTT {@code eco-turtle/robots/{robotId}/commands} 로 relay 한다.</p>
      */
     public static final String ROBOT_COMMAND_V1 = "turtle.robot.command.v1";
+
+    /**
+     * 수동 제어 명령 발행 토픽 (robot-device-service → mqtt-bridge-service).
+     *
+     * <p>본 서비스에서 Outbox 를 통해 발행하면 mqtt-bridge-service 가 소비하여
+     * MQTT {@code eco-turtle/robots/{robotId}/manual-control} 로 relay 한다.
+     * mqtt-bridge-service 의 {@code MqttBridgeTopics.MQTT_ROBOT_MANUAL_CONTROL_PATTERN} 을
+     * 다운링크 MQTT 토픽으로 사용한다.</p>
+     */
+    public static final String ROBOT_MANUAL_CONTROL_V1 = "turtle.robot.manual-control.v1";
 }

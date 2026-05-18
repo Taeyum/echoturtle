@@ -22,7 +22,7 @@ spring:
       # user            | user-service                | /api/v1/users/**, /api/v1/admin/users/**
       # notif           | notification-service        | /api/v1/notifications/**
       # rdev            | robot-device-service        | /api/v1/robot-devices/**
-      # rdev-admin      | robot-device-service        | /api/v1/admin/robots/**
+      # rdev-admin      | robot-device-service        | /api/v1/admin/robots/**, /api/v1/iot/robots/**
       # eng             | engagement-service          | /api/v1/raids/**, /api/v1/raid-records/**
       #                 |                             | /api/v1/participations/**, /api/v1/participation/**
       #                 |                             | /api/v1/rewards/**, /api/v1/qr/**
@@ -73,7 +73,7 @@ spring:
         - id: rdev-admin
           uri: lb://robot-device-service
           predicates:
-            - Path=/api/v1/admin/robots/**
+            - Path=/api/v1/admin/robots/**, /api/v1/iot/robots/**
 
         - id: eng
           uri: lb://engagement-service
@@ -190,7 +190,7 @@ spring:
         - id: rdev-admin
           uri: http://localhost:8085
           predicates:
-            - Path=/api/v1/admin/robots/**
+            - Path=/api/v1/admin/robots/**, /api/v1/iot/robots/**
 
         - id: eng
           uri: http://localhost:8087
@@ -291,7 +291,7 @@ spring:
         - id: rdev-admin
           uri: http://robot-device-service:8080
           predicates:
-            - Path=/api/v1/admin/robots/**
+            - Path=/api/v1/admin/robots/**, /api/v1/iot/robots/**
 
         - id: eng
           uri: http://engagement-service:8080
