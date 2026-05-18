@@ -104,6 +104,11 @@ stages:
   image: docker:24
   services:
     - docker:24-dind
+  variables:
+    # K8s gitlab-runner 의 dind sidecar 연결 — docker CLI 가 tcp://docker:2375 로 daemon 호출.
+    # privileged = true 는 infra/k8s/infra/gitlab-runner/values.yaml:24 에 박혀있음 (#414).
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
   before_script:
     # Alpine 3.20 의 Python 3.12 자체가 pyexpat ABI 결함 — #410 의 pip awscli 시도도 동일 이유로 fail.
     # Python 우회: AWS 공식 docker-credential-ecr-login (Go binary) 로 ECR auth 처리 (#413).
