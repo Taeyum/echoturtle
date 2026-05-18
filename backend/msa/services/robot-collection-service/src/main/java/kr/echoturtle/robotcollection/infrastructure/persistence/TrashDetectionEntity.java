@@ -93,7 +93,7 @@ public class TrashDetectionEntity {
     @Column(name = "detection_status", nullable = false, length = 32)
     private DetectionStatus detectionStatus;
 
-    @Column(name = "confidence", nullable = false, precision = 5, scale = 4)
+    @Column(name = "confidence", nullable = false)
     private double confidence;
 
     @Column(name = "position_x", nullable = false)
