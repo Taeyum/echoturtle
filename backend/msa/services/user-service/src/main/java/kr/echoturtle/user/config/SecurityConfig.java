@@ -44,6 +44,14 @@ import java.util.UUID;
  * </ol>
  * </p>
  *
+ * <p>예외 처리:
+ * <ul>
+ *   <li>{@code authenticationEntryPoint} — 미인증 요청에 401 ProblemDetail 응답</li>
+ *   <li>{@code accessDeniedHandler} — 권한 부족 요청에 403 ProblemDetail 응답
+ *       ({@code requestMatchers().hasRole(...)} 규칙 실패 시)</li>
+ * </ul>
+ * </p>
+ *
  * @since 2026-05-10
  */
 @Configuration
@@ -76,10 +84,21 @@ public class SecurityConfig {
                 .authenticationEntryPoint((request, response, authException) -> {
                     response.setStatus(HttpStatus.UNAUTHORIZED.value());
                     response.setContentType("application/problem+json");
+                    response.setCharacterEncoding("UTF-8");
                     response.getWriter().write(
                         """
                         {"type":"about:blank","status":401,"title":"Unauthorized",
                          "detail":"인증이 필요합니다."}
+                        """);
+                })
+                .accessDeniedHandler((request, response, accessDeniedException) -> {
+                    response.setStatus(HttpStatus.FORBIDDEN.value());
+                    response.setContentType("application/problem+json");
+                    response.setCharacterEncoding("UTF-8");
+                    response.getWriter().write(
+                        """
+                        {"type":"about:blank","status":403,"title":"Forbidden",
+                         "detail":"해당 리소스에 대한 접근 권한이 없습니다."}
                         """);
                 })
             );
