@@ -11,24 +11,20 @@ import kr.echoturtle.robotcollection.infrastructure.robotdevice.RobotDeviceCurre
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.test.context.EmbeddedKafka;
-import org.springframework.stereotype.Component;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-
-import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -39,6 +35,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -51,7 +48,7 @@ import static org.mockito.Mockito.when;
  * <p>Testcontainers PostgreSQL + EmbeddedKafka + MockBean(RobotDeviceCurrentRaidClient) 조합으로
  * 실제 Kafka event → consumer → PG insert 흐름을 end-to-end 검증한다.</p>
  *
- * <p><b>robot-device-service</b>: 외부 서비스 호출은 {@code @MockBean} 으로 대체하여
+ * <p><b>robot-device-service</b>: 외부 서비스 호출은 {@code @MockitoBean} 으로 대체하여
  * 인프라 의존성 없이 실행 가능하다.</p>
  *
  * <p>LOST status 통합 케이스에서는 PG row 는 존재하나 recorded 이벤트는 발행되지 않아야 한다.
@@ -66,7 +63,6 @@ import static org.mockito.Mockito.when;
 @Testcontainers
 @ActiveProfiles("integration")
 @Tag("integration")
-@DirtiesContext
 @EmbeddedKafka(
         partitions = 1,
         topics = {
@@ -74,7 +70,6 @@ import static org.mockito.Mockito.when;
                 TurtleTopics.TRASH_DETECTION_RECORDED_V1
         },
         brokerProperties = {
-                "listeners=PLAINTEXT://localhost:${spring.embedded.kafka.brokers}",
                 "auto.create.topics.enable=true"
         }
 )
@@ -124,139 +119,126 @@ class TrashDetectionConsumerIntegrationTest {
 
     // ─── Happy (40%) ──────────────────────────────────────────────────────────
 
-    @Nested
-    @DisplayName("Happy: 정상 감지 이벤트 → PG insert 검증")
-    class HappyCase {
+    @Test
+    @DisplayName("Happy: DETECTED 이벤트 발행 → consumer → PG row 생성 검증")
+    void DETECTED_이벤트_PG_insert() throws Exception {
+        // given
+        final String trashId = "integration-trash-" + UUID.randomUUID();
+        final String deviceId = "device-A";
+        when(this.robotDeviceCurrentRaidClient.findCurrentRaidId(anyString()))
+                .thenReturn(Optional.of(RAID_ID));
 
-        @Test
-        @DisplayName("DETECTED 이벤트 발행 → consumer → PG row 생성 검증")
-        void DETECTED_이벤트_PG_insert() throws Exception {
-            // given
-            final String trashId = "integration-trash-" + UUID.randomUUID();
-            final String deviceId = "device-A";
-            when(robotDeviceCurrentRaidClient.findCurrentRaidId(anyString()))
-                    .thenReturn(Optional.of(RAID_ID));
+        // when
+        publish(trashId, deviceId, "DETECTED");
 
-            // when
-            publish(trashId, deviceId, "DETECTED");
+        // then
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
+            final boolean exists = this.trashDetectionRepository
+                    .findByDeviceIdAndTrashId(deviceId, trashId)
+                    .isPresent();
+            assertThat(exists).isTrue();
+        });
+    }
 
-            // then
-            await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
-                final boolean exists = trashDetectionRepository
-                        .findByDeviceIdAndTrashId(deviceId, trashId)
-                        .isPresent();
-                assertThat(exists).isTrue();
-            });
-        }
+    @Test
+    @DisplayName("Happy: TRACKED 이벤트 발행 → consumer → PG row detection_status=TRACKED 검증")
+    void TRACKED_이벤트_PG_insert_status() throws Exception {
+        // given
+        final String trashId = "integration-trash-tracked-" + UUID.randomUUID();
+        final String deviceId = "device-B";
+        when(this.robotDeviceCurrentRaidClient.findCurrentRaidId(anyString()))
+                .thenReturn(Optional.of(RAID_ID));
 
-        @Test
-        @DisplayName("TRACKED 이벤트 발행 → consumer → PG row detection_status=TRACKED 검증")
-        void TRACKED_이벤트_PG_insert_status() throws Exception {
-            // given
-            final String trashId = "integration-trash-tracked-" + UUID.randomUUID();
-            final String deviceId = "device-B";
-            when(robotDeviceCurrentRaidClient.findCurrentRaidId(anyString()))
-                    .thenReturn(Optional.of(RAID_ID));
+        // when
+        publish(trashId, deviceId, "TRACKED");
 
-            // when
-            publish(trashId, deviceId, "TRACKED");
-
-            // then
-            await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
-                final var found = trashDetectionRepository
-                        .findByDeviceIdAndTrashId(deviceId, trashId);
-                assertThat(found).isPresent();
-                assertThat(found.get().getDetectionStatus()).isEqualTo(DetectionStatus.TRACKED);
-            });
-        }
+        // then
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
+            final var found = this.trashDetectionRepository
+                    .findByDeviceIdAndTrashId(deviceId, trashId);
+            assertThat(found).isPresent();
+            assertThat(found.get().getDetectionStatus()).isEqualTo(DetectionStatus.TRACKED);
+        });
     }
 
     // ─── Edge (30%) ───────────────────────────────────────────────────────────
 
-    @Nested
-    @DisplayName("Edge: LOST status — PG row 존재 + recorded 미발행")
-    class EdgeCase {
+    @Test
+    @DisplayName("Edge: LOST 이벤트 → PG row detection_status=LOST 저장 + raidId non-null 이지만 publisher skip")
+    void LOST_이벤트_PG_row_존재_published_skip() throws Exception {
+        // given — raidId 보강은 성공하지만 LOST 이므로 publisher skip
+        final String trashId = "integration-trash-lost-" + UUID.randomUUID();
+        final String deviceId = "device-C";
+        when(this.robotDeviceCurrentRaidClient.findCurrentRaidId(anyString()))
+                .thenReturn(Optional.of(RAID_ID));
 
-        @Test
-        @DisplayName("LOST 이벤트 → PG row detection_status=LOST 저장 + raidId non-null 이지만 publisher skip")
-        void LOST_이벤트_PG_row_존재_published_skip() throws Exception {
-            // given — raidId 보강은 성공하지만 LOST 이므로 publisher skip
-            final String trashId = "integration-trash-lost-" + UUID.randomUUID();
-            final String deviceId = "device-C";
-            when(robotDeviceCurrentRaidClient.findCurrentRaidId(anyString()))
-                    .thenReturn(Optional.of(RAID_ID));
+        // when
+        publish(trashId, deviceId, "LOST");
 
-            // when
-            publish(trashId, deviceId, "LOST");
+        // then — PG row 는 존재 (LOST 도 저장 대상)
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
+            final var found = this.trashDetectionRepository
+                    .findByDeviceIdAndTrashId(deviceId, trashId);
+            assertThat(found).isPresent();
+            assertThat(found.get().getDetectionStatus()).isEqualTo(DetectionStatus.LOST);
+            // raidId 는 non-null (robot-device 조회 성공)
+            assertThat(found.get().getRaidId()).isEqualTo(RAID_ID);
+        });
 
-            // then — PG row 는 존재 (LOST 도 저장 대상)
-            await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
-                final var found = trashDetectionRepository
-                        .findByDeviceIdAndTrashId(deviceId, trashId);
-                assertThat(found).isPresent();
-                assertThat(found.get().getDetectionStatus()).isEqualTo(DetectionStatus.LOST);
-                // raidId 는 non-null (robot-device 조회 성공)
-                assertThat(found.get().getRaidId()).isEqualTo(RAID_ID);
-            });
+        // then — recorded topic 0 메시지 검증 (live/replay 정합 — publisher skip)
+        // 3초 동안 recorded 메시지가 0건 유지되어야 한다
+        await().during(3, TimeUnit.SECONDS).atMost(4, TimeUnit.SECONDS).until(
+                () -> this.recordedTopicListener.getCount() == 0);
+    }
 
-            // then — recorded topic 0 메시지 검증 (live/replay 정합 — publisher skip)
-            // 3초 동안 recorded 메시지가 0건 유지되어야 한다
-            await().during(3, TimeUnit.SECONDS).atMost(4, TimeUnit.SECONDS).until(
-                    () -> recordedTopicListener.getCount() == 0);
-        }
+    @Test
+    @DisplayName("Edge: raidId 보강 실패(fail-closed) → PG row 존재하되 raidId=null")
+    void raidId_fail_closed_PG_row_raidId_null() throws Exception {
+        // given
+        final String trashId = "it-failclosed-" + UUID.randomUUID();
+        final String deviceId = "device-D";
+        when(this.robotDeviceCurrentRaidClient.findCurrentRaidId(anyString()))
+                .thenReturn(Optional.empty());
 
-        @Test
-        @DisplayName("raidId 보강 실패(fail-closed) → PG row 존재하되 raidId=null")
-        void raidId_fail_closed_PG_row_raidId_null() throws Exception {
-            // given
-            final String trashId = "integration-trash-failclosed-" + UUID.randomUUID();
-            final String deviceId = "device-D";
-            when(robotDeviceCurrentRaidClient.findCurrentRaidId(anyString()))
-                    .thenReturn(Optional.empty());
+        // when
+        publish(trashId, deviceId, "DETECTED");
 
-            // when
-            publish(trashId, deviceId, "DETECTED");
-
-            // then — PG row 존재, raidId=null
-            await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
-                final var found = trashDetectionRepository
-                        .findByDeviceIdAndTrashId(deviceId, trashId);
-                assertThat(found).isPresent();
-                assertThat(found.get().getRaidId()).isNull();
-            });
-        }
+        // then — PG row 존재, raidId=null
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
+            final var found = this.trashDetectionRepository
+                    .findByDeviceIdAndTrashId(deviceId, trashId);
+            assertThat(found).isPresent();
+            assertThat(found.get().getRaidId()).isNull();
+        });
     }
 
     // ─── Negative (30%) ───────────────────────────────────────────────────────
 
-    @Nested
-    @DisplayName("Negative: 중복 이벤트 멱등 처리")
-    class NegativeCase {
+    @Test
+    @DisplayName("Negative: 동일 (device_id, trash_id) 를 2 번 발행해도 PG row 는 1 건만 존재")
+    void 중복_이벤트_멱등_처리() throws Exception {
+        // given
+        final String trashId = "integration-trash-dedup-" + UUID.randomUUID();
+        final String deviceId = "device-E";
+        when(this.robotDeviceCurrentRaidClient.findCurrentRaidId(anyString()))
+                .thenReturn(Optional.of(RAID_ID));
 
-        @Test
-        @DisplayName("동일 (device_id, trash_id) 를 2 번 발행해도 PG row 는 1 건만 존재")
-        void 중복_이벤트_멱등_처리() throws Exception {
-            // given
-            final String trashId = "integration-trash-dedup-" + UUID.randomUUID();
-            final String deviceId = "device-E";
-            when(robotDeviceCurrentRaidClient.findCurrentRaidId(anyString()))
-                    .thenReturn(Optional.of(RAID_ID));
+        // when — 첫 번째 이벤트 발행 후 PG row 생성 확인 후 두 번째 발행 (dedup 목적)
+        publish(trashId, deviceId, "DETECTED");
+        await().atMost(8, TimeUnit.SECONDS).until(() ->
+                this.trashDetectionRepository.findByDeviceIdAndTrashId(deviceId, trashId).isPresent());
+        publish(trashId, deviceId, "DETECTED");
 
-            // when — 첫 번째 이벤트 발행 후 PG row 생성 확인 후 두 번째 발행 (dedup 목적)
-            publish(trashId, deviceId, "DETECTED");
-            await().atMost(8, TimeUnit.SECONDS).until(() ->
-                    trashDetectionRepository.findByDeviceIdAndTrashId(deviceId, trashId).isPresent());
-            publish(trashId, deviceId, "DETECTED");
-
-            // then — 1 건만 존재
-            await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> {
-                final long count = trashDetectionRepository.findAll().stream()
-                        .filter(e -> e.getDeviceId().equals(deviceId) && e.getTrashId().equals(trashId))
-                        .count();
-                assertThat(count).isEqualTo(1);
-            });
-        }
+        // then — 1 건만 존재
+        await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> {
+            final long count = this.trashDetectionRepository.findAll().stream()
+                    .filter(e -> e.getDeviceId().equals(deviceId) && e.getTrashId().equals(trashId))
+                    .count();
+            assertThat(count).isEqualTo(1);
+        });
     }
+
+    // ─── Helper ───────────────────────────────────────────────────────────────
 
     private void publish(final String trashId, final String deviceId, final String status) throws Exception {
         final TrashDetectionDetectedEvent event = new TrashDetectionDetectedEvent(
@@ -299,7 +281,6 @@ class TrashDetectionConsumerIntegrationTest {
      * <p>LOST skip / fail-closed raidId skip 등 publisher 측 skip 정책이 정상 동작하면
      * 본 listener 의 카운트는 0 으로 유지된다.</p>
      */
-    @Component
     static class RecordedTopicListener {
 
         private final AtomicInteger count = new AtomicInteger(0);
@@ -322,10 +303,19 @@ class TrashDetectionConsumerIntegrationTest {
         }
     }
 
+    /**
+     * 테스트 전용 {@link RecordedTopicListener} 빈 설정 클래스.
+     */
     @TestConfiguration
     static class RecordedTopicListenerConfig {
 
-        @org.springframework.context.annotation.Bean
+        /**
+         * recorded topic 수신 카운터 빈을 등록한다.
+         *
+         * @return {@link RecordedTopicListener} 인스턴스
+         * @since 2026-05-17
+         */
+        @Bean
         RecordedTopicListener recordedTopicListener() {
             return new RecordedTopicListener();
         }
