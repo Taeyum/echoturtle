@@ -7,6 +7,7 @@ import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
 import kr.echoturtle.engagement.application.OfficialRecordQueryService;
 import kr.echoturtle.engagement.application.RaidRecordQueryService;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse;
+import kr.echoturtle.engagement.record.application.TrashPhotoQueryService;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.Heatmap;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.Summary;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.UncollectedMetric;
