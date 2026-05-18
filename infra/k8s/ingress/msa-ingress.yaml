@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: msa-ingress
+  namespace: app
+  annotations:
+    # 호스트 nginx 가 TLS 종료, Traefik 은 내부 HTTPS NodePort 30443 으로 수신.
+    # Traefik 자체 default cert 로 다시 종료 (nginx 측 proxy_ssl_verify off 로 무시).
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  rules:
+    - host: msa.echoturtle.kr
+      http:
+        paths:
+          # MSA 진입점 — gateway-service 가 JWT/CORS/라우팅 담당.
+          # SPA fallback (path: /) 는 frontend-svc 가 별도로 서빙해야 하지만 MSA 도메인은
+          # API only 운영 (frontend 는 echoturtle.kr 그대로). 따라서 / 도 gateway 로.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway-service
+                port:
+                  number: 8080

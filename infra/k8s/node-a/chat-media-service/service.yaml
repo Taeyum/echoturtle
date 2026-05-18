@@ -1,12 +1,13 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: chat-media-svc
+  name: chat-media-service
   namespace: app
 spec:
   selector:
     app: chat-media-service
   ports:
-    - port: 8080
-      targetPort: 80
+    - name: http
+      port: 8080
+      targetPort: http
   type: ClusterIP

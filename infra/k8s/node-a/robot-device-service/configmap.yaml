@@ -4,10 +4,16 @@ metadata:
   name: robot-device-config
   namespace: app
 data:
-  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgresql-svc.data:5432/turtledb"
-  SPRING_DATASOURCE_SCHEMA: "robot_device"
-  KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
-  MONGODB_URI: "mongodb://mongodb-svc.cache:27017/sensor_telemetry"
-  REDIS_HOST: "redis-svc.cache"
-  REDIS_PORT: "6379"
+  # robot-device-service 는 prod profile 미정의 → 빈 SPRING_PROFILES_ACTIVE (default 만 사용).
+  # 모든 환경값은 env 로 직접 주입.
   SERVER_PORT: "8080"
+
+  # PostgreSQL — schema 분리 (robot_device)
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgresql-svc.data:5432/turtledb?currentSchema=robot_device&reWriteBatchedInserts=true"
+  SPRING_DATASOURCE_USERNAME: "robot_device_user"
+  SPRING_JPA_PROPERTIES_HIBERNATE_DEFAULT_SCHEMA: "robot_device"
+  SPRING_FLYWAY_SCHEMAS: "robot_device"
+  SPRING_FLYWAY_DEFAULT_SCHEMA: "robot_device"
+
+  # Kafka
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
