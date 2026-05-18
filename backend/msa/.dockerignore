@@ -3,11 +3,15 @@
 # (인계 문서 §16.2 권장안 그대로)
 # =====================================================
 
-# Build outputs
+# Build outputs (Gradle 표준)
 **/build/
 **/.gradle/
-**/out/
 **/target/
+
+# IDE compile output (root-level out/ 만 — Hex Arch 의 application/port/out/
+# 같은 소스 패키지 디렉토리는 제외되지 않도록 한다)
+/out/
+**/.idea/out/
 
 # IDE
 .idea/
