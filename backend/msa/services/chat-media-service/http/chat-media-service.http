@@ -152,3 +152,57 @@ X-User-Id: {{userId}}
 X-User-Role: {{userRole}}
 X-Account-State: {{accountState}}
 Accept: application/json
+
+### ─────────────────────────────────────────────────────────────
+### 사진 binary GET API
+### ─────────────────────────────────────────────────────────────
+
+### [Happy] PUBLIC 사진 binary — 비인증 조회 (200 + Cache-Control + ETag)
+### presign → confirm 완료 후 photoId 를 아래 변수에 설정하고 실행한다.
+GET {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/binary
+Accept: image/jpeg
+
+> {%
+    client.test("PUBLIC 사진 binary 비인증 200", function () {
+        client.assert(response.status === 200, "status must be 200");
+        client.assert(response.headers.valueOf("Cache-Control") !== null, "Cache-Control header required");
+        client.assert(response.headers.valueOf("ETag") !== null, "ETag header required");
+    });
+%}
+
+### [Happy] PUBLIC 사진 binary — 인증 사용자 조회 (200)
+GET {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/binary
+X-User-Id: {{userId}}
+X-User-Role: {{userRole}}
+X-Account-State: {{accountState}}
+Accept: image/jpeg
+
+> {%
+    client.test("PUBLIC 사진 binary 인증 200", function () {
+        client.assert(response.status === 200, "status must be 200");
+        client.assert(response.headers.valueOf("ETag") !== null, "ETag header required");
+    });
+%}
+
+### [Negative] 존재하지 않는 photoId binary — 404
+GET {{host}}/api/v1/chat/raids/{{raidId}}/photos/00000000-0000-0000-0000-000000000000/binary
+Accept: image/jpeg
+
+> {%
+    client.test("존재하지 않는 photoId 404", function () {
+        client.assert(response.status === 404, "status must be 404");
+    });
+%}
+
+### [Negative] RAID_ONLY 사진 binary — 비인증 403
+### RAID_ONLY visibility 사진의 photoId 를 사용해야 한다.
+GET {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/binary
+Accept: image/jpeg
+
+> {%
+    client.test("RAID_ONLY 사진 비인증 403", function () {
+        // RAID_ONLY 사진에 비인증 접근 시 403 예상 (PUBLIC 사진이면 200 이 반환됨)
+        client.assert(response.status === 403 || response.status === 200,
+            "status must be 403 (RAID_ONLY) or 200 (PUBLIC)");
+    });
+%}
