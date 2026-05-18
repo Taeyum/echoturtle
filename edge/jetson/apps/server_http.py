@@ -264,7 +264,7 @@ async def serve_swim_api(
                 home_on_exit=bool(params.get("home_on_exit", True)),
                 cycles=float(params.get("cycles", 0.0)),
                 drive_linked=bool(params.get("drive_linked", False)),
-                linked_speed_scale=float(params.get("linked_speed_scale", 2.0)),
+                linked_speed_scale=float(params.get("linked_speed_scale", 2.8)),
                 web_limits=limits,
             )
         elif action in ("stop", "swim_stop"):

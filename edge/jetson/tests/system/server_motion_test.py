@@ -1,6 +1,8 @@
 import asyncio
 from types import SimpleNamespace
 
+import pytest
+
 from jetson.apps.server_motion import REAR_SERVO_FIELDS, SwimMotionManager
 from jetson.libs.services.control.drive_service import DriveControlService
 
@@ -122,7 +124,7 @@ def test_swim_clamps_servo_angles_to_web_limits():
     assert manager._clamp_servo_angle(180.0, "rear_left_x", WEB_LIMITS) == 130.0
 
 
-def test_drive_linked_swim_uses_shared_signed_speed_for_both_sides():
+def test_drive_linked_swim_uses_shared_absolute_wheel_speed_for_both_sides():
     manager = make_manager()
     manager.set_drive(0.5, -0.25)
 
@@ -135,8 +137,25 @@ def test_drive_linked_swim_uses_shared_signed_speed_for_both_sides():
 
     assert left_active is True
     assert right_active is True
-    assert manager._left_phase == 0.125
-    assert manager._right_phase == 0.125
+    assert manager._left_phase == pytest.approx(0.375, abs=0.001)
+    assert manager._right_phase == pytest.approx(0.375, abs=0.001)
+
+
+def test_drive_linked_swim_keeps_moving_during_in_place_turn():
+    manager = make_manager()
+    manager.set_drive(0.5, -0.5)
+
+    left_active, right_active = manager._advance_phases(
+        dt=1.5,
+        cycle_sec=3.0,
+        drive_linked=True,
+        linked_speed_scale=2.0,
+    )
+
+    assert left_active is True
+    assert right_active is True
+    assert manager._left_phase == pytest.approx(0.5, abs=0.001)
+    assert manager._right_phase == pytest.approx(0.5, abs=0.001)
 
 
 def test_drive_linked_swim_centers_idle_side():

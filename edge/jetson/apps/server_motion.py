@@ -45,7 +45,10 @@ INVERSIONS = {
 }
 REAR_PHASE_OFFSET = 0.5
 SWIM_DRIVE_DEADBAND = 0.03
-LINKED_SPEED_SCALE = 2.0
+SWIM_ACTIVE_EPSILON = 0.01
+SWIM_SPEED_SMOOTHING_SEC = 0.18
+SWIM_ANGLE_SMOOTHING_SEC = 0.08
+LINKED_SPEED_SCALE = 2.8
 
 
 class SwimMotionManager:
@@ -58,8 +61,11 @@ class SwimMotionManager:
         self._params: dict[str, Any] = {}
         self._drive_left = 0.0
         self._drive_right = 0.0
+        self._linked_speed = 0.0
+        self._linked_direction = 1.0
         self._left_phase = 0.0
         self._right_phase = 0.0
+        self._last_field_angles: dict[str, float] = {}
 
     def is_running(self) -> bool:
         return self._task is not None and not self._task.done()
@@ -79,6 +85,8 @@ class SwimMotionManager:
             "drive": {
                 "left": round(self._drive_left, 3),
                 "right": round(self._drive_right, 3),
+                "linked_speed": round(self._linked_speed, 3),
+                "linked_direction": round(self._linked_direction, 3),
             },
             "phase": {
                 "left": round(self._left_phase % 1.0, 3),
@@ -135,6 +143,9 @@ class SwimMotionManager:
             }
             self._left_phase = 0.0
             self._right_phase = 0.0
+            self._linked_speed = 0.0
+            self._linked_direction = 1.0
+            self._last_field_angles = self._current_field_angles()
             self._task = asyncio.create_task(self._run_swim_task())
             await asyncio.sleep(0)
 
@@ -217,7 +228,8 @@ class SwimMotionManager:
                     left_active,
                     right_active,
                     web_limits,
-                )
+                ),
+                dt=dt,
             )
             next_tick += interval_s
             sleep_s = next_tick - time.monotonic()
@@ -360,9 +372,13 @@ class SwimMotionManager:
         linked_speed_scale: float,
     ) -> tuple[bool, bool]:
         if drive_linked:
-            shared_speed = self._active_drive_speed((self._drive_left + self._drive_right) / 2.0)
-            active = shared_speed != 0.0
-            phase_delta = shared_speed * linked_speed_scale * dt / cycle_sec
+            target_speed = self._linked_drive_target_speed()
+            alpha = self._smoothing_alpha(dt, SWIM_SPEED_SMOOTHING_SEC)
+            self._linked_speed += (target_speed - self._linked_speed) * alpha
+            if target_speed == 0.0 and abs(self._linked_speed) < SWIM_ACTIVE_EPSILON:
+                self._linked_speed = 0.0
+            active = self._linked_speed != 0.0 or target_speed != 0.0
+            phase_delta = self._linked_speed * linked_speed_scale * dt / cycle_sec
             self._left_phase = (self._left_phase + phase_delta) % 1.0
             self._right_phase = self._left_phase
             return active, active
@@ -378,6 +394,26 @@ class SwimMotionManager:
         if abs(value) < SWIM_DRIVE_DEADBAND:
             return 0.0
         return value
+
+    def _linked_drive_target_speed(self) -> float:
+        left = max(-1.0, min(1.0, self._drive_left))
+        right = max(-1.0, min(1.0, self._drive_right))
+        magnitude = min(1.0, (abs(left) + abs(right)) / 2.0)
+        if magnitude < SWIM_DRIVE_DEADBAND:
+            return 0.0
+
+        signed_average = (left + right) / 2.0
+        if abs(signed_average) >= SWIM_DRIVE_DEADBAND:
+            self._linked_direction = 1.0 if signed_average > 0.0 else -1.0
+        return self._linked_direction * magnitude
+
+    @staticmethod
+    def _smoothing_alpha(dt: float, smoothing_sec: float) -> float:
+        if dt <= 0.0:
+            return 0.0
+        if smoothing_sec <= 0.0:
+            return 1.0
+        return 1.0 - math.exp(-dt / smoothing_sec)
 
     def _front_flipper_angles(
         self,
@@ -462,7 +498,9 @@ class SwimMotionManager:
         field_limits = self._limit_for_field(field_name, web_limits)
         return max(field_limits["min"], min(field_limits["max"], clamped))
 
-    def _apply_field_angles(self, field_angles: dict[str, float]) -> None:
+    def _apply_field_angles(self, field_angles: dict[str, float], dt: float | None = None) -> None:
+        if dt is not None:
+            field_angles = self._smooth_field_angles(field_angles, dt)
         servo_name_angles = {
             self._service.servo_name_by_field[field_name]: angle
             for field_name, angle in field_angles.items()
@@ -476,6 +514,34 @@ class SwimMotionManager:
                 if field_name in self._service.servo_name_by_field
             }
         )
+
+    def _smooth_field_angles(
+        self,
+        field_angles: dict[str, float],
+        dt: float,
+    ) -> dict[str, float]:
+        alpha = self._smoothing_alpha(dt, SWIM_ANGLE_SMOOTHING_SEC)
+        if alpha >= 1.0:
+            self._last_field_angles.update(field_angles)
+            return field_angles
+
+        smoothed = {}
+        for field_name, angle in field_angles.items():
+            previous = self._last_field_angles.get(field_name, angle)
+            smoothed[field_name] = previous + (angle - previous) * alpha
+        self._last_field_angles.update(smoothed)
+        return smoothed
+
+    def _current_field_angles(self) -> dict[str, float]:
+        return {
+            field_name: float(
+                self._service._last_servo_angles_by_field.get(
+                    field_name,
+                    self._service._home_angle_for_field(field_name),
+                )
+            )
+            for field_name in FRONT_SERVO_FIELDS + REAR_SERVO_FIELDS
+        }
 
     def _home_angles_by_field(self) -> dict[str, float]:
         return {

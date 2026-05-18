@@ -238,7 +238,7 @@ async def handle_message(
                         home_on_exit=bool(params.get("home_on_exit", True)),
                         cycles=float(params.get("cycles", 0.0)),
                         drive_linked=bool(params.get("drive_linked", False)),
-                        linked_speed_scale=float(params.get("linked_speed_scale", 2.0)),
+                        linked_speed_scale=float(params.get("linked_speed_scale", 2.8)),
                         web_limits=limits,
                     )
                     payload = {"status": "ok", "motion": motion_manager.status_payload()}
@@ -333,7 +333,7 @@ async def _ensure_linked_swim(
         home_on_exit=_env_bool_like(params.get("home_on_exit"), False),
         cycles=float(params.get("cycles", 0.0)),
         drive_linked=True,
-        linked_speed_scale=float(params.get("linked_speed_scale", 2.0)),
+        linked_speed_scale=float(params.get("linked_speed_scale", 2.8)),
         web_limits=limits,
     )
 

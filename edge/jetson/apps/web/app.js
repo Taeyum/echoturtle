@@ -30,6 +30,8 @@ const SERVO_LABELS = {
   rear_left_x: "Rear L X",
   rear_right_x: "Rear R X",
 };
+const SWIM_HEAD_X_SCALE = 0.55;
+const SWIM_HEAD_Y_SCALE = 0.02;
 
 const state = {
   socket: null,
@@ -153,6 +155,9 @@ function setStatus(status, text) {
 function buildPayload(seq = state.nextControlSeq) {
   const drive = limitedDrive();
   const servos = limitedServoPayload();
+  if (state.swimMode) {
+    Object.assign(servos, swimHeadPayload(drive));
+  }
   return {
     type: "control",
     seq,
@@ -199,7 +204,7 @@ function swimModeParams() {
     home_on_exit: false,
     cycles: 0.0,
     drive_linked: true,
-    linked_speed_scale: 2.0,
+    linked_speed_scale: 2.8,
   };
 }
 
@@ -226,9 +231,27 @@ function limitedServoPayload() {
   );
 }
 
+function swimHeadPayload(drive) {
+  const forward = clamp((drive.left + drive.right) / 2);
+  const turn = clamp((drive.left - drive.right) / 2);
+  const forwardLimit = forward >= 0 ? state.limits.drive.maxForward : state.limits.drive.maxReverse;
+  const normalizedForward = forwardLimit > 0 ? forward / forwardLimit : 0;
+  const normalizedTurn = state.limits.drive.maxTurn > 0 ? turn / state.limits.drive.maxTurn : 0;
+  const headX = servoInputToValue("head_x", normalizedTurn * SWIM_HEAD_X_SCALE);
+  const headY = servoInputToValue("head_y", normalizedForward * SWIM_HEAD_Y_SCALE);
+  return {
+    head_x: Number(limitedServoNormalizedValue("head_x", headX).toFixed(3)),
+    head_y: Number(limitedServoNormalizedValue("head_y", headY).toFixed(3)),
+  };
+}
+
 function limitedServoNormalized(field) {
+  return limitedServoNormalizedValue(field, state.servos[field]);
+}
+
+function limitedServoNormalizedValue(field, value) {
   const limit = state.limits.servos[field];
-  const angle = normalizedToAngle(state.servos[field]);
+  const angle = normalizedToAngle(value);
   const limitedAngle = Math.max(limit.min, Math.min(limit.max, angle));
   return angleToNormalized(limitedAngle);
 }
@@ -683,10 +706,11 @@ function handleKeyboard(event, active) {
 
 function render() {
   const drive = limitedDrive();
+  const head = displayHeadPayload(drive);
   elements.driveReadout.textContent =
     `L ${drive.left.toFixed(2)} / R ${drive.right.toFixed(2)}`;
   elements.headReadout.textContent =
-    `X ${formatAngle(localServoAngle("head_x"))} / Y ${formatAngle(localServoAngle("head_y"))}`;
+    `X ${formatAngle(normalizedToAngle(head.head_x))} / Y ${formatAngle(normalizedToAngle(head.head_y))}`;
   elements.legReadout.textContent =
     `FL ${formatAngle(localServoAngle("front_left_y"))} / FR ${formatAngle(localServoAngle("front_right_y"))}`;
   elements.payloadPreview.textContent = JSON.stringify(buildPayload(), null, 2);
@@ -696,6 +720,16 @@ function render() {
   renderActuators();
   renderSpeaker();
   renderMotion();
+}
+
+function displayHeadPayload(drive) {
+  if (state.swimMode) {
+    return swimHeadPayload(drive);
+  }
+  return {
+    head_x: limitedServoNormalized("head_x"),
+    head_y: limitedServoNormalized("head_y"),
+  };
 }
 
 function renderTelemetry() {
