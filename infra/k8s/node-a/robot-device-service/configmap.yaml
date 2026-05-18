@@ -4,16 +4,17 @@ metadata:
   name: robot-device-config
   namespace: app
 data:
-  # robot-device-service 는 prod profile 미정의 → 빈 SPRING_PROFILES_ACTIVE (default 만 사용).
-  # 모든 환경값은 env 로 직접 주입.
+  # robot-device-service prod profile (BE #406 머지로 신규 추가) — DB_HOST/PORT 패턴.
+  SPRING_PROFILES_ACTIVE: "prod"
   SERVER_PORT: "8080"
 
-  # PostgreSQL — schema 분리 (robot_device)
-  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgresql-svc.data:5432/turtledb?currentSchema=robot_device&reWriteBatchedInserts=true"
-  SPRING_DATASOURCE_USERNAME: "robot_device_user"
-  SPRING_JPA_PROPERTIES_HIBERNATE_DEFAULT_SCHEMA: "robot_device"
-  SPRING_FLYWAY_SCHEMAS: "robot_device"
-  SPRING_FLYWAY_DEFAULT_SCHEMA: "robot_device"
+  # PostgreSQL — schema "robot_device"
+  DB_HOST: "postgresql-svc.data"
+  DB_PORT: "5432"
+  DB_USERNAME: "robot_device_user"
 
   # Kafka
   KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
+
+  # Outbox
+  OUTBOX_FIXED_DELAY: "5000"

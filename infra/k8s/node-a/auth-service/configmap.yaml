@@ -4,20 +4,19 @@ metadata:
   name: auth-config
   namespace: app
 data:
-  # auth-service 는 prod profile 미정의 → SPRING_PROFILES_ACTIVE 빈 값 (default 만 사용)
-  # 모든 환경값은 env 로 직접 주입.
+  # auth-service prod profile (BE #406 머지로 신규 추가) — DB_HOST/PORT 패턴 + env 직접 주입.
+  SPRING_PROFILES_ACTIVE: "prod"
   SERVER_PORT: "8080"
 
-  # PostgreSQL — schema 분리 (auth)
-  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgresql-svc.data:5432/turtledb?currentSchema=auth&reWriteBatchedInserts=true"
-  SPRING_DATASOURCE_USERNAME: "auth_user"
-  SPRING_JPA_PROPERTIES_HIBERNATE_DEFAULT_SCHEMA: "auth"
-  SPRING_FLYWAY_SCHEMAS: "auth"
-  SPRING_FLYWAY_DEFAULT_SCHEMA: "auth"
+  # PostgreSQL — schema "auth" (BE prod profile 의 flyway 가 schema 자동 생성)
+  DB_HOST: "postgresql-svc.data"
+  DB_PORT: "5432"
+  DB_USERNAME: "auth_user"
 
   # Redis
   REDIS_HOST: "redis-svc.cache"
-  MSA_REDIS_PORT: "6379"
+  REDIS_PORT: "6379"
+  # REDIS_PASSWORD 는 Secret 에 (비밀번호 미사용 시 Secret 에 빈 문자열)
 
   # Kafka
   KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
@@ -31,6 +30,9 @@ data:
 
   # 내부 서비스 호출
   USER_SERVICE_URL: "http://user-service:8080"
+
+  # Outbox
+  OUTBOX_FIXED_DELAY: "5000"
 
   # OAuth callback endpoints (URL 만 — secret 은 별도)
   # (token_uri/user_info_uri 는 application.yml hardcoded)
