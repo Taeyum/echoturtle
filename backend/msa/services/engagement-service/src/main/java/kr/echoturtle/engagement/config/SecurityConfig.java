@@ -14,12 +14,14 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -60,6 +62,10 @@ import java.util.UUID;
  *
  * <p>그 외 {@code /internal/**} 는 반드시 인증이 필요하다.</p>
  *
+ * <p><b>인증 실패 응답</b>: {@link org.springframework.security.web.authentication.HttpStatusEntryPoint}
+ * 로 미인증 요청에 {@code 401 Unauthorized} 를 반환한다.
+ * Spring Security 기본 동작(Form Login 리다이렉트 또는 403)을 Stateless MSA 정책에 맞게 교체한다.</p>
+ *
  * @since 2026-05-11
  */
 @Configuration
@@ -88,6 +94,11 @@ public class SecurityConfig {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex
+                        // 미인증 요청에 401 반환 — 기본 동작(302 리다이렉트 또는 403)을 교체한다.
+                        // Stateless MSA 환경에서 인증 실패는 401 Unauthorized 가 올바른 응답이다.
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                )
                 .addFilterBefore(new TrustedHeaderAuthFilter(), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(reg -> reg
                         // Actuator 헬스 — k8s liveness/readiness probe
