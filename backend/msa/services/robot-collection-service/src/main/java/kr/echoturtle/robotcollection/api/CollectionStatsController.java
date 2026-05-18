@@ -15,10 +15,12 @@ import org.springframework.web.bind.annotation.RestController;
  * home-service 의 composite 응답 구성 및 FE 직접 호출을 위해 {@code permitAll} 로 공개된다.
  * 예외 처리는 common-web GlobalExceptionHandler 가 자동 적용하여 RFC 9457 ProblemDetail 형식으로 응답한다.</p>
  *
+ * <p>{@code /api/v1/robot-collections/today-stats} 는 monolithic-app 과 동일 path alias 이며
+ * 동일 서비스 메서드를 호출하여 byte-equal 응답을 보장한다.</p>
+ *
  * @since 2026-05-16
  */
 @RestController
-@RequestMapping("/api/v1/collections")
 @RequiredArgsConstructor
 public class CollectionStatsController {
 
@@ -34,7 +36,7 @@ public class CollectionStatsController {
      * @return 오늘의 수거 통계 응답 (200 OK)
      * @since 2026-05-16
      */
-    @GetMapping("/today-stats")
+    @GetMapping({"/api/v1/collections/today-stats", "/api/v1/robot-collections/today-stats"})
     public ResponseEntity<TodayStatsResponse> todayStats() {
         return ResponseEntity.ok(this.collectionStatsService.today());
     }
