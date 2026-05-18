@@ -27,6 +27,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -66,6 +67,24 @@ public class UserController {
         UUID userId = actor.userId();
         User user = this.userQueryService.findById(userId);
         return ResponseEntity.ok(UserResponse.from(user));
+    }
+
+    /**
+     * 현재 로그인 사용자의 회원 탈퇴를 처리한다.
+     *
+     * <p>PII 를 즉시 익명화하고 {@code UserWithdrawn} Outbox event 를 발행한다.
+     * 이미 탈퇴한 사용자에 대해서도 멱등하게 204 를 반환한다.
+     * GUEST 상태에서는 403 을 반환한다.</p>
+     *
+     * @param actor 인증된 행위자 (SecurityContext Principal)
+     * @return 204 No Content
+     */
+    @DeleteMapping("/me")
+    @PreAuthorize("hasRole('USER') or hasRole('ADMIN')")
+    public ResponseEntity<Void> deleteMe(@AuthenticationPrincipal AuthenticatedActor actor) {
+        UUID userId = actor.userId();
+        this.userCommandService.withdraw(userId);
+        return ResponseEntity.noContent().build();
     }
 
     /**

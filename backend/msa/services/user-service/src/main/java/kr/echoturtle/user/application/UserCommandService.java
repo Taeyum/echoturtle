@@ -9,6 +9,7 @@ import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.event.CloudEventEnvelope;
 import kr.echoturtle.common.event.OutboxPublisher;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.user.domain.AccountState;
 import kr.echoturtle.user.domain.OAuthProvider;
 import kr.echoturtle.user.domain.User;
 import kr.echoturtle.user.domain.UserOAuthLink;
@@ -18,6 +19,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * User 도메인 쓰기(Command) 유스케이스를 처리한다.
@@ -39,6 +42,7 @@ public class UserCommandService {
     private final UuidV7Generator uuidV7Generator;
     private final OutboxPublisher outboxPublisher;
     private final Clock clock;
+    private final AuthRevokePort authRevokePort;
 
     /**
      * 새 게스트 사용자를 생성한다.
@@ -164,6 +168,53 @@ public class UserCommandService {
     }
 
     /**
+     * 회원 탈퇴를 처리한다.
+     *
+     * <p>처리 순서:
+     * <ol>
+     *   <li>사용자 조회 — 없으면 {@link UserErrorCode#USER_NOT_FOUND} 예외</li>
+     *   <li>GUEST 상태 차단 — {@link UserErrorCode#GUEST_CANNOT_WITHDRAW} 예외</li>
+     *   <li>이미 익명화된 경우 멱등하게 반환</li>
+     *   <li>{@link User#withdraw()} 호출로 PII 즉시 파기</li>
+     *   <li>{@code UserWithdrawn} Outbox event 기록</li>
+     *   <li>트랜잭션 commit 이후 auth-service RT revoke 동기 호출 (best-effort)</li>
+     * </ol>
+     * </p>
+     *
+     * @param userId 탈퇴 처리할 사용자 ID
+     * @throws BusinessException 사용자를 찾을 수 없는 경우 또는 GUEST 상태인 경우
+     */
+    @Transactional
+    public void withdraw(final UUID userId) {
+        Objects.requireNonNull(userId, "userId must not be null");
+
+        final User user = this.userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+        if (user.getAccountState() == AccountState.GUEST) {
+            throw new BusinessException(UserErrorCode.GUEST_CANNOT_WITHDRAW);
+        }
+
+        if (user.isWithdrawn()) {
+            // 이미 탈퇴 완료 — 멱등 처리
+            log.info("이미 탈퇴 처리된 사용자 요청 무시 (idempotent): userId={}", userId);
+            return;
+        }
+
+        user.withdraw();
+        publishWithdrawEvent(user);
+        log.info("회원 탈퇴 처리 완료: userId={}", userId);
+
+        // 트랜잭션 commit 이후 auth-service RT revoke — best-effort (실패 시 ERROR log + metric)
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                authRevokePort.revokeAllRefreshTokens(userId);
+            }
+        });
+    }
+
+    /**
      * 신규 REGISTERED 사용자를 생성하고 저장한다.
      *
      * <p>email 이 null/blank 이면 REGISTERED 분기 CHECK 제약(email IS NOT NULL) 을 충족할 수 없으므로
@@ -184,6 +235,35 @@ public class UserCommandService {
         }
         final User newUser = User.newRegistered(newUserId, email, nickname);
         return this.userRepository.save(newUser);
+    }
+
+    /**
+     * Outbox 패턴으로 UserWithdrawn 이벤트를 발행한다.
+     *
+     * <p>트랜잭션 안에서만 호출해야 한다 (OutboxPublisher의 MANDATORY 전파 전략).
+     * auth-service 가 이 이벤트를 consume 하여 eventual RT revoke 를 수행한다.</p>
+     */
+    private void publishWithdrawEvent(final User user) {
+        final UserWithdrawnPayload payload = new UserWithdrawnPayload(
+                user.getId(),
+                OffsetDateTime.now(this.clock),
+                "USER_REQUESTED"
+        );
+        final CloudEventEnvelope envelope = CloudEventEnvelope.of(
+                this.uuidV7Generator.next().toString(),
+                "/turtle/user-service",
+                "turtle.user.withdrawn.v1",
+                OffsetDateTime.now(this.clock),
+                payload
+        );
+        this.outboxPublisher.publish(
+                "User",
+                user.getId().toString(),
+                envelope,
+                user.getId().toString(),
+                null,
+                null
+        );
     }
 
     /**
@@ -225,4 +305,13 @@ public class UserCommandService {
      * @param nickname     닉네임
      */
     public record UserEventPayload(UUID userId, String accountState, String role, String nickname) {}
+
+    /**
+     * 회원 탈퇴 이벤트 페이로드 레코드.
+     *
+     * @param userId      탈퇴한 사용자 ID
+     * @param occurredAt  탈퇴 발생 시각
+     * @param reason      탈퇴 사유 (고정값: USER_REQUESTED)
+     */
+    public record UserWithdrawnPayload(UUID userId, OffsetDateTime occurredAt, String reason) {}
 }
