@@ -31,6 +31,14 @@ import static org.mockito.Mockito.verify;
 @DisplayName("DownlinkBridgeService")
 class DownlinkBridgeServiceTest {
 
+    /**
+     * Jetson embedded 구독 contract — topic 변경 시 embedded 팀과 반드시 협의.
+     * 이 상수가 테스트에서 직접 검증되므로, topic 문자열 수정 시 컴파일/테스트 실패로
+     * 즉시 인지 가능하다 (regression 방지).
+     */
+    private static final String EXPECTED_TOPIC_PREFIX = "eco-turtle/robots/";
+    private static final String EXPECTED_TOPIC_SUFFIX = "/commands";
+
     @Mock
     private MessageChannel mqttDownlinkChannel;
 
@@ -48,8 +56,8 @@ class DownlinkBridgeServiceTest {
     class SendCommandToRobot {
 
         @Test
-        @DisplayName("[Happy] 로봇 명령을 올바른 MQTT 토픽으로 발행한다")
-        void publishesCommandToCorrectMqttTopic() {
+        @DisplayName("[Happy] 로봇 명령을 eco-turtle/robots/{robotId}/commands 토픽으로 발행한다 (Jetson embedded contract)")
+        void publishesCommandToEcoTurtleRobotsTopic() {
             // Given
             RobotCommandPayload command = new RobotCommandPayload(
                     "TURTLE-001", "MOVE", Map.of("lat", 37.5, "lng", 127.0));
@@ -63,11 +71,38 @@ class DownlinkBridgeServiceTest {
             verify(mqttDownlinkChannel).send(messageCaptor.capture());
 
             Message<String> sent = messageCaptor.getValue();
-            // MqttHeaders.TOPIC 상수로 헤더 키를 검증한다
             String topic = (String) sent.getHeaders().get(MqttHeaders.TOPIC);
-            assertThat(topic).isEqualTo("robot/TURTLE-001/command");
+            // Regression assertion: embedded Jetson 구독 contract 와 일치해야 한다
+            assertThat(topic)
+                    .as("MQTT downlink topic 은 Jetson embedded 구독 contract(eco-turtle/robots/{id}/commands) 와 일치해야 한다")
+                    .isEqualTo("eco-turtle/robots/TURTLE-001/commands");
             assertThat(sent.getPayload()).contains("MOVE");
             assertThat(sent.getPayload()).contains("TURTLE-001");
+        }
+
+        @Test
+        @DisplayName("[Happy] topic 구조가 eco-turtle/robots/{robotId}/commands 패턴을 준수한다 (robotId 치환 검증)")
+        void topicContainsRobotIdBetweenPrefixAndSuffix() {
+            // Given — 다른 robotId 로 topic 패턴 일관성 검증
+            RobotCommandPayload command = new RobotCommandPayload(
+                    "turtle_small_001", "STOP", Map.of());
+
+            // When
+            sut.sendCommandToRobot(command);
+
+            // Then
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Message<String>> messageCaptor = ArgumentCaptor.forClass(Message.class);
+            verify(mqttDownlinkChannel).send(messageCaptor.capture());
+
+            Message<String> sent = messageCaptor.getValue();
+            String topic = (String) sent.getHeaders().get(MqttHeaders.TOPIC);
+            assertThat(topic)
+                    .startsWith(EXPECTED_TOPIC_PREFIX)
+                    .endsWith(EXPECTED_TOPIC_SUFFIX)
+                    .contains("turtle_small_001");
+            // 전체 topic 문자열 exact match
+            assertThat(topic).isEqualTo(EXPECTED_TOPIC_PREFIX + "turtle_small_001" + EXPECTED_TOPIC_SUFFIX);
         }
 
         @Test
@@ -78,6 +113,25 @@ class DownlinkBridgeServiceTest {
 
             // When / Then — 예외가 전파되지 않는다
             assertThatCode(() -> sut.sendCommandToRobot(command)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("[Edge] QoS 헤더가 1 로 설정된다")
+        void setsQosHeader() {
+            // Given
+            RobotCommandPayload command = new RobotCommandPayload(
+                    "TURTLE-003", "PATROL", Map.of());
+
+            // When
+            sut.sendCommandToRobot(command);
+
+            // Then
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Message<String>> messageCaptor = ArgumentCaptor.forClass(Message.class);
+            verify(mqttDownlinkChannel).send(messageCaptor.capture());
+
+            Message<String> sent = messageCaptor.getValue();
+            assertThat(sent.getHeaders().get("mqtt_qos")).isEqualTo(1);
         }
 
         @Test

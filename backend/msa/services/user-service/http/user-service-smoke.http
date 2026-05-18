@@ -47,14 +47,17 @@ X-Turtle-Internal-Service: {{internalService}}
 ###
 
 ### 2.3 사용자 승격 (POST /internal/users/promote)
+###   PromoteRequest 의 필드명은 auth-service contract 와 정합:
+###   guestId(UUID, null 허용), provider, externalId(provider sub claim), email, nickname
 POST {{host}}/internal/users/promote
 Content-Type: application/json
 X-Turtle-Internal-Service: {{internalService}}
 
 {
-  "userId": "{{userId}}",
+  "guestId": "{{userId}}",
   "provider": "GOOGLE",
-  "providerSub": "google_smoke_sub_001",
+  "externalId": "google_smoke_sub_001",
+  "email": "smoke@echoturtle.kr",
   "nickname": "스모크테스트닉네임"
 }
 

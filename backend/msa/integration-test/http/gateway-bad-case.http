@@ -1,0 +1,191 @@
+### MSA Gateway Bad Case 시나리오
+### `!443 ~ !446` 결함 회귀 방지 fixture.
+###
+### 검증하는 4xx 회귀:
+###   - 401 인증 누락 (AUTH_SESSION cookie 없이 인증 endpoint 호출)
+###   - 403 권한 없음 (USER 역할로 ADMIN 전용 endpoint 호출)
+###   - 400 잘못된 body (필수 필드 누락 / 잘못된 enum / JSON parse 실패)
+###   - 404 미매핑 path (gateway routes 매핑 외 path)
+###   - 405 미지원 method (POST only path 에 GET 호출 — !445 fix 검증)
+###
+### 11 service 부팅 + auth fixture 사전 발급 필수 (`gateway-smoke-curl-replay.http` 의 Phase A 선행)
+
+@host = http://localhost:8080
+@authHost = http://localhost:8081
+@userHost = http://localhost:8082
+
+#####################################################################
+### Bad-1. 401 — AUTH_SESSION 없이 인증 endpoint 호출
+#####################################################################
+
+### Bad-1-a. /api/v1/users/me — 인증 필수
+GET {{host}}/api/v1/users/me
+Accept: application/json
+
+> {% client.test("status 401", () => { client.assert(response.status === 401, "expected 401, got " + response.status); }); %}
+
+### Bad-1-b. /api/v1/turtle-stats/me — 인증 필수
+GET {{host}}/api/v1/turtle-stats/me
+
+> {% client.test("status 401", () => { client.assert(response.status === 401); }); %}
+
+### Bad-1-c. /api/v1/raids (POST 생성) — 인증 필수
+POST {{host}}/api/v1/raids
+Content-Type: application/json
+
+{
+  "title": "no-auth-raid",
+  "scheduledAt": "2026-05-25T09:00:00Z",
+  "endAt": "2026-05-25T11:00:00Z"
+}
+
+> {% client.test("status 401", () => { client.assert(response.status === 401); }); %}
+
+#####################################################################
+### Bad-2. 403 — 권한 없음 (PARTICIPANT 토큰으로 ADMIN endpoint)
+#####################################################################
+
+### Bad-2-a. /api/v1/admin/users 목록 조회 — ADMIN 전용
+### PARTICIPANT fixture (USER role) 로 호출 → 403 expected
+GET {{host}}/api/v1/admin/users?page=0&size=10
+Cookie: AUTH_SESSION={{participantAuthSession}}
+
+> {% client.test("status 403", () => { client.assert(response.status === 403, "expected 403, got " + response.status); }); %}
+
+#####################################################################
+### Bad-3. 400 — 잘못된 request body
+#####################################################################
+
+### Bad-3-a. POST /internal/users/promote — 필수 필드 누락 (provider, externalId)
+### user-service 가 promote endpoint 의 owner. auth-service 에는 동일 path 미등록 → 403 차단됨.
+POST {{userHost}}/internal/users/promote
+Content-Type: application/json
+X-Turtle-Internal-Service: bad-case-smoke
+
+{
+  "guestId": "00000000-0000-0000-0000-000000000001"
+}
+
+> {% client.test("status 400 (필수 필드 누락)", () => { client.assert(response.status === 400 || response.status === 422); }); %}
+
+### Bad-3-b. POST /internal/users/promote — JSON parse 실패 (잘못된 형식)
+### Bad-3-a 와 동일하게 user-service host 직접 호출 (gateway /internal/** 라우트 미등록).
+POST {{userHost}}/internal/users/promote
+Content-Type: application/json
+X-Turtle-Internal-Service: bad-case-smoke
+
+not-a-json
+
+> {% client.test("status 400 (JSON parse 실패)", () => { client.assert(response.status === 400); }); %}
+
+### Bad-3-c. POST /api/v1/raids — 필수 필드 누락 (scheduledAt)
+POST {{host}}/api/v1/raids
+Cookie: AUTH_SESSION={{hostAuthSession}}
+Content-Type: application/json
+
+{
+  "title": "incomplete raid"
+}
+
+> {% client.test("status 400 or 422", () => { client.assert(response.status === 400 || response.status === 422); }); %}
+
+### Bad-3-d. GET /api/v1/raids/active — 필수 query param type 누락
+GET {{host}}/api/v1/raids/active
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 400 (COMMON_003 type 필수)", () => { client.assert(response.status === 400); }); %}
+
+#####################################################################
+### Bad-4. 404 — gateway 미매핑 / backend 미존재
+#####################################################################
+
+### Bad-4-a. gateway 미매핑 path
+GET {{host}}/api/v1/nonexistent
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 404", () => { client.assert(response.status === 404); }); %}
+
+### Bad-4-b. gateway 매핑 + backend 미존재 (engagement)
+GET {{host}}/api/v1/turtle/me-nonexistent
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 404 (!444 fix 후 회귀 방지: 500 → 404)", () => { client.assert(response.status === 404); }); %}
+
+### Bad-4-c. 존재하지 않는 raid 단건 조회
+GET {{host}}/api/v1/raids/00000000-0000-0000-0000-deadbeefdead
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 404 (RAID_001 등 비즈니스 NOT_FOUND)", () => { client.assert(response.status === 404); }); %}
+
+### Bad-4-d. 존재하지 않는 robot-device 단건 조회
+GET {{host}}/api/v1/robot-devices/00000000-0000-0000-0000-deadbeefdead
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 404 (RDE_001)", () => { client.assert(response.status === 404); }); %}
+
+#####################################################################
+### Bad-5. 405 — 미지원 method (`!445` fix 회귀 방지)
+#####################################################################
+
+### Bad-5-a. GET /api/v1/raids (POST only base path)
+GET {{host}}/api/v1/raids
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 405 (!445 fix 후 회귀 방지: 500 → 405)", () => { client.assert(response.status === 405); }); %}
+
+### Bad-5-b. DELETE /api/v1/turtle-stats/me (정상 GET only)
+DELETE {{host}}/api/v1/turtle-stats/me
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 405 (DELETE 미지원)", () => { client.assert(response.status === 405); }); %}
+
+#####################################################################
+### Bad-6. 415 — 미지원 Content-Type
+#####################################################################
+
+### Bad-6-a. POST raid 에 text/plain body
+POST {{host}}/api/v1/raids
+Cookie: AUTH_SESSION={{hostAuthSession}}
+Content-Type: text/plain
+
+plain text not JSON
+
+> {% client.test("status 415 (!445 fix 후 회귀 방지)", () => { client.assert(response.status === 415); }); %}
+
+#####################################################################
+### Bad-7. 잘못된 path variable 타입
+#####################################################################
+
+### Bad-7-a. raidId 자리에 비-UUID
+GET {{host}}/api/v1/raids/not-a-uuid
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 400 (MethodArgumentTypeMismatch)", () => { client.assert(response.status === 400); }); %}
+
+### Bad-7-b. heatmaps raidId 자리에 비-UUID
+GET {{host}}/api/v1/heatmaps/not-a-uuid?date=2026-05-25
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 400", () => { client.assert(response.status === 400); }); %}
+
+#####################################################################
+### Bad-8. notification-preferences canonical path 회귀 방지
+###   /api/v1/users/me/notification-preferences (user-service, gateway user route)
+#####################################################################
+
+### Bad-8-a. GET 인증 없이 호출 → 401
+GET {{host}}/api/v1/users/me/notification-preferences
+
+> {% client.test("status 401", () => { client.assert(response.status === 401, "expected 401, got " + response.status); }); %}
+
+### Bad-8-b. PATCH 인증 없이 호출 → 401
+PATCH {{host}}/api/v1/users/me/notification-preferences
+Content-Type: application/json
+
+{
+  "fields": {
+    "raidNotificationEnabled": true
+  }
+}
+
+> {% client.test("status 401", () => { client.assert(response.status === 401); }); %}
