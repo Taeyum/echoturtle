@@ -246,10 +246,12 @@ class UsersMeParticipationsAliasIntegrationTest {
     class NegativeCase {
 
         @Test
-        @DisplayName("GET /users/me/participations — 미인증 요청 시 403 을 반환한다")
-        void listMyParticipations_unauthenticated_returns403() throws Exception {
+        @DisplayName("GET /users/me/participations — 미인증 요청 시 401 을 반환한다")
+        void listMyParticipations_unauthenticated_returns401() throws Exception {
+            // SecurityConfig 의 HttpStatusEntryPoint(UNAUTHORIZED) 설정에 의해
+            // 인증 객체가 없는 요청은 401 Unauthorized 를 반환한다.
             mockMvc.perform(get("/api/v1/users/me/participations"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized());
         }
 
         @Test

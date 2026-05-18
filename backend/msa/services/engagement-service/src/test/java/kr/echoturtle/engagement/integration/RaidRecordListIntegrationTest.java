@@ -256,7 +256,10 @@ class RaidRecordListIntegrationTest extends EngagementIntegrationTestBase {
             final RaidType raidType,
             final String title,
             final OffsetDateTime scheduledAt) {
-        final OffsetDateTime endAt = scheduledAt.plusHours(2);
+        // endAt 을 현재 시각 기준 미래로 설정한다.
+        // scheduledAt 은 과거(days 전)이므로 scheduledAt.plusHours(2) 도 과거가 되어
+        // RaidService.activateRaid 의 isExpiredAt(now) 검증을 통과하지 못한다.
+        final OffsetDateTime endAt = OffsetDateTime.now().plusHours(2);
         final Raid raid;
         if (raidType == RaidType.CITIZEN) {
             raid = raidService.createCitizenRaid(

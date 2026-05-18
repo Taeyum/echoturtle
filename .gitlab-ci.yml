@@ -105,7 +105,10 @@ stages:
   services:
     - docker:24-dind
   before_script:
-    - apk add --no-cache aws-cli
+    # Alpine 3.20 의 aws-cli apk 패키지가 pyexpat ABI 결함 (XML_SetAllocTrackerActivationThreshold
+    # 심볼 못 찾음) 라 apk 우회 후 pip 으로 awscli 설치. v1 도 ecr get-login-password 지원 (#410).
+    - apk add --no-cache python3 py3-pip
+    - pip3 install --break-system-packages --quiet awscli
     - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_URL
   script:
     # build context = backend/msa/ (멀티모듈 gradle root) + -f 로 Dockerfile 명시 (#406 머지 산물)
