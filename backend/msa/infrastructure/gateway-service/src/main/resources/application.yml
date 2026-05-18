@@ -30,6 +30,7 @@ spring:
       # rcoll           | robot-collection-service    | /api/v1/heatmaps/**, /api/v1/collections/**
       #                 |                             | /api/v1/robot-collections/**
       # chat            | chat-media-service          | /api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+      # home            | home-service                | /api/v1/home/**
       #
       # eng-user-alias 는 engagement-service 의 `UsersMeParticipationsAliasController`
       # (path=/api/v1/users/me/participations) 가 user route 의 `/api/v1/users/**`
@@ -78,6 +79,11 @@ spring:
           uri: lb://chat-media-service
           predicates:
             - Path=/api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+
+        - id: home
+          uri: lb://home-service
+          predicates:
+            - Path=/api/v1/home/**
 
       # /internal/** 라우트 미등록: 서비스 간 internal call은 내부 네트워크 + HMAC internal auth 사용
 
@@ -172,6 +178,11 @@ spring:
           predicates:
             - Path=/api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
 
+        - id: home
+          uri: http://localhost:8090
+          predicates:
+            - Path=/api/v1/home/**
+
 # JWT JWKS local override — auth-service 가 localhost:8081 에서 동작
 jwt:
   jwks-uri: ${JWT_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
@@ -250,6 +261,11 @@ spring:
           uri: http://chat-media-service:8080
           predicates:
             - Path=/api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+
+        - id: home
+          uri: http://home-service:8080
+          predicates:
+            - Path=/api/v1/home/**
 
 # prod: K8s Service DNS 기반 User Service URL (lb:// 불필요)
 gateway:
