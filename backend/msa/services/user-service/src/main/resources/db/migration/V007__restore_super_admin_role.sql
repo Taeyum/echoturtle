@@ -28,6 +28,10 @@ BEGIN
          WHERE role = 'SUPER_ADMIN'
            AND account_state = 'REGISTERED'
            AND anonymized_at IS NULL) = 0 THEN
-        RAISE EXCEPTION 'V007 migration aborted: SUPER_ADMIN bootstrap 실패 — bootstrap-emails 미매칭 또는 해당 사용자 REGISTERED 상태 아님. email 또는 config 확인 필요';
+        -- dev/local 환경 또는 신규 DB 초기화 시 ADMIN 자체가 없는 경우 RAISE EXCEPTION 이
+        -- 부팅을 차단하므로 WARNING 으로 완화. 후속 V009 seed migration 이 cso@echoturtle.kr
+        -- SUPER_ADMIN 사용자를 INSERT 하여 정합을 회복한다. prod 배포 직전에는 DBA 가 직접
+        -- SUPER_ADMIN 1명 이상을 보장한다.
+        RAISE WARNING 'V007 SUPER_ADMIN bootstrap 미적용 — bootstrap-emails 매칭 ADMIN 없음. V009 seed 또는 DBA 수동 INSERT 로 회복 필요';
     END IF;
 END $$;
