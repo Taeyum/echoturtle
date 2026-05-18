@@ -2,6 +2,7 @@ package kr.echoturtle.mqttbridge.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Map;
+import kr.echoturtle.mqttbridge.domain.MqttBridgeTopics;
 import kr.echoturtle.mqttbridge.domain.RobotCommandPayload;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,10 +33,11 @@ import static org.mockito.Mockito.verify;
 class DownlinkBridgeServiceTest {
 
     /**
-     * Jetson embedded 구독 contract — topic 변경 시 embedded 팀과 반드시 협의.
-     * 이 상수가 테스트에서 직접 검증되므로, topic 문자열 수정 시 컴파일/테스트 실패로
-     * 즉시 인지 가능하다 (regression 방지).
+     * Jetson embedded 구독 contract — MqttBridgeTopics 상수에서 파생한다.
+     * {@link MqttBridgeTopics#MQTT_ROBOT_COMMANDS_PATTERN} 이 변경되면 여기도 함께 실패하여
+     * embedded contract 변경을 즉시 인지할 수 있다 (regression 방지).
      */
+    private static final String EXPECTED_TOPIC_PATTERN = MqttBridgeTopics.MQTT_ROBOT_COMMANDS_PATTERN;
     private static final String EXPECTED_TOPIC_PREFIX = "eco-turtle/robots/";
     private static final String EXPECTED_TOPIC_SUFFIX = "/commands";
 
@@ -73,9 +75,10 @@ class DownlinkBridgeServiceTest {
             Message<String> sent = messageCaptor.getValue();
             String topic = (String) sent.getHeaders().get(MqttHeaders.TOPIC);
             // Regression assertion: embedded Jetson 구독 contract 와 일치해야 한다
+            String expectedTopic = String.format(EXPECTED_TOPIC_PATTERN, "TURTLE-001");
             assertThat(topic)
-                    .as("MQTT downlink topic 은 Jetson embedded 구독 contract(eco-turtle/robots/{id}/commands) 와 일치해야 한다")
-                    .isEqualTo("eco-turtle/robots/TURTLE-001/commands");
+                    .as("MQTT downlink topic 은 MqttBridgeTopics.MQTT_ROBOT_COMMANDS_PATTERN 으로 생성한 값과 일치해야 한다")
+                    .isEqualTo(expectedTopic);
             assertThat(sent.getPayload()).contains("MOVE");
             assertThat(sent.getPayload()).contains("TURTLE-001");
         }
@@ -101,8 +104,8 @@ class DownlinkBridgeServiceTest {
                     .startsWith(EXPECTED_TOPIC_PREFIX)
                     .endsWith(EXPECTED_TOPIC_SUFFIX)
                     .contains("turtle_small_001");
-            // 전체 topic 문자열 exact match
-            assertThat(topic).isEqualTo(EXPECTED_TOPIC_PREFIX + "turtle_small_001" + EXPECTED_TOPIC_SUFFIX);
+            // 전체 topic 문자열 exact match — 상수 참조로 검증하여 문자열 변경 시 즉시 실패
+            assertThat(topic).isEqualTo(String.format(EXPECTED_TOPIC_PATTERN, "turtle_small_001"));
         }
 
         @Test

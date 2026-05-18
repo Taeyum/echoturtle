@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Objects;
 import kr.echoturtle.mqttbridge.domain.DownlinkCommandPort;
+import kr.echoturtle.mqttbridge.domain.MqttBridgeTopics;
 import kr.echoturtle.mqttbridge.domain.RobotCommandPayload;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,7 +43,7 @@ public class DownlinkBridgeService implements DownlinkCommandPort {
         Objects.requireNonNull(command, "command 는 null 일 수 없습니다");
         Objects.requireNonNull(command.robotId(), "command.robotId 는 null 일 수 없습니다");
 
-        String mqttTopic = "eco-turtle/robots/" + command.robotId() + "/commands";
+        String mqttTopic = String.format(MqttBridgeTopics.MQTT_ROBOT_COMMANDS_PATTERN, command.robotId());
         try {
             String json = this.objectMapper.writeValueAsString(command);
             this.mqttDownlinkChannel.send(
