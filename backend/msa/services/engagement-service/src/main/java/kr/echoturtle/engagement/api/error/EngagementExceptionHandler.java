@@ -17,6 +17,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
@@ -235,6 +238,60 @@ public class EngagementExceptionHandler {
                 HttpStatus.NOT_FOUND, "NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.", req);
         log.info("NoResourceFoundException: GET {}", req.getRequestURI());
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+    }
+
+    /**
+     * 허용되지 않은 HTTP 메서드 호출을 405 ProblemDetail 로 변환한다.
+     *
+     * <p>endpoint 가 다른 method 로만 매핑되어 있을 때 발생 (예: GET 만 매핑된 path 에 POST 호출).
+     * Spring 의 표준 예외이며 catch-all 의 500 변환에 흡수되지 않도록 명시 처리.</p>
+     *
+     * @param ex  메서드 미지원 예외
+     * @param req 현재 HTTP 요청
+     * @return 405 ProblemDetail 응답
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ProblemDetail> handleMethodNotSupported(
+            final HttpRequestMethodNotSupportedException ex, final HttpServletRequest req) {
+        final ProblemDetail body = this.problemDetailFactory.of(
+                HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
+                "지원하지 않는 HTTP 메서드입니다.", req);
+        log.info("HttpRequestMethodNotSupportedException: {} {}", ex.getMethod(), req.getRequestURI());
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(body);
+    }
+
+    /**
+     * 지원하지 않는 미디어 타입 요청을 415 ProblemDetail 로 변환한다.
+     *
+     * @param ex  미디어 타입 미지원 예외
+     * @param req 현재 HTTP 요청
+     * @return 415 ProblemDetail 응답
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ProblemDetail> handleMediaTypeNotSupported(
+            final HttpMediaTypeNotSupportedException ex, final HttpServletRequest req) {
+        final ProblemDetail body = this.problemDetailFactory.of(
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
+                "지원하지 않는 미디어 타입입니다.", req);
+        log.info("HttpMediaTypeNotSupportedException: {} {}", ex.getContentType(), req.getRequestURI());
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).body(body);
+    }
+
+    /**
+     * JSON 파싱 실패 등 요청 본문을 읽을 수 없는 경우를 400 ProblemDetail 로 변환한다.
+     *
+     * @param ex  메시지 읽기 실패 예외
+     * @param req 현재 HTTP 요청
+     * @return 400 ProblemDetail 응답
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ProblemDetail> handleMessageNotReadable(
+            final HttpMessageNotReadableException ex, final HttpServletRequest req) {
+        final ProblemDetail body = this.problemDetailFactory.of(
+                HttpStatus.BAD_REQUEST, "BAD_REQUEST",
+                "요청 본문 형식이 올바르지 않습니다.", req);
+        log.info("HttpMessageNotReadableException: {}", ex.getMostSpecificCause().getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
     /**
