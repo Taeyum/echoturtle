@@ -1,0 +1,3 @@
+kustomize:
+  images:
+  - 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-user-service:d81a55d1
