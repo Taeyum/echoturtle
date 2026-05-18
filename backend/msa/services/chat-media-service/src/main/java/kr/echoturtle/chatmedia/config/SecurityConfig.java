@@ -32,7 +32,11 @@ import java.util.UUID;
  * <p>JWT 검증은 Gateway 가 수행하며, chat-media-service 는 신뢰 헤더를 읽어
  * SecurityContext 에 인증 객체를 주입한다.
  * {@code /internal/**} 는 서비스 간 호출 전용 — 인증 필수.
- * {@code /actuator/health/**} 는 k8s liveness/readiness probe 용 — permitAll.</p>
+ * {@code /actuator/health/**} 는 k8s liveness/readiness probe 용 — permitAll.
+ * 사진 binary 스트림 경로(raids/{raidId}/photos/{photoId}/binary)는
+ * PUBLIC/RAID_ONLY 가시성 검증을
+ * {@link kr.echoturtle.chatmedia.application.PhotoBinaryService} 가 담당하므로
+ * Security 레이어는 permitAll 로 통과시킨다.</p>
  *
  * @since 2026-05-12
  */
@@ -65,6 +69,8 @@ public class SecurityConfig {
                         .requestMatchers("/internal/**").authenticated()
                         // 사진 갤러리 목록은 PUBLIC 사진 조회를 위해 인증 없이 허용한다.
                         .requestMatchers(HttpMethod.GET, "/api/v1/chat/raids/*/photos").permitAll()
+                        // 사진 binary 스트림: PUBLIC 사진은 비인증 허용. RAID_ONLY 권한 검증은 서비스 레이어 책임.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/chat/raids/*/photos/*/binary").permitAll()
                         // 그 외 모든 endpoint 는 인증 필요
                         .anyRequest().authenticated()
                 );
