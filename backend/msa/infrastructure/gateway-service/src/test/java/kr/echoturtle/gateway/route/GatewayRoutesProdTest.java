@@ -161,6 +161,132 @@ class GatewayRoutesProdTest {
     }
 
     /**
+     * {@code eng} route 가 {@code /api/v1/sse/**} Path predicate 를 포함하여 등록되어 있음을 검증한다.
+     *
+     * <p>engagement-service 의 SSE ticket endpoint {@code POST /api/v1/sse/tickets} 외부 노출을 위해
+     * gateway eng route 에 {@code /api/v1/sse/**} Path predicate 가 필수이다.</p>
+     */
+    @Test
+    @DisplayName("eng route 가 /api/v1/sse/** Path predicate 를 포함한다")
+    void engRouteContainsSsePath() {
+        final List<String> allPathPredicates = this.routeDefinitionLocator.getRouteDefinitions()
+                .filter(routeDef -> "eng".equals(routeDef.getId()))
+                .flatMap(routeDef -> reactor.core.publisher.Flux.fromIterable(routeDef.getPredicates()))
+                .filter(pred -> "Path".equals(pred.getName()))
+                .map(pred -> pred.getArgs().values())
+                .flatMap(values -> reactor.core.publisher.Flux.fromIterable(values))
+                .collectList()
+                .block();
+
+        assertThat(allPathPredicates)
+                .as("eng route 는 /api/v1/sse/** Path predicate 를 가져야 한다")
+                .isNotNull()
+                .isNotEmpty()
+                .anyMatch(path -> path.contains("/api/v1/sse/"));
+    }
+
+    /**
+     * {@code eng} route 가 {@code /api/v1/rankings/**} Path predicate 를 포함하여 등록되어 있음을 검증한다.
+     *
+     * <p>engagement-service 의 누적 랭킹 endpoint {@code GET /api/v1/rankings/cumulative} 외부 노출을 위해
+     * gateway eng route 에 {@code /api/v1/rankings/**} Path predicate 가 필수이다.</p>
+     */
+    @Test
+    @DisplayName("eng route 가 /api/v1/rankings/** Path predicate 를 포함한다")
+    void engRouteContainsRankingsPath() {
+        final List<String> allPathPredicates = this.routeDefinitionLocator.getRouteDefinitions()
+                .filter(routeDef -> "eng".equals(routeDef.getId()))
+                .flatMap(routeDef -> reactor.core.publisher.Flux.fromIterable(routeDef.getPredicates()))
+                .filter(pred -> "Path".equals(pred.getName()))
+                .map(pred -> pred.getArgs().values())
+                .flatMap(values -> reactor.core.publisher.Flux.fromIterable(values))
+                .collectList()
+                .block();
+
+        assertThat(allPathPredicates)
+                .as("eng route 는 /api/v1/rankings/** Path predicate 를 가져야 한다")
+                .isNotNull()
+                .isNotEmpty()
+                .anyMatch(path -> path.contains("/api/v1/rankings/"));
+    }
+
+    /**
+     * {@code eng} route 가 {@code /api/v1/share/**} Path predicate 를 포함하여 등록되어 있음을 검증한다.
+     *
+     * <p>engagement-service 의 Kakao 지도 이미지 프록시 endpoint {@code GET /api/v1/share/map-image} 외부 노출을 위해
+     * gateway eng route 에 {@code /api/v1/share/**} Path predicate 가 필수이다.</p>
+     */
+    @Test
+    @DisplayName("eng route 가 /api/v1/share/** Path predicate 를 포함한다")
+    void engRouteContainsSharePath() {
+        final List<String> allPathPredicates = this.routeDefinitionLocator.getRouteDefinitions()
+                .filter(routeDef -> "eng".equals(routeDef.getId()))
+                .flatMap(routeDef -> reactor.core.publisher.Flux.fromIterable(routeDef.getPredicates()))
+                .filter(pred -> "Path".equals(pred.getName()))
+                .map(pred -> pred.getArgs().values())
+                .flatMap(values -> reactor.core.publisher.Flux.fromIterable(values))
+                .collectList()
+                .block();
+
+        assertThat(allPathPredicates)
+                .as("eng route 는 /api/v1/share/** Path predicate 를 가져야 한다")
+                .isNotNull()
+                .isNotEmpty()
+                .anyMatch(path -> path.contains("/api/v1/share/"));
+    }
+
+    /**
+     * {@code rdev-admin} route 가 {@code /api/v1/iot/robots/**} Path predicate 를 포함하여 등록되어 있음을 검증한다.
+     *
+     * <p>robot-device-service 의 IoT alias endpoint {@code POST /api/v1/iot/robots/{id}/commands} 및
+     * {@code POST /api/v1/iot/robots/{id}/manual-control} 외부 노출을 위해
+     * gateway rdev-admin route 에 {@code /api/v1/iot/robots/**} Path predicate 가 필수이다.</p>
+     */
+    @Test
+    @DisplayName("rdev-admin route 가 /api/v1/iot/robots/** Path predicate 를 포함한다")
+    void rdevAdminRouteContainsIotRobotsPath() {
+        final List<String> allPathPredicates = this.routeDefinitionLocator.getRouteDefinitions()
+                .filter(routeDef -> "rdev-admin".equals(routeDef.getId()))
+                .flatMap(routeDef -> reactor.core.publisher.Flux.fromIterable(routeDef.getPredicates()))
+                .filter(pred -> "Path".equals(pred.getName()))
+                .map(pred -> pred.getArgs().values())
+                .flatMap(values -> reactor.core.publisher.Flux.fromIterable(values))
+                .collectList()
+                .block();
+
+        assertThat(allPathPredicates)
+                .as("rdev-admin route 는 /api/v1/iot/robots/** Path predicate 를 가져야 한다")
+                .isNotNull()
+                .isNotEmpty()
+                .anyMatch(path -> path.contains("/api/v1/iot/robots/"));
+    }
+
+    /**
+     * {@code chat} route 가 {@code /api/v1/iot/media/**} Path predicate 를 포함하여 등록되어 있음을 검증한다.
+     *
+     * <p>chat-media-service 의 IoT 미디어 presigned URL 발급 및 binary 조회 endpoint 외부 노출을 위해
+     * gateway chat route 에 {@code /api/v1/iot/media/**} Path predicate 가 필수이다.</p>
+     */
+    @Test
+    @DisplayName("chat route 가 /api/v1/iot/media/** Path predicate 를 포함한다")
+    void chatRouteContainsIotMediaPath() {
+        final List<String> allPathPredicates = this.routeDefinitionLocator.getRouteDefinitions()
+                .filter(routeDef -> "chat".equals(routeDef.getId()))
+                .flatMap(routeDef -> reactor.core.publisher.Flux.fromIterable(routeDef.getPredicates()))
+                .filter(pred -> "Path".equals(pred.getName()))
+                .map(pred -> pred.getArgs().values())
+                .flatMap(values -> reactor.core.publisher.Flux.fromIterable(values))
+                .collectList()
+                .block();
+
+        assertThat(allPathPredicates)
+                .as("chat route 는 /api/v1/iot/media/** Path predicate 를 가져야 한다")
+                .isNotNull()
+                .isNotEmpty()
+                .anyMatch(path -> path.contains("/api/v1/iot/media/"));
+    }
+
+    /**
      * Gateway 외부 라우팅에 /internal/** Path predicate 가 미등록임을 검증한다.
      *
      * <p>user-service {@code /internal/users/**} 는 서비스 간 내부 전용 API 이므로

@@ -1,0 +1,221 @@
+### MR #452 IoT 로봇 명령 alias 경로 검증
+### /api/v1/iot/robots/{robotId}/commands (alias) + /api/v1/iot/robots/{robotId}/manual-control
+### Gateway rdev-admin 라우트: /api/v1/iot/robots/** → robot-device-service
+###
+### 전제: 11 서비스 bootRun (gateway:8080 / robot-device:8085 포함)
+###       mosquitto 구독 확인: mosquitto_sub -h localhost -p 1883 -t "eco-turtle/robots/+/commands" -v
+###       Gateway 경유 시 X-User-Role 헤더를 자동 주입하므로 아래 요청은 인증 세션 기반으로 호출한다.
+###
+### Phase A: fixture login (SUPER_ADMIN role)
+### Phase B: POST /api/v1/iot/robots/{robotId}/commands (alias 경로)
+### Phase C: POST /api/v1/admin/robots/{robotId}/commands (기존 경로 — 동일 결과 비교)
+### Phase D: POST /api/v1/iot/robots/{robotId}/manual-control
+
+@host     = http://localhost:8080
+@authHost = http://localhost:8081
+@robotId  = TURTLE-001
+
+#####################################################################
+### Phase A — fixture login (ADMIN role)
+#####################################################################
+
+### A-1. test-fixture login — ADMIN (HOST role → X-User-Role: ADMIN 주입)
+POST {{authHost}}/internal/test-fixture/auth/login
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000001",
+  "role": "HOST"
+}
+
+> {%
+  client.test("A-1 status 200", () => { client.assert(response.status === 200, "status=" + response.status); });
+  const setCookie = response.headers.valuesOf("Set-Cookie").find(c => c.startsWith("AUTH_SESSION="));
+  client.assert(setCookie, "AUTH_SESSION Set-Cookie required");
+  client.global.set("adminAuthSession", setCookie.split(";")[0].split("=")[1]);
+%}
+
+#####################################################################
+### Phase B — POST /api/v1/iot/robots/{robotId}/commands (MR #452 alias)
+###   Gateway rdev-admin 라우트: /api/v1/iot/robots/** → robot-device-service
+###   IotRobotCommandAliasController 가 동일한 AdminRobotCommandService 를 재사용한다.
+#####################################################################
+
+### B-1. SPEAK 명령 발행 — Happy (alias 경로, ADMIN)
+###   202 Accepted + { commandId, robotId, command, status:"ACCEPTED" } 기대
+POST {{host}}/api/v1/iot/robots/{{robotId}}/commands
+Cookie: AUTH_SESSION={{adminAuthSession}}
+Content-Type: application/json
+X-Idempotency-Key: iot-alias-speak-001
+
+{
+  "command": "SPEAK",
+  "params": {
+    "text": "테스트 음성 안내"
+  }
+}
+
+> {%
+  client.test("B-1 status 202 (IoT alias SPEAK)", () => {
+    client.assert(response.status === 202, "status=" + response.status +
+      " — Gateway rdev-admin 라우트 /api/v1/iot/robots/** 가 robot-device-service 로 전달되어야 한다");
+  });
+  if (response.status === 202) {
+    client.test("B-1 commandId 존재", () => { client.assert(response.body?.commandId, "commandId required"); });
+    client.global.set("aliasCommandId", response.body?.commandId || "");
+  }
+%}
+
+### B-2. STOP 명령 발행 — Happy (alias 경로, X-Idempotency-Key 없음 → 자동 생성)
+POST {{host}}/api/v1/iot/robots/{{robotId}}/commands
+Cookie: AUTH_SESSION={{adminAuthSession}}
+Content-Type: application/json
+
+{
+  "command": "STOP"
+}
+
+> {%
+  client.test("B-2 status 202 (IoT alias STOP, idempotency key 자동 생성)", () => {
+    client.assert(response.status === 202, "status=" + response.status);
+  });
+%}
+
+### B-3. 인증 없는 alias 경로 호출 — Negative (401 or 403)
+POST {{host}}/api/v1/iot/robots/{{robotId}}/commands
+Content-Type: application/json
+
+{
+  "command": "STOP"
+}
+
+> {%
+  client.test("B-3 status 401 or 403 (인증 없음 — alias 경로도 ADMIN 권한 필요)", () => {
+    client.assert(response.status === 401 || response.status === 403,
+      "status=" + response.status);
+  });
+%}
+
+### B-4. 지원하지 않는 command — Negative (400 기대)
+POST {{host}}/api/v1/iot/robots/{{robotId}}/commands
+Cookie: AUTH_SESSION={{adminAuthSession}}
+Content-Type: application/json
+
+{
+  "command": "INVALID_COMMAND_XYZ"
+}
+
+> {%
+  client.test("B-4 status 400 (지원하지 않는 command)", () => {
+    client.assert(response.status === 400, "status=" + response.status);
+  });
+%}
+
+#####################################################################
+### Phase C — POST /api/v1/admin/robots/{robotId}/commands (기존 경로)
+###   rdev-admin 라우트: /api/v1/admin/robots/** → robot-device-service
+###   AdminRobotCommandController 직접 호출 — alias 와 동일 동작
+#####################################################################
+
+### C-1. SPEAK 명령 발행 — Happy (기존 경로)
+###   alias 경로(B-1)와 동일한 서비스를 호출하므로 응답 구조가 동일해야 한다.
+POST {{host}}/api/v1/admin/robots/{{robotId}}/commands
+Cookie: AUTH_SESSION={{adminAuthSession}}
+Content-Type: application/json
+X-Idempotency-Key: admin-speak-001
+
+{
+  "command": "SPEAK",
+  "params": {
+    "text": "기존 경로 음성 안내"
+  }
+}
+
+> {%
+  client.test("C-1 status 202 (기존 admin 경로 SPEAK)", () => {
+    client.assert(response.status === 202, "status=" + response.status);
+  });
+  if (response.status === 202) {
+    client.test("C-1 commandId 존재 (alias 와 응답 구조 동일)", () => {
+      client.assert(response.body?.commandId, "commandId required — alias 와 동일한 응답 구조여야 한다");
+    });
+  }
+%}
+
+#####################################################################
+### Phase D — POST /api/v1/iot/robots/{robotId}/manual-control (MR #452)
+###   Gateway rdev-admin 라우트: /api/v1/iot/robots/** → robot-device-service
+###   IotManualControlController (linearX, angularZ 각각 [-1.0, 1.0])
+#####################################################################
+
+### D-1. 수동 제어 명령 발행 — Happy (forward/slight right)
+###   202 Accepted + { commandId, robotId, command:"MANUAL_CONTROL", status:"ACCEPTED" } 기대
+POST {{host}}/api/v1/iot/robots/{{robotId}}/manual-control
+Cookie: AUTH_SESSION={{adminAuthSession}}
+Content-Type: application/json
+
+{
+  "linear_x": 0.5,
+  "angular_z": 0.1
+}
+
+> {%
+  client.test("D-1 status 202 (manual-control forward/right)", () => {
+    client.assert(response.status === 202, "status=" + response.status +
+      " — Gateway rdev-admin 라우트 /api/v1/iot/robots/**/manual-control 라우팅 확인");
+  });
+  if (response.status === 202) {
+    client.test("D-1 command=MANUAL_CONTROL", () => {
+      client.assert(response.body?.command === "MANUAL_CONTROL",
+        "command=" + response.body?.command);
+    });
+  }
+%}
+
+### D-2. 수동 제어 명령 — 정지 (linear_x=0, angular_z=0)
+POST {{host}}/api/v1/iot/robots/{{robotId}}/manual-control
+Cookie: AUTH_SESSION={{adminAuthSession}}
+Content-Type: application/json
+
+{
+  "linear_x": 0.0,
+  "angular_z": 0.0
+}
+
+> {%
+  client.test("D-2 status 202 (정지 명령 0.0/0.0)", () => {
+    client.assert(response.status === 202, "status=" + response.status);
+  });
+%}
+
+### D-3. 수동 제어 — 범위 초과 (Negative: linear_x=2.0 → 400)
+POST {{host}}/api/v1/iot/robots/{{robotId}}/manual-control
+Cookie: AUTH_SESSION={{adminAuthSession}}
+Content-Type: application/json
+
+{
+  "linear_x": 2.0,
+  "angular_z": 0.0
+}
+
+> {%
+  client.test("D-3 status 400 (linear_x=2.0 범위 초과)", () => {
+    client.assert(response.status === 400, "status=" + response.status +
+      " — linear_x 는 [-1.0, 1.0] 범위여야 한다 (Bean Validation @DecimalMax)");
+  });
+%}
+
+### D-4. 수동 제어 — 필수 파라미터 누락 (Negative: angular_z 없음 → 400)
+POST {{host}}/api/v1/iot/robots/{{robotId}}/manual-control
+Cookie: AUTH_SESSION={{adminAuthSession}}
+Content-Type: application/json
+
+{
+  "linear_x": 0.5
+}
+
+> {%
+  client.test("D-4 status 400 (angular_z 누락)", () => {
+    client.assert(response.status === 400, "status=" + response.status);
+  });
+%}
