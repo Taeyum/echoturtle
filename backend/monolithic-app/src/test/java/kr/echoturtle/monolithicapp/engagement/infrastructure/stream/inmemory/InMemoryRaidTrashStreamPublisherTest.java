@@ -141,7 +141,8 @@ class InMemoryRaidTrashStreamPublisherTest {
                 0.912,
                 "DETECTED",
                 now.minusSeconds(1),
-                now
+                now,
+                null
         );
     }
 }

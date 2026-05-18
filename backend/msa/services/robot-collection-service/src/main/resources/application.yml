@@ -57,6 +57,49 @@ echoturtle:
 robot-collection:
   test-fixture:
     enabled: false
+  trash-detection:
+    consumer-enabled: false
+
+engagement-service:
+  base-url: http://engagement-service:8080
+
+robot-device-service:
+  base-url: http://robot-device-service:8080
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      engagement-active-count:
+        failureRateThreshold: 50
+        slidingWindowSize: 10
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+      robot-device-current-raid:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+  retry:
+    instances:
+      engagement-active-count:
+        maxAttempts: 2
+        waitDuration: 500ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - java.net.ConnectException
+          - java.net.SocketTimeoutException
+      robot-device-current-raid:
+        maxAttempts: 2
+        waitDuration: 100ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - java.net.ConnectException
+          - java.net.SocketTimeoutException
+  timelimiter:
+    instances:
+      robot-device-current-raid:
+        timeoutDuration: 800ms
 
 ---
 spring:
@@ -115,7 +158,9 @@ echoturtle:
       enabled: true
   security:
     trusted-header-stripping:
-      enabled: true
+      # downstream service 는 Gateway 가 stripping 을 전담한다. 재차 strip 하면
+      # Gateway 재주입 신뢰 헤더까지 제거되므로 false 로 유지한다.
+      enabled: false
   common:
     infra:
       scheduling:
@@ -124,6 +169,14 @@ echoturtle:
 robot-collection:
   test-fixture:
     enabled: true
+  trash-detection:
+    consumer-enabled: true
+
+engagement-service:
+  base-url: http://localhost:8087
+
+robot-device-service:
+  base-url: http://localhost:8091
 
 ---
 spring:
@@ -180,8 +233,16 @@ echoturtle:
       enabled: true
   security:
     trusted-header-stripping:
-      enabled: true
+      # prod 도 downstream service 이므로 false 가 정답. Gateway 가 stripping 을 전담한다.
+      enabled: false
   common:
     infra:
       scheduling:
         enabled: true
+
+robot-collection:
+  trash-detection:
+    consumer-enabled: true
+
+robot-device-service:
+  base-url: http://robot-device-service:8080

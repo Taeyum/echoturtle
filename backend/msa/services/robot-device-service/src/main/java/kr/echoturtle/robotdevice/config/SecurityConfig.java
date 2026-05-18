@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -48,8 +49,14 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/info").permitAll()
                         // Prometheus scrape
                         .requestMatchers("/actuator/prometheus").permitAll()
-                        // 활성 로봇 위치 조회 — 공개 API (지도 표시용)
-                        .requestMatchers("/api/v1/robot-devices/active-positions").permitAll()
+                        // 로봇 디바이스 공개 API — controller intent 와 정합 (인증 요건 없음)
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/robot-devices",
+                                "/api/v1/robot-devices/{deviceId}",
+                                "/api/v1/robot-devices/active-positions"
+                        ).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/robot-devices").permitAll()
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/robot-devices/{deviceId}/status").permitAll()
                         // 그 외 모든 endpoint 는 인증 필요
                         .anyRequest().authenticated()
                 );

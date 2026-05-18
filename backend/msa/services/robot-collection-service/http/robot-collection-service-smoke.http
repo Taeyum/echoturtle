@@ -101,3 +101,56 @@ GET {{monolith}}/api/v1/collections/{{collection_id}}
 Cookie: AUTH_SESSION={{auth_user}}
 
 ###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5. cumulative/official-count — home-service cross-service 호출 검증
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 5-1. 누적 공식 수거 건수 조회 (permitAll — 인증 없이 호출 가능)
+# expected: 200 OK { "officialCollectedCount": N }
+GET {{direct}}/api/v1/collections/cumulative/official-count
+
+###
+
+### 5-2. Gateway 경유 누적 공식 수거 건수 조회
+# expected: 200 OK { "officialCollectedCount": N }
+GET {{gateway}}/api/v1/collections/cumulative/official-count
+
+###
+
+### 5-3. monolith 누적 공식 수거 건수 비교 (golden response diff)
+# expected: 200 OK (동일 응답 포맷)
+GET {{monolith}}/api/v1/collections/cumulative/official-count
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. today-stats alias path byte-equal 비교 (Issue #396)
+# ─────────────────────────────────────────────────────────────────────────────
+# /api/v1/robot-collections/today-stats 는 monolithic-app path alias.
+# 동일 서비스 메서드를 호출하므로 두 응답의 JSON 구조가 동일해야 한다.
+# 두 응답을 수동으로 비교하여 byte-equal 여부를 확인한다.
+
+### 6-1. 기존 path — today-stats (permitAll, 비인증 허용)
+# expected: 200 OK { "date": "YYYY-MM-DD", "todayStats": { "totalCollected": N, ... } }
+GET {{direct}}/api/v1/collections/today-stats
+
+###
+
+### 6-2. alias path — robot-collections/today-stats (permitAll, 비인증 허용)
+# expected: 200 OK — 6-1 응답과 byte-equal (동일 서비스 호출)
+GET {{direct}}/api/v1/robot-collections/today-stats
+
+###
+
+### 6-3. alias path — Gateway 경유 (monolithic-app 정합 경로)
+# expected: 200 OK — Gateway 라우팅 후 robot-collection-service 에서 처리
+GET {{gateway}}/api/v1/robot-collections/today-stats
+
+###
+
+### 6-4. monolith today-stats (golden response diff 기준)
+# expected: 200 OK — 6-1/6-2/6-3 응답과 JSON 구조 정합 확인 (필드명 일치 여부)
+GET {{monolith}}/api/v1/robot-collections/today-stats
+
+###

@@ -35,7 +35,7 @@ import java.time.OffsetDateTime;
 public record TrashDetectionPayload(
         @JsonProperty("trash_id")
         @NotBlank
-        @Pattern(regexp = "^trash_\\d{8}_\\d{4,}$")
+        @Pattern(regexp = "^[a-zA-Z0-9_-]{1,64}$")
         String trashId,
 
         @JsonProperty("class_id")

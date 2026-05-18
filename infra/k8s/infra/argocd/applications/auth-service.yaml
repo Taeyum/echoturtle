@@ -6,7 +6,7 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
   annotations:
-    argocd-image-updater.argoproj.io/image-list: app=600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/turtle-auth-service
+    argocd-image-updater.argoproj.io/image-list: app=600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-auth-service
     argocd-image-updater.argoproj.io/app.update-strategy: latest
     argocd-image-updater.argoproj.io/write-back-method: git
     argocd-image-updater.argoproj.io/git-branch: release

@@ -3,10 +3,9 @@ Phase 6 시뮬레이션 검증 환경 launch.
 
 포함:
   - Gazebo + Mari spawn (trashbot_description/gazebo_mari.launch.py include)
+  - RViz marker view
   - map → odom static TF (SLAM 대체. 시뮬에선 drift 없으니 identity)
   - trash_aggregator (Phase 6 본 노드)
-
-다음 단계에서 활성화 예정:
   - mock_detection_publisher (가짜 /detected_objects_map 발행)
   - detection_visualizer (RViz 마커)
 
@@ -18,16 +17,26 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
 def generate_launch_description():
+    use_rviz = LaunchConfiguration('use_rviz')
+
+    perception_share = get_package_share_directory('trashbot_perception')
     gazebo_launch_file = os.path.join(
         get_package_share_directory('trashbot_description'),
         'launch',
         'gazebo_mari.launch.py',
+    )
+    rviz_config_file = os.path.join(
+        perception_share,
+        'rviz',
+        'phase6_perception_debug.rviz',
     )
 
     gazebo_mari = IncludeLaunchDescription(
@@ -75,11 +84,27 @@ def generate_launch_description():
         output='screen',
     )
 
+    rviz = Node(
+        package='rviz2',
+        executable='rviz2',
+        name='rviz2',
+        arguments=['-d', rviz_config_file],
+        output='screen',
+        condition=IfCondition(use_rviz),
+        parameters=[{'use_sim_time': True}],
+    )
+
     return LaunchDescription([
+        DeclareLaunchArgument(
+            'use_rviz',
+            default_value='true',
+            description='Start RViz with fake trash and detection markers.',
+        ),
         gazebo_mari,
         map_to_odom_tf,
         joint_state_publisher,
         trash_aggregator,
         mock_detection_publisher,
         detection_visualizer,
+        rviz,
     ])

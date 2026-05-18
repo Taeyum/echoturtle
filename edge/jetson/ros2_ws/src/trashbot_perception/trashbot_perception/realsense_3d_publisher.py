@@ -23,7 +23,7 @@ D435i 기준 권장 범위: 0.3m ~ 3.0m
 
 실행:
   python realsense_3d_publisher.py --no-display
-  python realsense_3d_publisher.py --no-display --model models/yolo26s.engine --imgsz 640
+  python realsense_3d_publisher.py --no-display --model models/yolo26s.engine --imgsz 1024
   python realsense_3d_publisher.py --debug-depth --min-depth 0.3 --max-depth 3.0
 """
 
@@ -109,10 +109,14 @@ def draw_3d_label(img: np.ndarray, cx: int, cy: int,
 class TrashDetector(Node):
     def __init__(self, model_name: str, conf: float,
                  imgsz: int, device: str, no_display: bool = False,
-                 display_scale: float = 1.0, depth_percentile: int = 25,
+                 display_scale: float = 1.0, display_every_n: int = 1,
+                 depth_percentile: int = 25,
                  debug_depth: bool = False,
                  min_depth: float = 0.3, max_depth: float = 3.0,
-                 allowed_classes: Optional[set] = None) -> None:
+                 allowed_classes: Optional[set] = None,
+                 color_topic: str = "/camera/camera/color/image_raw",
+                 depth_topic: str = "/camera/camera/aligned_depth_to_color/image_raw",
+                 camera_info_topic: str = "/camera/camera/color/camera_info") -> None:
         super().__init__("trash_detector")
 
         from ultralytics import YOLO
@@ -123,6 +127,7 @@ class TrashDetector(Node):
         self.imgsz = imgsz
         self.no_display = no_display
         self.display_scale = display_scale
+        self.display_every_n = max(1, display_every_n)
         self.depth_percentile = depth_percentile
         self.debug_depth = debug_depth
         self.min_depth = min_depth
@@ -134,6 +139,7 @@ class TrashDetector(Node):
         self.intrinsics: Optional[dict] = None  # fx, fy, ppx, ppy
 
         self.frame_times: deque[float] = deque(maxlen=30)
+        self.frame_index = 0
 
         self.det_pub = self.create_publisher(Detection3DArray, "/detected_objects", 10)
         self.heartbeat_pub = self.create_publisher(Header, HEARTBEAT_TOPIC, 10)
@@ -145,16 +151,20 @@ class TrashDetector(Node):
             durability=DurabilityPolicy.VOLATILE,
         )
 
-        self.create_subscription(Image, "/camera/camera/color/image_raw",
+        self.create_subscription(Image, color_topic,
                                  self._color_cb, qos_profile_sensor_data)
-        self.create_subscription(Image, "/camera/camera/aligned_depth_to_color/image_raw",
+        self.create_subscription(Image, depth_topic,
                                  self._depth_cb, qos_profile_sensor_data)
-        self.create_subscription(CameraInfo, "/camera/camera/color/camera_info",
+        self.create_subscription(CameraInfo, camera_info_topic,
                                  self._info_cb, info_qos)
 
         self.get_logger().info(
             f"모델: {model_name}  conf={conf}  imgsz={imgsz}  device={device}  "
-            f"depth=[{min_depth}, {max_depth}]m"
+            f"depth=[{min_depth}, {max_depth}]m  "
+            f"display={'off' if no_display else 'on'} every={self.display_every_n}"
+        )
+        self.get_logger().info(
+            f"topics: color={color_topic} depth={depth_topic} camera_info={camera_info_topic}"
         )
         self.get_logger().info("q: 종료 | d: 깊이 맵 토글")
 
@@ -201,7 +211,12 @@ class TrashDetector(Node):
             return
 
         results = self.model(color_img, imgsz=self.imgsz, conf=self.conf, verbose=False)
-        annotated = results[0].plot() if not self.no_display else None
+        self.frame_index += 1
+        should_display = (
+            not self.no_display
+            and self.frame_index % self.display_every_n == 0
+        )
+        annotated = results[0].plot() if should_display else None
 
         now = time.perf_counter()
         self.frame_times.append(now)
@@ -274,7 +289,7 @@ class TrashDetector(Node):
         if det_array.detections:
             self.det_pub.publish(det_array)
 
-        if not self.no_display:
+        if should_display:
             cv2.putText(annotated, f"FPS: {fps:.1f}  ({frame_ms:.0f}ms/frame)",
                         (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
 
@@ -307,12 +322,17 @@ def main() -> int:
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--no-display", action="store_true")
     parser.add_argument("--display-scale", type=float, default=0.5)
+    parser.add_argument("--display-every-n", type=int, default=1,
+                        help="화면 표시를 N프레임마다 한 번만 갱신 (추론/발행은 매 프레임 수행)")
     parser.add_argument("--depth-percentile", type=int, default=25)
     parser.add_argument("--debug-depth", action="store_true")
     parser.add_argument("--min-depth", type=float, default=0.3)
     parser.add_argument("--max-depth", type=float, default=3.0)
     parser.add_argument("--classes", nargs="*", default=None,
                         help="허용할 클래스명 목록 (미지정 시 전체). 예: --classes bottle can")
+    parser.add_argument("--color-topic", default="/camera/camera/color/image_raw")
+    parser.add_argument("--depth-topic", default="/camera/camera/aligned_depth_to_color/image_raw")
+    parser.add_argument("--camera-info-topic", default="/camera/camera/color/camera_info")
     args, ros_args = parser.parse_known_args()
 
     allowed = set(args.classes) if args.classes else None
@@ -320,9 +340,12 @@ def main() -> int:
     try:
         node = TrashDetector(args.model, args.conf,
                              args.imgsz, args.device, args.no_display,
-                             args.display_scale, args.depth_percentile,
+                             args.display_scale, args.display_every_n,
+                             args.depth_percentile,
                              args.debug_depth, args.min_depth, args.max_depth,
-                             allowed)
+                             allowed,
+                             args.color_topic, args.depth_topic,
+                             args.camera_info_topic)
     except Exception as e:
         print(f"[trash_detector] 시작 실패: {e}", file=sys.stderr)
         rclpy.shutdown()

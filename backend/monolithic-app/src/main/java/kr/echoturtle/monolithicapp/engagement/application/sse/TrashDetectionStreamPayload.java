@@ -14,6 +14,7 @@ import java.util.UUID;
  * @param detectionStatus 검출 상태
  * @param observedAt      디바이스 관측 시각
  * @param receivedAt      서버 수신 시각
+ * @param imageUrl        검출 사진 URL (백엔드 binary relay 경유, 비공개 S3) — 없으면 null
  * @since 2026-05
  */
 public record TrashDetectionStreamPayload(
@@ -24,6 +25,7 @@ public record TrashDetectionStreamPayload(
         double confidence,
         String detectionStatus,
         OffsetDateTime observedAt,
-        OffsetDateTime receivedAt
+        OffsetDateTime receivedAt,
+        String imageUrl
 ) {
 }

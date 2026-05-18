@@ -76,6 +76,7 @@ async def main():
         telemetry_imu_enabled=_env_optional_bool("TELEMETRY_IMU"),
         telemetry_gps_enabled=_env_optional_bool("TELEMETRY_GPS"),
         telemetry_encoder_enabled=_env_optional_bool("TELEMETRY_ENCODER"),
+        control_servo_enabled=_env_optional_bool("CONTROL_SERVO"),
     )
     logger.info("RUNTIME setup starting")
     service = runtime.drive

@@ -91,7 +91,7 @@ class RaidTest {
             final OffsetDateTime expiresAt = issuedAt.plusMinutes(30);
 
             // when
-            raid.issueActiveQrTokenHash("hash123", issuedAt, expiresAt);
+            raid.issueActiveQrTokenHash("hash123", "/qr?token=abc", issuedAt, expiresAt);
 
             // then
             assertThat(raid.getActiveQrTokenHash()).isEqualTo("hash123");
@@ -105,7 +105,7 @@ class RaidTest {
             // given
             final Raid raid = scheduledRaid();
             raid.activate(OffsetDateTime.now());
-            raid.issueActiveQrTokenHash("hash", OffsetDateTime.now(), OffsetDateTime.now().plusMinutes(30));
+            raid.issueActiveQrTokenHash("hash", "/qr?token=abc", OffsetDateTime.now(), OffsetDateTime.now().plusMinutes(30));
 
             // when
             raid.clearActiveQrToken();
@@ -178,7 +178,7 @@ class RaidTest {
             raid.activate(OffsetDateTime.now());
             final OffsetDateTime issuedAt = OffsetDateTime.now();
             final OffsetDateTime expiresAt = issuedAt.plusMinutes(30);
-            raid.issueActiveQrTokenHash("hash", issuedAt, expiresAt);
+            raid.issueActiveQrTokenHash("hash", "/qr?token=abc", issuedAt, expiresAt);
 
             // when & then
             assertThat(raid.hasUsableActiveQrSessionAt(expiresAt.minusSeconds(1))).isTrue();
@@ -232,7 +232,7 @@ class RaidTest {
             // given
             final Raid raid = scheduledRaid();
             raid.activate(OffsetDateTime.now());
-            raid.issueActiveQrTokenHash("hash", OffsetDateTime.now(), OffsetDateTime.now().plusMinutes(30));
+            raid.issueActiveQrTokenHash("hash", "/qr?token=abc", OffsetDateTime.now(), OffsetDateTime.now().plusMinutes(30));
 
             // when
             raid.cancel(OffsetDateTime.now());
@@ -296,7 +296,7 @@ class RaidTest {
             final OffsetDateTime now = OffsetDateTime.now();
 
             // when & then
-            assertThatThrownBy(() -> raid.issueActiveQrTokenHash("hash", now, now.plusMinutes(30)))
+            assertThatThrownBy(() -> raid.issueActiveQrTokenHash("hash", "/qr?token=abc", now, now.plusMinutes(30)))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("ENG_009");
         }
@@ -310,7 +310,7 @@ class RaidTest {
             final OffsetDateTime now = OffsetDateTime.now();
 
             // when & then
-            assertThatThrownBy(() -> raid.issueActiveQrTokenHash("hash", now, now.minusSeconds(1)))
+            assertThatThrownBy(() -> raid.issueActiveQrTokenHash("hash", "/qr?token=abc", now, now.minusSeconds(1)))
                     .isInstanceOf(IllegalArgumentException.class);
         }
 

@@ -68,6 +68,9 @@ class OfficialRecordControllerContractTest {
     @MockitoBean
     TrashPhotoQueryService trashPhotoQueryService;
 
+    @MockitoBean
+    RaidResponseFactory raidResponseFactory;
+
     // ─── Happy Path ────────────────────────────────────────────────────────────
 
     @Nested

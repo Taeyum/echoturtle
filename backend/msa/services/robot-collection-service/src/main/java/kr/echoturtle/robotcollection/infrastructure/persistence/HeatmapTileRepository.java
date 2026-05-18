@@ -55,4 +55,21 @@ public interface HeatmapTileRepository extends JpaRepository<HeatmapTile, Heatma
     List<HeatmapTile> findByTileDayBetween(
             @Param("fromDay") LocalDate fromDay,
             @Param("toDay") LocalDate toDay);
+
+    /**
+     * 특정 레이드의 전체 기간 히트맵 타일 목록을 수거 횟수 내림차순으로 조회한다.
+     *
+     * <p>날짜 필터 없이 해당 레이드에 속한 모든 타일을 반환한다.
+     * heatmap detail endpoint 에서 전체 기간 조회 시 사용한다.</p>
+     *
+     * @param raidId 레이드 ID
+     * @return 해당 레이드의 히트맵 타일 목록. 없으면 빈 리스트. never {@code null}
+     * @since 2026-05-18
+     */
+    @Query("""
+            SELECT t FROM HeatmapTile t
+            WHERE t.id.raidId = :raidId
+            ORDER BY t.count DESC
+            """)
+    List<HeatmapTile> findAllByRaidId(@Param("raidId") UUID raidId);
 }

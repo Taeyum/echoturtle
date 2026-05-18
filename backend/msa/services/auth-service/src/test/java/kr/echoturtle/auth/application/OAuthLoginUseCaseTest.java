@@ -61,7 +61,7 @@ class OAuthLoginUseCaseTest {
 
     private static final OAuthUserInfo GOOGLE_USER_INFO =
             new OAuthUserInfo("google", "external-123", "test@example.com", "테스트유저", null);
-    private static final UserContext REGISTERED_USER = new UserContext(UUID.randomUUID(), "USER", "REGISTERED");
+    private static final UserContext REGISTERED_USER = new UserContext(UUID.randomUUID(), "USER", "REGISTERED", false);
     private static final IssuedRefresh ISSUED_REFRESH = new IssuedRefresh(
             "refresh-jwt", UUID.randomUUID(), UUID.randomUUID(), Instant.now().plusSeconds(1209600)
     );
@@ -112,7 +112,7 @@ class OAuthLoginUseCaseTest {
         void login_jwtSubjectEqualsUserServiceUserId() {
             // Given
             final UUID expectedUserId = UUID.randomUUID();
-            final UserContext userCtx = new UserContext(expectedUserId, "USER", "REGISTERED");
+            final UserContext userCtx = new UserContext(expectedUserId, "USER", "REGISTERED", false);
             givenOAuthExchangeSuccess();
             givenUserServiceReturns(userCtx);
             when(jwtKeyProperties.accessTtlSeconds()).thenReturn(3600L);
@@ -139,7 +139,38 @@ class OAuthLoginUseCaseTest {
             useCase.login("google", "auth-code", "https://redirect", null);
 
             // Then
-            verify(userServiceClient).promoteOrCreate(isNull(), eq("google"), eq("external-123"), eq("테스트유저"));
+            verify(userServiceClient).promoteOrCreate(isNull(), eq("google"), eq("external-123"), eq("test@example.com"), eq("테스트유저"));
+        }
+
+        @Test
+        @DisplayName("user-service 가 wasNewlyCreated=true 를 반환하면 응답 isNewUser=true 로 전달된다")
+        void login_newlyCreatedUser_isNewUserTrue() {
+            // Given
+            final UserContext newlyCreated = new UserContext(UUID.randomUUID(), "USER", "REGISTERED", true);
+            givenOAuthExchangeSuccess();
+            givenUserServiceReturns(newlyCreated);
+            givenJwtIssuerReturns();
+
+            // When
+            final OAuthLoginResult result = useCase.login("google", "auth-code", "https://redirect", null);
+
+            // Then
+            assertThat(result.response().isNewUser()).isTrue();
+        }
+
+        @Test
+        @DisplayName("user-service 가 wasNewlyCreated=false 를 반환하면 응답 isNewUser=false 로 전달된다")
+        void login_existingUser_isNewUserFalse() {
+            // Given
+            givenOAuthExchangeSuccess();
+            givenUserServiceReturns(REGISTERED_USER);
+            givenJwtIssuerReturns();
+
+            // When
+            final OAuthLoginResult result = useCase.login("google", "auth-code", "https://redirect", null);
+
+            // Then
+            assertThat(result.response().isNewUser()).isFalse();
         }
     }
 
@@ -153,7 +184,7 @@ class OAuthLoginUseCaseTest {
         @DisplayName("user-service 가 GUEST 상태를 반환하면 accountState 가 그대로 사용된다")
         void login_userServiceReturnsGuest_sessionReflectsGuestState() {
             // Given
-            final UserContext guestCtx = new UserContext(UUID.randomUUID(), "USER", "GUEST");
+            final UserContext guestCtx = new UserContext(UUID.randomUUID(), "USER", "GUEST", false);
             givenOAuthExchangeSuccess();
             givenUserServiceReturns(guestCtx);
             givenJwtIssuerReturns();
@@ -197,7 +228,7 @@ class OAuthLoginUseCaseTest {
             useCase.login("google", "auth-code", "https://redirect", guestId);
 
             // Then
-            verify(userServiceClient).promoteOrCreate(eq(guestId), any(), any(), any());
+            verify(userServiceClient).promoteOrCreate(eq(guestId), any(), any(), any(), any());
         }
     }
 
@@ -219,7 +250,7 @@ class OAuthLoginUseCaseTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(AuthErrorCode.UNSUPPORTED_PROVIDER));
-            verify(userServiceClient, never()).promoteOrCreate(any(), any(), any(), any());
+            verify(userServiceClient, never()).promoteOrCreate(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -227,7 +258,7 @@ class OAuthLoginUseCaseTest {
         void login_userService503_throwsUnavailableException() {
             // Given
             givenOAuthExchangeSuccess();
-            when(userServiceClient.promoteOrCreate(any(), any(), any(), any()))
+            when(userServiceClient.promoteOrCreate(any(), any(), any(), any(), any()))
                     .thenThrow(new UserServiceUnavailableException("503 Service Unavailable"));
 
             // When / Then
@@ -240,7 +271,7 @@ class OAuthLoginUseCaseTest {
         void login_userServiceFails_noJwtIssued() {
             // Given
             givenOAuthExchangeSuccess();
-            when(userServiceClient.promoteOrCreate(any(), any(), any(), any()))
+            when(userServiceClient.promoteOrCreate(any(), any(), any(), any(), any()))
                     .thenThrow(new UserServiceUnavailableException("503"));
 
             // When / Then
@@ -254,7 +285,7 @@ class OAuthLoginUseCaseTest {
         void login_concurrentPromote_idempotentUserService_succeeds() {
             // Given: user-service 가 이미 promote 된 기존 userId 를 반환 (idempotent)
             final UUID existingUserId = UUID.randomUUID();
-            final UserContext idempotentCtx = new UserContext(existingUserId, "USER", "REGISTERED");
+            final UserContext idempotentCtx = new UserContext(existingUserId, "USER", "REGISTERED", false);
             givenOAuthExchangeSuccess();
             givenUserServiceReturns(idempotentCtx);
             when(jwtKeyProperties.accessTtlSeconds()).thenReturn(3600L);
@@ -277,7 +308,7 @@ class OAuthLoginUseCaseTest {
     }
 
     private void givenUserServiceReturns(final UserContext ctx) {
-        when(userServiceClient.promoteOrCreate(any(), any(), any(), any())).thenReturn(ctx);
+        when(userServiceClient.promoteOrCreate(any(), any(), any(), any(), any())).thenReturn(ctx);
     }
 
     private void givenJwtIssuerReturns() {

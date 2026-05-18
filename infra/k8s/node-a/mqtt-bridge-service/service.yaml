@@ -1,12 +1,13 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: mqtt-bridge-svc
+  name: mqtt-bridge-service
   namespace: app
 spec:
   selector:
-    app: mqtt-bridge
+    app: mqtt-bridge-service
   ports:
-    - port: 8080
-      targetPort: 80
+    - name: http
+      port: 8080
+      targetPort: http
   type: ClusterIP

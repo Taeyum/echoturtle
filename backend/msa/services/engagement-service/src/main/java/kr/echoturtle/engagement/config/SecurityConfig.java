@@ -21,6 +21,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -53,7 +54,11 @@ import java.util.UUID;
  * JwtAuthFilter/GuestSessionFilter 가 SecurityContext 를 채우는 동작은 유지되며,
  * service layer 가 {@code instanceof UserPrincipal} 분기로 RAID_ONLY 가시성 필터를 수행한다.</p>
  *
- * <p>/internal/** 는 반드시 인증이 필요하다.</p>
+ * <p>{@code /internal/test-fixture/scheduler/**} 는 local profile 한정으로 {@code permitAll} 처리한다.
+ * E2E 시나리오에서 인증 헤더 없이 직접 호출하기 위함이다.
+ * {@code @Profile("local")} + {@code @ConditionalOnProperty} 이중 보호로 운영에서 Bean 자체가 생성되지 않는다.</p>
+ *
+ * <p>그 외 {@code /internal/**} 는 반드시 인증이 필요하다.</p>
  *
  * @since 2026-05-11
  */
@@ -61,6 +66,14 @@ import java.util.UUID;
 @EnableMethodSecurity
 @ConditionalOnWebApplication(type = Type.SERVLET)
 public class SecurityConfig {
+
+    /**
+     * UUID 형식 정규식 패턴.
+     *
+     * <p>monolithic-app 의 패턴과 동일하게 유지하여 parity 를 보장한다.</p>
+     */
+    private static final String UUID_PATTERN =
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
     /**
      * HTTP 보안 필터 체인을 구성한다.
@@ -82,11 +95,26 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/info").permitAll()
                         // Prometheus scrape
                         .requestMatchers("/actuator/prometheus").permitAll()
+                        // test-fixture scheduler — local 프로파일 한정, @Profile("local") + @ConditionalOnProperty 이중 보호
+                        // E2E 시나리오에서 인증 헤더 없이 직접 호출하므로 permitAll 로 허용한다.
+                        // 운영 환경에서는 Bean 자체가 생성되지 않으므로 이 matcher 는 무의미하다.
+                        .requestMatchers("/internal/test-fixture/scheduler/**").permitAll()
                         // internal/** — InternalHmacAuthenticationFilter 가 서비스 간 HMAC 검증 (다음 단계 추가)
                         .requestMatchers("/internal/**").authenticated()
+                        // 레이드 단건 공개 조회 — UUID RegexRequestMatcher 로 PathVariable 형태 처리
+                        // (monolithic-app 패턴 동일, query string 포함 URI 오작동 방지 위해 끝에 (?:\\?.*)?$ 불필요 — path 에만 적용)
+                        .requestMatchers(new RegexRequestMatcher(
+                                "^/api/v1/raids/" + UUID_PATTERN + "$",
+                                HttpMethod.GET.name()
+                        )).permitAll()
                         // 공개 read endpoint — auth_contract = public + optional auth context.
                         // SecurityContext 채움은 유지되며, service layer 가 가시성 필터를 분기한다.
                         .requestMatchers(HttpMethod.GET,
+                                // 레이드 목록 — 공식/시민 공개 조회 (monolithic parity)
+                                "/api/v1/raids/official",
+                                "/api/v1/raids/citizen",
+                                "/api/v1/raids/citizen/location-stats",
+                                "/api/v1/raids/citizen/explore",
                                 "/api/v1/raid-records/official",
                                 "/api/v1/raid-records/official/{raidId}",
                                 "/api/v1/raid-records/official/{raidId}/trash-photos",
@@ -96,7 +124,21 @@ public class SecurityConfig {
                                 "/api/v1/turtle-stats/ranking",
                                 "/api/v1/badges",
                                 // robot-collection 집계 공개 조회
-                                "/api/v1/raids/{raidId}/trash-summary"
+                                "/api/v1/raids/{raidId}/trash-summary",
+                                // home-service / robot-collection-service composite 용 downstream read — 인증 불필요
+                                "/api/v1/raids/active",
+                                "/api/v1/raids/active-count",
+                                "/api/v1/raids/{raidId}/participants-count",
+                                // home 화면 active/idle 탭 — 비회원 공개
+                                "/api/v1/raids/home/active",
+                                "/api/v1/raids/home/idle",
+                                // 참여 공유 카드 — SNS 공유용 공개 read (비회원 허용)
+                                "/api/v1/participations/*/share-card",
+                                // Kakao map static 이미지 proxy — SNS 공유용 공개 (비회원 허용)
+                                "/api/v1/share/map-image",
+                                // 레이드 실시간 쓰레기 통계/사진 — monolithic permitAll 정합
+                                "/api/v1/raids/{raidId}/trash-stats/live",
+                                "/api/v1/raids/{raidId}/trash-photos/live"
                         ).permitAll()
                         // 그 외 모든 endpoint 는 인증 필요
                         .anyRequest().authenticated()

@@ -287,3 +287,17 @@ TELEMETRY_IMU=0 TELEMETRY_GPS=0 TELEMETRY_ENCODER=1 sudo .venv/bin/python jetson
 ```
 
 `TELEMETRY_*`를 지정하지 않으면 `robots/*.yaml -> telemetry.*.enabled`를 사용한다.
+
+## 제어 환경 변수
+
+PCA9685 서보 보드가 없거나 I2C `0x40` 장치가 잡히지 않는 환경에서 모터 조종만 실행하려면 서보 초기화를 끈다.
+
+```bash
+CONTROL_SERVO=0
+```
+
+모터 전용 실행 예시:
+
+```bash
+CONTROL_SERVO=0 TELEMETRY_IMU=0 TELEMETRY_GPS=0 TELEMETRY_ENCODER=0 sudo -E .venv/bin/python jetson/apps/server.py
+```
