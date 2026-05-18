@@ -142,6 +142,9 @@ class RobotActionManager:
             payload["elapsed_s"] = max(0.0, time.monotonic() - self._started_at)
         return payload
 
+    def current_task(self) -> asyncio.Task[None] | None:
+        return self._task
+
     async def start_action(
         self,
         name: str,

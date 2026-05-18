@@ -239,6 +239,16 @@ async def handle_message(
                         web_limits=data.get("limits"),
                     )
                     ok = True
+                    task = action_manager.current_task()
+                    if task is not None:
+                        asyncio.create_task(
+                            _send_action_done_ack(
+                                send_json,
+                                action_manager,
+                                action_name=action_name,
+                                task=task,
+                            )
+                        )
                 except (KeyError, TypeError, ValueError, RuntimeError) as exc:
                     payload = {
                         "status": "error",
@@ -441,6 +451,35 @@ async def _run_speaker_playback(
         return
     except Exception as exc:
         logger.error("SPEAKER playback task failed error=%s", exc)
+
+
+async def _send_action_done_ack(
+    send_json: SendJson,
+    action_manager: RobotActionManager,
+    *,
+    action_name: str,
+    task: asyncio.Task[None],
+) -> None:
+    try:
+        await task
+        if action_manager.current_task() is not task:
+            return
+        payload = action_manager.status_payload()
+        result_status = payload.get("last_result", {}).get("status")
+        await send_json(
+            {
+                "type": "action_ack",
+                "action": action_name,
+                "ok": result_status == "ok",
+                "action_status": payload,
+            }
+        )
+    except websockets.exceptions.ConnectionClosed:
+        return
+    except asyncio.CancelledError:
+        return
+    except Exception as exc:
+        logger.error("ACTION done ack task failed error=%s", exc)
 
 
 async def _run_speaker_action_playback(
