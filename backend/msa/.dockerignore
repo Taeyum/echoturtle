@@ -1,0 +1,39 @@
+# =====================================================
+# EchoTurtle MSA — Docker build context exclusion
+# (인계 문서 §16.2 권장안 그대로)
+# =====================================================
+
+# Build outputs
+**/build/
+**/.gradle/
+**/out/
+**/target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test outputs (Dockerfile 에서 -x test 하지만 cache 잔존 가능)
+**/test-results/
+**/test-output/
+**/jacoco/
+
+# Logs / temp
+**/logs/
+**/*.log
+**/tmp/
+**/.tmp-*/
+
+# Docker meta
+Dockerfile.bak
+docker-compose.local.yml
+
+# Documentation
+**/*.md
+docdoc/
+.claude/
