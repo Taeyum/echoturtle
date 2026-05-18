@@ -278,8 +278,8 @@ class RaidControllerCrudPathSliceTest {
     class NegativeCase {
 
         @Test
-        @DisplayName("POST /api/v1/raids — 미인증 요청 403 반환")
-        void createRaid_unauthenticated_returns403() throws Exception {
+        @DisplayName("POST /api/v1/raids — 미인증 요청 401 반환")
+        void createRaid_unauthenticated_returns401() throws Exception {
             final CreateRaidRequest req = new CreateRaidRequest(
                     "제목", null, null, null, null,
                     OffsetDateTime.now().plusDays(1), null
@@ -289,7 +289,7 @@ class RaidControllerCrudPathSliceTest {
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(req)))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized());
         }
 
         @Test
@@ -366,10 +366,10 @@ class RaidControllerCrudPathSliceTest {
         }
 
         @Test
-        @DisplayName("GET /api/v1/raids/me — 미인증 요청 403 반환")
-        void listMyRaids_unauthenticated_returns403() throws Exception {
+        @DisplayName("GET /api/v1/raids/me — 미인증 요청 401 반환")
+        void listMyRaids_unauthenticated_returns401() throws Exception {
             mockMvc.perform(get("/api/v1/raids/me"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized());
         }
     }
 

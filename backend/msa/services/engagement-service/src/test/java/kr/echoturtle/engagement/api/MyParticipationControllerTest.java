@@ -84,10 +84,10 @@ class MyParticipationControllerTest {
     class NegativeCase {
 
         @Test
-        @DisplayName("GET /my — 미인증 시 403 반환")
-        void listMyParticipations_unauthenticated_returns403() throws Exception {
+        @DisplayName("GET /my — 미인증 시 401 반환")
+        void listMyParticipations_unauthenticated_returns401() throws Exception {
             mockMvc.perform(get("/api/v1/participations/my"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized());
         }
     }
 }

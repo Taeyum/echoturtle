@@ -1,8 +1,6 @@
 package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.web.BusinessException;
-import kr.echoturtle.engagement.api.dto.RaidLiveTrashPhotosResponse;
-import kr.echoturtle.engagement.api.dto.RaidLiveTrashStatsResponse;
 import kr.echoturtle.engagement.application.port.RobotCollectionLiveTrashPort;
 import kr.echoturtle.engagement.application.port.RobotCollectionLiveTrashPort.LivePhotosResult;
 import kr.echoturtle.engagement.application.port.RobotCollectionLiveTrashPort.LiveStatsResult;
@@ -31,7 +29,8 @@ import static org.mockito.Mockito.when;
  * LiveTrashStatsQueryService 단위 테스트.
  *
  * <p>{@link RobotCollectionLiveTrashPort} 를 Mock 하여 Sealed 결과 분기와
- * {@link BusinessException} 발생 경로를 검증한다.</p>
+ * {@link BusinessException} 발생 경로를 검증한다. Service 는 Port 의 Ok 결과를
+ * 그대로 반환하고 응답 매핑은 controller 책임이다.</p>
  *
  * @since 2026-05-18
  */
@@ -55,8 +54,8 @@ class LiveTrashStatsQueryServiceTest {
     class HappyPath {
 
         @Test
-        @DisplayName("findLiveStats — Ok 결과를 RaidLiveTrashStatsResponse 로 변환한다")
-        void findLiveStats_ok_returnsResponse() {
+        @DisplayName("findLiveStats — Port Ok 결과를 그대로 반환한다")
+        void findLiveStats_ok_returnsPortOk() {
             // given
             final List<TrashTypeCountView> items = List.of(
                     new TrashTypeCountView(1, "plastic", 10L),
@@ -66,21 +65,21 @@ class LiveTrashStatsQueryServiceTest {
                     .thenReturn(new LiveStatsResult.Ok(RAID_ID, 13L, items, NOW));
 
             // when
-            final RaidLiveTrashStatsResponse response = service.findLiveStats(RAID_ID);
+            final LiveStatsResult.Ok ok = service.findLiveStats(RAID_ID);
 
             // then
-            assertThat(response.raidId()).isEqualTo(RAID_ID);
-            assertThat(response.totalCount()).isEqualTo(13L);
-            assertThat(response.collectionByType()).hasSize(2);
-            assertThat(response.collectionByType().get(0).classId()).isEqualTo(1);
-            assertThat(response.collectionByType().get(0).className()).isEqualTo("plastic");
-            assertThat(response.collectionByType().get(0).count()).isEqualTo(10L);
-            assertThat(response.updatedAt()).isEqualTo(NOW);
+            assertThat(ok.raidId()).isEqualTo(RAID_ID);
+            assertThat(ok.totalCount()).isEqualTo(13L);
+            assertThat(ok.collectionByType()).hasSize(2);
+            assertThat(ok.collectionByType().get(0).classId()).isEqualTo(1);
+            assertThat(ok.collectionByType().get(0).className()).isEqualTo("plastic");
+            assertThat(ok.collectionByType().get(0).count()).isEqualTo(10L);
+            assertThat(ok.updatedAt()).isEqualTo(NOW);
         }
 
         @Test
-        @DisplayName("findLiveTrashPhotos — Ok 결과를 RaidLiveTrashPhotosResponse 로 변환한다")
-        void findLiveTrashPhotos_ok_returnsResponse() {
+        @DisplayName("findLiveTrashPhotos — Port Ok 결과를 그대로 반환한다")
+        void findLiveTrashPhotos_ok_returnsPortOk() {
             // given
             final UUID detectionId = UUID.randomUUID();
             final List<PhotoItemView> photos = List.of(
@@ -90,15 +89,15 @@ class LiveTrashStatsQueryServiceTest {
                     .thenReturn(new LivePhotosResult.Ok(RAID_ID, 1, photos));
 
             // when
-            final RaidLiveTrashPhotosResponse response = service.findLiveTrashPhotos(RAID_ID, 1, 10);
+            final LivePhotosResult.Ok ok = service.findLiveTrashPhotos(RAID_ID, 1, 10);
 
             // then
-            assertThat(response.raidId()).isEqualTo(RAID_ID);
-            assertThat(response.classId()).isEqualTo(1);
-            assertThat(response.photos()).hasSize(1);
-            assertThat(response.photos().get(0).detectionId()).isEqualTo(detectionId);
-            assertThat(response.photos().get(0).className()).isEqualTo("plastic");
-            assertThat(response.photos().get(0).imageUrl()).isEqualTo("https://example.com/img.jpg");
+            assertThat(ok.raidId()).isEqualTo(RAID_ID);
+            assertThat(ok.classId()).isEqualTo(1);
+            assertThat(ok.photos()).hasSize(1);
+            assertThat(ok.photos().get(0).detectionId()).isEqualTo(detectionId);
+            assertThat(ok.photos().get(0).className()).isEqualTo("plastic");
+            assertThat(ok.photos().get(0).imageUrl()).isEqualTo("https://example.com/img.jpg");
         }
 
         @Test
@@ -109,11 +108,11 @@ class LiveTrashStatsQueryServiceTest {
                     .thenReturn(new LiveStatsResult.Ok(RAID_ID, 0L, List.of(), NOW));
 
             // when
-            final RaidLiveTrashStatsResponse response = service.findLiveStats(RAID_ID);
+            final LiveStatsResult.Ok ok = service.findLiveStats(RAID_ID);
 
             // then
-            assertThat(response.totalCount()).isZero();
-            assertThat(response.collectionByType()).isEmpty();
+            assertThat(ok.totalCount()).isZero();
+            assertThat(ok.collectionByType()).isEmpty();
         }
 
         @Test
@@ -124,10 +123,10 @@ class LiveTrashStatsQueryServiceTest {
                     .thenReturn(new LivePhotosResult.Ok(RAID_ID, 2, List.of()));
 
             // when
-            final RaidLiveTrashPhotosResponse response = service.findLiveTrashPhotos(RAID_ID, 2, 20);
+            final LivePhotosResult.Ok ok = service.findLiveTrashPhotos(RAID_ID, 2, 20);
 
             // then
-            assertThat(response.photos()).isEmpty();
+            assertThat(ok.photos()).isEmpty();
         }
     }
 
@@ -138,7 +137,7 @@ class LiveTrashStatsQueryServiceTest {
     class EdgeCase {
 
         @Test
-        @DisplayName("findLiveStats — 다수 클래스 항목도 순서를 보존하여 변환한다")
+        @DisplayName("findLiveStats — 다수 클래스 항목도 순서를 보존하여 반환한다")
         void findLiveStats_multipleItems_preservesOrder() {
             // given
             final List<TrashTypeCountView> items = List.of(
@@ -150,10 +149,10 @@ class LiveTrashStatsQueryServiceTest {
                     .thenReturn(new LiveStatsResult.Ok(RAID_ID, 29L, items, NOW));
 
             // when
-            final RaidLiveTrashStatsResponse response = service.findLiveStats(RAID_ID);
+            final LiveStatsResult.Ok ok = service.findLiveStats(RAID_ID);
 
             // then
-            assertThat(response.collectionByType()).extracting(RaidLiveTrashStatsResponse.TrashTypeCount::classId)
+            assertThat(ok.collectionByType()).extracting(TrashTypeCountView::classId)
                     .containsExactly(3, 1, 5);
         }
 
@@ -165,10 +164,10 @@ class LiveTrashStatsQueryServiceTest {
                     .thenReturn(new LivePhotosResult.Ok(RAID_ID, 1, List.of()));
 
             // when
-            final RaidLiveTrashPhotosResponse response = service.findLiveTrashPhotos(RAID_ID, 1, 50);
+            final LivePhotosResult.Ok ok = service.findLiveTrashPhotos(RAID_ID, 1, 50);
 
             // then
-            assertThat(response.photos()).isEmpty();
+            assertThat(ok.photos()).isEmpty();
         }
 
         @Test
@@ -183,10 +182,10 @@ class LiveTrashStatsQueryServiceTest {
                     .thenReturn(new LivePhotosResult.Ok(RAID_ID, 1, photos));
 
             // when
-            final RaidLiveTrashPhotosResponse response = service.findLiveTrashPhotos(RAID_ID, 1, 5);
+            final LivePhotosResult.Ok ok = service.findLiveTrashPhotos(RAID_ID, 1, 5);
 
             // then
-            assertThat(response.photos().get(0).imageUrl()).isNull();
+            assertThat(ok.photos().get(0).imageUrl()).isNull();
         }
     }
 
