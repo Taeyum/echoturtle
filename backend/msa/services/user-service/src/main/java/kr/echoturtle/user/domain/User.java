@@ -247,4 +247,42 @@ public class User extends BaseEntity {
         }
         this.role = UserRole.ADMIN;
     }
+
+    /**
+     * 사용자 역할을 변경한다.
+     *
+     * <p>REGISTERED 상태이고 익명화되지 않은 사용자에 대해서만 역할 변경을 허용한다.
+     * 역할 변경 후 감사 로그 및 RT revoke 는 호출자 (AdminUserRoleService) 의 책임이다.</p>
+     *
+     * @param newRole 변경할 역할 (null 금지)
+     * @throws IllegalStateException    GUEST 상태이거나 익명화된 경우
+     * @throws IllegalArgumentException newRole 이 null 인 경우
+     * @since 2026-05-19
+     */
+    public void changeRole(final UserRole newRole) {
+        Objects.requireNonNull(newRole, "newRole must not be null");
+        if (this.accountState != AccountState.REGISTERED) {
+            throw new IllegalStateException("GUEST 상태에서는 역할을 변경할 수 없습니다.");
+        }
+        if (this.anonymizedAt != null) {
+            throw new IllegalStateException("익명화된 사용자의 역할을 변경할 수 없습니다.");
+        }
+        this.role = newRole;
+    }
+
+    /**
+     * bootstrap / 내부 전용으로 SUPER_ADMIN 역할을 부여한다.
+     *
+     * <p>Flyway 마이그레이션(V007) 및 관리 목적의 내부 초기화에서만 호출한다.
+     * 일반 권한 변경 흐름에서는 {@link #changeRole(UserRole)} 을 사용한다.</p>
+     *
+     * @throws IllegalStateException REGISTERED 상태가 아닌 경우
+     * @since 2026-05-19
+     */
+    public void grantSuperAdminRole() {
+        if (this.accountState != AccountState.REGISTERED) {
+            throw new IllegalStateException("GUEST 상태에서는 SUPER_ADMIN 권한을 부여할 수 없습니다.");
+        }
+        this.role = UserRole.SUPER_ADMIN;
+    }
 }

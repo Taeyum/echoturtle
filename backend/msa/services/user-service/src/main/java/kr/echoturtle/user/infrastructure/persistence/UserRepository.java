@@ -23,6 +23,20 @@ import jakarta.persistence.LockModeType;
 public interface UserRepository extends JpaRepository<User, UUID> {
 
     /**
+     * 지정 사용자를 제외한 활성 SUPER_ADMIN 수를 반환한다.
+     *
+     * <p>마지막 SUPER_ADMIN 강등 방지 로직에 사용한다.
+     * 반환 값이 0 이면 강등 거부 (ADMIN_USER_004) 조건이 된다.</p>
+     *
+     * @param excludedUserId 제외할 사용자 ID (강등 시도 대상)
+     * @return 활성 SUPER_ADMIN 수 (excludedUserId 제외)
+     * @since 2026-05-19
+     */
+    @Query("SELECT COUNT(u) FROM User u WHERE u.role = 'SUPER_ADMIN' AND u.id <> :excludedUserId "
+        + "AND u.accountState = 'REGISTERED' AND u.anonymizedAt IS NULL")
+    long countActiveSuperAdminExcluding(@Param("excludedUserId") UUID excludedUserId);
+
+    /**
      * 비관적 쓰기 락으로 사용자를 조회한다.
      *
      * <p>닉네임 변경처럼 동시 수정이 빈번한 경우 사용한다.

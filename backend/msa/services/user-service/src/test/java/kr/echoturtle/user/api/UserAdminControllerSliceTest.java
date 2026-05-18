@@ -6,11 +6,15 @@ import java.util.UUID;
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.common.web.CommonWebAutoConfiguration;
 import kr.echoturtle.common.web.GlobalExceptionHandler;
+import kr.echoturtle.user.application.AdminUserErrorCode;
+import kr.echoturtle.user.application.AdminUserRoleService;
 import kr.echoturtle.user.application.UserAdminQueryService;
 import kr.echoturtle.user.application.UserErrorCode;
+import kr.echoturtle.user.application.dto.AdminUserRoleChangeResult;
 import kr.echoturtle.user.application.dto.UserAdminDetailResponse;
 import kr.echoturtle.user.application.dto.UserAdminListResponse;
 import kr.echoturtle.user.config.SecurityConfig;
+import kr.echoturtle.user.domain.UserRole;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -27,6 +31,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,6 +55,9 @@ class UserAdminControllerSliceTest {
 
     @MockitoBean
     private UserAdminQueryService userAdminQueryService;
+
+    @MockitoBean
+    private AdminUserRoleService adminUserRoleService;
 
     // ─── 공통 픽스처 ────────────────────────────────────────────────────────────
 
@@ -184,6 +192,121 @@ class UserAdminControllerSliceTest {
                     .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.entries").isArray());
+        }
+    }
+
+    // ─── PATCH /api/v1/admin/users/{userId}/role ────────────────────────────
+
+    @Nested
+    @DisplayName("PATCH /api/v1/admin/users/{userId}/role")
+    class PatchUserRole {
+
+        @Test
+        @DisplayName("Happy: SUPER_ADMIN 인증 + 유효한 요청 → 200 + 역할 변경 결과 반환")
+        void happy_superAdmin인증_유효요청_200() throws Exception {
+            final AdminUserRoleChangeResult result = new AdminUserRoleChangeResult(
+                    TARGET_USER_ID, "target@example.com", UserRole.ADMIN, UserRole.SUPER_ADMIN, true
+            );
+            when(adminUserRoleService.changeRole(any(), eq(TARGET_USER_ID), eq(UserRole.SUPER_ADMIN)))
+                    .thenReturn(result);
+
+            mockMvc.perform(patch("/api/v1/admin/users/{userId}/role", TARGET_USER_ID)
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "SUPER_ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"newRole\":\"SUPER_ADMIN\"}")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(TARGET_USER_ID.toString()))
+                    .andExpect(jsonPath("$.previousRole").value("ADMIN"))
+                    .andExpect(jsonPath("$.newRole").value("SUPER_ADMIN"))
+                    .andExpect(jsonPath("$.refreshTokenRevocationRequested").value(true));
+        }
+
+        @Test
+        @DisplayName("Negative: ADMIN 역할로 접근 → 403 (SUPER_ADMIN 전용)")
+        void negative_admin역할_403() throws Exception {
+            mockMvc.perform(patch("/api/v1/admin/users/{userId}/role", TARGET_USER_ID)
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"newRole\":\"USER\"}")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("Negative: 인증 헤더 없음 → 401")
+        void negative_인증없음_401() throws Exception {
+            mockMvc.perform(patch("/api/v1/admin/users/{userId}/role", TARGET_USER_ID)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"newRole\":\"ADMIN\"}")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("Negative: newRole 필드 없음 → 400 (validation)")
+        void negative_newRole없음_400() throws Exception {
+            mockMvc.perform(patch("/api/v1/admin/users/{userId}/role", TARGET_USER_ID)
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "SUPER_ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("Negative: 마지막 SUPER_ADMIN 강등 시도 → 403 ADMIN_USER_004")
+        void negative_마지막SuperAdmin강등_403() throws Exception {
+            when(adminUserRoleService.changeRole(any(), eq(TARGET_USER_ID), eq(UserRole.ADMIN)))
+                    .thenThrow(new BusinessException(AdminUserErrorCode.ADMIN_USER_004));
+
+            mockMvc.perform(patch("/api/v1/admin/users/{userId}/role", TARGET_USER_ID)
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "SUPER_ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"newRole\":\"ADMIN\"}")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("Negative: 자기 자신 변경 시도 → 403 ADMIN_USER_001")
+        void negative_자기자신변경_403() throws Exception {
+            when(adminUserRoleService.changeRole(any(), eq(ADMIN_USER_ID), eq(UserRole.ADMIN)))
+                    .thenThrow(new BusinessException(AdminUserErrorCode.ADMIN_USER_001));
+
+            mockMvc.perform(patch("/api/v1/admin/users/{userId}/role", ADMIN_USER_ID)
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "SUPER_ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"newRole\":\"ADMIN\"}")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("Negative: 대상 사용자 없음 → 404 ADMIN_USER_006")
+        void negative_사용자없음_404() throws Exception {
+            final UUID unknownId = UUID.randomUUID();
+            when(adminUserRoleService.changeRole(any(), eq(unknownId), eq(UserRole.ADMIN)))
+                    .thenThrow(new BusinessException(AdminUserErrorCode.ADMIN_USER_006));
+
+            mockMvc.perform(patch("/api/v1/admin/users/{userId}/role", unknownId)
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "SUPER_ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"newRole\":\"ADMIN\"}")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isNotFound());
         }
     }
 
