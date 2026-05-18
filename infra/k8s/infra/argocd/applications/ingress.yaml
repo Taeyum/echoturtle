@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ingress
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://lab.ssafy.com/s14-final/S14P31C205.git
+    targetRevision: release
+    path: infra/k8s/ingress
+    directory:
+      recurse: false
+      # n8n-ingress.yaml 은 backend service (n8n-svc) 미배포 상태라 ArgoCD 가 만들면 dangling.
+      # n8n 정식 배포 시점에 exclude 제거.
+      exclude: 'n8n-ingress.yaml'
+  destination:
+    server: https://kubernetes.default.svc
+    # Ingress 리소스 자체는 metadata.namespace 로 분기됨 (app / argocd / monitoring 등).
+    # destination.namespace 는 ArgoCD 의 default namespace placeholder — 실 영향 X.
+    namespace: app
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
