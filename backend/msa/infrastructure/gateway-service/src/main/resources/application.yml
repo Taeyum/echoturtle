@@ -28,6 +28,8 @@ spring:
       #                 |                             | /api/v1/rewards/**, /api/v1/qr/**
       #                 |                             | /api/v1/turtle/**, /api/v1/turtle-stats/**
       #                 |                             | /api/v1/turtles/**, /api/v1/badges/**
+      #                 |                             | /api/v1/sse/**, /api/v1/rankings/**
+      #                 |                             | /api/v1/share/**
       # rcoll           | robot-collection-service    | /api/v1/heatmaps/**, /api/v1/collections/**
       #                 |                             | /api/v1/robot-collections/**
       # chat            | chat-media-service          | /api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
@@ -76,9 +78,9 @@ spring:
         - id: eng
           uri: lb://engagement-service
           predicates:
-            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**, /api/v1/sse/**, /api/v1/rankings/**, /api/v1/share/**
           metadata:
-            # SSE /api/v1/raids/{raidId}/trash-stream 의 30분 연결을 위해 response-timeout 을 override.
+            # SSE /api/v1/raids/{raidId}/trash-stream 및 /api/v1/sse/** 의 30분 연결을 위해 response-timeout 을 override.
             # 이 값이 없으면 Gateway 가 기본 timeout(보통 수십 초) 에 연결을 끊어 SSE 가 지속되지 않는다.
             response-timeout: 1800000
 
@@ -193,7 +195,7 @@ spring:
         - id: eng
           uri: http://localhost:8087
           predicates:
-            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**, /api/v1/sse/**, /api/v1/rankings/**, /api/v1/share/**
           metadata:
             response-timeout: 1800000
 
@@ -294,7 +296,7 @@ spring:
         - id: eng
           uri: http://engagement-service:8080
           predicates:
-            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**, /api/v1/sse/**, /api/v1/rankings/**, /api/v1/share/**
           metadata:
             response-timeout: 1800000
 
