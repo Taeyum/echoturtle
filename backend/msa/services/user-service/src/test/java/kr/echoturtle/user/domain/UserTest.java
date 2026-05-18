@@ -317,4 +317,95 @@ class UserTest {
                 .hasMessageContaining("GUEST 상태에서는");
         }
     }
+
+    @Nested
+    @DisplayName("changeRole() — 역할 변경")
+    class ChangeRole {
+
+        @Test
+        @DisplayName("Happy: REGISTERED 사용자의 역할이 변경된다")
+        void happy_changeRole_registered_success() {
+            User user = User.newRegistered(UUID.randomUUID(), "user@example.com", "홍길동");
+
+            user.changeRole(UserRole.ADMIN);
+
+            assertThat(user.getRole()).isEqualTo(UserRole.ADMIN);
+        }
+
+        @Test
+        @DisplayName("Happy: ADMIN → SUPER_ADMIN 으로 변경된다")
+        void happy_changeRole_adminToSuperAdmin() {
+            User user = User.newRegistered(UUID.randomUUID(), "user@example.com", "관리자");
+            user.grantAdminRole();
+
+            user.changeRole(UserRole.SUPER_ADMIN);
+
+            assertThat(user.getRole()).isEqualTo(UserRole.SUPER_ADMIN);
+        }
+
+        @Test
+        @DisplayName("Edge: 동일 역할로 변경 시 role 값이 유지된다")
+        void edge_changeRole_sameRole_noChange() {
+            User user = User.newRegistered(UUID.randomUUID(), "user@example.com", "홍길동");
+
+            user.changeRole(UserRole.USER);
+
+            assertThat(user.getRole()).isEqualTo(UserRole.USER);
+        }
+
+        @Test
+        @DisplayName("Negative: GUEST 상태에서 changeRole 시 IllegalStateException 이 발생한다")
+        void negative_changeRole_guestState_throwsIllegalState() {
+            User user = User.newGuest(UUID.randomUUID(), UUID.randomUUID());
+
+            assertThatThrownBy(() -> user.changeRole(UserRole.ADMIN))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("GUEST 상태에서는");
+        }
+
+        @Test
+        @DisplayName("Negative: 익명화된 사용자에게 changeRole 시 IllegalStateException 이 발생한다")
+        void negative_changeRole_anonymized_throwsIllegalState() {
+            User user = User.newRegistered(UUID.randomUUID(), "user@example.com", "홍길동");
+            user.anonymize();
+
+            assertThatThrownBy(() -> user.changeRole(UserRole.ADMIN))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("익명화된");
+        }
+
+        @Test
+        @DisplayName("Negative: newRole 이 null 이면 NullPointerException 이 발생한다")
+        void negative_changeRole_nullRole_throwsNpe() {
+            User user = User.newRegistered(UUID.randomUUID(), "user@example.com", "홍길동");
+
+            assertThatThrownBy(() -> user.changeRole(null))
+                .isInstanceOf(NullPointerException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("grantSuperAdminRole() — SUPER_ADMIN 부여")
+    class GrantSuperAdminRole {
+
+        @Test
+        @DisplayName("Happy: REGISTERED 사용자에게 SUPER_ADMIN 이 부여된다")
+        void happy_grantSuperAdminRole_success() {
+            User user = User.newRegistered(UUID.randomUUID(), "cso@example.com", "CSO");
+
+            user.grantSuperAdminRole();
+
+            assertThat(user.getRole()).isEqualTo(UserRole.SUPER_ADMIN);
+        }
+
+        @Test
+        @DisplayName("Negative: GUEST 상태에서 grantSuperAdminRole 시 IllegalStateException 이 발생한다")
+        void negative_grantSuperAdminRole_guestState_throwsIllegalState() {
+            User user = User.newGuest(UUID.randomUUID(), UUID.randomUUID());
+
+            assertThatThrownBy(() -> user.grantSuperAdminRole())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("GUEST 상태에서는");
+        }
+    }
 }
