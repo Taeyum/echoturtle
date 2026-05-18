@@ -127,4 +127,13 @@ public final class TurtleEventTypes {
      * <p>skip 정책: raidId null (fail-closed) 또는 detectionStatus=LOST 인 row 는 발행 대상에서 제외된다.</p>
      */
     public static final String TRASH_DETECTION_RECORDED_V1 = "turtle.trash.detection.recorded.v1";
+
+    /**
+     * 게스트 자격 흡수 이벤트.
+     *
+     * <p>{@link TurtleTopics#USER_GUEST_CLAIMED_V1} 토픽으로 발행된다.
+     * producer: user-service ({@code UserClaimService}).
+     * consumer: engagement-service, robot-collection-service (활동 소유권 마이그레이션).</p>
+     */
+    public static final String USER_GUEST_CLAIMED_V1 = "turtle.user.guest.claimed.v1";
 }
