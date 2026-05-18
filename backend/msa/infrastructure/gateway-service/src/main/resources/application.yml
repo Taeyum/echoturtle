@@ -15,19 +15,26 @@ spring:
       # -----------------------------------------------------------------------
       # Route 컨트랙트 (allowlist 방식 — 미등록 경로는 404)
       #
-      # id          | upstream service            | path pattern
-      # ------------|-----------------------------|---------------------------------
-      # auth        | auth-service                | /api/v1/auth/**
-      # user        | user-service                | /api/v1/users/**, /api/v1/admin/users/**
-      # notif       | user-service (내부 통합)     | /api/v1/notifications/**
-      # rdev        | robot-device-service        | /api/v1/robot-devices/**
-      # eng         | engagement-service          | /api/v1/raids/**, /api/v1/raid-records/**
-      #             |                             | /api/v1/participations/**, /api/v1/participation/**
-      #             |                             | /api/v1/rewards/**, /api/v1/qr/**
-      #             |                             | /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/badges/**
-      # rcoll       | robot-collection-service    | /api/v1/heatmap/**, /api/v1/collections/**
-      #             |                             | /api/v1/trash-summary/**
-      # chat        | chat-media-service          | /api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+      # id              | upstream service            | path pattern
+      # ----------------|-----------------------------|---------------------------------
+      # auth            | auth-service                | /api/v1/auth/**
+      # eng-user-alias  | engagement-service          | /api/v1/users/me/participations
+      # user            | user-service                | /api/v1/users/**, /api/v1/admin/users/**
+      # notif           | user-service (내부 통합)     | /api/v1/notifications/**
+      # rdev            | robot-device-service        | /api/v1/robot-devices/**
+      # eng             | engagement-service          | /api/v1/raids/**, /api/v1/raid-records/**
+      #                 |                             | /api/v1/participations/**, /api/v1/participation/**
+      #                 |                             | /api/v1/rewards/**, /api/v1/qr/**
+      #                 |                             | /api/v1/turtle/**, /api/v1/turtle-stats/**
+      #                 |                             | /api/v1/turtles/**, /api/v1/badges/**
+      # rcoll           | robot-collection-service    | /api/v1/heatmap/**, /api/v1/collections/**
+      #                 |                             | /api/v1/robot-collections/**, /api/v1/trash-summary/**
+      # chat            | chat-media-service          | /api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+      #
+      # eng-user-alias 는 engagement-service 의 `UsersMeParticipationsAliasController`
+      # (path=/api/v1/users/me/participations) 가 user route 의 `/api/v1/users/**`
+      # 와이드카드보다 먼저 매칭되도록 user route 위에 배치한다 (Spring Cloud Gateway 는
+      # routes 정의 순서대로 평가).
       # -----------------------------------------------------------------------
       routes:
         - id: auth
@@ -36,6 +43,11 @@ spring:
             - Path=/api/v1/auth/**
           filters:
             - GuestSessionInvalidation
+
+        - id: eng-user-alias
+          uri: lb://engagement-service
+          predicates:
+            - Path=/api/v1/users/me/participations
 
         - id: user
           uri: lb://user-service
@@ -55,12 +67,12 @@ spring:
         - id: eng
           uri: lb://engagement-service
           predicates:
-            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/badges/**
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**
 
         - id: rcoll
           uri: lb://robot-collection-service
           predicates:
-            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/trash-summary/**
+            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/robot-collections/**, /api/v1/trash-summary/**
 
         - id: chat
           uri: lb://chat-media-service
@@ -125,6 +137,11 @@ spring:
           filters:
             - GuestSessionInvalidation
 
+        - id: eng-user-alias
+          uri: http://localhost:8087
+          predicates:
+            - Path=/api/v1/users/me/participations
+
         - id: user
           uri: http://localhost:8082
           predicates:
@@ -143,12 +160,12 @@ spring:
         - id: eng
           uri: http://localhost:8087
           predicates:
-            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/badges/**
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**
 
         - id: rcoll
           uri: http://localhost:8089
           predicates:
-            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/trash-summary/**
+            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/robot-collections/**, /api/v1/trash-summary/**
 
         - id: chat
           uri: http://localhost:8088
@@ -199,6 +216,11 @@ spring:
           filters:
             - GuestSessionInvalidation
 
+        - id: eng-user-alias
+          uri: http://engagement-service:8080
+          predicates:
+            - Path=/api/v1/users/me/participations
+
         - id: user
           uri: http://user-service:8080
           predicates:
@@ -217,12 +239,12 @@ spring:
         - id: eng
           uri: http://engagement-service:8080
           predicates:
-            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/badges/**
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**
 
         - id: rcoll
           uri: http://robot-collection-service:8080
           predicates:
-            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/trash-summary/**
+            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/robot-collections/**, /api/v1/trash-summary/**
 
         - id: chat
           uri: http://chat-media-service:8080
