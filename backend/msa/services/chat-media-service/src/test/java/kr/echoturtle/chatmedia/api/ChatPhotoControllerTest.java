@@ -1,6 +1,7 @@
 package kr.echoturtle.chatmedia.api;
 
 import kr.echoturtle.chatmedia.api.dto.PhotoCursorResponse;
+import kr.echoturtle.chatmedia.application.PhotoBinaryService;
 import kr.echoturtle.chatmedia.application.PhotoConfirmService;
 import kr.echoturtle.chatmedia.application.PhotoDeleteService;
 import kr.echoturtle.chatmedia.application.PhotoService;
@@ -46,6 +47,9 @@ class ChatPhotoControllerTest {
 
     @Mock
     private PhotoDeleteService photoDeleteService;
+
+    @Mock
+    private PhotoBinaryService photoBinaryService;
 
     @Mock
     private RaidPhotoPermissionPort raidPhotoPermissionPort;

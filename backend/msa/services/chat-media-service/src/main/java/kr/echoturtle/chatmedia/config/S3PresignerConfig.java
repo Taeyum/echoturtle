@@ -8,15 +8,19 @@ import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3ClientBuilder;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 import java.net.URI;
 
 /**
- * AWS SDK v2 S3Presigner 빈 설정.
+ * AWS SDK v2 S3 클라이언트 빈 설정.
  *
- * <p>endpoint 프로퍼티가 설정되면 MinIO/LocalStack 호환 모드(path-style 강제)로 동작하고,
+ * <p>presigned PUT URL 발급용 {@link S3Presigner} 와 binary 스트림 조회용 {@link S3Client} 두 빈을
+ * 동일한 credential / region / endpoint 정책으로 생성한다.
+ * endpoint 프로퍼티가 설정되면 MinIO/LocalStack 호환 모드(path-style 강제)로 동작하고,
  * 설정되지 않으면 AWS S3 기본 credential chain(IAM role, 환경 변수 등)을 사용한다.</p>
  *
  * @since 2026-05-14
@@ -47,6 +51,38 @@ public class S3PresignerConfig {
                 .build();
 
         final S3Presigner.Builder builder = S3Presigner.builder()
+                .region(region)
+                .credentialsProvider(credentialsProvider)
+                .serviceConfiguration(serviceConfig);
+
+        if (hasCustomEndpoint) {
+            builder.endpointOverride(URI.create(props.endpoint()));
+        }
+
+        return builder.build();
+    }
+
+    /**
+     * S3Client 빈을 생성한다.
+     *
+     * <p>{@link S3Presigner} 와 동일한 credential / region / endpoint 정책을 사용한다.
+     * 사진 binary 다운로드 (getObject) 등 sync API 호출에 사용된다.</p>
+     *
+     * @param props S3 연결 설정 프로퍼티
+     * @return 설정된 {@link S3Client}
+     * @since 2026-05-18
+     */
+    @Bean
+    public S3Client s3Client(final ChatMediaS3Properties props) {
+        final AwsCredentialsProvider credentialsProvider = resolveCredentials(props);
+        final Region region = Region.of(props.region());
+        final boolean hasCustomEndpoint = props.endpoint() != null && !props.endpoint().isBlank();
+
+        final S3Configuration serviceConfig = S3Configuration.builder()
+                .pathStyleAccessEnabled(hasCustomEndpoint)
+                .build();
+
+        final S3ClientBuilder builder = S3Client.builder()
                 .region(region)
                 .credentialsProvider(credentialsProvider)
                 .serviceConfiguration(serviceConfig);

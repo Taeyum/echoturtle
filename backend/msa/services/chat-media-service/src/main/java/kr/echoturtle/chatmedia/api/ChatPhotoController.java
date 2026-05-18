@@ -6,6 +6,8 @@ import kr.echoturtle.chatmedia.api.dto.PhotoCursorResponse;
 import kr.echoturtle.chatmedia.api.dto.PhotoPresignRequest;
 import kr.echoturtle.chatmedia.api.dto.PhotoResponse;
 import kr.echoturtle.chatmedia.api.dto.PresignedUrlResponse;
+import kr.echoturtle.chatmedia.application.PhotoBinaryService;
+import kr.echoturtle.chatmedia.application.PhotoBinaryService.PhotoBinary;
 import kr.echoturtle.chatmedia.application.PhotoDeleteCommand;
 import kr.echoturtle.chatmedia.application.PhotoDeleteService;
 import kr.echoturtle.chatmedia.application.PhotoConfirmService;
@@ -20,7 +22,10 @@ import kr.echoturtle.chatmedia.infrastructure.projection.UploaderProfileSnapshot
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.common.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -31,10 +36,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 채팅 사진 REST 컨트롤러.
@@ -50,9 +58,12 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ChatPhotoController {
 
+    private static final long CACHE_MAX_AGE_SECONDS = 86_400L;
+
     private final PhotoService photoService;
     private final PhotoConfirmService photoConfirmService;
     private final PhotoDeleteService photoDeleteService;
+    private final PhotoBinaryService photoBinaryService;
     private final RaidPhotoPermissionPort raidPhotoPermissionPort;
     private final UploaderProfileResolver uploaderProfileResolver;
     private final PhotoStoragePort photoStoragePort;
@@ -202,19 +213,44 @@ public class ChatPhotoController {
     /**
      * 사진 binary 스트림을 반환한다.
      *
-     * <p>Phase 1 placeholder — S3 직접 스트리밍 미구현으로 501 Not Implemented 반환.</p>
+     * <p>monolithic 의 {@code ChatPhotoBinaryController} 와 동일하게 권한 검증 후 S3 객체를 직접
+     * relay 한다. PUBLIC 사진은 비인증 사용자도 조회 가능, RAID_ONLY 사진은 raid 참여자/주최자/관리자만 허용.
+     * Cache-Control 은 1 일 private, ETag 는 S3 발급값 그대로 사용한다.</p>
      *
-     * @param raidId  레이드 ID
-     * @param photoId 사진 ID
-     * @return 501 Not Implemented
-     * @since 2026-05-12
+     * @param raidId       레이드 ID
+     * @param photoId      사진 ID
+     * @param rawPrincipal SecurityContext principal (optional, 비인증이면 anonymous 객체)
+     * @return 200 OK + binary stream + Cache-Control + ETag
+     * @since 2026-05-18
      */
     @GetMapping("/{photoId}/binary")
-    public ResponseEntity<Void> binary(
+    public ResponseEntity<StreamingResponseBody> binary(
             @PathVariable final UUID raidId,
-            @PathVariable final UUID photoId
+            @PathVariable final UUID photoId,
+            @AuthenticationPrincipal final Object rawPrincipal
     ) {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+        final UUID requesterId = rawPrincipal instanceof UserPrincipal principal ? principal.userId() : null;
+        final String requesterRole = rawPrincipal instanceof UserPrincipal principal ? principal.role() : null;
+
+        final PhotoBinary binary = this.photoBinaryService.fetchBinary(raidId, photoId, requesterId, requesterRole);
+
+        final HttpHeaders headers = new HttpHeaders();
+        headers.setCacheControl(
+                CacheControl.maxAge(CACHE_MAX_AGE_SECONDS, TimeUnit.SECONDS).cachePrivate().getHeaderValue()
+        );
+        headers.setETag(binary.etag());
+
+        final StreamingResponseBody body = outputStream -> {
+            try (InputStream inputStream = binary.stream()) {
+                inputStream.transferTo(outputStream);
+                outputStream.flush();
+            }
+        };
+
+        return ResponseEntity.ok()
+                .headers(headers)
+                .contentType(MediaType.parseMediaType(binary.contentType()))
+                .body(body);
     }
 
     /**
