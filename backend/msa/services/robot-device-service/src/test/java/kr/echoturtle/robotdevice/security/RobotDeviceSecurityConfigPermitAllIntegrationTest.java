@@ -26,11 +26,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * robot-device-service 로봇 디바이스 endpoint 의 anonymous 접근 허용을 검증하는 통합 테스트.
+ * robot-device-service endpoint 보안 설정을 검증하는 통합 테스트.
  *
  * <p>실제 {@link SecurityConfig} 를 로드하여 controller intent 와 보안 설정이 정합한지
- * 회귀 방지 목적으로 검증한다. 모든 시나리오는 인증 헤더 없는 anonymous 요청을 사용하며,
- * 200 또는 404/4xx ProblemDetail 응답은 허용하되 401/403 은 절대 허용하지 않는다.</p>
+ * 회귀 방지 목적으로 검증한다.</p>
+ * <ul>
+ *   <li>로봇 디바이스 공개 endpoint: anonymous 접근 허용 (401/403 반환 안 함)</li>
+ *   <li>admin command endpoint: anonymous 접근 시 401/403 을 반환해야 한다</li>
+ * </ul>
  *
  * <p>Testcontainers PostgreSQL 16 + Apache Kafka 4.1.2 컨테이너를 정적으로 공유하여 사용한다.</p>
  *
@@ -135,6 +138,28 @@ class RobotDeviceSecurityConfigPermitAllIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(validBody))
                     .andExpect(status().is(not401or403()));
+        }
+    }
+
+    // ─── Negative: admin command endpoint 인증 강제 ─────────────────────────────
+
+    @Nested
+    @DisplayName("Negative: admin command endpoint — anonymous 는 401/403 을 받아야 한다")
+    class AdminCommandEndpoints {
+
+        @Test
+        @DisplayName("POST /api/v1/admin/robots/{robotId}/commands — anonymous 접근 시 401 또는 403 반환")
+        void sendCommand_anonymous_returns401or403() throws Exception {
+            final String body = """
+                    {"command":"STOP"}
+                    """;
+            mockMvc.perform(post("/api/v1/admin/robots/TURTLE-001/commands")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().is(Matchers.anyOf(
+                            Matchers.is(401),
+                            Matchers.is(403)
+                    )));
         }
     }
 
