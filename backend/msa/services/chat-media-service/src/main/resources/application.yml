@@ -61,6 +61,16 @@ echoturtle:
       scheduling:
         enabled: true
 
+# IoT 미디어 업로드 API key — 환경변수 IOT_API_KEY 로 주입 (k3s Secret)
+iot:
+  api:
+    key: ${IOT_API_KEY:}
+
+# IoT binary relay URL 조합용 base URL — 환경변수 APP_PHOTO_BASE_URL 로 주입
+app:
+  photo:
+    base-url: ${APP_PHOTO_BASE_URL:http://localhost:8080}
+
 ---
 spring:
   config:
