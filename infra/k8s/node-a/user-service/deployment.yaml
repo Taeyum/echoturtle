@@ -6,7 +6,7 @@ metadata:
   labels:
     app: user-service
 spec:
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: user-service
@@ -15,9 +15,11 @@ spec:
       labels:
         app: user-service
     spec:
+      imagePullSecrets:
+        - name: ecr-credentials
       containers:
         - name: user-service
-          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-user-service:placeholder
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-user-service:b4920b81
           ports:
             - containerPort: 8080
               name: http
