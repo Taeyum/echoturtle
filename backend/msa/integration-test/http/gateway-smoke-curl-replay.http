@@ -262,3 +262,30 @@ Cookie: AUTH_SESSION={{hostAuthSession}}
   client.test("status 200", () => { client.assert(response.status === 200); });
   client.test("count number", () => { client.assert(typeof response.body?.count === "number"); });
 %}
+
+### E-7. /api/v1/users/me/notification-preferences (GET) — canonical
+###   user-service UserNotificationPreferenceController (gateway user route: /api/v1/users/**)
+GET {{host}}/api/v1/users/me/notification-preferences
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("raidNotificationEnabled boolean", () => { client.assert(typeof response.body?.raidNotificationEnabled === "boolean"); });
+%}
+
+### E-8. /api/v1/users/me/notification-preferences (PATCH) — canonical
+###   body: { "fields": { "<key>": <bool> } } — 포함된 필드만 변경 (partial update)
+PATCH {{host}}/api/v1/users/me/notification-preferences
+Cookie: AUTH_SESSION={{hostAuthSession}}
+Content-Type: application/json
+
+{
+  "fields": {
+    "raidNotificationEnabled": true
+  }
+}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("raidNotificationEnabled 반영", () => { client.assert(response.body?.raidNotificationEnabled === true); });
+%}

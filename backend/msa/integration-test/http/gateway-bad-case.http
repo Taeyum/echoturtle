@@ -164,3 +164,25 @@ GET {{host}}/api/v1/heatmaps/not-a-uuid?date=2026-05-25
 Cookie: AUTH_SESSION={{hostAuthSession}}
 
 > {% client.test("status 400", () => { client.assert(response.status === 400); }); %}
+
+#####################################################################
+### Bad-8. notification-preferences canonical path 회귀 방지
+###   /api/v1/users/me/notification-preferences (user-service, gateway user route)
+#####################################################################
+
+### Bad-8-a. GET 인증 없이 호출 → 401
+GET {{host}}/api/v1/users/me/notification-preferences
+
+> {% client.test("status 401", () => { client.assert(response.status === 401, "expected 401, got " + response.status); }); %}
+
+### Bad-8-b. PATCH 인증 없이 호출 → 401
+PATCH {{host}}/api/v1/users/me/notification-preferences
+Content-Type: application/json
+
+{
+  "fields": {
+    "raidNotificationEnabled": true
+  }
+}
+
+> {% client.test("status 401", () => { client.assert(response.status === 401); }); %}
