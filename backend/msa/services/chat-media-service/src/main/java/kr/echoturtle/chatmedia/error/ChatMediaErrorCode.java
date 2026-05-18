@@ -76,7 +76,22 @@ public enum ChatMediaErrorCode implements ErrorCode {
 
     /** 사진 권한 정보를 확인할 수 없음. */
     PHOTO_PERMISSION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "CHAT_019",
-            "사진 권한 정보를 일시적으로 확인할 수 없습니다");
+            "사진 권한 정보를 일시적으로 확인할 수 없습니다"),
+
+    /** IoT 미디어 업로드 URL 요청의 robotId/Content-Type 등 입력 검증 실패. */
+    IOT_MEDIA_REQUEST_INVALID(HttpStatus.BAD_REQUEST, "CHAT_020", "유효하지 않은 IoT 미디어 요청입니다"),
+
+    /** IoT 미디어 업로드 요청의 contentType 이 허용 목록(image/jpeg, image/png, image/webp) 외. */
+    IOT_MEDIA_CONTENT_TYPE_UNSUPPORTED(HttpStatus.BAD_REQUEST, "CHAT_021", "지원하지 않는 contentType 입니다"),
+
+    /** binary relay 요청의 objectKey 가 허용 prefix(iot/) 가 아니거나 traversal 의심. */
+    IOT_MEDIA_OBJECT_KEY_INVALID(HttpStatus.BAD_REQUEST, "CHAT_022", "유효하지 않은 objectKey 입니다"),
+
+    /** binary relay 요청한 S3 객체가 존재하지 않음. */
+    IOT_MEDIA_OBJECT_NOT_FOUND(HttpStatus.NOT_FOUND, "CHAT_023", "요청한 IoT 미디어를 찾을 수 없습니다"),
+
+    /** binary relay 중 S3 SDK 호출 실패. */
+    IOT_MEDIA_STORAGE_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "CHAT_024", "IoT 미디어 저장소를 일시적으로 사용할 수 없습니다");
 
     private final HttpStatus httpStatus;
     private final String code;

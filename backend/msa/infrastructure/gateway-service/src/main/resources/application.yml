@@ -92,7 +92,7 @@ spring:
         - id: chat
           uri: lb://chat-media-service
           predicates:
-            - Path=/api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+            - Path=/api/v1/chat/**, /api/v1/photos/**, /api/v1/iot/media/**, /ws/chat/**
 
         - id: home
           uri: lb://home-service
@@ -207,7 +207,7 @@ spring:
         - id: chat
           uri: http://localhost:8088
           predicates:
-            - Path=/api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+            - Path=/api/v1/chat/**, /api/v1/photos/**, /api/v1/iot/media/**, /ws/chat/**
 
         - id: home
           uri: http://localhost:8090
@@ -308,7 +308,7 @@ spring:
         - id: chat
           uri: http://chat-media-service:8080
           predicates:
-            - Path=/api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+            - Path=/api/v1/chat/**, /api/v1/photos/**, /api/v1/iot/media/**, /ws/chat/**
 
         - id: home
           uri: http://home-service:8080
