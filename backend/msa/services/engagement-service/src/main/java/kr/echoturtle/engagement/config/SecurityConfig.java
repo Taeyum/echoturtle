@@ -21,6 +21,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.util.matcher.RegexRequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -67,6 +68,14 @@ import java.util.UUID;
 public class SecurityConfig {
 
     /**
+     * UUID 형식 정규식 패턴.
+     *
+     * <p>monolithic-app 의 패턴과 동일하게 유지하여 parity 를 보장한다.</p>
+     */
+    private static final String UUID_PATTERN =
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+
+    /**
      * HTTP 보안 필터 체인을 구성한다.
      *
      * @param http HttpSecurity 빌더
@@ -92,9 +101,20 @@ public class SecurityConfig {
                         .requestMatchers("/internal/test-fixture/scheduler/**").permitAll()
                         // internal/** — InternalHmacAuthenticationFilter 가 서비스 간 HMAC 검증 (다음 단계 추가)
                         .requestMatchers("/internal/**").authenticated()
+                        // 레이드 단건 공개 조회 — UUID RegexRequestMatcher 로 PathVariable 형태 처리
+                        // (monolithic-app 패턴 동일, query string 포함 URI 오작동 방지 위해 끝에 (?:\\?.*)?$ 불필요 — path 에만 적용)
+                        .requestMatchers(new RegexRequestMatcher(
+                                "^/api/v1/raids/" + UUID_PATTERN + "$",
+                                HttpMethod.GET.name()
+                        )).permitAll()
                         // 공개 read endpoint — auth_contract = public + optional auth context.
                         // SecurityContext 채움은 유지되며, service layer 가 가시성 필터를 분기한다.
                         .requestMatchers(HttpMethod.GET,
+                                // 레이드 목록 — 공식/시민 공개 조회 (monolithic parity)
+                                "/api/v1/raids/official",
+                                "/api/v1/raids/citizen",
+                                "/api/v1/raids/citizen/location-stats",
+                                "/api/v1/raids/citizen/explore",
                                 "/api/v1/raid-records/official",
                                 "/api/v1/raid-records/official/{raidId}",
                                 "/api/v1/raid-records/official/{raidId}/trash-photos",
