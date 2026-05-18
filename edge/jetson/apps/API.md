@@ -250,6 +250,27 @@ rear_left_x   <-> rear_right_x   inverted
 
 재생이 실제로 끝나면 서버는 `action: "play_wav_done"` ack를 추가로 보낸다.
 
+## 액션
+
+액션은 `jetson/configs/actions.yaml`에 정의한 모션 프레임과 사운드 action을 함께 실행한다.
+사운드 action은 기본적으로 `jetson/configs/sounds/<action-name>/*.wav` 폴더에서 자동 발견되며,
+해당 폴더 안의 wav 중 하나가 랜덤으로 재생된다. `sounds.yaml`은 예외나 alias가 필요할 때만 사용한다.
+
+```json
+{
+  "type": "action",
+  "timestamp": 1710000003000,
+  "action": "discovery",
+  "limits": {
+    "servos": {
+      "head_x": { "min": 80, "max": 100, "home": 90 }
+    }
+  }
+}
+```
+
+서버는 실행 시작 시 `action_ack`를 보낸다. 이후 telemetry의 `action` 필드에 현재 실행 상태와 마지막 결과가 포함된다.
+
 ## 텔레메트리
 
 서버에서 브라우저로 `runtime.telemetry.publish_interval_s` 주기로 push한다.

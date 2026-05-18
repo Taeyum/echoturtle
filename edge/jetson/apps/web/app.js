@@ -32,6 +32,15 @@ const SERVO_LABELS = {
 };
 const SWIM_HEAD_X_SCALE = 0.55;
 const SWIM_HEAD_Y_SCALE = 0.02;
+const DEFAULT_ACTIONS = {
+  discovery: { label: "발견" },
+  greeting: { label: "인사" },
+  help: { label: "도움 요청" },
+  prompt: { label: "관심 유도" },
+  sad: { label: "슬픔" },
+  scold: { label: "꾸짖기" },
+  success: { label: "수거 완료" },
+};
 
 const state = {
   socket: null,
@@ -41,6 +50,14 @@ const state = {
   actuators: null,
   speaker: null,
   motion: { status: "idle", running: false, message: null, params: {} },
+  action: {
+    status: "idle",
+    running: false,
+    current_action: null,
+    last_result: null,
+    available_actions: DEFAULT_ACTIONS,
+  },
+  actionButtonsSignature: "",
   swimMode: false,
   webLimitsSignature: null,
   drive: { left: 0, right: 0 },
@@ -102,6 +119,8 @@ const elements = {
   speakerConnectButton: document.querySelector("#speakerConnectButton"),
   speakerWavSelect: document.querySelector("#speakerWavSelect"),
   speakerPlayButton: document.querySelector("#speakerPlayButton"),
+  actionButtons: document.querySelector("#actionButtons"),
+  actionStatus: document.querySelector("#actionStatus"),
   limitsStatus: document.querySelector("#limitsStatus"),
   loadLimitsButton: document.querySelector("#loadLimitsButton"),
   saveLimitsButton: document.querySelector("#saveLimitsButton"),
@@ -567,6 +586,14 @@ function handleServerMessage(raw) {
     return;
   }
 
+  if (message.type === "action_ack") {
+    if (message.action_status) {
+      state.action = message.action_status;
+    }
+    renderAction();
+    return;
+  }
+
   if (message.type !== "telemetry") {
     return;
   }
@@ -574,6 +601,9 @@ function handleServerMessage(raw) {
   state.actuators = message.actuators || null;
   if (message.motion) {
     state.motion = message.motion;
+  }
+  if (message.action) {
+    state.action = message.action;
   }
   applyServerWebLimits(message.web_limits);
   if (message.speaker) {
@@ -719,6 +749,7 @@ function render() {
   renderTelemetry();
   renderActuators();
   renderSpeaker();
+  renderAction();
   renderMotion();
 }
 
@@ -822,6 +853,66 @@ function renderSpeakerWavOptions() {
 
 function sendSpeakerCommand(action, payload = {}) {
   return sendPayload(buildSpeakerCommand(action, payload));
+}
+
+function sendActionCommand(actionName) {
+  if (!actionName) {
+    return false;
+  }
+  if (state.swimMode) {
+    setSwimMode(false, false);
+  }
+  const sent = sendPayload({
+    type: "action",
+    timestamp: Date.now(),
+    action: actionName,
+    limits: limitsPayload(),
+  });
+  if (sent) {
+    state.action = {
+      status: "starting",
+      running: true,
+      current_action: actionName,
+      last_result: null,
+    };
+    renderAction();
+  }
+  return sent;
+}
+
+function renderAction() {
+  if (!elements.actionStatus || !elements.actionButtons) {
+    return;
+  }
+  const action = state.action || {};
+  const status = action.status || "idle";
+  const current = action.current_action || action.last_result?.action || "";
+  elements.actionStatus.textContent = current ? `${current}: ${status}` : status;
+  elements.actionStatus.dataset.state = status;
+  renderActionButtons(action.available_actions || DEFAULT_ACTIONS, status === "running" || status === "starting");
+}
+
+function renderActionButtons(actions, disabled) {
+  const entries = Object.entries(actions || DEFAULT_ACTIONS).sort(([leftName, left], [rightName, right]) => {
+    const leftLabel = left?.label || leftName;
+    const rightLabel = right?.label || rightName;
+    return leftLabel.localeCompare(rightLabel, "ko");
+  });
+  const signature = JSON.stringify(entries.map(([name, action]) => [name, action?.label || name]));
+  if (signature !== state.actionButtonsSignature) {
+    elements.actionButtons.innerHTML = "";
+    for (const [name, action] of entries) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.action = name;
+      button.textContent = action?.label || name;
+      elements.actionButtons.appendChild(button);
+    }
+    state.actionButtonsSignature = signature;
+  }
+  elements.actionButtons.querySelectorAll("button[data-action]").forEach((button) => {
+    button.disabled = disabled;
+  });
 }
 
 function renderMotion() {
@@ -1146,6 +1237,13 @@ function bindButtons() {
   elements.centerLegsButton.addEventListener("click", centerLegs);
   elements.swimModeToggle.addEventListener("change", () => {
     setSwimMode(elements.swimModeToggle.checked);
+  });
+  elements.actionButtons.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) {
+      return;
+    }
+    sendActionCommand(button.dataset.action);
   });
   elements.loadLimitsButton.addEventListener("click", loadWebLimits);
   elements.saveLimitsButton.addEventListener("click", saveWebLimits);

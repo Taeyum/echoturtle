@@ -1,4 +1,4 @@
-"""Sound catalog loader based on `jetson/configs/sounds.yaml`."""
+"""Sound catalog loader based on folders under sounds root and optional YAML."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class SoundCatalog:
         if not isinstance(actions_data, dict):
             raise ValueError(f"Invalid sounds catalog actions format: {path}")
 
-        actions: dict[str, SoundAction] = {}
+        actions: dict[str, SoundAction] = _discover_folder_actions(root)
         for action_name, raw in actions_data.items():
             if not isinstance(raw, dict):
                 continue
@@ -50,6 +50,7 @@ class SoundCatalog:
             files = tuple(_normalize_sound_entry(str(item).strip()) for item in raw_files if str(item).strip())
             if not files:
                 continue
+            # Explicit YAML remains an override for exceptions, ordering, or hand-picked subsets.
             actions[str(action_name)] = SoundAction(mode=mode, files=files)
         return cls(actions=actions, sounds_root=root)
 
@@ -87,12 +88,30 @@ class SoundCatalog:
 
 def _load_yaml(path: Path) -> dict[str, Any]:
     if not path.exists():
-        raise FileNotFoundError(f"Sound catalog not found: {path}")
+        return {}
     with path.open(encoding="utf-8") as file:
         data = yaml.safe_load(file) or {}
     if not isinstance(data, dict):
         raise ValueError(f"Sound catalog must be a YAML mapping: {path}")
     return data
+
+
+def _discover_folder_actions(root: Path) -> dict[str, SoundAction]:
+    if not root.exists():
+        return {}
+
+    actions: dict[str, SoundAction] = {}
+    for directory in sorted(path for path in root.rglob("*") if path.is_dir()):
+        wavs = tuple(
+            path.relative_to(root).as_posix()
+            for path in sorted(directory.iterdir())
+            if path.is_file() and path.suffix.lower() == ".wav"
+        )
+        if not wavs:
+            continue
+        action_name = directory.relative_to(root).as_posix()
+        actions[action_name] = SoundAction(mode="random", files=wavs)
+    return actions
 
 
 def _normalize_sound_entry(raw: str) -> str:

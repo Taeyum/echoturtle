@@ -14,6 +14,7 @@ from jetson.libs.services.audio import SpeakerService
 from jetson.libs.services.control import ControlCommand, DriveControlService
 from jetson.libs.services.telemetry import SensorTelemetryService
 from jetson.apps.server_http import web_limits_payload
+from jetson.apps.server_actions import RobotActionManager
 from jetson.apps.server_motion import SwimMotionManager
 
 
@@ -41,6 +42,7 @@ async def websocket_handler(
     speaker_service: SpeakerService,
     *,
     motion_manager: SwimMotionManager | None = None,
+    action_manager: RobotActionManager | None = None,
     robot_config=None,
     heartbeat_timeout_s: float,
     watchdog_interval_s: float,
@@ -74,6 +76,8 @@ async def websocket_handler(
                 )
                 if motion_manager is not None:
                     motion_manager.stop_swim()
+                if action_manager is not None:
+                    await action_manager.stop_current(wait=True)
                 service.stop_all()
 
     async def telemetry_loop():
@@ -85,6 +89,8 @@ async def websocket_handler(
                 snapshot["actuators"] = service.status_payload()
                 if motion_manager is not None:
                     snapshot["motion"] = motion_manager.status_payload()
+                if action_manager is not None:
+                    snapshot["action"] = action_manager.status_payload()
                 snapshot["speaker"] = await asyncio.to_thread(speaker_service.status_payload)
                 if robot_config is not None:
                     snapshot["web_limits"] = web_limits_payload(robot_config)["limits"]
@@ -106,6 +112,7 @@ async def websocket_handler(
                 speaker_service,
                 session,
                 motion_manager,
+                action_manager,
             ):
                 last_seen_at = loop.time()
                 timed_out = False
@@ -121,6 +128,8 @@ async def websocket_handler(
         logger.info("SESSION cleanup for %s", websocket.remote_address)
         if motion_manager is not None:
             motion_manager.stop_swim()
+        if action_manager is not None:
+            await action_manager.stop_current(wait=True)
         service.stop_all()
 
 
@@ -131,6 +140,7 @@ async def handle_message(
     speaker_service: SpeakerService,
     session: ClientSession,
     motion_manager: SwimMotionManager | None,
+    action_manager: RobotActionManager | None,
 ) -> bool:
     logger.debug("RECV raw=%s", message)
     try:
@@ -211,6 +221,37 @@ async def handle_message(
                 "action": action,
                 "ok": ok,
                 "speaker": payload,
+            }
+        )
+        return True
+
+    if data.get("type") == "action":
+        action_name = str(data.get("action") or data.get("name") or "").strip()
+        ok = False
+        payload: dict[str, object] = {"status": "error", "error": "Action manager is unavailable"}
+        if action_manager is not None:
+            if not action_name:
+                payload = {"status": "error", "error": "action is required"}
+            else:
+                try:
+                    payload = await action_manager.start_action(
+                        action_name,
+                        web_limits=data.get("limits"),
+                    )
+                    ok = True
+                except (KeyError, TypeError, ValueError, RuntimeError) as exc:
+                    payload = {
+                        "status": "error",
+                        "error": str(exc),
+                        "available_actions": action_manager.status_payload().get("available_actions", {}),
+                    }
+
+        await send_json(
+            {
+                "type": "action_ack",
+                "action": action_name,
+                "ok": ok,
+                "action_status": payload,
             }
         )
         return True

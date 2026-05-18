@@ -617,7 +617,8 @@ pre {
 }
 
 #speakerStatus,
-#actuatorStatus {
+#actuatorStatus,
+#actionStatus {
   width: max-content;
   padding: 2px 7px;
   border-radius: 999px;
@@ -628,20 +629,24 @@ pre {
 
 #speakerStatus[data-state="ok"],
 #actuatorStatus[data-state="ok"],
-#actuatorStatus[data-state="server"] {
+#actuatorStatus[data-state="server"],
+#actionStatus[data-state="running"],
+#actionStatus[data-state="starting"] {
   background: rgba(53, 199, 138, 0.16);
   color: #7ee2b8;
 }
 
 #speakerStatus[data-state="error"],
-#actuatorStatus[data-state="error"] {
+#actuatorStatus[data-state="error"],
+#actionStatus[data-state="error"] {
   background: rgba(255, 92, 106, 0.16);
   color: #ffb1ba;
 }
 
 #speakerStatus[data-state="disabled"],
 #actuatorStatus[data-state="disabled"],
-#actuatorStatus[data-state="local"] {
+#actuatorStatus[data-state="local"],
+#actionStatus[data-state="cancelled"] {
   background: rgba(246, 180, 75, 0.16);
   color: #ffd591;
 }
@@ -701,6 +706,21 @@ pre {
 .speaker-panel label {
   display: block;
   margin-top: 10px;
+}
+
+.action-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.action-buttons button {
+  min-height: 36px;
+  padding: 0 10px;
+  border-color: rgba(53, 199, 138, 0.5);
+  background: #153629;
+  font-size: 13px;
+  line-height: 1.15;
 }
 
 .speaker-panel select {
@@ -796,7 +816,8 @@ pre {
   }
 
   .motor-current-grid,
-  .servo-angle-grid {
+  .servo-angle-grid,
+  .action-buttons {
     grid-template-columns: 1fr 1fr;
   }
 }
