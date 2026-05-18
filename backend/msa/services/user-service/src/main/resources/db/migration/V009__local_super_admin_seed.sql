@@ -8,12 +8,16 @@
 -- =============================================================================
 SET search_path TO user_core, public;
 
+-- V004 의 users_state_role_consistency CHECK 제약 — REGISTERED 분기는
+-- role IS NOT NULL + email IS NOT NULL + promoted_at IS NOT NULL + anonymized_at IS NULL
+-- 을 모두 만족해야 한다. 따라서 promoted_at 도 함께 INSERT.
 INSERT INTO user_core.users (
     id,
     email,
     nickname,
     role,
     account_state,
+    promoted_at,
     anonymized_at,
     created_at,
     updated_at
@@ -24,15 +28,16 @@ VALUES (
     'cso',
     'SUPER_ADMIN',
     'REGISTERED',
+    NOW(),
     NULL,
     NOW(),
     NOW()
 )
--- id 는 PRIMARY KEY 라 UNIQUE 보장. email 컬럼에는 UNIQUE 제약이 없을 수 있어
--- ON CONFLICT (id) 로 idempotent 처리. 동일 id 충돌 시 SUPER_ADMIN 으로 재승격.
+-- id 는 PRIMARY KEY 라 idempotent 보장. 동일 id 충돌 시 SUPER_ADMIN 으로 재승격.
 ON CONFLICT (id) DO UPDATE
 SET email = EXCLUDED.email,
     role = 'SUPER_ADMIN',
     account_state = 'REGISTERED',
+    promoted_at = COALESCE(user_core.users.promoted_at, NOW()),
     anonymized_at = NULL,
     updated_at = NOW();
