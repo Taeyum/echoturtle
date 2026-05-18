@@ -122,6 +122,41 @@ public class WebClientUserServiceClient implements UserServiceClient {
     }
 
     /**
+     * {@inheritDoc}
+     *
+     * @throws UserServiceUnavailableException user-service 가 5xx 응답이거나 connect/read timeout
+     *         또는 network I/O 오류, 또는 응답 body 가 null 인 경우
+     */
+    @Override
+    public ClaimResultContext claimGuest(final UUID userId, final UUID guestId) {
+        final ClaimGuestRequest requestBody = new ClaimGuestRequest(guestId);
+        try {
+            final ClaimGuestResponse response = this.userServiceRestClient.post()
+                    .uri("/internal/users/{userId}/claim-guest", userId)
+                    .header("X-Turtle-Internal-Service", "auth-service")
+                    .body(requestBody)
+                    .retrieve()
+                    .body(ClaimGuestResponse.class);
+            if (response == null) {
+                throw new UserServiceUnavailableException("user-service claim-guest 응답이 null 입니다: userId=" + userId);
+            }
+            if (response.userId() == null) {
+                throw new UserServiceUnavailableException(
+                        "user-service claim-guest 응답에 필수 field userId 가 없습니다: userId=" + userId);
+            }
+            return new ClaimResultContext(response.userId(), response.claimedGuestId(), response.invalidateGuestSession());
+        } catch (final HttpServerErrorException ex) {
+            log.error("user-service claim-guest 호출 실패 (5xx): userId={}, status={}", userId, ex.getStatusCode());
+            throw new UserServiceUnavailableException(
+                    "user-service claim-guest 실패: userId=" + userId + ", status=" + ex.getStatusCode(), ex);
+        } catch (final ResourceAccessException ex) {
+            log.error("user-service claim-guest I/O 실패 (timeout/network): userId={}, message={}", userId, ex.getMessage());
+            throw new UserServiceUnavailableException(
+                    "user-service claim-guest I/O 실패: userId=" + userId + ", message=" + ex.getMessage(), ex);
+        }
+    }
+
+    /**
      * user-service {@code GET /internal/users/{userId}/snapshot} 응답 body.
      *
      * @param userId       사용자 ID
@@ -134,5 +169,25 @@ public class WebClientUserServiceClient implements UserServiceClient {
             String role,
             String accountState,
             java.time.OffsetDateTime anonymizedAt
+    ) {}
+
+    /**
+     * user-service {@code POST /internal/users/{userId}/claim-guest} 요청 body.
+     *
+     * @param guestId 흡수 대상 게스트 사용자 ID
+     */
+    private record ClaimGuestRequest(UUID guestId) {}
+
+    /**
+     * user-service {@code POST /internal/users/{userId}/claim-guest} 응답 body.
+     *
+     * @param userId                 자격을 흡수한 등록 사용자 ID
+     * @param claimedGuestId         흡수된 게스트 사용자 ID (이미 흡수된 경우 null)
+     * @param invalidateGuestSession GUEST_SESSION 쿠키를 만료시켜야 하는지 여부
+     */
+    private record ClaimGuestResponse(
+            UUID userId,
+            UUID claimedGuestId,
+            boolean invalidateGuestSession
     ) {}
 }

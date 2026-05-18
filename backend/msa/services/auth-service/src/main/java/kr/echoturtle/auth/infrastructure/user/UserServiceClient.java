@@ -6,7 +6,7 @@ import java.util.UUID;
  * user-service 내부 API 클라이언트 포트.
  *
  * <p>auth-service 는 이 포트를 통해 게스트 promote/신규 사용자 생성을 동기 호출하고,
- * JWT 갱신 시 사용자 스냅샷을 조회한다.</p>
+ * JWT 갱신 시 사용자 스냅샷을 조회하며, 게스트 자격 흡수(claim)를 요청한다.</p>
  *
  * <p>Idempotency 는 user-service 의 {@code (provider, externalId)} 또는 {@code guestId} 기반
  * 멱등 처리에 의존하며 auth-service 는 중복 호출에 대해 별도 재시도 로직을 두지 않는다.</p>
@@ -49,7 +49,25 @@ public interface UserServiceClient {
      *
      * @param userId 조회할 사용자 ID
      * @return 사용자 스냅샷 컨텍스트
-     * @throws UserServiceUnavailableException user-service 가 5xx 응답이거나 응답 body 가 null 인 경우
+     * @throws kr.echoturtle.auth.application.UserServiceUnavailableException user-service 가 5xx 응답이거나 응답 body 가 null 인 경우
      */
     UserSnapshotContext getSnapshot(UUID userId);
+
+    /**
+     * 게스트 자격을 등록 사용자에 흡수하도록 user-service에 요청한다.
+     *
+     * <p>contract 가정:</p>
+     * <ul>
+     *   <li>Request: {@code POST /internal/users/{userId}/claim-guest}
+     *       body {@code { guestId }}</li>
+     *   <li>Response: {@code 200 { userId, claimedGuestId, invalidateGuestSession }}</li>
+     *   <li>Idempotency: 동일 (userId, guestId) 쌍은 멱등하게 처리된다.</li>
+     * </ul>
+     *
+     * @param userId  자격을 흡수할 등록 사용자 ID
+     * @param guestId 흡수 대상 게스트 사용자 ID
+     * @return claim 처리 결과 컨텍스트
+     * @throws kr.echoturtle.auth.application.UserServiceUnavailableException user-service 가 5xx 응답이거나 응답 body 가 null 인 경우
+     */
+    ClaimResultContext claimGuest(UUID userId, UUID guestId);
 }

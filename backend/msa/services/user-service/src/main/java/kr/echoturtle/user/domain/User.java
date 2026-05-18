@@ -300,6 +300,24 @@ public class User extends BaseEntity {
     }
 
     /**
+     * 게스트 자격 흡수를 검증한다.
+     *
+     * <p>REGISTERED 상태인 사용자만 게스트 자격을 흡수할 수 있다.
+     * 도메인 불변식 검증만 담당하며 실제 흡수 이력 기록은 호출자(UserClaimService)의 책임이다.</p>
+     *
+     * @throws IllegalStateException REGISTERED 상태가 아닌 경우
+     * @since 2026-05-19
+     */
+    public void validateCanClaimGuest() {
+        if (this.accountState != AccountState.REGISTERED) {
+            throw new IllegalStateException("GUEST 상태에서는 게스트 자격을 흡수할 수 없습니다.");
+        }
+        if (this.anonymizedAt != null) {
+            throw new IllegalStateException("익명화된 사용자는 게스트 자격을 흡수할 수 없습니다.");
+        }
+    }
+
+    /**
      * bootstrap / 내부 전용으로 SUPER_ADMIN 역할을 부여한다.
      *
      * <p>Flyway 마이그레이션(V007) 및 관리 목적의 내부 초기화에서만 호출한다.

@@ -14,7 +14,7 @@ import kr.echoturtle.auth.infrastructure.kafka.AuthEventPublisher;
 import kr.echoturtle.auth.infrastructure.persistence.RefreshTokenStore;
 import kr.echoturtle.auth.infrastructure.user.UserContext;
 import kr.echoturtle.auth.infrastructure.user.UserServiceClient;
-import kr.echoturtle.auth.infrastructure.user.UserServiceUnavailableException;
+import kr.echoturtle.auth.application.UserServiceUnavailableException;
 import kr.echoturtle.common.web.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
