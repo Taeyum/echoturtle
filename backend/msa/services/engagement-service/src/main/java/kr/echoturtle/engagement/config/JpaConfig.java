@@ -1,5 +1,6 @@
 package kr.echoturtle.engagement.config;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import org.springframework.context.annotation.Bean;
@@ -39,5 +40,17 @@ public class JpaConfig {
     @Bean
     public DateTimeProvider auditingDateTimeProvider() {
         return () -> Optional.of(OffsetDateTime.now());
+    }
+
+    /**
+     * UTC 기준 시스템 Clock 빈을 등록한다.
+     *
+     * <p>SSE ticket 만료 시각 계산 등 시간 의존 로직에서 테스트 가능한 Clock 주입을 제공한다.</p>
+     *
+     * @return UTC 시스템 Clock
+     */
+    @Bean
+    public Clock clock() {
+        return Clock.systemUTC();
     }
 }

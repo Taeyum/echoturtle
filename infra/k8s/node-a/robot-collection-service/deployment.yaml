@@ -30,17 +30,17 @@ spec:
                 name: robot-collection-secret
           resources:
             requests:
-              memory: "256Mi"
+              memory: "512Mi"
               cpu: "100m"
             limits:
-              memory: "384Mi"
+              memory: "1Gi"
               cpu: "500m"
           startupProbe:
             httpGet:
               path: /actuator/health
               port: http
             periodSeconds: 10
-            failureThreshold: 12
+            failureThreshold: 30
           livenessProbe:
             httpGet:
               path: /actuator/health
