@@ -32,6 +32,15 @@ eureka:
     register-with-eureka: false
     fetch-registry: false
 
+chat-media:
+  s3:
+    region: ap-northeast-2
+    bucket: test-bucket
+    expiration-seconds: 3600
+    endpoint: http://localhost:9000
+    access-key: test-access-key
+    secret-key: test-secret-key
+
 echoturtle:
   security:
     trusted-header-stripping:
