@@ -1,0 +1,134 @@
+### MR #457 guest claim 이벤트 처리 후 ownership 마이그레이션 sanity 검증
+### UserGuestClaimedConsumer (engagement / robot-collection) 가 Kafka 이벤트를 소비하여
+### 게스트 소유 데이터를 등록 사용자로 이전했는지 smoke 검증한다.
+###
+### 이 .http 파일은 Kafka 이벤트 소비 완료 후(~1s 대기 권장) 아래 두 endpoint 를 호출하여
+### ownership 마이그레이션 전후 응답의 shape 을 확인한다.
+###   1. GET /api/v1/turtle-stats/me          (engagement-service, USER 인증 필수)
+###   2. GET /api/v1/collections/today-stats  (robot-collection-service, 인증 불필요)
+###
+### 완전한 종단 정합 검증은 UserGuestClaimedConsumerIT (Kafka Testcontainers IT) 에서 수행한다.
+### 본 .http 는 endpoint reachability + shape smoke 만 다룬다.
+###
+### 전제: 11 서비스 bootRun (gateway:8080 / auth:8081 / engagement:8087 / robot-collection:8089)
+###       auth-service `auth.test-fixture.enabled: true` (local profile)
+###       Kafka 브로커 기동 중 (또는 docker-compose local)
+
+@host     = http://localhost:8080
+@authHost = http://localhost:8081
+
+#####################################################################
+### Phase A — fixture login
+#####################################################################
+
+### A-1. test-fixture login — USER (PARTICIPANT role)
+POST {{authHost}}/internal/test-fixture/auth/login
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000004",
+  "role": "PARTICIPANT"
+}
+
+> {%
+  client.test("A-1 status 200", () => { client.assert(response.status === 200, "status=" + response.status); });
+  const setCookie = response.headers.valuesOf("Set-Cookie").find(c => c.startsWith("AUTH_SESSION="));
+  client.assert(setCookie, "AUTH_SESSION Set-Cookie required");
+  client.global.set("userAuthSession", setCookie.split(";")[0].split("=")[1]);
+%}
+
+#####################################################################
+### Phase B — GET /api/v1/turtle-stats/me
+###   engagement-service TurtleStatsController.
+###   UserGuestClaimedConsumer 가 처리한 경우 userId 기준으로 통계가 조회된다.
+###   guest 소유 데이터가 마이그레이션 전이면 count 가 낮거나 0 이다 — shape smoke 만 수행.
+#####################################################################
+
+### B-1. 내 터틀 통계 조회 — Happy (USER 인증, shape smoke)
+###   200 OK + { userId, totalCollected, ... } 응답 구조 확인.
+###   Kafka 이벤트 소비 전후 동일 endpoint 를 호출하여 값 변화를 관찰한다.
+GET {{host}}/api/v1/turtle-stats/me
+Cookie: AUTH_SESSION={{userAuthSession}}
+Accept: application/json
+
+> {%
+  client.test("B-1 status 200 (내 turtle stats)", () => {
+    client.assert(response.status === 200, "status=" + response.status +
+      " — Gateway eng 라우트 /api/v1/turtle-stats/** 가 engagement-service 로 전달되어야 한다");
+  });
+  if (response.status === 200) {
+    client.test("B-1 응답 본문 비어있지 않음", () => {
+      client.assert(response.body !== null && response.body !== undefined, "body is null");
+    });
+  }
+%}
+
+### B-2. 내 터틀 통계 조회 — 인증 없음 (Negative → 401 or 403)
+GET {{host}}/api/v1/turtle-stats/me
+Accept: application/json
+
+> {%
+  client.test("B-2 status 401 or 403 (인증 없음)", () => {
+    client.assert(response.status === 401 || response.status === 403,
+      "status=" + response.status + " — /api/v1/turtle-stats/me 는 인증 필수");
+  });
+%}
+
+#####################################################################
+### Phase C — GET /api/v1/collections/today-stats
+###   robot-collection-service, 인증 불필요 (permitAll).
+###   UserGuestClaimedConsumer (robot-collection) 가 처리한 경우
+###   totalCollected 등의 수치가 마이그레이션 후 변경될 수 있다.
+###   shape smoke: date + todayStats 최상위 키 존재 여부 확인.
+#####################################################################
+
+### C-1. 오늘 수거 통계 — Happy (인증 없음, shape smoke)
+###   200 OK + { date, todayStats: { totalCollected, activeRobots, ... } } 기대.
+GET {{host}}/api/v1/collections/today-stats
+Accept: application/json
+
+> {%
+  client.test("C-1 status 200 (today stats, 인증 불필요)", () => {
+    client.assert(response.status === 200, "status=" + response.status +
+      " — Gateway rcoll 라우트 /api/v1/collections/** 가 robot-collection-service 로 전달되어야 한다");
+  });
+  if (response.status === 200) {
+    client.test("C-1 date 필드 존재", () => {
+      const body = JSON.stringify(response.body || {});
+      client.assert(body.includes("\"date\""), "date 필드 없음 — TodayStatsResponse 구조 불일치");
+    });
+    client.test("C-1 todayStats 필드 존재", () => {
+      const body = JSON.stringify(response.body || {});
+      client.assert(body.includes("\"todayStats\""), "todayStats 필드 없음 — TodayStatsResponse 구조 불일치");
+    });
+  }
+%}
+
+### C-2. alias 경로 오늘 수거 통계 — Happy (인증 없음, MR #443 alias)
+###   /api/v1/robot-collections/today-stats 도 동일 응답을 반환해야 한다.
+GET {{host}}/api/v1/robot-collections/today-stats
+Accept: application/json
+
+> {%
+  client.test("C-2 status 200 (today stats alias /robot-collections)", () => {
+    client.assert(response.status === 200, "status=" + response.status);
+  });
+%}
+
+#####################################################################
+### Phase D — Kafka consumer 검증 주석
+###   이 Phase 는 실행 가능한 요청이 아닌 체크리스트용 주석이다.
+###   완전한 ownership 마이그레이션 검증은 IT 에서 수행한다.
+#####################################################################
+
+###   완전한 검증 방법 (수동):
+###   1. engagement-service local 부팅 + Kafka 기동
+###   2. auth-service POST /api/v1/auth/guest/claim 호출 (auth-guest-claim.http Phase B-1 참조)
+###      → UserWithdrawn/UserGuestClaimed outbox 이벤트 발행
+###   3. ~1s 대기 (Kafka consumer poll interval)
+###   4. 본 파일 Phase B-1 (turtle-stats) + C-1 (today-stats) 재실행
+###   5. 예상: B-1 totalCollected 수치가 guest ownership → 등록 사용자 ownership 으로 이전되어 증가
+###
+###   자동화 검증 파일:
+###   - engagement-service: UserGuestClaimedConsumerIT.java (Testcontainers Kafka IT)
+###   - robot-collection-service: UserGuestClaimedConsumerTest.java (unit)
