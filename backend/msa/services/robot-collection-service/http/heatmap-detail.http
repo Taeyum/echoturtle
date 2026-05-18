@@ -1,0 +1,136 @@
+### heatmap detail — GET /api/v1/heatmaps/{raidId} 시나리오
+###
+### 사전 조건:
+###   1. docker compose up (PostgreSQL + PostGIS)
+###   2. ./gradlew :services:robot-collection-service:bootRun --args='--spring.profiles.active=local'
+###
+### 검증 범위:
+###   1. happy — COMPLETED raid → 200 (cell list with intensity)
+###   2. edge  — empty raid (heatmap_tiles 없음) → 200 (cells=[])
+###   3. negative — 존재하지 않는 raidId → 404 ProblemDetail
+###   4. negative — bbox query param 무시 → 200 (param 무관 응답)
+###   5. cache header — ETag / Cache-Control: max-age=60 검증
+###   6. conditional GET — If-None-Match 일치 시 304 Not Modified
+
+@direct = http://localhost:8089
+@monolith = http://localhost:9080
+
+### raid_id 교체 필요 — heatmap_tiles 에 데이터가 존재하는 레이드 ID
+@raid_completed = REPLACE_WITH_COMPLETED_RAID_ID
+### raid_id 교체 필요 — raid_view 에 존재하지만 heatmap_tiles 가 없는 레이드 ID
+@raid_empty = REPLACE_WITH_EMPTY_RAID_ID
+### 존재하지 않는 raid_id (nil UUID)
+@raid_nonexistent = 00000000-0000-0000-0000-000000000000
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. Happy — COMPLETED raid, cell list 반환
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 1-1. 히트맵 상세 조회 (permitAll — 인증 헤더 없이 호출 가능)
+# expected: 200 OK
+# {
+#   "raidId": "...",
+#   "cells": [
+#     { "lat": 37.5, "lng": 127.0, "intensity": 1.0, "count": 12 },
+#     ...
+#   ],
+#   "generatedAt": "2026-05-18T..."
+# }
+# - cells 배열 길이 > 0
+# - intensity 범위: 0.0 <= intensity <= 1.0
+# - 최대 count 셀의 intensity = 1.0
+GET {{direct}}/api/v1/heatmaps/{{raid_completed}}
+
+###
+
+### 1-2. Gateway 경유 히트맵 상세 조회
+# expected: 200 OK (동일 응답)
+# @gateway 변수가 없으면 {{direct}} 로 대체 가능
+GET {{direct}}/api/v1/heatmaps/{{raid_completed}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. Edge — empty raid (heatmap_tiles 없음) → 200, cells=[]
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 2-1. 수거 이벤트가 없는 레이드 — cells 빈 배열
+# expected: 200 OK { "raidId": "...", "cells": [], "generatedAt": "..." }
+GET {{direct}}/api/v1/heatmaps/{{raid_empty}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. Negative — 존재하지 않는 raidId → 404
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 3-1. 존재하지 않는 raidId → 404 ProblemDetail
+# expected: 404 Not Found
+# { "type": "...", "title": "...", "status": 404, "detail": "존재하지 않는 레이드입니다.", "instance": "..." }
+GET {{direct}}/api/v1/heatmaps/{{raid_nonexistent}}
+
+###
+
+### 3-2. 잘못된 UUID 형식 → 400 Bad Request
+# expected: 400 Bad Request (MethodArgumentTypeMismatchException → ProblemDetail)
+GET {{direct}}/api/v1/heatmaps/not-a-valid-uuid
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. Negative — bbox query param 무시 (deprecated param 호환 정책)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 4-1. bbox param 전달 시 무시하고 200 정상 응답
+# expected: 200 OK — bbox 값이 응답 cells 에 영향 없음
+# 검증: cells 개수가 bbox 미전달 요청(1-1)과 동일해야 함
+GET {{direct}}/api/v1/heatmaps/{{raid_completed}}?bbox=126.0,37.0,128.0,38.0
+
+###
+
+### 4-2. bbox=invalid 형식 전달 — 파라미터 무시, 정상 응답
+# expected: 200 OK (bbox 형식 검증 없음, 응답에 미반영)
+GET {{direct}}/api/v1/heatmaps/{{raid_completed}}?bbox=INVALID
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5. Cache header 검증 — ETag / Cache-Control: max-age=60
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 5-1. 응답 헤더 ETag / Cache-Control 존재 확인
+# expected: 200 OK
+# Response Headers:
+#   ETag: "xxxxxxxx"              (16진수 hashCode)
+#   Cache-Control: max-age=60
+GET {{direct}}/api/v1/heatmaps/{{raid_completed}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. Conditional GET — If-None-Match 일치 시 304
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 6-1. 5-1 응답의 ETag 값을 If-None-Match 에 주입하면 304 반환
+# expected: 304 Not Modified (body 없음)
+# 사전: 5-1 응답의 ETag 헤더 값을 @etag 변수에 기입
+@etag = "REPLACE_WITH_ETAG_FROM_STEP5"
+GET {{direct}}/api/v1/heatmaps/{{raid_completed}}
+If-None-Match: {{etag}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7. monolith golden response 비교 (manual cross-check)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 7-1. MSA heatmap 조회
+GET {{direct}}/api/v1/heatmaps/{{raid_completed}}
+
+###
+
+### 7-2. monolith heatmap 조회 (응답 cells 포맷 비교용)
+# monolith 응답은 tiles[] + summary 포함하므로 cells/intensity 필드 비교만 수행
+GET {{monolith}}/api/v1/heatmaps/{{raid_completed}}
+
+###
