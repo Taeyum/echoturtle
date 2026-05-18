@@ -16,6 +16,7 @@ spec:
     repoURL: https://lab.ssafy.com/s14-final/S14P31C205.git
     targetRevision: release
     path: infra/k8s/node-a/user-service
+    kustomize: {}
   destination:
     server: https://kubernetes.default.svc
     namespace: app
