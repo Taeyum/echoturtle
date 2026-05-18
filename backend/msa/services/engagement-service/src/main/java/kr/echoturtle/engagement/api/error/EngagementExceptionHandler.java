@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
 
@@ -191,6 +193,48 @@ public class EngagementExceptionHandler {
                 resolved, "REQUEST_ERROR", ex.getReason() != null ? ex.getReason() : ex.getMessage(), req);
         log.warn("ResponseStatusException [{}] {}", resolved.value(), ex.getReason());
         return ResponseEntity.status(resolved).body(body);
+    }
+
+    /**
+     * 매핑되지 않은 URL 호출을 404 ProblemDetail 로 변환한다.
+     *
+     * <p>본 advice 는 {@code @Order(HIGHEST_PRECEDENCE)} 로 등록되어
+     * common-web {@code GlobalExceptionHandler} 의 같은 핸들러보다 먼저 매칭된다.
+     * 명시 핸들러 없이는 {@link #handleUnknown} 의 catch-all 이 잡아 500 으로 응답하므로
+     * 본 메서드로 회귀를 방지한다.</p>
+     *
+     * @param ex  미매핑 예외 (HTTP method + request URL 포함)
+     * @param req 현재 HTTP 요청
+     * @return 404 ProblemDetail 응답
+     */
+    @ExceptionHandler(NoHandlerFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNoHandler(
+            final NoHandlerFoundException ex, final HttpServletRequest req) {
+        final ProblemDetail body = this.problemDetailFactory.of(
+                HttpStatus.NOT_FOUND, "NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.", req);
+        log.info("NoHandlerFoundException: {} {}", ex.getHttpMethod(), ex.getRequestURL());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+    }
+
+    /**
+     * Spring 6.x 정적 리소스 fallback 단계에서 발생하는 {@link NoResourceFoundException} 을
+     * 404 ProblemDetail 로 변환한다.
+     *
+     * <p>{@code spring.web.resources.add-mappings=false} 설정에도 {@link NoHandlerFoundException} 이 아닌
+     * 본 예외가 던져지는 경로 (컨트롤러 미매핑 + 정적 핸들러도 매칭 실패) 를 명시 처리하여
+     * {@link #handleUnknown} 의 500 변환에 흡수되지 않도록 한다.</p>
+     *
+     * @param ex  정적 리소스 미발견 예외
+     * @param req 현재 HTTP 요청
+     * @return 404 ProblemDetail 응답
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNoResource(
+            final NoResourceFoundException ex, final HttpServletRequest req) {
+        final ProblemDetail body = this.problemDetailFactory.of(
+                HttpStatus.NOT_FOUND, "NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.", req);
+        log.info("NoResourceFoundException: GET {}", req.getRequestURI());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
     }
 
     /**
