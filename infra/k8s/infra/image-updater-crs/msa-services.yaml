@@ -1,0 +1,27 @@
+# ArgoCD Image Updater v1.x 의 ImageUpdater Custom Resource.
+#
+# 컨텍스트:
+#   - controller 가 v1.1.1 (CRD-based) 인데 우리는 Application 에 v0.x 의 annotation 만 박혀있어
+#     무시되던 상황 (#444 + #449 등 BE 머지 후 ECR 새 image 가 매니페스트 patch 안 됐던 사고).
+#   - useAnnotations: true 옵션으로 기존 annotation 4개
+#     (image-list, update-strategy, write-back-method, git-branch) 를 그대로 사용.
+#   - 따라서 각 Application yaml 재작성 필요 없음.
+#
+# 매치 패턴:
+#   - "*-service" 글로브 → auth/user/engagement/chat-media/notification/robot-device/robot-collection/
+#     mqtt-bridge/gateway/home/vision-report 11개 Application
+#   - vision-report-service 는 BE 코드 미존재 (Phase 2 reserved) → ECR repo 없어서 controller 가
+#     image lookup 실패하지만 다른 service 영향 0 (worker-per-service 격리).
+#
+# 후속: image-updater controller 가 release 브랜치에 git push (write-back-method: git) →
+#       echoturtle-root 자동 sync → Pod 재배포
+
+apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+kind: ImageUpdater
+metadata:
+  name: msa-services
+  namespace: argocd
+spec:
+  applicationRefs:
+    - namePattern: "*-service"
+      useAnnotations: true
