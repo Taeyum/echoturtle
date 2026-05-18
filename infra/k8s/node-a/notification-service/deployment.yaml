@@ -30,10 +30,10 @@ spec:
                 name: notification-secret
           resources:
             requests:
-              memory: "256Mi"
+              memory: "384Mi"
               cpu: "100m"
             limits:
-              memory: "384Mi"
+              memory: "768Mi"
               cpu: "500m"
           startupProbe:
             httpGet:

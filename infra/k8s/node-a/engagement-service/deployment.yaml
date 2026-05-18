@@ -33,7 +33,7 @@ spec:
               memory: "384Mi"
               cpu: "200m"
             limits:
-              memory: "600Mi"
+              memory: "768Mi"
               cpu: "800m"
           startupProbe:
             httpGet:
