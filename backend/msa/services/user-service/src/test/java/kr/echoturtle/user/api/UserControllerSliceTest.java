@@ -23,9 +23,16 @@ import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import kr.echoturtle.user.domain.AccountState;
+import kr.echoturtle.user.domain.User;
+import kr.echoturtle.user.domain.UserRole;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -242,6 +249,81 @@ class UserControllerSliceTest {
                     .content("{\"nickname\":\"" + longNickname + "\",\"profileImageUrl\":null}")
                     .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Nested
+    @DisplayName("DELETE /api/v1/users/me")
+    class DeleteMe {
+
+        @Test
+        @DisplayName("Happy: REGISTERED 사용자 탈퇴 → 204 No Content")
+        void happy_registered_탈퇴_204() throws Exception {
+            UUID userId = UUID.randomUUID();
+            doNothing().when(userCommandService).withdraw(userId);
+
+            mockMvc.perform(delete("/api/v1/users/me")
+                    .header("X-User-Id", userId.toString())
+                    .header("X-User-Role", "USER")
+                    .header("X-Account-State", "REGISTERED"))
+                .andExpect(status().isNoContent());
+        }
+
+        @Test
+        @DisplayName("Happy: 이미 탈퇴한 사용자 재요청 → 204 No Content (idempotent)")
+        void happy_이미탈퇴한사용자_재요청_204() throws Exception {
+            UUID userId = UUID.randomUUID();
+            doNothing().when(userCommandService).withdraw(userId);
+
+            mockMvc.perform(delete("/api/v1/users/me")
+                    .header("X-User-Id", userId.toString())
+                    .header("X-User-Role", "USER")
+                    .header("X-Account-State", "REGISTERED"))
+                .andExpect(status().isNoContent());
+        }
+
+        @Test
+        @DisplayName("Edge: ADMIN 역할 사용자 탈퇴 → 204 No Content")
+        void edge_admin_탈퇴_204() throws Exception {
+            UUID userId = UUID.randomUUID();
+            doNothing().when(userCommandService).withdraw(userId);
+
+            mockMvc.perform(delete("/api/v1/users/me")
+                    .header("X-User-Id", userId.toString())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-Account-State", "REGISTERED"))
+                .andExpect(status().isNoContent());
+        }
+
+        @Test
+        @DisplayName("Negative: 미인증 요청 → 401")
+        void negative_미인증_401() throws Exception {
+            mockMvc.perform(delete("/api/v1/users/me"))
+                .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("Negative: GUEST 헤더만 존재 (X-User-Id 없음) → 403")
+        void negative_guest_403() throws Exception {
+            // GUEST 는 UserAuthentication 이 아닌 GuestAuthentication 이 주입되어 hasRole('USER') 실패
+            UUID guestId = UUID.randomUUID();
+            mockMvc.perform(delete("/api/v1/users/me")
+                    .header("X-Guest-Id", guestId.toString()))
+                .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("Negative: 서비스에서 BusinessException 발생 시 ProblemDetail 반환")
+        void negative_서비스예외_problemDetail() throws Exception {
+            UUID userId = UUID.randomUUID();
+            doThrow(new BusinessException(UserErrorCode.USER_NOT_FOUND))
+                .when(userCommandService).withdraw(userId);
+
+            mockMvc.perform(delete("/api/v1/users/me")
+                    .header("X-User-Id", userId.toString())
+                    .header("X-User-Role", "USER")
+                    .header("X-Account-State", "REGISTERED"))
+                .andExpect(status().isNotFound());
         }
     }
 }

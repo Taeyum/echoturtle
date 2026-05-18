@@ -408,4 +408,54 @@ class UserTest {
                 .hasMessageContaining("GUEST 상태에서는");
         }
     }
+
+    @Nested
+    @DisplayName("withdraw() / isWithdrawn() — 탈퇴 처리")
+    class Withdraw {
+
+        @Test
+        @DisplayName("Happy: REGISTERED 사용자 탈퇴 시 PII 가 즉시 익명화되고 isWithdrawn() 은 true 를 반환한다")
+        void happy_withdraw_anonymizesPii() {
+            User user = User.newRegistered(UUID.randomUUID(), "hong@example.com", "홍길동");
+            user.withdraw();
+
+            assertThat(user.getEmail()).isNull();
+            assertThat(user.getNickname()).isNull();
+            assertThat(user.getProfileImageUrl()).isNull();
+            assertThat(user.getAnonymizedAt()).isNotNull();
+            assertThat(user.isWithdrawn()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Edge: 이미 익명화된 사용자 재탈퇴 시 멱등하게 처리된다 (예외 없음)")
+        void edge_withdraw_alreadyWithdrawn_idempotent() {
+            User user = User.newRegistered(UUID.randomUUID(), "hong@example.com", "홍길동");
+            user.withdraw();
+            Instant firstAnonymizedAt = user.getAnonymizedAt();
+
+            // 두 번째 호출 — 멱등
+            user.withdraw();
+
+            assertThat(user.getAnonymizedAt()).isEqualTo(firstAnonymizedAt);
+            assertThat(user.isWithdrawn()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Edge: 탈퇴 전 isWithdrawn() 은 false 를 반환한다")
+        void edge_isWithdrawn_beforeWithdraw_isFalse() {
+            User user = User.newRegistered(UUID.randomUUID(), "hong@example.com", "홍길동");
+
+            assertThat(user.isWithdrawn()).isFalse();
+        }
+
+        @Test
+        @DisplayName("Negative: GUEST 상태 탈퇴 시도 시 IllegalStateException 을 던진다")
+        void negative_withdraw_guestState_throwsIllegalState() {
+            User user = User.newGuest(UUID.randomUUID(), UUID.randomUUID());
+
+            assertThatThrownBy(() -> user.withdraw())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("GUEST 상태에서는 탈퇴할 수 없습니다");
+        }
+    }
 }

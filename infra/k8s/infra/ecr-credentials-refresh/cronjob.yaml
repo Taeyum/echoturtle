@@ -1,0 +1,111 @@
+# ECR credentials refresh — 12시간마다 만료되는 ecr-credentials Secret 을 6시간 주기로 자동 갱신
+#
+# 적용:
+#   1) AWS 자격 secret 먼저 등록 (out-of-band, git 안 들어감):
+#        kubectl create secret generic aws-cred-for-ecr-refresh -n app \
+#          --from-literal=AWS_ACCESS_KEY_ID='...' \
+#          --from-literal=AWS_SECRET_ACCESS_KEY='...'
+#   2) kubectl apply -f cronjob.yaml
+#   3) 최초 1회 즉시 실행 검증:
+#        kubectl create job --from=cronjob/ecr-credentials-refresh ecr-cred-refresh-init -n app
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ecr-cred-refresher
+  namespace: app
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ecr-cred-refresher
+  namespace: app
+rules:
+  # ecr-credentials Secret 의 생성/조회/갱신 권한만 (최소 권한)
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["ecr-credentials"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ecr-cred-refresher
+  namespace: app
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ecr-cred-refresher
+subjects:
+  - kind: ServiceAccount
+    name: ecr-cred-refresher
+    namespace: app
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ecr-credentials-refresh
+  namespace: app
+spec:
+  # 6시간 주기. ECR 토큰 12시간 만료라 절반 주기로 안전 마진 확보.
+  schedule: "0 */6 * * *"
+  # 동시 실행 방지 (이전 job 안 끝났으면 skip)
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      # job 실패 시 백오프 후 최대 2회 재시도
+      backoffLimit: 2
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          serviceAccountName: ecr-cred-refresher
+          restartPolicy: OnFailure
+          containers:
+            - name: refresh
+              # alpine/k8s 는 kubectl + aws-cli + jq + curl 등 포함. 외부 다운로드 없이 즉시 실행.
+              image: alpine/k8s:1.30.4
+              env:
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: aws-cred-for-ecr-refresh
+                      key: AWS_ACCESS_KEY_ID
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: aws-cred-for-ecr-refresh
+                      key: AWS_SECRET_ACCESS_KEY
+                - name: AWS_REGION
+                  value: "ap-northeast-2"
+                - name: ECR_REGISTRY
+                  value: "600696219486.dkr.ecr.ap-northeast-2.amazonaws.com"
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -euo pipefail
+                  echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] Fetching ECR token..."
+                  TOKEN=$(aws ecr get-login-password --region "$AWS_REGION")
+                  [ -n "$TOKEN" ] || { echo "ERROR: empty token"; exit 1; }
+
+                  echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] Updating ecr-credentials Secret..."
+                  kubectl create secret docker-registry ecr-credentials \
+                    --docker-server="$ECR_REGISTRY" \
+                    --docker-username=AWS \
+                    --docker-password="$TOKEN" \
+                    --namespace=app \
+                    --dry-run=client -o yaml | kubectl apply -f -
+
+                  echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] Done."
+              resources:
+                requests:
+                  memory: "64Mi"
+                  cpu: "50m"
+                limits:
+                  memory: "128Mi"
+                  cpu: "200m"

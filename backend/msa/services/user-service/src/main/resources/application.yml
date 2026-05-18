@@ -89,6 +89,10 @@ eureka:
     lease-renewal-interval-in-seconds: 10
     lease-expiration-duration-in-seconds: 30
 
+user-service:
+  auth-service:
+    base-url: http://localhost:8081
+
 echoturtle:
   security:
     trusted-header-stripping:
@@ -155,6 +159,10 @@ spring:
 eureka:
   client:
     enabled: false
+
+user-service:
+  auth-service:
+    base-url: http://auth-service:8081
 
 echoturtle:
   security:
