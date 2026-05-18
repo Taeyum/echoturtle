@@ -21,7 +21,8 @@ public enum UserErrorCode implements ErrorCode {
     EMAIL_REQUIRED(HttpStatus.BAD_REQUEST, "USER_006", "이메일이 필요합니다. provider 가 email 동의를 제공하지 않았습니다."),
     NICKNAME_DUPLICATED(HttpStatus.CONFLICT, "USER_007", "이미 사용 중인 닉네임입니다."),
     NICKNAME_INVALID_FORMAT(HttpStatus.BAD_REQUEST, "USER_008", "닉네임 형식이 올바르지 않습니다. 한글·영문·숫자 2~10자로 입력해주세요."),
-    INVALID_SORT_FIELD(HttpStatus.BAD_REQUEST, "USER_009", "허용되지 않은 sort 필드입니다. 허용 필드: createdAt, nickname, email");
+    INVALID_SORT_FIELD(HttpStatus.BAD_REQUEST, "USER_009", "허용되지 않은 sort 필드입니다. 허용 필드: createdAt, nickname, email"),
+    GUEST_CANNOT_WITHDRAW(HttpStatus.FORBIDDEN, "USER_010", "게스트 계정은 탈퇴할 수 없습니다.");
 
     private final HttpStatus status;
     private final String code;

@@ -9,6 +9,7 @@ import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.event.CloudEventEnvelope;
 import kr.echoturtle.common.event.OutboxPublisher;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.user.application.AuthRevokePort;
 import kr.echoturtle.user.application.PromoteResult;
 import kr.echoturtle.user.domain.AccountState;
 import kr.echoturtle.user.domain.OAuthProvider;
@@ -25,6 +26,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,6 +60,9 @@ class UserCommandServiceTest {
     @Mock
     private OutboxPublisher outboxPublisher;
 
+    @Mock
+    private AuthRevokePort authRevokePort;
+
     private final Clock clock = Clock.fixed(Instant.parse("2026-05-10T00:00:00Z"), ZoneOffset.UTC);
 
     private UserCommandService sut;
@@ -68,7 +74,8 @@ class UserCommandServiceTest {
             this.oAuthLinkRepository,
             this.uuidV7Generator,
             this.outboxPublisher,
-            this.clock
+            this.clock,
+            this.authRevokePort
         );
     }
 
@@ -454,6 +461,118 @@ class UserCommandServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                     .isEqualTo(UserErrorCode.NICKNAME_REQUIRED));
+        }
+    }
+
+    @Nested
+    @DisplayName("withdraw() — 회원 탈퇴")
+    class Withdraw {
+
+        @org.junit.jupiter.api.BeforeEach
+        void initTxSync() {
+            // TransactionSynchronizationManager 초기화 — 유닛 테스트에서 afterCommit callback 등록 허용.
+            // 이전 테스트에서 clear 가 누락된 경우(다른 nested class 와 격리되지 않은 잔여 상태)
+            // initSynchronization() 이 IllegalStateException 을 던지므로 선제 clear.
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+            TransactionSynchronizationManager.initSynchronization();
+        }
+
+        @org.junit.jupiter.api.AfterEach
+        void clearTxSync() {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        @Test
+        @DisplayName("Happy: REGISTERED 사용자 탈퇴 시 PII 가 익명화되고 Outbox 이벤트가 기록된다")
+        void happy_registeredUser_withdraws_anonymizesAndPublishesEvent() {
+            // given
+            UUID userId = UUID.randomUUID();
+            User user = User.newRegistered(userId, "hong@example.com", "홍길동");
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(uuidV7Generator.next()).thenReturn(UUID.randomUUID());
+
+            // when
+            sut.withdraw(userId);
+
+            // then
+            assertThat(user.getEmail()).isNull();
+            assertThat(user.getNickname()).isNull();
+            assertThat(user.isWithdrawn()).isTrue();
+            ArgumentCaptor<CloudEventEnvelope> captor = ArgumentCaptor.forClass(CloudEventEnvelope.class);
+            verify(outboxPublisher, times(1)).publish(any(), any(), captor.capture(), any(), any(), any());
+            assertThat(captor.getValue().type()).isEqualTo("turtle.user.withdrawn.v1");
+        }
+
+        @Test
+        @DisplayName("Happy: 이미 탈퇴한 사용자 재탈퇴 요청 시 멱등하게 처리된다 (Outbox 미발행)")
+        void happy_alreadyWithdrawn_idempotent_noEventPublished() {
+            // given
+            UUID userId = UUID.randomUUID();
+            User user = User.newRegistered(userId, "hong@example.com", "홍길동");
+            user.withdraw(); // 선처리 — 이미 익명화
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+            // when
+            sut.withdraw(userId);
+
+            // then — Outbox 이벤트 미발행
+            verify(outboxPublisher, never()).publish(any(), any(), any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Edge: ADMIN 역할 사용자도 정상 탈퇴된다")
+        void edge_adminUser_withdraws() {
+            // given
+            UUID userId = UUID.randomUUID();
+            User user = User.newRegistered(userId, "admin@example.com", "관리자");
+            user.grantAdminRole();
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(uuidV7Generator.next()).thenReturn(UUID.randomUUID());
+
+            // when
+            sut.withdraw(userId);
+
+            // then
+            assertThat(user.isWithdrawn()).isTrue();
+        }
+
+        @Test
+        @DisplayName("Negative: 사용자를 찾을 수 없으면 USER_NOT_FOUND 예외를 던진다")
+        void negative_userNotFound_throwsException() {
+            // given
+            UUID userId = UUID.randomUUID();
+            when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+            // when / then
+            assertThatThrownBy(() -> sut.withdraw(userId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                    .isEqualTo(UserErrorCode.USER_NOT_FOUND));
+        }
+
+        @Test
+        @DisplayName("Negative: GUEST 상태 사용자 탈퇴 시도 시 GUEST_CANNOT_WITHDRAW 예외를 던진다")
+        void negative_guestUser_throwsGuestCannotWithdraw() {
+            // given
+            UUID userId = UUID.randomUUID();
+            User guestUser = User.newGuest(userId, userId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(guestUser));
+
+            // when / then
+            assertThatThrownBy(() -> sut.withdraw(userId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                    .isEqualTo(UserErrorCode.GUEST_CANNOT_WITHDRAW));
+            verify(outboxPublisher, never()).publish(any(), any(), any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Negative: userId 가 null 이면 NullPointerException 을 던진다")
+        void negative_nullUserId_throwsNpe() {
+            assertThatThrownBy(() -> sut.withdraw(null))
+                .isInstanceOf(NullPointerException.class);
         }
     }
 }

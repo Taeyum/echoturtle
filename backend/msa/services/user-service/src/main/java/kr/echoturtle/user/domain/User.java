@@ -200,6 +200,35 @@ public class User extends BaseEntity {
     }
 
     /**
+     * 사용자 탈퇴 처리를 수행한다.
+     *
+     * <p>이미 익명화된 사용자({@code anonymizedAt != null})에 대해서는 멱등하게 동작한다.
+     * REGISTERED 상태의 활성 사용자에 한해 {@link #anonymize()} 를 호출하여
+     * PII 를 즉시 파기한다(개인정보보호법 제21조 준수).</p>
+     *
+     * @throws IllegalStateException GUEST 상태에서 탈퇴 시도 시
+     */
+    public void withdraw() {
+        if (this.accountState == AccountState.GUEST) {
+            throw new IllegalStateException("GUEST 상태에서는 탈퇴할 수 없습니다.");
+        }
+        if (this.anonymizedAt != null) {
+            // 이미 익명화된 상태 — 멱등 처리
+            return;
+        }
+        this.anonymize();
+    }
+
+    /**
+     * 사용자가 탈퇴(익명화) 상태인지 확인한다.
+     *
+     * @return anonymizedAt 이 non-null 이면 {@code true}
+     */
+    public boolean isWithdrawn() {
+        return this.anonymizedAt != null;
+    }
+
+    /**
      * 마지막 활동 시각을 현재 시각으로 갱신한다.
      */
     public void touch() {
