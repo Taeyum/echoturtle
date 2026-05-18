@@ -43,6 +43,14 @@ logging:
   level:
     kr.echoturtle: INFO
 
+engagement:
+  test-fixture:
+    enabled: false
+  user-service:
+    url: http://user-service
+  robot-collection-service:
+    url: http://robot-collection-service:8089
+
 echoturtle:
   event:
     kafka:
@@ -134,6 +142,17 @@ echoturtle:
     infra:
       scheduling:
         enabled: true
+
+engagement:
+  test-fixture:
+    # local profile 한정으로 test-fixture endpoint 를 활성화한다.
+    # SchedulerTestFixtureController 는 @Profile("local") + @ConditionalOnProperty 이중 조건이므로
+    # prod 프로파일에서는 이 값을 true 로 설정해도 Bean 이 생성되지 않는다.
+    enabled: true
+  user-service:
+    url: http://user-service
+  robot-collection-service:
+    url: http://localhost:8089
 
 ---
 spring:

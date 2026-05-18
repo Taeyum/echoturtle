@@ -79,7 +79,7 @@ public class RaidAutoCompletionService {
                 .map(EngagementParticipation::getUserId)
                 .toList();
 
-        this.eventPublisher.publish(new RaidCancelledEvent(raidId, effectiveEndAt, participantUserIds));
+        this.eventPublisher.publish(new RaidCancelledEvent(raidId, raid.getRaidType(), effectiveEndAt, participantUserIds));
         this.meterRegistry.counter("engagement.raid.auto_completion.service.cancelled_scheduled").increment();
         log.info("만료된 SCHEDULED 레이드 자동 취소 — raidId={}, participantCount={}",
                 raidId, participantUserIds.size());

@@ -2,6 +2,7 @@ package kr.echoturtle.monolithicapp.user.application;
 
 import kr.echoturtle.monolithicapp.user.domain.UserCreationOutcome;
 import kr.echoturtle.monolithicapp.user.dto.GuestProvisionCommand;
+import kr.echoturtle.monolithicapp.user.dto.NicknameAvailabilityResponse;
 import kr.echoturtle.monolithicapp.user.dto.ProfileUpdateRequest;
 import kr.echoturtle.monolithicapp.user.dto.ProfileUpdateResponse;
 import kr.echoturtle.monolithicapp.user.dto.PromoteCommand;
@@ -162,6 +163,8 @@ public interface UserService {
      * @since 2026-04-23
      */
     UserResponse getMe(UUID userId);
+
+    NicknameAvailabilityResponse checkNickname(UUID userId, String nickname);
 
     /**
      * 현재 로그인한 사용자의 프로필을 수정한다.

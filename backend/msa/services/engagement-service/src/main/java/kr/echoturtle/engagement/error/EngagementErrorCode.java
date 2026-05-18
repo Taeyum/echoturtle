@@ -41,6 +41,18 @@ public enum EngagementErrorCode implements ErrorCode {
     RAID_EXPIRED(HttpStatus.GONE, "ENG_015", "만료된 레이드입니다"),
     /** 호스트가 raw QR 토큰을 다시 발급해야 하는 경우를 나타낸다. */
     HOST_QR_RELOAD_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "ENG_016", "호스트 QR 재발급이 필요합니다"),
+    /** ACTIVE 상태 레이드에 activation 을 재시도하는 등 허용되지 않는 상태 전이를 나타낸다. */
+    INVALID_STATE_TRANSITION(HttpStatus.BAD_REQUEST, "ENG_017", "현재 상태에서 허용되지 않는 상태 전이입니다"),
+    /** 취소 불가능한 상태의 레이드에 취소를 요청한 경우를 나타낸다. */
+    INVALID_CANCELLATION_REQUEST(HttpStatus.BAD_REQUEST, "ENG_018", "현재 상태에서 취소할 수 없습니다"),
+    /** 완료 불가능한 상태의 레이드에 완료를 요청한 경우를 나타낸다. */
+    INVALID_COMPLETION_REQUEST(HttpStatus.BAD_REQUEST, "ENG_019", "현재 상태에서 완료할 수 없습니다"),
+    /** 이미 활성 호스트 QR 세션이 존재하는 상태에서 신규 세션 발행을 요청한 경우를 나타낸다. */
+    HOST_QR_SESSION_CONFLICT(HttpStatus.CONFLICT, "ENG_020", "이미 활성 호스트 QR 세션이 존재합니다"),
+    /** 제출된 raw QR 토큰의 hash 가 DB 에 저장된 활성 QR hash 와 일치하지 않는 경우를 나타낸다. */
+    QR_TOKEN_INVALID(HttpStatus.BAD_REQUEST, "ENG_021", "유효하지 않은 QR 토큰입니다"),
+    /** 참여 소유자 또는 레이드 creator 가 아닌 사용자가 참여 정보에 접근하는 경우를 나타낸다. */
+    PARTICIPATION_FORBIDDEN(HttpStatus.FORBIDDEN, "ENG_022", "참여 정보에 접근할 권한이 없습니다"),
 
     /** 동일 사용자가 같은 레이드에 중복 참여 신청한 경우를 나타낸다. */
     DUPLICATE_PARTICIPATION(HttpStatus.CONFLICT, "ENG_PART_001", "이미 참여한 레이드입니다"),

@@ -15,20 +15,39 @@ spec:
       labels:
         app: chat-media-service
     spec:
-      # nodeSelector:
-      #   role: app
       containers:
         - name: chat-media-service
-          image: nginx
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-chat-media-service:placeholder
           ports:
-            - containerPort: 80
-          resources:
-            requests:
-              memory: "384Mi"
-            limits:
-              memory: "500Mi"
+            - containerPort: 8080
+              name: http
           envFrom:
             - configMapRef:
                 name: chat-media-config
             - secretRef:
                 name: chat-media-secret
+          resources:
+            requests:
+              memory: "384Mi"
+              cpu: "150m"
+            limits:
+              memory: "500Mi"
+              cpu: "600m"
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3

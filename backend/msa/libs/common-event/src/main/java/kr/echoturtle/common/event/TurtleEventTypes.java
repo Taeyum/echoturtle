@@ -98,4 +98,33 @@ public final class TurtleEventTypes {
      * <p>{@link TurtleTopics#PHOTO_STORAGE_DELETE_REQUESTED_V1} 토픽으로 발행된다.</p>
      */
     public static final String PHOTO_STORAGE_DELETE_REQUESTED_V1 = "turtle.photo.storage-delete-requested.v1";
+
+    /**
+     * 알림 수신 설정 변경 projection 이벤트.
+     *
+     * <p>{@link TurtleTopics#NOTIFICATION_PREFERENCE_UPDATED_V1} 토픽으로 발행된다.
+     * full snapshot 패턴 — consumer 가 part-update 처리 불필요.</p>
+     */
+    public static final String NOTIFICATION_PREFERENCE_UPDATED_V1 = "turtle.user.notification-preference.updated.v1";
+
+    /**
+     * 쓰레기 감지 이벤트.
+     *
+     * <p>{@link TurtleTopics#TRASH_DETECTED_V1} 토픽으로 발행된다.
+     * producer: mqtt-bridge-service (MQTT {@code eco-turtle/robots/+/events} 구독,
+     * envelope {@code type=trash_detected} 분기 → Kafka bridge).
+     * consumer: robot-collection-service (감지 이력 누적 및 누적 통계 산출).</p>
+     */
+    public static final String TRASH_DETECTED_V1 = "turtle.trash.detected.v1";
+
+    /**
+     * 쓰레기 감지 기록 이벤트 (백엔드 내부 이벤트).
+     *
+     * <p>{@link TurtleTopics#TRASH_DETECTION_RECORDED_V1} 토픽으로 발행된다.
+     * producer: robot-collection-service (TrashDetection PG 저장 완료 후 afterCommit 발행).
+     * consumer: engagement-service (cumulative 통계 갱신 등 후속 처리).</p>
+     *
+     * <p>skip 정책: raidId null (fail-closed) 또는 detectionStatus=LOST 인 row 는 발행 대상에서 제외된다.</p>
+     */
+    public static final String TRASH_DETECTION_RECORDED_V1 = "turtle.trash.detection.recorded.v1";
 }

@@ -56,6 +56,9 @@ class CmdVelToMotor(Node):
         self.max_motor_speed = float(
             self.declare_parameter("max_motor_speed", 0.15).value
         )
+        self.min_motor_speed = float(
+            self.declare_parameter("min_motor_speed", 0.0).value
+        )
         self.max_linear_speed_mps = float(
             self.declare_parameter("max_linear_speed_mps", 0.3).value
         )
@@ -75,9 +78,17 @@ class CmdVelToMotor(Node):
         self.timer_period_s = float(
             self.declare_parameter("timer_period_s", 0.05).value
         )
+        self.left_motor_scale = float(
+            self.declare_parameter("left_motor_scale", 1.0).value
+        )
+        self.right_motor_scale = float(
+            self.declare_parameter("right_motor_scale", 1.0).value
+        )
 
         if not 0.0 < self.max_motor_speed <= 1.0:
             raise ValueError("max_motor_speed must be in (0.0, 1.0]")
+        if not 0.0 <= self.min_motor_speed <= self.max_motor_speed:
+            raise ValueError("min_motor_speed must be in [0.0, max_motor_speed]")
         if self.max_linear_speed_mps <= 0.0:
             raise ValueError("max_linear_speed_mps must be positive")
         if self.max_angular_speed_radps <= 0.0:
@@ -92,6 +103,10 @@ class CmdVelToMotor(Node):
             raise ValueError("right_motor_scale must be positive")
         if self.timer_period_s <= 0.0:
             raise ValueError("timer_period_s must be positive")
+        if not 0.0 < self.left_motor_scale <= 1.5:
+            raise ValueError("left_motor_scale must be in (0.0, 1.5]")
+        if not 0.0 < self.right_motor_scale <= 1.5:
+            raise ValueError("right_motor_scale must be in (0.0, 1.5]")
 
         self.motor = MDD10AController()
         self.motor.setup()
@@ -110,6 +125,7 @@ class CmdVelToMotor(Node):
             "Bridging Twist to MDD10A "
             f"{self.cmd_vel_topic} -> motors "
             f"(max_motor_speed={self.max_motor_speed:.2f}, "
+            f"min_motor_speed={self.min_motor_speed:.2f}, "
             f"max_linear={self.max_linear_speed_mps:.2f} m/s, "
             f"max_angular={self.max_angular_speed_radps:.2f} rad/s, "
             f"timeout={self.cmd_timeout_s:.2f}s, deadband={self.deadband:.3f}, "
@@ -121,16 +137,31 @@ class CmdVelToMotor(Node):
         linear_norm = msg.linear.x / self.max_linear_speed_mps
         angular_norm = msg.angular.z / self.max_angular_speed_radps
 
-        left = apply_deadband(linear_norm - angular_norm, self.deadband)
-        right = apply_deadband(linear_norm + angular_norm, self.deadband)
-        left *= self.left_motor_scale
-        right *= self.right_motor_scale
-        left = clamp(left, -self.max_motor_speed, self.max_motor_speed)
-        right = clamp(right, -self.max_motor_speed, self.max_motor_speed)
+        left = self.motor_speed_from_normalized(
+            apply_deadband(linear_norm - angular_norm, self.deadband)
+        )
+        right = self.motor_speed_from_normalized(
+            apply_deadband(linear_norm + angular_norm, self.deadband)
+        )
+        left = self.apply_motor_scale(left, self.left_motor_scale)
+        right = self.apply_motor_scale(right, self.right_motor_scale)
 
         self.motor.set_motor_speeds(left, right)
         self.last_cmd_time = self.get_clock().now()
         self.is_stopped = left == 0.0 and right == 0.0
+
+    def apply_motor_scale(self, speed, scale):
+        return clamp(speed * scale, -1.0, 1.0)
+
+    def motor_speed_from_normalized(self, value):
+        clamped = clamp(value, -1.0, 1.0)
+        magnitude = abs(clamped)
+        if magnitude == 0.0:
+            return 0.0
+
+        speed_range = self.max_motor_speed - self.min_motor_speed
+        speed = self.min_motor_speed + speed_range * magnitude
+        return speed if clamped > 0.0 else -speed
 
     def on_timer(self):
         if self.last_cmd_time is None:

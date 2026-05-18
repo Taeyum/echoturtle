@@ -15,8 +15,20 @@ from jetson.libs.control import (
 )
 
 
-def build_combined_drive_controller(robot_config: RobotConfig | None = None) -> CombinedDriveController:
+def build_combined_drive_controller(
+    robot_config: RobotConfig | None = None,
+    *,
+    servo_enabled: bool | None = None,
+) -> CombinedDriveController:
     drive_section = robot_config.drive if robot_config is not None else {}
+    control_section = robot_config.control if robot_config is not None else {}
+    servo_section = control_section.get("servo", {})
+    if not isinstance(servo_section, dict):
+        servo_section = {}
+
+    if servo_enabled is None:
+        servo_enabled = bool(servo_section.get("enabled", True))
+
     pwm_frequency = int(drive_section.get("pwm_frequency_hz", DEFAULT_PWM_FREQUENCY))
     servo_config = ServoDriveConfig(
         servos={
@@ -48,6 +60,7 @@ def build_combined_drive_controller(robot_config: RobotConfig | None = None) -> 
         config=CombinedDriveConfig(
             motor=motor_config,
             servos=servo_config,
+            enable_servos=servo_enabled,
         )
     )
 

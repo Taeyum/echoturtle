@@ -2,6 +2,7 @@ package kr.echoturtle.user;
 
 import java.util.UUID;
 import kr.echoturtle.common.event.OutboxPublisher;
+import kr.echoturtle.user.application.PromoteResult;
 import kr.echoturtle.user.application.UserCommandService;
 import kr.echoturtle.user.application.UserQueryService;
 import kr.echoturtle.user.domain.AccountState;
@@ -47,7 +48,8 @@ import static org.mockito.Mockito.mock;
         "echoturtle.event.kafka.consumer.enabled=false",
         "spring.kafka.bootstrap-servers=localhost:29092",
         "spring.autoconfigure.exclude=" +
-            "org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration"
+            "org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration",
+        "spring.main.allow-bean-definition-overriding=true"
     }
 )
 @Testcontainers
@@ -121,9 +123,11 @@ class UserServiceIntegrationTest {
         assertThat(guest.getAccountState()).isEqualTo(AccountState.GUEST);
 
         // when — 승격
-        User promoted = this.userCommandService.promoteOrCreate(
-            guestId, OAuthProvider.GOOGLE, "google_sub_" + UUID.randomUUID(), "통합테스트닉네임"
+        PromoteResult promoteResult = this.userCommandService.promoteOrCreate(
+            guestId, OAuthProvider.GOOGLE, "google_sub_" + UUID.randomUUID(),
+            "integration@example.com", "통합테스트닉네임"
         );
+        assertThat(promoteResult.wasNewlyCreated()).isFalse();
 
         // then — 조회
         User found = this.userQueryService.findById(guestId);
@@ -137,7 +141,8 @@ class UserServiceIntegrationTest {
         // given
         User guest = this.userCommandService.createGuest();
         this.userCommandService.promoteOrCreate(
-            guest.getId(), OAuthProvider.KAKAO, "kakao_sub_" + UUID.randomUUID(), null
+            guest.getId(), OAuthProvider.KAKAO, "kakao_sub_" + UUID.randomUUID(),
+            "kakao@example.com", null
         );
 
         // when

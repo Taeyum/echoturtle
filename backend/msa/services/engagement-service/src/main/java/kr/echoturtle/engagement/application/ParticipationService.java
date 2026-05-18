@@ -50,6 +50,7 @@ public class ParticipationService {
     private final UuidV7Generator uuidV7Generator;
     private final Clock systemClock;
     private final EngagementEventPublisher eventPublisher;
+    private final HostQrTokenGenerator hostQrTokenGenerator;
 
     /**
      * 레이드 참여를 신청한다.
@@ -244,6 +245,61 @@ public class ParticipationService {
         return this.participationRepository.findByRaidIdAndUserId(raidId, userId)
                 .map(EngagementParticipation::isActive)
                 .orElse(false);
+    }
+
+    /**
+     * raw QR 토큰으로 참여를 인증한다 — 외부 path ({@code PATCH /participations/{id}/verify}) 전용.
+     *
+     * <p>raw 토큰을 {@link HostQrTokenGenerator#hashToken} 으로 SHA-256 변환 후
+     * 해당 참여의 레이드 {@code active_qr_token_hash} 와 비교한다.
+     * 불일치 시 {@link EngagementErrorCode#QR_TOKEN_INVALID} 예외가 발생한다.</p>
+     *
+     * <p>본인 확인: participationId 의 userId 가 requesterId 와 일치해야 한다.
+     * 불일치 시 {@link EngagementErrorCode#PARTICIPATION_FORBIDDEN} 예외가 발생한다.</p>
+     *
+     * @param participationId 참여 ID
+     * @param requesterId     요청자 사용자 ID
+     * @param rawQrToken      클라이언트가 제출한 raw QR 토큰
+     * @return 인증된 참여 엔티티
+     * @throws BusinessException 참여 미존재 (ENG_006), 권한 없음 (ENG_022),
+     *                            QR 토큰 불일치 (ENG_021), 상태 전이 불가 (ENG_007)
+     * @since 2026-05-17
+     */
+    @Transactional
+    public EngagementParticipation verifyByRawToken(
+            final UUID participationId,
+            final UUID requesterId,
+            final String rawQrToken) {
+        Objects.requireNonNull(participationId, "participationId must not be null");
+        Objects.requireNonNull(requesterId, "requesterId must not be null");
+        Objects.requireNonNull(rawQrToken, "rawQrToken must not be null");
+
+        final EngagementParticipation participation = this.participationRepository.findByIdForUpdate(participationId)
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
+
+        if (!requesterId.equals(participation.getUserId())) {
+            throw new BusinessException(EngagementErrorCode.PARTICIPATION_FORBIDDEN);
+        }
+
+        final Raid raid = this.raidRepository.findById(participation.getRaidId())
+                .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
+
+        final String computedHash = this.hostQrTokenGenerator.hashToken(rawQrToken);
+        if (!computedHash.equals(raid.getActiveQrTokenHash())) {
+            throw new BusinessException(EngagementErrorCode.QR_TOKEN_INVALID);
+        }
+
+        final OffsetDateTime verifiedAt = OffsetDateTime.now(this.systemClock);
+        try {
+            participation.markVerified(computedHash, verifiedAt);
+        } catch (final IllegalStateException e) {
+            throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED, e);
+        }
+
+        this.eventPublisher.publish(new ParticipationVerifiedEvent(
+                participation.getId(), participation.getRaidId(), participation.getUserId(), verifiedAt));
+        log.info("외부 path 참여 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());
+        return participation;
     }
 
     private void checkCapacity(final UUID raidId, final int capacity) {

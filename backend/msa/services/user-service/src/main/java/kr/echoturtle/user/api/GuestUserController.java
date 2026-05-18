@@ -6,6 +6,7 @@ import java.util.UUID;
 import kr.echoturtle.user.api.dto.UserResponse;
 import kr.echoturtle.user.application.GuestContextResolverService;
 import kr.echoturtle.user.application.GuestContextResolverService.GuestContext;
+import kr.echoturtle.user.application.PromoteResult;
 import kr.echoturtle.user.application.UserCommandService;
 import kr.echoturtle.user.domain.OAuthProvider;
 import kr.echoturtle.user.domain.User;
@@ -65,13 +66,14 @@ public class GuestUserController {
      */
     @PostMapping("/promote")
     public ResponseEntity<PromoteResponse> promote(@Valid @RequestBody PromoteRequest request) {
-        User user = this.userCommandService.promoteOrCreate(
+        PromoteResult result = this.userCommandService.promoteOrCreate(
             request.guestId(),
             OAuthProvider.valueOf(request.provider()),
             request.externalId(),
+            request.email(),
             request.nickname()
         );
-        return ResponseEntity.ok(PromoteResponse.from(user));
+        return ResponseEntity.ok(PromoteResponse.from(result));
     }
 
     /**
@@ -122,12 +124,14 @@ public class GuestUserController {
      * @param guestId    승격 대상 게스트 사용자 ID (null 허용 — guest cookie 없는 신규 OAuth login)
      * @param provider   OAuth 제공자 (GOOGLE | KAKAO | NAVER)
      * @param externalId 제공자 sub claim (auth-service의 externalId와 동일)
+     * @param email      이메일 주소 (null 허용 — 제공자가 email 미제공 시)
      * @param nickname   초기 닉네임 (null 허용)
      */
     public record PromoteRequest(
             UUID guestId,
             @NotBlank String provider,
             @NotBlank String externalId,
+            String email,
             String nickname
     ) {}
 
@@ -136,29 +140,35 @@ public class GuestUserController {
      *
      * <p>auth-service의 PromoteResponse와 동일한 field 구성을 유지한다.
      * public API용 {@link kr.echoturtle.user.api.dto.UserResponse}와는 별개로,
-     * internal promote 전용 contract를 표현한다.</p>
+     * internal promote 전용 contract를 표현한다.
+     * {@code wasNewlyCreated}는 auth-service가 신규 가입 분기를 판단하기 위한 신뢰 출처(SoT)다.</p>
      *
-     * @param userId       승격된 사용자 ID
-     * @param role         권한 (USER | ADMIN)
-     * @param accountState 계정 상태 (REGISTERED)
+     * @param userId          승격된 사용자 ID
+     * @param role            권한 (USER | ADMIN)
+     * @param accountState    계정 상태 (REGISTERED)
+     * @param wasNewlyCreated {@code true}이면 이번 호출로 신규 사용자가 생성된 것이고,
+     *                        {@code false}이면 기존 사용자가 승격되거나 기존 OAuth 연결을 재사용한 것이다
      */
     public record PromoteResponse(
             UUID userId,
             String role,
-            String accountState
+            String accountState,
+            boolean wasNewlyCreated
     ) {
 
         /**
-         * {@link User} 엔티티로부터 승격 응답 DTO를 생성한다.
+         * {@link PromoteResult}로부터 승격 응답 DTO를 생성한다.
          *
-         * @param user 승격된 User 엔티티
+         * @param result 서비스 계층의 promote 결과
          * @return 응답 DTO
          */
-        public static PromoteResponse from(User user) {
+        public static PromoteResponse from(PromoteResult result) {
+            User user = result.user();
             return new PromoteResponse(
                 user.getId(),
                 user.getRole().name(),
-                user.getAccountState().name()
+                user.getAccountState().name(),
+                result.wasNewlyCreated()
             );
         }
     }

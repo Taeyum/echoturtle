@@ -34,7 +34,8 @@ import java.util.UUID;
  *
  * <p>Gateway가 발급한 TrustedHeader (X-User-Id, X-User-Role 등)를 읽어
  * SecurityContext에 인증 객체를 주입하는 필터 체인을 구성한다.
- * {@code /internal/**}는 X-Turtle-Internal 헤더 기반 HMAC 인증이 필요하다.</p>
+ * {@code /internal/**}는 현재 {@code X-Turtle-Internal-Service} 헤더 allowlist 기반으로 인증한다 —
+ * HMAC 서명 검증은 후속 작업에서 구현 예정. 운영에서는 k3s NetworkPolicy 로 외부 트래픽 차단이 병행되어야 한다.</p>
  *
  * <p>필터 실행 순서:
  * <ol>

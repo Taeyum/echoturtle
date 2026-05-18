@@ -12,6 +12,9 @@ import kr.echoturtle.auth.infrastructure.jwt.JwtTokenValidator;
 import kr.echoturtle.auth.infrastructure.jwt.RefreshClaims;
 import kr.echoturtle.auth.infrastructure.persistence.RefreshTokenStore;
 import kr.echoturtle.auth.infrastructure.persistence.RotateResult;
+import kr.echoturtle.auth.infrastructure.user.UserServiceClient;
+import kr.echoturtle.auth.infrastructure.user.UserServiceUnavailableException;
+import kr.echoturtle.auth.infrastructure.user.UserSnapshotContext;
 import kr.echoturtle.common.web.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -46,6 +49,8 @@ class TokenRefreshUseCaseTest {
     private RefreshTokenStore rtStore;
     @Mock
     private JwtKeyProperties jwtKeyProperties;
+    @Mock
+    private UserServiceClient userServiceClient;
 
     @InjectMocks
     private TokenRefreshUseCase useCase;
@@ -66,10 +71,12 @@ class TokenRefreshUseCaseTest {
             final UUID newJti = UUID.randomUUID();
             final RefreshClaims claims = new RefreshClaims(userId, jti, familyId, Instant.now(), Instant.now().plusSeconds(3600));
             final IssuedRefresh newRt = new IssuedRefresh("new-refresh-jwt", newJti, familyId, Instant.now().plusSeconds(1209600));
+            final UserSnapshotContext snapshot = new UserSnapshotContext(userId, "USER", "REGISTERED", null);
 
             when(validator.validateRefresh("valid-token")).thenReturn(claims);
             when(issuer.issueRefresh(userId, familyId)).thenReturn(newRt);
             when(rtStore.rotate(eq(familyId), eq(jti), eq(newJti), eq(userId), any())).thenReturn(RotateResult.ROTATED);
+            when(userServiceClient.getSnapshot(userId)).thenReturn(snapshot);
             when(issuer.issueAccess(eq(userId), any(), any(), any())).thenReturn("new-access-jwt");
             when(jwtKeyProperties.accessTtlSeconds()).thenReturn(3600L);
 
@@ -94,10 +101,12 @@ class TokenRefreshUseCaseTest {
             final UUID newJti = UUID.randomUUID();
             final RefreshClaims claims = new RefreshClaims(userId, jti, familyId, Instant.now(), Instant.now().plusSeconds(3600));
             final IssuedRefresh newRt = new IssuedRefresh("rt", newJti, familyId, Instant.now().plusSeconds(1209600));
+            final UserSnapshotContext snapshot = new UserSnapshotContext(userId, "USER", "REGISTERED", null);
 
             when(validator.validateRefresh(any())).thenReturn(claims);
             when(issuer.issueRefresh(any(), any())).thenReturn(newRt);
             when(rtStore.rotate(any(), any(), any(), any(), any())).thenReturn(RotateResult.ROTATED);
+            when(userServiceClient.getSnapshot(any())).thenReturn(snapshot);
             when(issuer.issueAccess(any(), any(), any(), any())).thenReturn("access");
             when(jwtKeyProperties.accessTtlSeconds()).thenReturn(1800L);
 
@@ -118,10 +127,12 @@ class TokenRefreshUseCaseTest {
             final UUID newJti = UUID.randomUUID();
             final RefreshClaims claims = new RefreshClaims(userId, jti, familyId, Instant.now(), Instant.now().plusSeconds(3600));
             final IssuedRefresh newRt = new IssuedRefresh("rt", newJti, familyId, Instant.now().plusSeconds(1209600));
+            final UserSnapshotContext snapshot = new UserSnapshotContext(userId, "USER", "REGISTERED", null);
 
             when(validator.validateRefresh("token")).thenReturn(claims);
             when(issuer.issueRefresh(any(), any())).thenReturn(newRt);
             when(rtStore.rotate(any(), any(), any(), any(), any())).thenReturn(RotateResult.ROTATED);
+            when(userServiceClient.getSnapshot(any())).thenReturn(snapshot);
             when(issuer.issueAccess(any(), any(), any(), any())).thenReturn("access");
             when(jwtKeyProperties.accessTtlSeconds()).thenReturn(3600L);
 
@@ -133,8 +144,8 @@ class TokenRefreshUseCaseTest {
         }
 
         @Test
-        @DisplayName("rotation 성공 시 Access Token accountState 가 REGISTERED 로 발급된다")
-        void happyRefresh_accessTokenAccountStateIsRegistered() {
+        @DisplayName("rotation 성공 시 user-service snapshot 으로부터 role/accountState 를 조회하여 Access Token 을 발급한다")
+        void happyRefresh_accessTokenUsesSnapshotRoleAndAccountState() {
             // Given
             final UUID userId = UUID.randomUUID();
             final UUID jti = UUID.randomUUID();
@@ -142,18 +153,20 @@ class TokenRefreshUseCaseTest {
             final UUID newJti = UUID.randomUUID();
             final RefreshClaims claims = new RefreshClaims(userId, jti, familyId, Instant.now(), Instant.now().plusSeconds(3600));
             final IssuedRefresh newRt = new IssuedRefresh("rt", newJti, familyId, Instant.now().plusSeconds(1209600));
+            final UserSnapshotContext snapshot = new UserSnapshotContext(userId, "ADMIN", "REGISTERED", null);
 
             when(validator.validateRefresh(any())).thenReturn(claims);
             when(issuer.issueRefresh(any(), any())).thenReturn(newRt);
             when(rtStore.rotate(any(), any(), any(), any(), any())).thenReturn(RotateResult.ROTATED);
+            when(userServiceClient.getSnapshot(userId)).thenReturn(snapshot);
             when(issuer.issueAccess(any(), any(), any(), any())).thenReturn("access");
             when(jwtKeyProperties.accessTtlSeconds()).thenReturn(3600L);
 
             // When
             useCase.refresh("token");
 
-            // Then — user-service domain canonical: accountState = REGISTERED
-            verify(issuer).issueAccess(eq(userId), eq("USER"), eq("REGISTERED"), isNull());
+            // Then — snapshot 에서 조회한 role=ADMIN, accountState=REGISTERED 로 Access Token 발급
+            verify(issuer).issueAccess(eq(userId), eq("ADMIN"), eq("REGISTERED"), isNull());
         }
 
         @Test
@@ -166,10 +179,12 @@ class TokenRefreshUseCaseTest {
             final UUID newJti = UUID.randomUUID();
             final RefreshClaims claims = new RefreshClaims(userId, jti, familyId, Instant.now(), Instant.now().plusSeconds(3600));
             final IssuedRefresh newRt = new IssuedRefresh("rt", newJti, familyId, Instant.now().plusSeconds(1209600));
+            final UserSnapshotContext snapshot = new UserSnapshotContext(userId, "USER", "REGISTERED", null);
 
             when(validator.validateRefresh(any())).thenReturn(claims);
             when(issuer.issueRefresh(userId, familyId)).thenReturn(newRt);
             when(rtStore.rotate(any(), any(), any(), any(), any())).thenReturn(RotateResult.ROTATED);
+            when(userServiceClient.getSnapshot(any())).thenReturn(snapshot);
             when(issuer.issueAccess(any(), any(), any(), any())).thenReturn("access");
             when(jwtKeyProperties.accessTtlSeconds()).thenReturn(3600L);
 
@@ -249,6 +264,27 @@ class TokenRefreshUseCaseTest {
                     .isInstanceOf(BusinessException.class);
             verify(issuer, never()).issueAccess(any(), any(), any(), any());
         }
+
+        @Test
+        @DisplayName("snapshot 실패 시 새 Refresh 발급/rotation 을 시도하지 않아 family 상태가 보존된다")
+        void edgeRefresh_snapshotFail_noRotation() {
+            // Given — snapshot 이 rotation 이전에 호출되어 실패하면 Redis 의 refresh family 가 손상되지 않아야 한다.
+            final UUID userId = UUID.randomUUID();
+            final UUID jti = UUID.randomUUID();
+            final UUID familyId = UUID.randomUUID();
+            final RefreshClaims claims = new RefreshClaims(userId, jti, familyId, Instant.now(), Instant.now().plusSeconds(3600));
+
+            when(validator.validateRefresh(any())).thenReturn(claims);
+            when(userServiceClient.getSnapshot(userId)).thenThrow(
+                    new UserServiceUnavailableException("user-service 응답 없음 (timeout)"));
+
+            // When / Then
+            assertThatThrownBy(() -> useCase.refresh("token"))
+                    .isInstanceOf(UserServiceUnavailableException.class);
+            verify(issuer, never()).issueRefresh(any(), any());
+            verify(rtStore, never()).rotate(any(), any(), any(), any(), any());
+            verify(issuer, never()).issueAccess(any(), any(), any(), any());
+        }
     }
 
     // ── Negative Test (30%) ──────────────────────────────────────────────────
@@ -305,6 +341,28 @@ class TokenRefreshUseCaseTest {
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(AuthErrorCode.REFRESH_TOKEN_EXPIRED));
+        }
+
+        @Test
+        @DisplayName("snapshot 호출 실패 시 UserServiceUnavailableException 이 전파되고 refresh family 상태는 변경되지 않는다 (fail-closed)")
+        void negative_snapshotFails_throwsUnavailableException() {
+            // Given — snapshot 실패는 rotation 이전이므로 Redis 의 jti/family 상태가 갱신되지 않아야 한다.
+            final UUID userId = UUID.randomUUID();
+            final UUID jti = UUID.randomUUID();
+            final UUID familyId = UUID.randomUUID();
+            final RefreshClaims claims = new RefreshClaims(userId, jti, familyId, Instant.now(), Instant.now().plusSeconds(3600));
+
+            when(validator.validateRefresh(any())).thenReturn(claims);
+            when(userServiceClient.getSnapshot(userId)).thenThrow(
+                    new UserServiceUnavailableException("user-service 응답 없음 (404)"));
+
+            // When / Then
+            assertThatThrownBy(() -> useCase.refresh("valid-token"))
+                    .isInstanceOf(UserServiceUnavailableException.class)
+                    .hasMessageContaining("user-service");
+            verify(issuer, never()).issueRefresh(any(), any());
+            verify(rtStore, never()).rotate(any(), any(), any(), any(), any());
+            verify(issuer, never()).issueAccess(any(), any(), any(), any());
         }
     }
 }

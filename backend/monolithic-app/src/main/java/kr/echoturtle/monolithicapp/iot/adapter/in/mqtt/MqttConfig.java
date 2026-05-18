@@ -4,13 +4,17 @@ import kr.echoturtle.monolithicapp.iot.config.IotMqttProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.integration.annotation.ServiceActivator;
 import org.springframework.integration.channel.DirectChannel;
 import org.springframework.integration.mqtt.core.Mqttv5ClientManager;
 import org.springframework.integration.mqtt.inbound.Mqttv5PahoMessageDrivenChannelAdapter;
+import org.springframework.integration.mqtt.outbound.Mqttv5PahoMessageHandler;
 import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessageHandler;
 import org.springframework.util.Assert;
 
 import java.net.InetAddress;
@@ -40,6 +44,9 @@ import java.net.UnknownHostException;
 public class MqttConfig {
 
     private static final String CHANNEL_NAME = "iotInboundChannel";
+    private static final String OUTBOUND_CHANNEL_NAME = "iotOutboundChannel";
+    private static final int OUTBOUND_DEFAULT_QOS = 1;
+    private static final boolean OUTBOUND_DEFAULT_RETAINED = false;
 
     /** 수신 5채널 — 하드웨어팀 정의 {@code eco-turtle/{device_type}/+/{channel}} */
     private static final String TOPIC_ROBOT_STATUS = "eco-turtle/robots/+/status";
@@ -146,7 +153,7 @@ public class MqttConfig {
      */
     @Bean
     public Mqttv5PahoMessageDrivenChannelAdapter mqttInboundAdapter(
-            final Mqttv5ClientManager clientManager) {
+            @Qualifier("mqttv5ClientManager") final Mqttv5ClientManager clientManager) {
         final Mqttv5PahoMessageDrivenChannelAdapter adapter =
                 new Mqttv5PahoMessageDrivenChannelAdapter(
                         clientManager,
@@ -156,5 +163,61 @@ public class MqttConfig {
         adapter.setQos(QOS_ARRAY);
         adapter.setOutputChannelName(CHANNEL_NAME);
         return adapter;
+    }
+
+    // ===== Outbound (백엔드 → 잿슨 command/manual_control publish) =====
+
+    /**
+     * Publish 전용 outbound channel.
+     *
+     * <p>{@code RobotCommandPublisher} 구현체가 send() 하면 {@link #mqttOutboundHandler}
+     * 가 picked-up 해서 broker 로 publish 한다. inbound 와 분리하여 broker EventLoop 영향 최소화.</p>
+     *
+     * @return outbound DirectChannel
+     * @since 2026-05
+     */
+    @Bean(name = OUTBOUND_CHANNEL_NAME)
+    public MessageChannel iotOutboundChannel() {
+        return new DirectChannel();
+    }
+
+    /**
+     * Publish 전용 MQTT v5 클라이언트 매니저.
+     *
+     * <p>MQTT spec 상 동일 clientId 동시 연결은 broker 가 거부하므로 inbound 와 별도 clientId
+     * ({@code prefix-pub-instanceId}) 를 사용한다. 같은 broker 에 별개 persistent session.</p>
+     *
+     * @param connectionOptions MQTT 연결 옵션 (inbound 와 공유 무방 — 옵션은 immutable)
+     * @return outbound 전용 Mqttv5ClientManager
+     * @since 2026-05
+     */
+    @Bean
+    public Mqttv5ClientManager mqttv5PublishClientManager(final MqttConnectionOptions connectionOptions) {
+        final String publishClientId = this.properties.clientIdPrefix() + "-pub-" + resolveInstanceId();
+        Assert.hasText(publishClientId, "MQTT publish clientId 를 결정할 수 없습니다.");
+        log.info("iot.mqtt.publish.connect clientId={} sessionExpirySec={}",
+                publishClientId, this.properties.sessionExpiryIntervalSeconds());
+        return new Mqttv5ClientManager(connectionOptions, publishClientId);
+    }
+
+    /**
+     * Outbound channel 에서 받은 메시지를 MQTT broker 로 publish 하는 핸들러.
+     *
+     * <p>토픽은 메시지 헤더의 {@code mqtt_topic} (또는 {@code MqttHeaders.TOPIC}) 으로 동적 주입.
+     * 기본 QoS=1 (하드웨어팀 명세 권고), retained=false.</p>
+     *
+     * @param publishClientManager publish 전용 ClientManager
+     * @return @ServiceActivator 가 인식하는 MessageHandler
+     * @since 2026-05
+     */
+    @Bean
+    @ServiceActivator(inputChannel = OUTBOUND_CHANNEL_NAME)
+    public MessageHandler mqttOutboundHandler(
+            @Qualifier("mqttv5PublishClientManager") final Mqttv5ClientManager publishClientManager) {
+        final Mqttv5PahoMessageHandler handler = new Mqttv5PahoMessageHandler(publishClientManager);
+        handler.setDefaultQos(OUTBOUND_DEFAULT_QOS);
+        handler.setDefaultRetained(OUTBOUND_DEFAULT_RETAINED);
+        handler.setAsync(false);
+        return handler;
     }
 }

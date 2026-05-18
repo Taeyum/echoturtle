@@ -39,6 +39,10 @@ export interface UserProfileUpdateResponse {
   updatedAt: string
 }
 
+export interface NicknameCheckResponse {
+  available: boolean
+}
+
 export interface AdminUserSearchResponse {
   id: string
   email: string

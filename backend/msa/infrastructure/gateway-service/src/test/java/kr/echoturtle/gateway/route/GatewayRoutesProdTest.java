@@ -1,10 +1,12 @@
 package kr.echoturtle.gateway.route;
 
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.cloud.gateway.route.RouteDefinitionLocator;
 import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -40,6 +42,9 @@ class GatewayRoutesProdTest {
 
     @Autowired
     private RouteLocator routeLocator;
+
+    @Autowired
+    private RouteDefinitionLocator routeDefinitionLocator;
 
     @Test
     @DisplayName("prod 프로파일의 모든 라우트는 http 스킴을 사용한다")
@@ -77,5 +82,29 @@ class GatewayRoutesProdTest {
         final long routeCount = routeLocator.getRoutes().count().block();
         // auth, user, notif, rdev, eng, rcoll, chat = 7개
         assertThat(routeCount).isGreaterThanOrEqualTo(7L);
+    }
+
+    /**
+     * Gateway 외부 라우팅에 /internal/** Path predicate 가 미등록임을 검증한다.
+     *
+     * <p>user-service {@code /internal/users/**} 는 서비스 간 내부 전용 API 이므로
+     * Gateway의 allowlist route 에 등록하지 않는다. 이 테스트는 /internal 을 매칭하는
+     * Path predicate 가 Gateway route 정의에 없음을 명시적으로 검증하여 회귀를 차단한다.</p>
+     */
+    @Test
+    @DisplayName("Gateway route 에 /internal/** Path predicate 가 미등록 — 외부 노출 차단 검증")
+    void noInternalPathRegisteredInGatewayRoutes() {
+        final List<String> allPathPredicates = this.routeDefinitionLocator.getRouteDefinitions()
+                .flatMap(routeDef -> reactor.core.publisher.Flux.fromIterable(routeDef.getPredicates()))
+                .filter(pred -> "Path".equals(pred.getName()))
+                .map(pred -> pred.getArgs().values())
+                .flatMap(values -> reactor.core.publisher.Flux.fromIterable(values))
+                .collectList()
+                .block();
+
+        assertThat(allPathPredicates)
+                .as("Gateway route 에 /internal/** Path predicate 는 등록되지 않아야 한다")
+                .isNotNull()
+                .noneMatch(path -> path.startsWith("/internal"));
     }
 }

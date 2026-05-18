@@ -1,32 +1,51 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: api-gateway
+  name: gateway-service
   namespace: app
   labels:
-    app: api-gateway
+    app: gateway-service
 spec:
   replicas: 0
   selector:
     matchLabels:
-      app: api-gateway
+      app: gateway-service
   template:
     metadata:
       labels:
-        app: api-gateway
+        app: gateway-service
     spec:
-      # nodeSelector:
-      #   role: app
       containers:
-        - name: api-gateway
-          image: nginx
+        - name: gateway-service
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-gateway-service:placeholder
           ports:
-            - containerPort: 80
-          resources:
-            requests:
-              memory: "384Mi"
-            limits:
-              memory: "450Mi"
+            - containerPort: 8080
+              name: http
           envFrom:
             - configMapRef:
                 name: gateway-config
+          resources:
+            requests:
+              memory: "384Mi"
+              cpu: "150m"
+            limits:
+              memory: "450Mi"
+              cpu: "600m"
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3

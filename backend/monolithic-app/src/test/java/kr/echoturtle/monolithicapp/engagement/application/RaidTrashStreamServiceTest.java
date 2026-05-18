@@ -360,7 +360,7 @@ class RaidTrashStreamServiceTest {
         final UUID detectionId = UUID.randomUUID();
         final TrashDetectionStreamPayload payload = new TrashDetectionStreamPayload(
                 raidId, detectionId, 1, "plastic", 0.9, "DETECTED",
-                OffsetDateTime.now().minusSeconds(1), OffsetDateTime.now());
+                OffsetDateTime.now().minusSeconds(1), OffsetDateTime.now(), null);
         return new ReplayItem(detectionId.toString(), payload);
     }
 

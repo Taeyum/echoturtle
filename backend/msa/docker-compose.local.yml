@@ -1,0 +1,309 @@
+# =====================================================
+# EchoTurtle MSA — Local Compose Stack (prod profile 검증)
+#
+# 본 compose 는 인프라가 작성할 K8s ConfigMap/Secret 과 동일한 env var 매핑으로
+# service 를 prod profile 로 띄운다 — local profile 의 host hardcode 회피.
+#
+# 사용법:
+#   cd backend/msa
+#   docker compose -f docker-compose.local.yml up -d postgres redis kafka mongodb mosquitto minio
+#   docker compose -f docker-compose.local.yml up --build
+#
+# 종료:
+#   docker compose -f docker-compose.local.yml down -v
+# =====================================================
+
+services:
+  # ---------- 인프라 dependency ----------
+  postgres:
+    image: postgres:16-alpine
+    container_name: echoturtle-postgres
+    environment:
+      POSTGRES_USER: turtle
+      POSTGRES_PASSWORD: turtle
+      POSTGRES_DB: turtle
+    ports:
+      - "15432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U turtle -d turtle"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: echoturtle-redis
+    ports:
+      - "16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  kafka:
+    image: bitnami/kafka:3.7
+    container_name: echoturtle-kafka
+    environment:
+      KAFKA_CFG_NODE_ID: "0"
+      KAFKA_CFG_PROCESS_ROLES: "controller,broker"
+      KAFKA_CFG_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093"
+      KAFKA_CFG_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092"
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: "0@kafka:9093"
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    ports:
+      - "9092:9092"
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions.sh --bootstrap-server localhost:9092"]
+      interval: 10s
+      retries: 10
+
+  mongodb:
+    image: mongo:7
+    container_name: echoturtle-mongodb
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 10
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: echoturtle-mosquitto
+    ports:
+      - "1883:1883"
+    command: mosquitto -c /mosquitto-no-auth.conf
+
+  minio:
+    image: minio/minio:latest
+    container_name: echoturtle-minio
+    environment:
+      MINIO_ROOT_USER: turtle
+      MINIO_ROOT_PASSWORD: turtle-local
+    ports:
+      - "9100:9000"
+      - "9101:9001"
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio-data:/data
+
+  # ---------- application service (모두 prod profile) ----------
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    container_name: echoturtle-auth-service
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: turtle
+      DB_PASSWORD: turtle
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ""
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      USER_SERVICE_URL: http://user-service:8080
+      JWT_ISSUER: http://auth-service:8080
+      JWT_AUDIENCE: turtle-api
+      JWT_KID: turtle-key-1
+      # JWT key 는 host 의 .env (compose 가 자동 read) 또는 export 로 주입.
+      # 주의: 현재 auth-service 코드 (JwtKeyConfig.java:50) 는 PEM 미설정/blank 시
+      #       dev 용 ephemeral RSA-2048 키를 자동 생성하고 warn 로그만 남긴다 (fail-fast 아님).
+      #       즉 compose 는 빈 key 로도 정상 부팅된다. dev / 통합테스트 용도로는 OK 지만,
+      #       prod 에서 Secret 누락 시에도 ephemeral key 로 떠 버려 토큰이 인스턴스 재시작마다
+      #       무효화되는 운영 사고로 이어질 수 있다. 대응 옵션은 인계 문서 §11 Open Q §1 참고.
+      JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM:-}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
+      JWT_ACCESS_TTL: "3600"
+      JWT_REFRESH_TTL: "1209600"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-dev-placeholder}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-dev-placeholder}
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-dev-placeholder}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-dev-placeholder}
+      OUTBOX_FIXED_DELAY: "5000"
+    ports:
+      - "8081:8080"
+
+  user-service:
+    build:
+      context: .
+      dockerfile: services/user-service/Dockerfile
+    container_name: echoturtle-user-service
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      mongodb: { condition: service_healthy }
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # user-service prod profile 만 DB_URL 전체 받음 (다른 service 와 다른 convention)
+      DB_URL: jdbc:postgresql://postgres:5432/turtle?currentSchema=user_core&reWriteBatchedInserts=true
+      DB_USERNAME: turtle
+      DB_PASSWORD: turtle
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # user-service prod profile 에는 mongo block 없음 — env var 직접 주입으로 동작
+      SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/echoturtle_user
+    ports:
+      - "8082:8080"
+
+  engagement-service:
+    build:
+      context: .
+      dockerfile: services/engagement-service/Dockerfile
+    container_name: echoturtle-engagement-service
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: turtle
+      DB_PASSWORD: turtle
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "8087:8080"
+
+  chat-media-service:
+    build:
+      context: .
+      dockerfile: services/chat-media-service/Dockerfile
+    container_name: echoturtle-chat-media-service
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      mongodb: { condition: service_healthy }
+      minio: { condition: service_started }
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: turtle
+      DB_PASSWORD: turtle
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/echoturtle_chat
+      CHAT_MEDIA_S3_BUCKET: chat-media
+      CHAT_MEDIA_S3_REGION: ap-northeast-2
+      CHAT_MEDIA_S3_ENDPOINT: http://minio:9000
+      CHAT_MEDIA_S3_ACCESS_KEY: turtle
+      CHAT_MEDIA_S3_SECRET_KEY: turtle-local
+      CHAT_MEDIA_S3_EXPIRATION_SECONDS: "3600"
+      OUTBOX_FIXED_DELAY: "5000"
+    ports:
+      - "8088:8080"
+
+  robot-device-service:
+    build:
+      context: .
+      dockerfile: services/robot-device-service/Dockerfile
+    container_name: echoturtle-robot-device-service
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: turtle
+      DB_PASSWORD: turtle
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      OUTBOX_FIXED_DELAY: "5000"
+    ports:
+      - "8085:8080"
+
+  robot-collection-service:
+    build:
+      context: .
+      dockerfile: services/robot-collection-service/Dockerfile
+    container_name: echoturtle-robot-collection-service
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: turtle
+      DB_PASSWORD: turtle
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "8089:8080"
+
+  mqtt-bridge-service:
+    build:
+      context: .
+      dockerfile: services/mqtt-bridge-service/Dockerfile
+    container_name: echoturtle-mqtt-bridge-service
+    depends_on:
+      kafka: { condition: service_healthy }
+      mosquitto: { condition: service_started }
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      IOT_MQTT_BROKER_URL: tcp://mosquitto:1883
+      IOT_MQTT_USERNAME: turtle
+      IOT_MQTT_PASSWORD: turtle
+    ports:
+      - "8086:8080"
+
+  home-service:
+    build:
+      context: .
+      dockerfile: services/home-service/Dockerfile
+    container_name: echoturtle-home-service
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+    ports:
+      - "8090:8080"
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: echoturtle-notification-service
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # notification-service 는 default section 에서 SPRING_DATASOURCE_* 직접 참조 (prod profile 별도 datasource 없음)
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/turtle?currentSchema=notification_core&reWriteBatchedInserts=true
+      SPRING_DATASOURCE_USERNAME: turtle
+      SPRING_DATASOURCE_PASSWORD: turtle
+    ports:
+      - "8091:8080"
+
+  gateway-service:
+    build:
+      context: .
+      dockerfile: infrastructure/gateway-service/Dockerfile
+    container_name: echoturtle-gateway-service
+    depends_on:
+      - auth-service
+      - user-service
+      - engagement-service
+      - chat-media-service
+      - robot-device-service
+      - robot-collection-service
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JWT_ISSUER: http://auth-service:8080
+      JWT_AUDIENCE: turtle-api
+      JWT_JWKS_URI: http://auth-service:8080/.well-known/jwks.json
+      USER_SERVICE_URL: http://user-service:8080
+      GATEWAY_CORS_ALLOWED: http://localhost:5173,http://localhost:3000
+    ports:
+      - "8080:8080"
+
+volumes:
+  postgres-data:
+  mongo-data:
+  minio-data:
