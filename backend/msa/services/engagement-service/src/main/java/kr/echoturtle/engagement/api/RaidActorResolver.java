@@ -27,6 +27,20 @@ import java.util.UUID;
 public class RaidActorResolver {
 
     /**
+     * 인증된 비게스트 사용자인지 확인한다.
+     *
+     * <p>SSE ticket 발급처럼 Guest principal은 허용하지 않고 USER 이상만 허용하는 경우에 사용한다.
+     * {@link UserAuthentication} 이고 principal이 {@link UserPrincipal}인 경우에만 {@code true}를 반환한다.</p>
+     *
+     * @param authentication 현재 SecurityContext의 Authentication 객체
+     * @return 인증된 비게스트 사용자이면 {@code true}
+     * @since 2026-05
+     */
+    public boolean isAuthenticatedNonGuest(final Authentication authentication) {
+        return this.extract(authentication) != null;
+    }
+
+    /**
      * 레이드 수정 권한을 확인한다.
      *
      * <p>다음 조건 중 하나를 만족하면 {@code true} 를 반환한다.

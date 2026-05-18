@@ -113,9 +113,14 @@ public class SecurityConfig {
                         // internal/** — InternalHmacAuthenticationFilter 가 서비스 간 HMAC 검증 (다음 단계 추가)
                         .requestMatchers("/internal/**").authenticated()
                         // 레이드 단건 공개 조회 — UUID RegexRequestMatcher 로 PathVariable 형태 처리
-                        // (monolithic-app 패턴 동일, query string 포함 URI 오작동 방지 위해 끝에 (?:\\?.*)?$ 불필요 — path 에만 적용)
                         .requestMatchers(new RegexRequestMatcher(
                                 "^/api/v1/raids/" + UUID_PATTERN + "$",
+                                HttpMethod.GET.name()
+                        )).permitAll()
+                        // SSE 스트림 — EventSource 는 Authorization 헤더 미지원, ticket 기반 인증
+                        // query string (?ticket=...) 포함 URI 와 매칭되도록 끝에 (?:\\?.*)?$ 를 붙인다
+                        .requestMatchers(new RegexRequestMatcher(
+                                "^/api/v1/raids/" + UUID_PATTERN + "/trash-stream(?:\\?.*)?$",
                                 HttpMethod.GET.name()
                         )).permitAll()
                         // 공개 read endpoint — auth_contract = public + optional auth context.
