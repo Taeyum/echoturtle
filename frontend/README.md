@@ -82,4 +82,4 @@ Production frontend is auto-deployed via GitLab CI to the monolithic stack on No
 - **Smoke** validates HTTP 200 + index JS/CSS hash + PWA `sw.js` integrity. Failures leave prod untouched; rollback uses the latest `~/frontend/dist.bak-*` snapshot.
 - **Fallback** if the push-triggered pipeline is missing: open Pipelines → Run pipeline → branch `dev` → ▶ play `deploy-frontend-dev` manually. The BE service jobs in the same web pipeline are noise but harmless.
 
-See issue #326 for the pipeline plan and Phase 7 throwaway scope. Detailed deploy procedure lives in the infrastructure team's `manual_dev_deploy_node_a` memo.
+See issue #326 for the pipeline plan and Phase 7 throwaway scope. Detailed deploy procedure lives in the infrastructure team's `manual_dev_deploy_node_a` memo. Push trigger reliability is being monitored per merger account.
