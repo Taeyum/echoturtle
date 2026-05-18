@@ -77,6 +77,10 @@ spring:
           uri: lb://engagement-service
           predicates:
             - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**
+          metadata:
+            # SSE /api/v1/raids/{raidId}/trash-stream 의 30분 연결을 위해 response-timeout 을 override.
+            # 이 값이 없으면 Gateway 가 기본 timeout(보통 수십 초) 에 연결을 끊어 SSE 가 지속되지 않는다.
+            response-timeout: 1800000
 
         - id: rcoll
           uri: lb://robot-collection-service
@@ -190,6 +194,8 @@ spring:
           uri: http://localhost:8087
           predicates:
             - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**
+          metadata:
+            response-timeout: 1800000
 
         - id: rcoll
           uri: http://localhost:8089
@@ -289,6 +295,8 @@ spring:
           uri: http://engagement-service:8080
           predicates:
             - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**
+          metadata:
+            response-timeout: 1800000
 
         - id: rcoll
           uri: http://robot-collection-service:8080

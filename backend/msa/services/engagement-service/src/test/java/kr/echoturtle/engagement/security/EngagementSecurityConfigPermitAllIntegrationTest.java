@@ -1,5 +1,6 @@
 package kr.echoturtle.engagement.security;
 
+import com.redis.testcontainers.RedisContainer;
 import kr.echoturtle.engagement.config.SecurityConfig;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
@@ -29,10 +30,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 회귀 방지 목적으로 검증한다. 모든 시나리오는 인증 헤더 없는 anonymous 요청을 사용하며,
  * 200 또는 404/4xx ProblemDetail 응답은 허용하되 401/403 은 절대 허용하지 않는다.</p>
  *
- * <p>Testcontainers PostgreSQL 16-alpine + Apache Kafka 4.1.2 컨테이너를 정적으로 공유하여 사용한다.
+ * <p>Testcontainers PostgreSQL 16-alpine + Apache Kafka 4.1.2 + Redis 7-alpine 컨테이너를
+ * 정적으로 공유하여 사용한다.
  * OutboxPublisher 빈이 KafkaTemplate + outbox.enabled 조건에 의해 등록되므로
  * KafkaContainer 와 outbox 활성화 설정이 모두 필요하다. Kafka consumer 는
- * {@code autoStartup=false} 로 실제 메시지 소비는 수행하지 않는다.</p>
+ * {@code autoStartup=false} 로 실제 메시지 소비는 수행하지 않는다.
+ * Redis 는 SSE ticket 저장소 빈 등록에 필요하다.</p>
  *
  * @since 2026-05-18
  */
@@ -59,6 +62,12 @@ class EngagementSecurityConfigPermitAllIntegrationTest {
             DockerImageName.parse("apache/kafka:4.1.2"))
             .withReuse(true);
 
+    @Container
+    @SuppressWarnings("resource")
+    static final RedisContainer REDIS = new RedisContainer(
+            DockerImageName.parse("redis:7-alpine"))
+            .withReuse(true);
+
     @DynamicPropertySource
     static void overrideProperties(final DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () ->
@@ -69,6 +78,8 @@ class EngagementSecurityConfigPermitAllIntegrationTest {
         registry.add("spring.flyway.default-schema", () -> "engagement");
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> "engagement");
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+        registry.add("spring.data.redis.host", REDIS::getHost);
+        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379).toString());
         registry.add("spring.cloud.compatibility-verifier.enabled", () -> "false");
         registry.add("eureka.client.enabled", () -> "false");
         // OutboxPublisher 빈 등록을 위해 kafka.producer + outbox 모두 활성화 필요
@@ -133,6 +144,49 @@ class EngagementSecurityConfigPermitAllIntegrationTest {
             final String raidId = "00000000-0000-0000-0000-000000000001";
             mockMvc.perform(get("/api/v1/raids/{raidId}", raidId))
                     .andExpect(status().is(not401or403()));
+        }
+    }
+
+    // ─── Happy: SSE trash-stream permitAll (ticket 기반) ─────────────────────────
+
+    @Nested
+    @DisplayName("Happy: SSE trash-stream anonymous GET — Security 401 반환 안 함")
+    class SseTrashStreamPermitAll {
+
+        @Test
+        @DisplayName("GET /api/v1/raids/{raidId}/trash-stream — query string 없이 anonymous 접근 시 Security 401 반환 안 함")
+        void getTrashStream_anonymous_noTicket_notUnauthorized() throws Exception {
+            final String raidId = "00000000-0000-0000-0000-000000000001";
+            mockMvc.perform(get("/api/v1/raids/{raidId}/trash-stream", raidId))
+                    .andExpect(status().is(Matchers.not(Matchers.is(401))));
+        }
+
+        @Test
+        @DisplayName("GET /api/v1/raids/{raidId}/trash-stream?ticket=dummy — 유효하지 않은 ticket 이면 Security 401 이 아닌 응용 계층 오류(400/403)를 반환한다")
+        void getTrashStream_anonymous_invalidTicket_notSecurityUnauthorized() throws Exception {
+            // 유효하지 않은 ticket → SecurityConfig permitAll 통과 후 Controller 에서 BusinessException(FORBIDDEN) 반환
+            // 401 은 Security 계층 미인증 응답이므로 반환 안 함이 보장되어야 한다
+            final String raidId = "00000000-0000-0000-0000-000000000002";
+            mockMvc.perform(get("/api/v1/raids/" + raidId + "/trash-stream?ticket=dummy-ticket")
+                    .header("Accept", "text/event-stream"))
+                    .andExpect(status().is(Matchers.not(Matchers.is(401))));
+        }
+    }
+
+    // ─── Negative: SSE ticket 발급 endpoint 인증 필수 ────────────────────────────
+
+    @Nested
+    @DisplayName("Negative: SSE ticket 발급 POST — anonymous 접근 시 401 반환")
+    class SseTicketAuthRequired {
+
+        @Test
+        @DisplayName("POST /api/v1/sse/tickets — anonymous 접근 시 401 반환 (인증 필수)")
+        void postSseTickets_anonymous_returns401() throws Exception {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .post("/api/v1/sse/tickets")
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .content("{\"raidId\":\"00000000-0000-0000-0000-000000000001\"}"))
+                    .andExpect(status().isUnauthorized());
         }
     }
 
