@@ -77,11 +77,87 @@ class GatewayRoutesProdTest {
     }
 
     @Test
-    @DisplayName("prod 프로파일에 7개 서비스 라우트가 등록되어 있다")
+    @DisplayName("prod 프로파일에 10개 이상의 서비스 라우트가 등록되어 있다")
     void prodRoutesContainExpectedServiceCount() {
         final long routeCount = routeLocator.getRoutes().count().block();
-        // auth, user, notif, rdev, eng, rcoll, chat = 7개
-        assertThat(routeCount).isGreaterThanOrEqualTo(7L);
+        // auth, eng-user-alias, user, notif, rdev, rdev-admin, eng, rcoll, chat, home, notif-admin, push-sub = 12개
+        assertThat(routeCount).isGreaterThanOrEqualTo(10L);
+    }
+
+    /**
+     * {@code rdev-admin} route 가 prod 프로파일에 등록되어 있음을 검증한다.
+     *
+     * <p>robot-device-service 의 {@code POST /api/v1/admin/robots/{id}/commands} 외부 노출을 위해
+     * gateway route 에 {@code /api/v1/admin/robots/**} Path predicate 가 필수이다.
+     * 미등록 시 외부 호출이 404 로 반환되는 회귀를 차단한다.</p>
+     */
+    @Test
+    @DisplayName("rdev-admin route 가 /api/v1/admin/robots/** Path predicate 로 등록되어 있다")
+    void rdevAdminRouteIsRegisteredWithCorrectPathPredicate() {
+        final List<String> allPathPredicates = this.routeDefinitionLocator.getRouteDefinitions()
+                .filter(routeDef -> "rdev-admin".equals(routeDef.getId()))
+                .flatMap(routeDef -> reactor.core.publisher.Flux.fromIterable(routeDef.getPredicates()))
+                .filter(pred -> "Path".equals(pred.getName()))
+                .map(pred -> pred.getArgs().values())
+                .flatMap(values -> reactor.core.publisher.Flux.fromIterable(values))
+                .collectList()
+                .block();
+
+        assertThat(allPathPredicates)
+                .as("rdev-admin route 는 /api/v1/admin/robots/** Path predicate 를 가져야 한다")
+                .isNotNull()
+                .isNotEmpty()
+                .anyMatch(path -> path.contains("/api/v1/admin/robots/"));
+    }
+
+    /**
+     * {@code notif-admin} route 가 prod 프로파일에 등록되어 있음을 검증한다.
+     *
+     * <p>notification-service 의 {@code /api/v1/admin/notifications/**} 외부 노출을 위해
+     * gateway route 에 해당 Path predicate 가 필수이다.</p>
+     */
+    @Test
+    @DisplayName("notif-admin route 가 /api/v1/admin/notifications/** Path predicate 로 등록되어 있다")
+    void notifAdminRouteIsRegisteredWithCorrectPathPredicate() {
+        final List<String> allPathPredicates = this.routeDefinitionLocator.getRouteDefinitions()
+                .filter(routeDef -> "notif-admin".equals(routeDef.getId()))
+                .flatMap(routeDef -> reactor.core.publisher.Flux.fromIterable(routeDef.getPredicates()))
+                .filter(pred -> "Path".equals(pred.getName()))
+                .map(pred -> pred.getArgs().values())
+                .flatMap(values -> reactor.core.publisher.Flux.fromIterable(values))
+                .collectList()
+                .block();
+
+        assertThat(allPathPredicates)
+                .as("notif-admin route 는 /api/v1/admin/notifications/** Path predicate 를 가져야 한다")
+                .isNotNull()
+                .isNotEmpty()
+                .anyMatch(path -> path.contains("/api/v1/admin/notifications/"));
+    }
+
+    /**
+     * {@code push-sub} route 가 prod 프로파일에 등록되어 있음을 검증한다.
+     *
+     * <p>notification-service 의 {@code /api/v1/push-subscriptions/**} 외부 노출을 위해
+     * gateway route 에 해당 Path predicate 가 필수이다.</p>
+     */
+    @Test
+    @DisplayName("push-sub route 가 /api/v1/push-subscriptions/** Path predicate 로 등록되어 있다")
+    void pushSubRouteIsRegisteredWithCorrectPathPredicate() {
+        final List<String> allPathPredicates = this.routeDefinitionLocator.getRouteDefinitions()
+                .filter(routeDef -> "push-sub".equals(routeDef.getId()))
+                .flatMap(routeDef -> reactor.core.publisher.Flux.fromIterable(routeDef.getPredicates()))
+                .filter(pred -> "Path".equals(pred.getName()))
+                .map(pred -> pred.getArgs().values())
+                .flatMap(values -> reactor.core.publisher.Flux.fromIterable(values))
+                .collectList()
+                .block();
+
+        assertThat(allPathPredicates)
+                .as("push-sub route 는 /api/v1/push-subscriptions/** Path predicate 를 가져야 한다")
+                .isNotNull()
+                .isNotEmpty()
+                .anyMatch(path -> path.contains("/api/v1/push-subscriptions/"));
     }
 
     /**
