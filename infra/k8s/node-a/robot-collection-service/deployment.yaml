@@ -6,7 +6,7 @@ metadata:
   labels:
     app: robot-collection-service
 spec:
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: robot-collection-service
@@ -15,9 +15,11 @@ spec:
       labels:
         app: robot-collection-service
     spec:
+      imagePullSecrets:
+        - name: ecr-credentials
       containers:
         - name: robot-collection-service
-          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-robot-collection-service:placeholder
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-robot-collection-service:b4920b81
           ports:
             - containerPort: 8080
               name: http

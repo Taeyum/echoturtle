@@ -9,7 +9,7 @@ data:
 
   # MQTT Broker (EMQX cluster 내부 service, no TLS for internal)
   # BE 는 IOT_MQTT_BROKER_URL 형식
-  IOT_MQTT_BROKER_URL: "tcp://emqx-svc.emqx:1883"
+  IOT_MQTT_BROKER_URL: "tcp://emqx.emqx:1883"
 
   # Kafka (consumer of MQTT events, producer to com.turtle.* topics)
   KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
