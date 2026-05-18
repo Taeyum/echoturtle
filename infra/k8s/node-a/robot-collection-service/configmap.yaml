@@ -4,9 +4,13 @@ metadata:
   name: robot-collection-config
   namespace: app
 data:
-  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgresql-svc.data:5432/turtledb"
-  SPRING_DATASOURCE_SCHEMA: "robot_collection"
-  KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
-  REDIS_HOST: "redis-svc.cache"
-  REDIS_PORT: "6379"
+  SPRING_PROFILES_ACTIVE: "prod"
   SERVER_PORT: "8080"
+
+  # PostgreSQL — schema 분리 (robot_collection). DB_HOST/PORT 패턴.
+  DB_HOST: "postgresql-svc.data"
+  DB_PORT: "5432"
+  DB_USERNAME: "robot_collection_user"
+
+  # Kafka
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"

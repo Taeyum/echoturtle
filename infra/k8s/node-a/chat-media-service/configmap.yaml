@@ -4,10 +4,26 @@ metadata:
   name: chat-media-config
   namespace: app
 data:
-  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgresql-svc.data:5432/turtledb"
-  KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
-  MONGODB_URI: "mongodb://mongodb-svc.cache:27017/chat_media"
-  REDIS_HOST: "redis-svc.cache"
-  REDIS_PORT: "6379"
-  S3_BUCKET: "turtle-media"
+  SPRING_PROFILES_ACTIVE: "prod"
   SERVER_PORT: "8080"
+
+  # PostgreSQL — schema 분리 (chat_media). DB_HOST/PORT 패턴.
+  DB_HOST: "postgresql-svc.data"
+  DB_PORT: "5432"
+  DB_USERNAME: "chat_media_user"
+
+  # MongoDB (echoturtle_chat — chat 메시지 timeseries)
+  # 실제 URI 는 인증 정보 포함이라 secret 에 (SPRING_DATA_MONGODB_URI)
+  # 여기엔 default 없음 — secret 으로 통합 주입.
+
+  # Kafka (outbox + photo.uploaded consumer)
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
+
+  # S3 (chat photos)
+  CHAT_MEDIA_S3_REGION: "ap-northeast-2"
+  CHAT_MEDIA_S3_EXPIRATION_SECONDS: "3600"
+  # CHAT_MEDIA_S3_ENDPOINT: ""  # AWS default — 빈 값으로 두면 region default URL
+  # bucket / access key / secret key 는 secret 으로
+
+  # Outbox
+  OUTBOX_FIXED_DELAY: "5000"

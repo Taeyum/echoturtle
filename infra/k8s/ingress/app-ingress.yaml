@@ -15,14 +15,14 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: gateway-svc
+                name: gateway-service
                 port:
                   number: 8080
           - path: /ws
             pathType: Prefix
             backend:
               service:
-                name: gateway-svc
+                name: gateway-service
                 port:
                   number: 8080
           - path: /
@@ -39,14 +39,14 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: gateway-svc
+                name: gateway-service
                 port:
                   number: 8080
           - path: /ws
             pathType: Prefix
             backend:
               service:
-                name: gateway-svc
+                name: gateway-service
                 port:
                   number: 8080
           - path: /
