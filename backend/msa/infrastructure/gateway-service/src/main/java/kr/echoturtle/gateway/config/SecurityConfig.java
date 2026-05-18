@@ -50,8 +50,9 @@ public class SecurityConfig {
     /**
      * non-local 프로파일용 SecurityWebFilterChain을 등록한다.
      *
-     * <p>actuator를 포함한 모든 경로에 인증을 요구한다.
-     * oauth2ResourceServer JWT 검증을 통해 Bearer 토큰 없이 접근하면 401을 반환한다.</p>
+     * <p>{@code /actuator/health/**} 와 {@code /actuator/info} 는 k8s liveness/readiness/startup
+     * probe 호출용으로 인증 없이 허용한다. 나머지 경로는 oauth2ResourceServer JWT 검증을 통해
+     * Bearer 토큰 없이 접근하면 401을 반환한다.</p>
      *
      * @param http ServerHttpSecurity 빌더
      * @return non-local 환경용 SecurityWebFilterChain
@@ -62,6 +63,7 @@ public class SecurityConfig {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .authorizeExchange(exchanges -> exchanges
+                        .pathMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .anyExchange().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2
