@@ -16,7 +16,9 @@
 services:
   # ---------- 인프라 dependency ----------
   postgres:
-    image: postgres:16-alpine
+    # PostGIS 확장이 robot-collection-service V001 의 geography 컬럼에 필요.
+    # 기존 postgres:16-alpine 으로는 "type geography does not exist" 오류 발생.
+    image: postgis/postgis:16-3.4
     container_name: echoturtle-postgres
     environment:
       POSTGRES_USER: turtle
