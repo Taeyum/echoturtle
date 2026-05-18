@@ -1,0 +1,133 @@
+### /api/v1/turtles/me alias 시나리오
+### monolithic-app 의 TurtleController 와 동일 경로를 engagement-service 에서 제공한다.
+###
+### 사전 조건: ./gradlew :services:engagement-service:bootRun --args='--spring.profiles.active=local'
+### local profile 기동 후 실행 (port 8087)
+###
+### 인증 방식: Gateway 를 우회한 직접 호출 — trusted header 수동 구성
+###   X-User-Id      : 사용자 UUID
+###   X-User-Role    : USER | ADMIN | SUPER_ADMIN
+###   X-Account-State: REGISTERED
+
+@host = http://localhost:8087
+@contentType = application/json
+@userId = 01966000-0000-7000-8000-000000000001
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. /api/v1/turtles/me — 내 거북이 통계 조회 (alias: /turtle-stats/me)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 1-1. happy — USER 인증 → 200 TurtleStatsResponse.Detail
+# expected: 200 OK { userId, level, exp, expToNextLevel, totalPickups, totalPoints }
+GET {{host}}/api/v1/turtles/me
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 1-2. negative — 미인증 요청 → 403
+# expected: 403 Forbidden (@PreAuthorize hasAnyRole 거부)
+GET {{host}}/api/v1/turtles/me
+Accept: {{contentType}}
+
+###
+
+### 1-3. alias 정합 — /turtles/me 와 /turtle-stats/me 가 동일 응답을 반환하는지 확인
+# 두 요청 결과를 나란히 실행하여 응답 schema 가 byte-equal 인지 검증한다.
+# expected: 두 응답 모두 200 OK, body 가 동일
+GET {{host}}/api/v1/turtle-stats/me
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. /api/v1/turtles/me/activities — 활동 이력 조회 (stub)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 2-1. happy — cursor pagination 첫 페이지 → 200 (현재 stub: 빈 목록)
+# expected: 200 OK { "activities": [], "nextCursor": null, "hasNext": false }
+# note: MSA activity_log 테이블 부재 — follow-up 이슈 구현 전까지 stub 응답
+GET {{host}}/api/v1/turtles/me/activities?limit=20
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 2-2. edge — 활동 없음 (empty) → 200
+# expected: 200 OK { "activities": [], "nextCursor": null, "hasNext": false }
+GET {{host}}/api/v1/turtles/me/activities
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 2-3. pagination — nextCursor follow 시나리오 → 200
+# note: stub 이므로 cursor 파라미터 무시, 항상 빈 목록 반환
+# expected: 200 OK { "activities": [], "nextCursor": null, "hasNext": false }
+GET {{host}}/api/v1/turtles/me/activities?cursor=01966000-0000-7000-8000-000000000099&limit=10
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 2-4. negative — 미인증 요청 → 403
+# expected: 403 Forbidden
+GET {{host}}/api/v1/turtles/me/activities
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. /api/v1/turtles/me/badges — 내 보유 뱃지 조회 (alias: /badges/me)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 3-1. happy — 보유 뱃지 목록 → 200 (BadgeResponse.Item[], owned=true 항목만)
+# expected: 200 OK [ { badgeId, code, name, description, iconUrl, pointThreshold, owned: true, awardedAt } ]
+GET {{host}}/api/v1/turtles/me/badges
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 3-2. edge — 보유 뱃지 0개 → 200 (empty array)
+# expected: 200 OK []
+# userId 를 뱃지 미보유 사용자로 교체하여 실행
+@emptyBadgeUserId = 01966000-0000-7000-8000-000000000002
+GET {{host}}/api/v1/turtles/me/badges
+Accept: {{contentType}}
+X-User-Id: {{emptyBadgeUserId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 3-3. negative — 미인증 요청 → 403
+# expected: 403 Forbidden
+GET {{host}}/api/v1/turtles/me/badges
+Accept: {{contentType}}
+
+###
+
+### 3-4. alias 정합 — /turtles/me/badges 와 /badges/me 가 동일 응답을 반환하는지 확인
+# 두 요청을 나란히 실행하여 owned=true 항목 목록이 byte-equal 인지 검증한다.
+# expected: 두 응답 모두 200 OK, body 동일 (순서 포함)
+GET {{host}}/api/v1/badges/me
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
