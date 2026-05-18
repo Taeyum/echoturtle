@@ -38,6 +38,8 @@ const state = {
   telemetry: null,
   actuators: null,
   speaker: null,
+  motion: { status: "idle", running: false, message: null, params: {} },
+  swimMode: false,
   webLimitsSignature: null,
   drive: { left: 0, right: 0 },
   servoInvert: Object.fromEntries(SERVO_FIELDS.map((field) => [field, false])),
@@ -109,6 +111,8 @@ const elements = {
   panicButton: document.querySelector("#panicButton"),
   centerHeadButton: document.querySelector("#centerHeadButton"),
   centerLegsButton: document.querySelector("#centerLegsButton"),
+  swimModeToggle: document.querySelector("#swimModeToggle"),
+  swimStatus: document.querySelector("#swimStatus"),
 };
 
 const sliderIds = {
@@ -175,6 +179,27 @@ function buildPayload(seq = state.nextControlSeq) {
     rear_right: {
       x: servos.rear_right_x,
     },
+    motion: {
+      swim: {
+        enabled: state.swimMode,
+        params: swimModeParams(),
+        limits: limitsPayload(),
+      },
+    },
+  };
+}
+
+function swimModeParams() {
+  return {
+    cycle_sec: 3.0,
+    center_mode: "range-mid",
+    prepare_sec: 0.0,
+    update_hz: 60.0,
+    rear: true,
+    home_on_exit: false,
+    cycles: 0.0,
+    drive_linked: true,
+    linked_speed_scale: 2.0,
   };
 }
 
@@ -511,11 +536,22 @@ function handleServerMessage(raw) {
     return;
   }
 
+  if (message.type === "motion_ack") {
+    if (message.motion) {
+      state.motion = message.motion;
+    }
+    renderMotion();
+    return;
+  }
+
   if (message.type !== "telemetry") {
     return;
   }
   state.telemetry = message;
   state.actuators = message.actuators || null;
+  if (message.motion) {
+    state.motion = message.motion;
+  }
   applyServerWebLimits(message.web_limits);
   if (message.speaker) {
     state.speaker = message.speaker;
@@ -579,6 +615,7 @@ function stopDrive(forceSend = false) {
 }
 
 function stopAll() {
+  setSwimMode(false, false);
   stopDrive();
   for (const key of Object.keys(state.servos)) {
     setServoValue(key, angleToNormalized(state.limits.servos[key].home), true);
@@ -596,6 +633,7 @@ function centerHead() {
 }
 
 function centerLegs() {
+  setSwimMode(false, false);
   for (const key of Object.keys(state.servos).filter((item) => !item.startsWith("head"))) {
     setServoValue(key, angleToNormalized(state.limits.servos[key].home), true);
   }
@@ -657,6 +695,7 @@ function render() {
   renderTelemetry();
   renderActuators();
   renderSpeaker();
+  renderMotion();
 }
 
 function renderTelemetry() {
@@ -749,6 +788,67 @@ function renderSpeakerWavOptions() {
 
 function sendSpeakerCommand(action, payload = {}) {
   return sendPayload(buildSpeakerCommand(action, payload));
+}
+
+function renderMotion() {
+  if (!elements.swimStatus || !elements.swimModeToggle) {
+    return;
+  }
+  elements.swimModeToggle.checked = state.swimMode;
+  const status = state.motion?.status || "idle";
+  if (state.swimMode && status === "running") {
+    const drive = state.motion?.drive;
+    if (drive) {
+      elements.swimStatus.textContent = `linked L ${Number(drive.left || 0).toFixed(2)} / R ${Number(drive.right || 0).toFixed(2)}`;
+      return;
+    }
+    elements.swimStatus.textContent = "linked";
+    return;
+  }
+  elements.swimStatus.textContent = state.swimMode ? "arming" : status;
+}
+
+function setSwimMode(enabled, send = true) {
+  state.swimMode = Boolean(enabled);
+  if (!state.swimMode) {
+    state.motion = { status: "idle", running: false, message: null, params: {} };
+  }
+  if (elements.swimModeToggle) {
+    elements.swimModeToggle.checked = state.swimMode;
+  }
+  render();
+  if (send) {
+    sendCurrentState();
+  }
+}
+
+async function sendSwimCommand(action, params = {}) {
+  try {
+    const response = await fetch("/api/swim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, params, limits: state.limits }),
+    });
+    const payload = await response.json();
+    if (response.ok && payload.status === "ok") {
+      state.motion = payload.motion || { status: "idle", running: false, message: null, params: {} };
+    } else {
+      state.motion = {
+        status: "error",
+        running: false,
+        message: payload.error || `HTTP ${response.status}`,
+        params: {},
+      };
+    }
+  } catch (error) {
+    state.motion = {
+      status: "error",
+      running: false,
+      message: error?.message || String(error),
+      params: {},
+    };
+  }
+  render();
 }
 
 function renderSensorStatus(element, value) {
@@ -1010,6 +1110,9 @@ function bindButtons() {
   elements.panicButton.addEventListener("click", stopAll);
   elements.centerHeadButton.addEventListener("click", centerHead);
   elements.centerLegsButton.addEventListener("click", centerLegs);
+  elements.swimModeToggle.addEventListener("change", () => {
+    setSwimMode(elements.swimModeToggle.checked);
+  });
   elements.loadLimitsButton.addEventListener("click", loadWebLimits);
   elements.saveLimitsButton.addEventListener("click", saveWebLimits);
   elements.speakerRefreshButton.addEventListener("click", () => {

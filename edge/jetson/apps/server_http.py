@@ -14,7 +14,7 @@ import yaml
 SERVO_LIMIT_STEP_DEG = 5.0
 
 
-def build_http_handler(web_dir: Path, robot_config=None):
+def build_http_handler(web_dir: Path, robot_config=None, motion_manager=None):
     async def http_handler(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         peer = writer.get_extra_info("peername")
         try:
@@ -32,8 +32,12 @@ def build_http_handler(web_dir: Path, robot_config=None):
             content_length = int(headers.get("content-length", "0") or "0")
             body = await reader.readexactly(content_length) if content_length > 0 else b""
 
-            if raw_path.split("?", 1)[0] == "/api/web-limits":
+            request_path = raw_path.split("?", 1)[0]
+            if request_path == "/api/web-limits":
                 await serve_web_limits_api(writer, method, body, robot_config=robot_config)
+                return
+            if request_path == "/api/swim":
+                await serve_swim_api(writer, method, body, motion_manager=motion_manager)
                 return
 
             if method != "GET":
@@ -218,6 +222,61 @@ async def serve_web_path(writer: asyncio.StreamWriter, raw_path: str, web_dir: P
 async def write_json(writer: asyncio.StreamWriter, status: int, payload: dict) -> None:
     body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     await write_response(writer, status, body, "application/json")
+
+
+async def serve_swim_api(
+    writer: asyncio.StreamWriter,
+    method: str,
+    body: bytes,
+    *,
+    motion_manager,
+) -> None:
+    if motion_manager is None:
+        await write_json(writer, 503, {"status": "error", "error": "Swim motion manager is unavailable"})
+        return
+    if method == "GET":
+        await write_json(writer, 200, {"status": "ok", "motion": motion_manager.status_payload()})
+        return
+    if method != "POST":
+        await write_json(writer, 405, {"status": "error", "error": "Method Not Allowed"})
+        return
+    try:
+        payload = json.loads(body.decode("utf-8") or "{}")
+    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+        await write_json(writer, 400, {"status": "error", "error": str(exc)})
+        return
+
+    action = str(payload.get("action") or "").strip().lower()
+    if not action:
+        await write_json(writer, 400, {"status": "error", "error": "action is required"})
+        return
+
+    try:
+        limits = payload.get("limits")
+        if action in ("start", "swim_start"):
+            params = payload.get("params", {}) or {}
+            await motion_manager.start_swim(
+                cycle_sec=float(params.get("cycle_sec", 3.0)),
+                center_mode=str(params.get("center_mode", "range-mid")),
+                prepare_sec=float(params.get("prepare_sec", 3.0)),
+                update_hz=float(params.get("update_hz", 60.0)),
+                rear=bool(params.get("rear", True)),
+                home_on_exit=bool(params.get("home_on_exit", True)),
+                cycles=float(params.get("cycles", 0.0)),
+                drive_linked=bool(params.get("drive_linked", False)),
+                linked_speed_scale=float(params.get("linked_speed_scale", 2.0)),
+                web_limits=limits,
+            )
+        elif action in ("stop", "swim_stop"):
+            motion_manager.stop_swim()
+        else:
+            await write_json(writer, 400, {"status": "error", "error": f"Unsupported action: {action}"})
+            return
+    except (TypeError, ValueError, RuntimeError) as exc:
+        await write_json(writer, 400, {"status": "error", "error": str(exc)})
+        return
+
+    await write_json(writer, 200, {"status": "ok", "motion": motion_manager.status_payload()})
 
 
 async def write_response(

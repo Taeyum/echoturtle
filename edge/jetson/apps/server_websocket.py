@@ -14,10 +14,19 @@ from jetson.libs.services.audio import SpeakerService
 from jetson.libs.services.control import ControlCommand, DriveControlService
 from jetson.libs.services.telemetry import SensorTelemetryService
 from jetson.apps.server_http import web_limits_payload
+from jetson.apps.server_motion import SwimMotionManager
 
 
 logger = logging.getLogger(__name__)
 SendJson = Callable[[dict], Awaitable[None]]
+SWIM_SERVO_FIELDS = (
+    "front_left_x",
+    "front_left_y",
+    "front_right_x",
+    "front_right_y",
+    "rear_left_x",
+    "rear_right_x",
+)
 
 
 @dataclass
@@ -31,6 +40,7 @@ async def websocket_handler(
     telemetry: SensorTelemetryService,
     speaker_service: SpeakerService,
     *,
+    motion_manager: SwimMotionManager | None = None,
     robot_config=None,
     heartbeat_timeout_s: float,
     watchdog_interval_s: float,
@@ -62,6 +72,8 @@ async def websocket_handler(
                     websocket.remote_address,
                     elapsed,
                 )
+                if motion_manager is not None:
+                    motion_manager.stop_swim()
                 service.stop_all()
 
     async def telemetry_loop():
@@ -71,6 +83,8 @@ async def websocket_handler(
                 async with telemetry_lock:
                     snapshot = await asyncio.to_thread(telemetry.read_snapshot)
                 snapshot["actuators"] = service.status_payload()
+                if motion_manager is not None:
+                    snapshot["motion"] = motion_manager.status_payload()
                 snapshot["speaker"] = await asyncio.to_thread(speaker_service.status_payload)
                 if robot_config is not None:
                     snapshot["web_limits"] = web_limits_payload(robot_config)["limits"]
@@ -85,7 +99,14 @@ async def websocket_handler(
     telemetry_task = asyncio.create_task(telemetry_loop())
     try:
         async for message in websocket:
-            if await handle_message(message, send_json, service, speaker_service, session):
+            if await handle_message(
+                message,
+                send_json,
+                service,
+                speaker_service,
+                session,
+                motion_manager,
+            ):
                 last_seen_at = loop.time()
                 timed_out = False
     except websockets.exceptions.ConnectionClosed:
@@ -98,6 +119,8 @@ async def websocket_handler(
             except asyncio.CancelledError:
                 pass
         logger.info("SESSION cleanup for %s", websocket.remote_address)
+        if motion_manager is not None:
+            motion_manager.stop_swim()
         service.stop_all()
 
 
@@ -107,6 +130,7 @@ async def handle_message(
     service: DriveControlService,
     speaker_service: SpeakerService,
     session: ClientSession,
+    motion_manager: SwimMotionManager | None,
 ) -> bool:
     logger.debug("RECV raw=%s", message)
     try:
@@ -191,6 +215,51 @@ async def handle_message(
         )
         return True
 
+    if data.get("type") == "motion":
+        action = str(data.get("action") or "").strip().lower()
+        ok = False
+        payload: dict[str, object] = {"status": "error", "error": f"Unsupported motion action: {action}"}
+        if motion_manager is None:
+            payload = {"status": "error", "error": "Motion manager is unavailable"}
+        else:
+            if action in ("status",):
+                payload = {"status": "ok", "motion": motion_manager.status_payload()}
+                ok = True
+            elif action in ("start", "swim_start"):
+                params = data.get("params", {}) or {}
+                limits = data.get("limits")
+                try:
+                    await motion_manager.start_swim(
+                        cycle_sec=float(params.get("cycle_sec", 3.0)),
+                        center_mode=str(params.get("center_mode", "range-mid")),
+                        prepare_sec=float(params.get("prepare_sec", 3.0)),
+                        update_hz=float(params.get("update_hz", 60.0)),
+                        rear=bool(params.get("rear", True)),
+                        home_on_exit=bool(params.get("home_on_exit", True)),
+                        cycles=float(params.get("cycles", 0.0)),
+                        drive_linked=bool(params.get("drive_linked", False)),
+                        linked_speed_scale=float(params.get("linked_speed_scale", 2.0)),
+                        web_limits=limits,
+                    )
+                    payload = {"status": "ok", "motion": motion_manager.status_payload()}
+                    ok = True
+                except (TypeError, ValueError, RuntimeError) as exc:
+                    payload = {"status": "error", "error": str(exc)}
+            elif action in ("stop", "swim_stop"):
+                motion_manager.stop_swim()
+                payload = {"status": "ok", "motion": motion_manager.status_payload()}
+                ok = True
+
+        await send_json(
+            {
+                "type": "motion_ack",
+                "action": action,
+                "ok": ok,
+                "motion": payload,
+            }
+        )
+        return True
+
     try:
         seq = _optional_int(data.get("seq"))
     except (TypeError, ValueError) as exc:
@@ -214,10 +283,76 @@ async def handle_message(
         logger.debug("IGNORE non-control message=%s", data)
         return False
 
+    swim_control = _swim_control_from_data(data)
+    swim_enabled = bool(swim_control and _env_bool_like(swim_control.get("enabled"), False))
+    if motion_manager is not None:
+        if swim_enabled:
+            _clear_swim_servo_fields(command)
+            try:
+                await _ensure_linked_swim(motion_manager, swim_control)
+            except (TypeError, ValueError, RuntimeError) as exc:
+                await send_json(
+                    {
+                        "type": "motion_ack",
+                        "action": "swim_link",
+                        "ok": False,
+                        "motion": {"status": "error", "error": str(exc)},
+                    }
+                )
+                return False
+            motion_manager.set_drive(command.motors.left, command.motors.right)
+        elif motion_manager.is_running():
+            motion_manager.stop_swim()
+
     service.apply_command(command)
     if command.seq is not None:
         session.latest_control_seq = command.seq
     return True
+
+
+async def _ensure_linked_swim(
+    motion_manager: SwimMotionManager,
+    swim_control: dict,
+) -> None:
+    if motion_manager.is_drive_linked():
+        return
+    if motion_manager.is_running():
+        motion_manager.stop_swim()
+        await motion_manager.wait_stopped(timeout=0.25)
+
+    params = swim_control.get("params", {})
+    if not isinstance(params, dict):
+        params = {}
+    limits = swim_control.get("limits")
+    await motion_manager.start_swim(
+        cycle_sec=float(params.get("cycle_sec", 3.0)),
+        center_mode=str(params.get("center_mode", "range-mid")),
+        prepare_sec=float(params.get("prepare_sec", 0.0)),
+        update_hz=float(params.get("update_hz", 60.0)),
+        rear=_env_bool_like(params.get("rear"), True),
+        home_on_exit=_env_bool_like(params.get("home_on_exit"), False),
+        cycles=float(params.get("cycles", 0.0)),
+        drive_linked=True,
+        linked_speed_scale=float(params.get("linked_speed_scale", 2.0)),
+        web_limits=limits,
+    )
+
+
+def _clear_swim_servo_fields(command: ControlCommand) -> None:
+    for field_name in SWIM_SERVO_FIELDS:
+        setattr(command.servos, field_name, None)
+
+
+def _swim_control_from_data(data: dict) -> dict | None:
+    motion = data.get("motion")
+    if isinstance(motion, dict):
+        swim = motion.get("swim")
+        if isinstance(swim, dict):
+            return swim
+    swim = data.get("swim")
+    if isinstance(swim, dict):
+        return swim
+    return None
 
 
 def _optional_int(value) -> int | None:

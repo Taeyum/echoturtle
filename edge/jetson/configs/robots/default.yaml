@@ -107,7 +107,7 @@ control:
           max: 100.0
           home: 90.0
         front_left_x:
-          min: 90.0
+          min: 80.0
           max: 135.0
           home: 135.0
         front_left_y:
@@ -116,7 +116,7 @@ control:
           home: 90.0
         front_right_x:
           min: 45.0
-          max: 90.0
+          max: 100.0
           home: 45.0
         front_right_y:
           min: 75.0

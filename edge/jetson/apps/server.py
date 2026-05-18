@@ -15,6 +15,7 @@ try:
     from jetson.libs.services import RobotRuntime
     from jetson.apps.server_http import build_http_handler
     from jetson.apps.server_websocket import websocket_handler
+    from jetson.apps.server_motion import SwimMotionManager
 except ModuleNotFoundError as exc:
     if exc.name == "board":
         raise SystemExit(
@@ -87,13 +88,18 @@ async def main():
     runtime.setup()
     logger.info("RUNTIME setup complete")
 
+    motion_manager = SwimMotionManager(service)
     host = os.getenv("HOST", runtime.server.host)
     port = int(os.getenv("PORT", str(runtime.server.ws_port)))
     web_port = int(os.getenv("WEB_PORT", str(runtime.server.web_port)))
 
     try:
         http_server = await asyncio.start_server(
-            build_http_handler(WEB_DIR, runtime.robot_config),
+            build_http_handler(
+                WEB_DIR,
+                runtime.robot_config,
+                motion_manager=motion_manager,
+            ),
             host,
             web_port,
         )
@@ -103,6 +109,7 @@ async def main():
                 service,
                 telemetry,
                 speaker_service,
+                motion_manager=motion_manager,
                 robot_config=runtime.robot_config,
                 heartbeat_timeout_s=runtime.server.heartbeat_timeout_s,
                 watchdog_interval_s=runtime.server.watchdog_interval_s,

@@ -479,6 +479,60 @@ input[type="range"] {
   margin-top: 16px;
 }
 
+.motion-actions {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(130px, auto);
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.swim-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.swim-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.swim-toggle span {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.motion-status {
+  display: grid;
+  gap: 2px;
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #12151a;
+}
+
+.motion-status span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.motion-status strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .monitor {
   min-height: 0;
 }
@@ -723,7 +777,8 @@ pre {
 
   .leg-grid,
   .front-servo-grid,
-  .rear-servo-grid {
+  .rear-servo-grid,
+  .motion-actions {
     grid-template-columns: 1fr;
   }
 
