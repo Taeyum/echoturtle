@@ -6,7 +6,7 @@ metadata:
   labels:
     app: notification-service
 spec:
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: notification-service
@@ -15,9 +15,11 @@ spec:
       labels:
         app: notification-service
     spec:
+      imagePullSecrets:
+        - name: ecr-credentials
       containers:
         - name: notification-service
-          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-notification-service:placeholder
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-notification-service:b4920b81
           ports:
             - containerPort: 8080
               name: http

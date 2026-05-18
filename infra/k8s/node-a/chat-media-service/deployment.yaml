@@ -6,7 +6,7 @@ metadata:
   labels:
     app: chat-media-service
 spec:
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: chat-media-service
@@ -15,9 +15,11 @@ spec:
       labels:
         app: chat-media-service
     spec:
+      imagePullSecrets:
+        - name: ecr-credentials
       containers:
         - name: chat-media-service
-          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-chat-media-service:placeholder
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-chat-media-service:b4920b81
           ports:
             - containerPort: 8080
               name: http
