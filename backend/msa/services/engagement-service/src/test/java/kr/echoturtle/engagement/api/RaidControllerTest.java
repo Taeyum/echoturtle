@@ -264,8 +264,8 @@ class RaidControllerTest {
         }
 
         @Test
-        @DisplayName("POST /citizen — 미인증 시 403 반환")
-        void createCitizenRaid_unauthenticated_returns403() throws Exception {
+        @DisplayName("POST /citizen — 미인증 시 401 반환")
+        void createCitizenRaid_unauthenticated_returns401() throws Exception {
             final RaidRequest.Create request = new RaidRequest.Create(
                     "제목", null, null, null, null, null,
                     OffsetDateTime.now().plusDays(1), null);
@@ -274,7 +274,7 @@ class RaidControllerTest {
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized());
         }
 
         @Test
@@ -432,13 +432,13 @@ class RaidControllerTest {
     class LifecycleProblemDetailNegative {
 
         @Test
-        @DisplayName("activation — 미인증 요청 시 403 반환")
-        void activation_unauthenticated_returns403() throws Exception {
+        @DisplayName("activation — 미인증 요청 시 401 반환")
+        void activation_unauthenticated_returns401() throws Exception {
             final UUID raidId = UUID.randomUUID();
 
             mockMvc.perform(post("/api/v1/raids/{raidId}/activation", raidId)
                             .with(csrf()))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized());
         }
 
         @Test

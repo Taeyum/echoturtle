@@ -2,12 +2,12 @@ package kr.echoturtle.engagement.api;
 
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.common.web.ProblemDetailFactory;
-import kr.echoturtle.engagement.api.dto.RaidLiveTrashPhotosResponse;
-import kr.echoturtle.engagement.api.dto.RaidLiveTrashPhotosResponse.DetectionPhotoItem;
-import kr.echoturtle.engagement.api.dto.RaidLiveTrashStatsResponse;
-import kr.echoturtle.engagement.api.dto.RaidLiveTrashStatsResponse.TrashTypeCount;
 import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
 import kr.echoturtle.engagement.application.LiveTrashStatsQueryService;
+import kr.echoturtle.engagement.application.port.RobotCollectionLiveTrashPort.LivePhotosResult;
+import kr.echoturtle.engagement.application.port.RobotCollectionLiveTrashPort.LiveStatsResult;
+import kr.echoturtle.engagement.application.port.RobotCollectionLiveTrashPort.PhotoItemView;
+import kr.echoturtle.engagement.application.port.RobotCollectionLiveTrashPort.TrashTypeCountView;
 import kr.echoturtle.engagement.config.SecurityConfig;
 import kr.echoturtle.engagement.error.EngagementErrorCode;
 import org.junit.jupiter.api.DisplayName;
@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * RaidLiveTrashController 슬라이스 테스트.
  *
  * <p>실제 {@link SecurityConfig} 를 로드하여 공개 GET endpoint 의 비인증 접근 허용과
- * 파라미터 바인딩 계약을 검증한다.</p>
+ * 파라미터 바인딩 계약, controller 가 Port Ok 결과를 응답 DTO 로 매핑하는 동작을 검증한다.</p>
  *
  * @since 2026-05-18
  */
@@ -74,15 +74,15 @@ class RaidLiveTrashControllerTest {
         @DisplayName("GET /{raidId}/trash-stats/live — 비인증 요청도 200과 통계 JSON을 반환한다")
         void getLiveTrashStats_anonymous_returns200() throws Exception {
             // given
-            final RaidLiveTrashStatsResponse response = new RaidLiveTrashStatsResponse(
+            final LiveStatsResult.Ok ok = new LiveStatsResult.Ok(
                     RAID_ID, 13L,
                     List.of(
-                            new TrashTypeCount(1, "plastic", 10L),
-                            new TrashTypeCount(2, "glass", 3L)
+                            new TrashTypeCountView(1, "plastic", 10L),
+                            new TrashTypeCountView(2, "glass", 3L)
                     ),
                     NOW
             );
-            when(liveTrashStatsQueryService.findLiveStats(eq(RAID_ID))).thenReturn(response);
+            when(liveTrashStatsQueryService.findLiveStats(eq(RAID_ID))).thenReturn(ok);
 
             // when / then
             mockMvc.perform(get("/api/v1/raids/{raidId}/trash-stats/live", RAID_ID)
@@ -101,12 +101,12 @@ class RaidLiveTrashControllerTest {
         void getLiveTrashPhotos_anonymous_returns200() throws Exception {
             // given
             final UUID detectionId = UUID.randomUUID();
-            final RaidLiveTrashPhotosResponse response = new RaidLiveTrashPhotosResponse(
+            final LivePhotosResult.Ok ok = new LivePhotosResult.Ok(
                     RAID_ID, 1,
-                    List.of(new DetectionPhotoItem(detectionId, 1, "plastic", "https://example.com/img.jpg", NOW))
+                    List.of(new PhotoItemView(detectionId, 1, "plastic", "https://example.com/img.jpg", NOW))
             );
             when(liveTrashStatsQueryService.findLiveTrashPhotos(eq(RAID_ID), eq(1), eq(20)))
-                    .thenReturn(response);
+                    .thenReturn(ok);
 
             // when / then
             mockMvc.perform(get("/api/v1/raids/{raidId}/trash-photos/live", RAID_ID)
@@ -124,10 +124,8 @@ class RaidLiveTrashControllerTest {
         @DisplayName("GET /{raidId}/trash-stats/live — collectionByType 가 비어도 200과 빈 배열을 반환한다")
         void getLiveTrashStats_emptyItems_returns200WithEmptyArray() throws Exception {
             // given
-            final RaidLiveTrashStatsResponse response = new RaidLiveTrashStatsResponse(
-                    RAID_ID, 0L, List.of(), NOW
-            );
-            when(liveTrashStatsQueryService.findLiveStats(eq(RAID_ID))).thenReturn(response);
+            final LiveStatsResult.Ok ok = new LiveStatsResult.Ok(RAID_ID, 0L, List.of(), NOW);
+            when(liveTrashStatsQueryService.findLiveStats(eq(RAID_ID))).thenReturn(ok);
 
             // when / then
             mockMvc.perform(get("/api/v1/raids/{raidId}/trash-stats/live", RAID_ID)
@@ -142,11 +140,9 @@ class RaidLiveTrashControllerTest {
         @DisplayName("GET /{raidId}/trash-photos/live — size 파라미터 지정 시 해당 값으로 서비스를 호출한다")
         void getLiveTrashPhotos_customSize_callsServiceWithGivenSize() throws Exception {
             // given
-            final RaidLiveTrashPhotosResponse response = new RaidLiveTrashPhotosResponse(
-                    RAID_ID, 2, List.of()
-            );
+            final LivePhotosResult.Ok ok = new LivePhotosResult.Ok(RAID_ID, 2, List.of());
             when(liveTrashStatsQueryService.findLiveTrashPhotos(eq(RAID_ID), eq(2), eq(5)))
-                    .thenReturn(response);
+                    .thenReturn(ok);
 
             // when / then
             mockMvc.perform(get("/api/v1/raids/{raidId}/trash-photos/live", RAID_ID)
@@ -170,7 +166,7 @@ class RaidLiveTrashControllerTest {
         void getLiveTrashPhotos_sizeMin_returns200() throws Exception {
             // given
             when(liveTrashStatsQueryService.findLiveTrashPhotos(eq(RAID_ID), eq(1), eq(1)))
-                    .thenReturn(new RaidLiveTrashPhotosResponse(RAID_ID, 1, List.of()));
+                    .thenReturn(new LivePhotosResult.Ok(RAID_ID, 1, List.of()));
 
             // when / then
             mockMvc.perform(get("/api/v1/raids/{raidId}/trash-photos/live", RAID_ID)
@@ -185,7 +181,7 @@ class RaidLiveTrashControllerTest {
         void getLiveTrashPhotos_sizeMax_returns200() throws Exception {
             // given
             when(liveTrashStatsQueryService.findLiveTrashPhotos(eq(RAID_ID), eq(1), eq(50)))
-                    .thenReturn(new RaidLiveTrashPhotosResponse(RAID_ID, 1, List.of()));
+                    .thenReturn(new LivePhotosResult.Ok(RAID_ID, 1, List.of()));
 
             // when / then
             mockMvc.perform(get("/api/v1/raids/{raidId}/trash-photos/live", RAID_ID)
@@ -233,7 +229,6 @@ class RaidLiveTrashControllerTest {
         @DisplayName("GET /{raidId}/trash-photos/live — classId 파라미터 누락 시 400을 반환한다")
         void getLiveTrashPhotos_missingClassId_returns400() throws Exception {
             // when / then
-            // classId 가 없으면 MissingServletRequestParameterException → 400 Bad Request
             mockMvc.perform(get("/api/v1/raids/{raidId}/trash-photos/live", RAID_ID)
                             .accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isBadRequest());
@@ -243,7 +238,6 @@ class RaidLiveTrashControllerTest {
         @DisplayName("GET /{raidId}/trash-photos/live — size=0 최솟값 위반 시 422를 반환한다")
         void getLiveTrashPhotos_sizeZero_returns422() throws Exception {
             // when / then
-            // @Min(1) 위반은 ConstraintViolationException → ENG_004 INVALID_PARAMETER (422 UNPROCESSABLE_ENTITY)
             mockMvc.perform(get("/api/v1/raids/{raidId}/trash-photos/live", RAID_ID)
                             .param("classId", "1")
                             .param("size", "0")
@@ -255,7 +249,6 @@ class RaidLiveTrashControllerTest {
         @DisplayName("GET /{raidId}/trash-photos/live — size=51 최댓값 초과 시 422를 반환한다")
         void getLiveTrashPhotos_sizeOverMax_returns422() throws Exception {
             // when / then
-            // @Max(50) 위반은 ConstraintViolationException → ENG_004 INVALID_PARAMETER (422 UNPROCESSABLE_ENTITY)
             mockMvc.perform(get("/api/v1/raids/{raidId}/trash-photos/live", RAID_ID)
                             .param("classId", "1")
                             .param("size", "51")
