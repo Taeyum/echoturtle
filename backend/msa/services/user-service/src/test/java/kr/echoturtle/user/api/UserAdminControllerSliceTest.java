@@ -113,14 +113,16 @@ class UserAdminControllerSliceTest {
         }
 
         @Test
-        @DisplayName("Negative: USER 역할로 접근 → 403")
+        @DisplayName("Negative: USER 역할로 접근 → 403 ProblemDetail")
         void negative_user역할_403() throws Exception {
             mockMvc.perform(get("/api/v1/admin/users")
                     .header("X-User-Id", UUID.randomUUID().toString())
                     .header("X-User-Role", "USER")
                     .header("X-Account-State", "REGISTERED")
                     .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.title").value("Forbidden"));
         }
 
         @Test

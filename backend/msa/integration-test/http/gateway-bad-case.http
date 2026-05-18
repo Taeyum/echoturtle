@@ -12,6 +12,7 @@
 
 @host = http://localhost:8080
 @authHost = http://localhost:8081
+@userHost = http://localhost:8082
 
 #####################################################################
 ### Bad-1. 401 — AUTH_SESSION 없이 인증 endpoint 호출
@@ -56,7 +57,8 @@ Cookie: AUTH_SESSION={{participantAuthSession}}
 #####################################################################
 
 ### Bad-3-a. POST /internal/users/promote — 필수 필드 누락 (provider, externalId)
-POST {{authHost}}/internal/users/promote
+### user-service 가 promote endpoint 의 owner. auth-service 에는 동일 path 미등록 → 403 차단됨.
+POST {{userHost}}/internal/users/promote
 Content-Type: application/json
 X-Turtle-Internal-Service: bad-case-smoke
 
@@ -67,7 +69,8 @@ X-Turtle-Internal-Service: bad-case-smoke
 > {% client.test("status 400 (필수 필드 누락)", () => { client.assert(response.status === 400 || response.status === 422); }); %}
 
 ### Bad-3-b. POST /internal/users/promote — JSON parse 실패 (잘못된 형식)
-POST {{authHost}}/internal/users/promote
+### Bad-3-a 와 동일하게 user-service host 직접 호출 (gateway /internal/** 라우트 미등록).
+POST {{userHost}}/internal/users/promote
 Content-Type: application/json
 X-Turtle-Internal-Service: bad-case-smoke
 
