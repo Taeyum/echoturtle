@@ -26,20 +26,16 @@ variables:
 # ------------------------------------------------------------
 workflow:
   rules:
+    # MR 자체에서는 파이프라인 생성 안 함 (머지 후 push 이벤트만 사용)
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: never
+    # dev/release push 는 항상 파이프라인 생성. 실제 build/docker 여부는 job 레벨 changes 가 결정.
+    # (이전엔 workflow 레벨 changes 로 필터링했으나, GitLab 의 머지 commit changes 평가 버그로
+    #  자동 트리거가 자주 누락 → 수동 "Run pipeline" 의존 → 영구화)
+    # Image Updater 무한루프 보호: 각 docker job 의 changes 가 backend/msa/services/<svc>/** 만
+    # 보므로 infra/k8s/** 만 변경된 commit 은 모든 build/test/docker job 이 skip 됨.
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes:
-        - backend/**
-        - frontend/**
-        - ai/**
-        - edge/**
     - if: '$CI_COMMIT_BRANCH == "release"'
-      changes:
-        - backend/**
-        - frontend/**
-        - ai/**
-        - edge/**
     - when: never
 
 stages:
