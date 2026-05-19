@@ -1,118 +1,96 @@
 package kr.echoturtle.common.event.iot;
 
-import java.util.List;
+import java.util.Arrays;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
- * 로봇에게 전달하는 명령 동작 유형을 정의하는 열거형.
+ * 백엔드 → 잿슨 명령 ({@code command} envelope.data.action) 의 9종 가능값.
  *
- * <p>각 명령마다 MQTT 페이로드에 반드시 포함되어야 하는 필드 목록({@link #requiredFields()})을
- * 보유한다. publisher 가 페이로드를 구성하기 전 {@code requiredFields()} 를 조회하여
- * 누락 여부를 사전 검증할 수 있다.</p>
+ * <p>monolithic {@code RobotCommandAction} (hw_api 명세 §5) 와 1:1 wire-format 정합을 유지한다.
+ * 각 action 은 envelope.data 안에 필요한 추가 필드({@link #requiredFields()}) 를 명시하며,
+ * 발행 전 publisher 가 이 집합을 통해 누락 파라미터를 사전 검증한다.</p>
  *
- * <p>monolithic 커밋 {@code 2bec9ca3} 과 정합을 유지한다.
- * {@code CLEAN_TRASH} 는 해당 커밋에서 제거되었으므로 본 열거형에 포함되지 않는다.</p>
+ * <p>잿슨팀이 인식하지 못하는 action 이름을 전송하면 {@code UNSUPPORTED_ACTION} 오류 응답이
+ * {@code command_result} 로 회신되므로, 이 enum 의 이름이 wire-format 그 자체다.</p>
  *
- * @since 2026-05-18
+ * @since 2026-05-19
  */
 public enum RobotCommandAction {
 
-    /**
-     * 로봇 자율 주행을 시작한다.
-     */
-    START(List.of()),
+    /** 자율 배회 시작. */
+    START_PATROL(Set.of()),
+
+    /** 현재 동작 정지 후 대기. */
+    STOP(Set.of()),
+
+    /** 현재 작업 중단 후 시작 위치로 복귀하고 종료. */
+    END_PLOGGING(Set.of()),
+
+    /** 즉시 비상정지 — 어떤 상태에서도 최우선으로 처리된다. */
+    EMERGENCY_STOP(Set.of()),
+
+    /** 비상정지 / 일시정지 해제. */
+    RESUME(Set.of()),
+
+    /** 지정 지점으로 복귀. */
+    RETURN_TO_POINT(Set.of()),
+
+    /** 수동조종 모드 진입. */
+    SET_MODE_MANUAL(Set.of()),
+
+    /** 자율 모드 복귀. */
+    SET_MODE_AUTO(Set.of()),
 
     /**
-     * 로봇 동작을 완전히 중단한다.
-     */
-    STOP(List.of()),
-
-    /**
-     * 로봇 동작을 일시 정지한다.
-     */
-    PAUSE(List.of()),
-
-    /**
-     * 일시 정지된 로봇 동작을 재개한다.
-     */
-    RESUME(List.of()),
-
-    /**
-     * 로봇을 홈 베이스로 복귀시킨다.
-     */
-    RETURN_HOME(List.of()),
-
-    /**
-     * 로봇을 즉시 비상 정지시킨다.
+     * 모션·LED·음성 preset 통합 표현 명령.
      *
-     * <p>어떤 상태에서도 최우선으로 처리된다.</p>
+     * <p>페이로드에 {@code preset_id} 필드가 필수로 포함되어야 한다.
+     * whitelist 검증은 잿슨팀이 담당하며, 알 수 없는 preset_id 는
+     * {@code command_result} 의 {@code error_code="UNSUPPORTED_PRESET"} 으로 회신된다.</p>
      */
-    EMERGENCY_STOP(List.of()),
+    EXPRESS(Set.of("preset_id"));
 
-    /**
-     * 로봇의 운행 모드를 변경한다.
-     *
-     * <p>페이로드에 {@code mode} 필드가 필수로 포함되어야 한다.</p>
-     */
-    SET_MODE(List.of("mode")),
+    private static final Map<String, RobotCommandAction> BY_NAME =
+            Arrays.stream(values())
+                    .collect(Collectors.toUnmodifiableMap(Enum::name, Function.identity()));
 
-    /**
-     * 로봇을 지정한 좌표로 이동시킨다.
-     *
-     * <p>페이로드에 {@code latitude}(위도) 와 {@code longitude}(경도) 필드가
-     * 필수로 포함되어야 한다.</p>
-     */
-    MOVE_TO(List.of("latitude", "longitude")),
+    private final Set<String> requiredFields;
 
-    /**
-     * 로봇 스피커를 통해 텍스트를 음성으로 출력한다.
-     *
-     * <p>페이로드에 {@code text} 필드가 필수로 포함되어야 한다.</p>
-     */
-    SPEAK(List.of("text")),
-
-    /**
-     * 로봇 시스템을 종료한다.
-     */
-    SHUTDOWN(List.of());
-
-    private final List<String> requiredFields;
-
-    RobotCommandAction(final List<String> requiredFields) {
+    RobotCommandAction(final Set<String> requiredFields) {
         this.requiredFields = requiredFields;
     }
 
     /**
-     * 이 명령을 수행하기 위해 MQTT 페이로드에 반드시 포함되어야 하는 필드 이름 목록을 반환한다.
+     * envelope.data 안에 반드시 존재해야 하는 키 집합을 반환한다.
      *
-     * <p>반환 리스트는 {@link List#of(Object[])} 로 생성된 불변 리스트다.
-     * 수정 시 {@link UnsupportedOperationException} 이 발생한다.</p>
+     * <p>반환 집합은 {@link Set#of(Object[])} 로 생성된 불변 집합이다.
+     * 필수 필드가 없는 action 은 빈 집합을 반환한다.</p>
      *
-     * @return 필수 필드 이름 불변 리스트 (필수 필드가 없으면 빈 리스트)
+     * @return 필수 필드 이름 불변 집합 (없으면 빈 집합)
+     * @since 2026-05-19
      */
-    public List<String> requiredFields() {
+    public Set<String> requiredFields() {
         return this.requiredFields;
     }
 
     /**
-     * 문자열 값으로 {@code RobotCommandAction} 을 조회한다.
+     * 명세 이름(대문자 SNAKE_CASE) 으로 enum 을 조회한다.
      *
      * <p>입력값이 {@code null} 이거나 공백만 포함한 경우, 또는 정의되지 않은 값이면
      * {@link Optional#empty()} 를 반환하고 예외를 던지지 않는다.</p>
      *
-     * @param value 조회할 열거형 이름 문자열
-     * @return 매칭되는 열거형 값을 감싼 {@link Optional},
-     *         값이 없으면 {@link Optional#empty()}
-     * @since 2026-05-18
+     * @param name 조회할 열거형 이름 문자열
+     * @return 매칭되는 열거형 값을 감싼 {@link Optional}, 없으면 {@link Optional#empty()}
+     * @since 2026-05-19
      */
-    public static Optional<RobotCommandAction> from(final String value) {
-        if (value == null || value.isBlank()) {
+    public static Optional<RobotCommandAction> from(final String name) {
+        if (name == null || name.isBlank()) {
             return Optional.empty();
         }
-        try {
-            return Optional.of(RobotCommandAction.valueOf(value));
-        } catch (final IllegalArgumentException e) {
-            return Optional.empty();
-        }
+        return Optional.ofNullable(BY_NAME.get(name));
     }
 }
