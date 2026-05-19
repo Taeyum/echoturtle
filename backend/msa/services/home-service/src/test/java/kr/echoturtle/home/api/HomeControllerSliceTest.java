@@ -91,7 +91,7 @@ class HomeControllerSliceTest {
             final HomeActiveResponse response = new HomeActiveResponse(
                     false,
                     new HomeActiveResponse.TodayStats(0L, 0L),
-                    new HomeActiveResponse.CumulativeStats(0L),
+                    new HomeActiveResponse.CumulativeStats(0L, 0L),
                     null,
                     List.of(),
                     ""
@@ -151,7 +151,7 @@ class HomeControllerSliceTest {
         return new HomeActiveResponse(
                 hasActiveRaid,
                 new HomeActiveResponse.TodayStats(42L, hasActiveRaid ? 5L : 0L),
-                new HomeActiveResponse.CumulativeStats(100L),
+                new HomeActiveResponse.CumulativeStats(100L, 80L),
                 raidSummary,
                 List.of(),
                 ""
