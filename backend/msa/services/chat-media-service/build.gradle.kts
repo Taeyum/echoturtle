@@ -72,6 +72,7 @@ dependencies {
     // 테스트
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.kafka:spring-kafka-test")
+    testImplementation("org.wiremock:wiremock-standalone:3.13.0")
     testImplementation("org.testcontainers:postgresql")
     testImplementation("org.testcontainers:mongodb")
     testImplementation("org.testcontainers:kafka")

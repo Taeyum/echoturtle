@@ -71,6 +71,12 @@ chat-media:
       jwks-uri: ${CHAT_MEDIA_JWKS_URI:http://auth-service:8080/.well-known/jwks.json}
       cache-ttl-seconds: ${CHAT_MEDIA_JWKS_CACHE_TTL:600}
 
+# user-service 내부 API base URL — senderNickname 조회용
+chat-media:
+  user-service:
+    base-url: ${USER_SERVICE_URL:http://user-service:8080}
+    enabled: true
+
 # IoT 미디어 업로드 API key — 환경변수 IOT_API_KEY 로 주입 (k3s Secret)
 iot:
   api:
@@ -147,6 +153,11 @@ echoturtle:
   security:
     trusted-header-stripping:
       enabled: false
+
+# user-service 내부 API base URL — local 개발환경 override
+chat-media:
+  user-service:
+    base-url: ${USER_SERVICE_URL:http://localhost:8082}
 
 # MinIO local: endpoint=http://localhost:9100, access-key/secret-key env var 우선
 chat-media:
