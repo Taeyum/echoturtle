@@ -86,7 +86,7 @@ class BadgeControllerTest {
 
             mockMvc.perform(get("/api/v1/badges"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$[0].name").value("첫 수거"))
+                    .andExpect(jsonPath("$[0].title").value("첫 수거"))
                     .andExpect(jsonPath("$[0].owned").doesNotExist());
         }
 
