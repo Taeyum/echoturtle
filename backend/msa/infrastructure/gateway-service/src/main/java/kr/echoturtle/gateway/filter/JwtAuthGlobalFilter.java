@@ -2,6 +2,7 @@ package kr.echoturtle.gateway.filter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -28,7 +29,9 @@ import java.util.Optional;
  * <p>유효한 JWT인 경우 {@code X-User-Id}, {@code X-User-Role}, {@code X-Account-State},
  * {@code X-Auth-Source: jwt} 헤더를 다운스트림 요청에 주입한다.
  * JWT가 없으면 인증 없이 다음 필터로 통과시킨다(게스트 처리는 {@link GuestContextResolverGlobalFilter}가 담당).
- * JWT가 만료되었거나 서명이 위조된 경우 401 ProblemDetail 응답을 즉시 반환한다.</p>
+ * JWT가 만료되었거나 서명이 위조된 경우 monolithic-app {@code JwtAuthFilter} 정합으로
+ * anonymous 로 다운스트림에 통과시킨다 — permitAll endpoint 는 정상 응답하고, authenticated endpoint 는
+ * downstream Spring Security 가 401 을 반환한다. subject claim 누락은 위조 의심이라 401 응답을 유지한다.</p>
  *
  * <p>JWT 검증은 {@link ReactiveJwtDecoder}를 통해 수행된다. auth-service JWKS endpoint 기반
  * RS256 단일 디코더({@link org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder})가 SoT이다.
@@ -40,6 +43,7 @@ import java.util.Optional;
  *
  * @since 2026-05-10
  */
+@Slf4j
 @Component
 public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
 
@@ -113,7 +117,10 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
                             .build();
                     return chain.filter(exchange.mutate().request(mutatedRequest).build());
                 })
-                .onErrorResume(JwtException.class, e -> writeUnauthorizedResponse(exchange, e.getMessage()));
+                .onErrorResume(JwtException.class, e -> {
+                    log.debug("[JwtAuth] invalid token, anonymous 통과: {}", e.getMessage());
+                    return chain.filter(exchange);
+                });
     }
 
     /**

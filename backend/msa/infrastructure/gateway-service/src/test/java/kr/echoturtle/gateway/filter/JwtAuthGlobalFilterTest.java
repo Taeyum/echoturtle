@@ -233,8 +233,8 @@ class JwtAuthGlobalFilterTest {
     class NegativeCase {
 
         @Test
-        @DisplayName("만료된 토큰이면 401 Unauthorized 응답을 반환한다")
-        void shouldReturn401WhenExpiredToken() {
+        @DisplayName("만료된 토큰이면 anonymous 로 다운스트림에 통과한다 (monolithic parity)")
+        void shouldPassThroughAnonymouslyWhenExpiredToken() {
             // Given
             when(jwtDecoder.decode(anyString()))
                     .thenReturn(Mono.error(new JwtException("토큰이 만료되었습니다")));
@@ -243,16 +243,24 @@ class JwtAuthGlobalFilterTest {
                     .build();
             final MockServerWebExchange exchange = MockServerWebExchange.from(request);
 
+            final ServerWebExchange[] captured = new ServerWebExchange[1];
+            when(chain.filter(any())).thenAnswer(inv -> {
+                captured[0] = inv.getArgument(0);
+                return Mono.empty();
+            });
+
             // When & Then
             StepVerifier.create(filter.filter(exchange, chain))
                     .verifyComplete();
 
-            assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(exchange.getResponse().getStatusCode()).isNull();
+            assertThat(captured[0].getRequest().getHeaders().containsKey("X-User-Id")).isFalse();
+            assertThat(captured[0].getRequest().getHeaders().containsKey("X-Auth-Source")).isFalse();
         }
 
         @Test
-        @DisplayName("위조된 서명의 토큰이면 401 Unauthorized 응답을 반환한다")
-        void shouldReturn401WhenTamperedToken() {
+        @DisplayName("위조된 서명의 토큰이면 anonymous 로 다운스트림에 통과한다 (monolithic parity)")
+        void shouldPassThroughAnonymouslyWhenTamperedToken() {
             // Given
             when(jwtDecoder.decode(anyString()))
                     .thenReturn(Mono.error(new JwtException("서명 검증 실패")));
@@ -261,11 +269,18 @@ class JwtAuthGlobalFilterTest {
                     .build();
             final MockServerWebExchange exchange = MockServerWebExchange.from(request);
 
+            final ServerWebExchange[] captured = new ServerWebExchange[1];
+            when(chain.filter(any())).thenAnswer(inv -> {
+                captured[0] = inv.getArgument(0);
+                return Mono.empty();
+            });
+
             // When & Then
             StepVerifier.create(filter.filter(exchange, chain))
                     .verifyComplete();
 
-            assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(exchange.getResponse().getStatusCode()).isNull();
+            assertThat(captured[0].getRequest().getHeaders().containsKey("X-User-Id")).isFalse();
         }
 
         @Test
@@ -293,13 +308,19 @@ class JwtAuthGlobalFilterTest {
         }
 
         @Test
-        @DisplayName("만료된 토큰 응답은 application/problem+json Content-Type이다")
-        void shouldReturnProblemJsonContentTypeWhenExpiredToken() {
-            // Given
-            when(jwtDecoder.decode(anyString()))
-                    .thenReturn(Mono.error(new JwtException("토큰이 만료되었습니다")));
+        @DisplayName("subject 누락 401 응답은 application/problem+json Content-Type 이다 (위조 의심)")
+        void shouldReturnProblemJsonContentTypeWhenSubjectBlank() {
+            // Given: subject 누락 JWT
+            final org.springframework.security.oauth2.jwt.Jwt jwt =
+                    org.springframework.security.oauth2.jwt.Jwt.withTokenValue("no-subject-token")
+                            .header("alg", "RS256")
+                            .issuedAt(java.time.Instant.now())
+                            .expiresAt(java.time.Instant.now().plusSeconds(3600))
+                            .build();
+            when(jwtDecoder.decode(anyString())).thenReturn(Mono.just(jwt));
+
             final MockServerHttpRequest request = MockServerHttpRequest.get("/api/v1/test")
-                    .cookie(new HttpCookie("AUTH_SESSION", "expired-token"))
+                    .cookie(new HttpCookie("AUTH_SESSION", "no-subject-token"))
                     .build();
             final MockServerWebExchange exchange = MockServerWebExchange.from(request);
 
