@@ -40,10 +40,11 @@ public record HomeActiveResponse(
     /**
      * 공식 플로깅 기준 누적 통계 요약.
      *
-     * @param officialCollectedCount 공식 플로깅에 연결된 누적 수거 건수
+     * @param officialCollectedCount    공식 플로깅에 연결된 누적 수거 건수
+     * @param officialParticipantCount  OFFICIAL 레이드 누적 참여자 수 (CANCELLED 제외)
      * @since 2026-05-18
      */
-    public record CumulativeStats(long officialCollectedCount) {
+    public record CumulativeStats(long officialCollectedCount, long officialParticipantCount) {
     }
 
     /**

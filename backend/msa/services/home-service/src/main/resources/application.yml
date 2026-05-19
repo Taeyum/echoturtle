@@ -90,6 +90,12 @@ resilience4j:
         failureRateThreshold: 50
         waitDurationInOpenState: 30s
         permittedNumberOfCallsInHalfOpenState: 3
+      engagement-cumulative-participants:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
       robot-device-active-positions:
         slidingWindowSize: 10
         minimumNumberOfCalls: 5
@@ -117,6 +123,12 @@ resilience4j:
           - org.springframework.web.client.HttpServerErrorException
           - org.springframework.web.client.ResourceAccessException
       engagement-participants-count:
+        maxAttempts: 2
+        waitDuration: 500ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.client.ResourceAccessException
+      engagement-cumulative-participants:
         maxAttempts: 2
         waitDuration: 500ms
         retryExceptions:

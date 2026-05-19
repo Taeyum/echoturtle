@@ -3,6 +3,7 @@ package kr.echoturtle.home.application;
 import kr.echoturtle.home.dto.HomeActiveResponse;
 import kr.echoturtle.home.infrastructure.engagement.ActiveRaidClient;
 import kr.echoturtle.home.infrastructure.engagement.ActiveRaidResponse;
+import kr.echoturtle.home.infrastructure.engagement.CumulativeOfficialParticipantCountClient;
 import kr.echoturtle.home.infrastructure.engagement.ParticipantsCountClient;
 import kr.echoturtle.home.infrastructure.robotcollection.CumulativeOfficialCountClient;
 import kr.echoturtle.home.infrastructure.robotcollection.TodayStatsClient;
@@ -35,6 +36,7 @@ public class HomeActiveService {
     private final ParticipantsCountClient participantsCountClient;
     private final TodayStatsClient todayStatsClient;
     private final CumulativeOfficialCountClient cumulativeOfficialCountClient;
+    private final CumulativeOfficialParticipantCountClient cumulativeOfficialParticipantCountClient;
     private final ActivePositionsClient activePositionsClient;
 
     /**
@@ -50,6 +52,7 @@ public class HomeActiveService {
         final Optional<ActiveRaidResponse> activeRaid = this.activeRaidClient.findActiveOfficialRaid();
         final long totalCollected = this.todayStatsClient.getTotalCollectedToday();
         final long officialCollectedCount = this.cumulativeOfficialCountClient.count();
+        final long officialParticipantCount = this.cumulativeOfficialParticipantCountClient.count();
 
         final long participants = activeRaid
                 .map(raid -> this.participantsCountClient.countParticipants(raid.raidId()))
@@ -66,14 +69,14 @@ public class HomeActiveService {
                 .map(raid -> new HomeActiveResponse(
                         true,
                         new HomeActiveResponse.TodayStats(totalCollected, participants),
-                        new HomeActiveResponse.CumulativeStats(officialCollectedCount),
+                        new HomeActiveResponse.CumulativeStats(officialCollectedCount, officialParticipantCount),
                         toActiveRaidSummary(raid, participants),
                         robots,
                         ""))
                 .orElseGet(() -> new HomeActiveResponse(
                         false,
                         new HomeActiveResponse.TodayStats(totalCollected, 0L),
-                        new HomeActiveResponse.CumulativeStats(officialCollectedCount),
+                        new HomeActiveResponse.CumulativeStats(officialCollectedCount, officialParticipantCount),
                         null,
                         robots,
                         ""));

@@ -145,6 +145,8 @@ public class SecurityConfig {
                                 "/api/v1/raids/active",
                                 "/api/v1/raids/active-count",
                                 "/api/v1/raids/{raidId}/participants-count",
+                                // 공식 레이드 누적 참여자 수 — home-service composite 용 공개 read
+                                "/api/v1/participations/cumulative/official-count",
                                 // home 화면 active/idle 탭 — 비회원 공개
                                 "/api/v1/raids/home/active",
                                 "/api/v1/raids/home/idle",
