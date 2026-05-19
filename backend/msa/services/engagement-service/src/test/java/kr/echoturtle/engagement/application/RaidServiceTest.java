@@ -6,6 +6,7 @@ import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
 import kr.echoturtle.engagement.application.event.RaidCancelledEvent;
 import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
 import kr.echoturtle.engagement.application.event.RaidCreatedEvent;
+import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
 import kr.echoturtle.engagement.domain.Raid;
@@ -59,6 +60,9 @@ class RaidServiceTest {
     @Mock
     EngagementEventPublisher eventPublisher;
 
+    @Mock
+    ParticipationService participationService;
+
     @InjectMocks
     RaidService raidService;
 
@@ -84,7 +88,7 @@ class RaidServiceTest {
         }
 
         @Test
-        @DisplayName("createCitizenRaid — 시민 레이드를 저장하고 RaidCreatedEvent 를 Outbox 에 저장한다")
+        @DisplayName("createCitizenRaid — 시민 레이드를 저장하고 RaidCreatedEvent 를 Outbox 에 저장한다 + host 자동 참여 신청")
         void createCitizenRaid_validArgs_savesAndPublishesEvent() {
             // given
             final UUID creatorId = UUID.randomUUID();
@@ -98,7 +102,8 @@ class RaidServiceTest {
 
             // when
             final Raid result = raidService.createCitizenRaid(
-                    creatorId, "제목", null, null, null, null, 30, scheduledAt, endAt);
+                    creatorId, "제목", null, null, null, null, 30, scheduledAt, endAt,
+                    ActorState.REGISTERED);
 
             // then
             assertThat(result.getId()).isEqualTo(newId);
@@ -106,6 +111,7 @@ class RaidServiceTest {
             assertThat(result.getCreatorId()).isEqualTo(creatorId);
             verify(raidRepository).save(any(Raid.class));
             verify(eventPublisher).publish(any(RaidCreatedEvent.class));
+            verify(participationService).apply(eq(newId), eq(creatorId), eq(ActorState.REGISTERED));
         }
 
         @Test
@@ -166,7 +172,8 @@ class RaidServiceTest {
 
             // when
             final Raid result = raidService.createCitizenRaid(
-                    UUID.randomUUID(), "제목", null, null, null, null, null, scheduledAt, endAt);
+                    UUID.randomUUID(), "제목", null, null, null, null, null, scheduledAt, endAt,
+                    ActorState.REGISTERED);
 
             // then
             assertThat(result.getCapacity()).isEqualTo(30);
@@ -311,7 +318,8 @@ class RaidServiceTest {
 
             // when & then
             assertThatThrownBy(() -> raidService.createCitizenRaid(
-                    UUID.randomUUID(), "제목", null, null, null, null, null, scheduledAt, endAt))
+                    UUID.randomUUID(), "제목", null, null, null, null, null, scheduledAt, endAt,
+                    ActorState.REGISTERED))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(EngagementErrorCode.INVALID_RAID_STATE));

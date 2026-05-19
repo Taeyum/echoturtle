@@ -64,6 +64,12 @@ class ParticipationServiceTest {
     @Mock
     EngagementEventPublisher eventPublisher;
 
+    @Mock
+    HostQrTokenGenerator hostQrTokenGenerator;
+
+    @Mock
+    ActivityLogService activityLogService;
+
     @InjectMocks
     ParticipationService participationService;
 

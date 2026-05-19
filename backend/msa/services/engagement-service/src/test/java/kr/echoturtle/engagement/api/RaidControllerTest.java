@@ -11,6 +11,7 @@ import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
 import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidService;
 import kr.echoturtle.engagement.config.SecurityConfig;
+import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
@@ -109,25 +110,41 @@ class RaidControllerTest {
     class HappyPath {
 
         @Test
-        @DisplayName("GET /{raidId} — 인증 사용자가 레이드 단건 조회 시 200 반환")
+        @DisplayName("GET /{raidId} — 인증 사용자가 레이드 단건 조회 시 200 + currentParticipants 반환")
         void getRaid_exists_returns200() throws Exception {
             final UUID raidId = UUID.randomUUID();
             final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED);
             when(raidService.findById(raidId)).thenReturn(raid);
+            when(raidQueryService.countParticipants(raidId)).thenReturn(3L);
 
             mockMvc.perform(get("/api/v1/raids/{raidId}", raidId)
                             .with(authentication(userAuth())))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.raidId").value(raidId.toString()))
                     .andExpect(jsonPath("$.raidType").value("CITIZEN"))
-                    .andExpect(jsonPath("$.status").value("SCHEDULED"));
+                    .andExpect(jsonPath("$.status").value("SCHEDULED"))
+                    .andExpect(jsonPath("$.currentParticipants").value(3));
+        }
+
+        @Test
+        @DisplayName("GET /{raidId} — 활성 참여자 0명이면 currentParticipants=0 반환")
+        void getRaid_zeroParticipants_returns0() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED);
+            when(raidService.findById(raidId)).thenReturn(raid);
+            when(raidQueryService.countParticipants(raidId)).thenReturn(0L);
+
+            mockMvc.perform(get("/api/v1/raids/{raidId}", raidId)
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.currentParticipants").value(0));
         }
 
         @Test
         @DisplayName("POST /citizen — 인증 사용자가 시민 레이드 생성 시 201 반환")
         void createCitizenRaid_authenticated_returns201() throws Exception {
             final Raid raid = buildRaid(UUID.randomUUID(), RaidType.CITIZEN, RaidStatus.SCHEDULED);
-            when(raidService.createCitizenRaid(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+            when(raidService.createCitizenRaid(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(ActorState.class)))
                     .thenReturn(raid);
 
             final RaidRequest.Create request = new RaidRequest.Create(
@@ -140,7 +157,8 @@ class RaidControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.raidType").value("CITIZEN"));
+                    .andExpect(jsonPath("$.raidType").value("CITIZEN"))
+                    .andExpect(jsonPath("$.currentParticipants").value(1));
         }
 
         @Test

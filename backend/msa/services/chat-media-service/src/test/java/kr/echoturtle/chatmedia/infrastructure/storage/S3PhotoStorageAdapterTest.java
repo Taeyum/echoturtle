@@ -46,7 +46,7 @@ class S3PhotoStorageAdapterTest {
         final S3Presigner s3Presigner = mock(S3Presigner.class);
         this.s3Client = mock(S3Client.class);
         final ChatMediaS3Properties props = new ChatMediaS3Properties(
-                "http://localhost:9000", "ap-northeast-2", "chat-media",
+                "http://localhost:9000", null, "ap-northeast-2", "chat-media",
                 3600, "key", "secret");
         this.adapter = new S3PhotoStorageAdapter(s3Presigner, this.s3Client, props);
     }

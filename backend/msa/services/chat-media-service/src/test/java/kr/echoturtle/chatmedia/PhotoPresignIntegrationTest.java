@@ -18,11 +18,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.localstack.LocalStackContainer;
@@ -46,6 +49,12 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.matchesRegex;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -59,6 +68,7 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
  * @since 2026-05-14
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 @Testcontainers
 @ActiveProfiles("integration-test")
 @Import(TestOutboxConfig.class)
@@ -121,6 +131,9 @@ class PhotoPresignIntegrationTest {
     @Autowired
     private PhotoStoragePort photoStoragePort;
 
+    @Autowired
+    private MockMvc mockMvc;
+
     /** LocalStack S3 직접 조작용 동기 클라이언트. */
     private S3Client s3Client;
 
@@ -165,7 +178,7 @@ class PhotoPresignIntegrationTest {
 
             // Then
             assertThat(result.uploadUrl()).contains("X-Amz-Signature");
-            assertThat(result.expiration()).isNotNull();
+            assertThat(result.expiresIn()).isPositive();
         }
 
         @Test
@@ -222,18 +235,12 @@ class PhotoPresignIntegrationTest {
                     .build();
             httpClient.send(putRequest, HttpResponse.BodyHandlers.discarding());
 
-            // confirm
+            // confirm — monolithic parity: trashType 없이 단순 확정
             final UUID photoUuid = UUID.fromString(pending.getId());
             PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                    raidId, photoUuid, uploaderId, objectKey, TrashType.CAN);
+                    raidId, photoUuid, uploaderId, objectKey);
 
-            // Then — trash_photos link 존재
-            final Optional<TrashPhoto> link = PhotoPresignIntegrationTest.this.trashPhotoRepository
-                    .findByRaidIdAndPhotoId(raidId, pending.getId());
-            assertThat(link).isPresent();
-            assertThat(link.get().getTrashType()).isEqualTo(TrashType.CAN);
-
-            // Photo confirmed 확인
+            // Then — Photo confirmed=true 적재
             assertThat(PhotoPresignIntegrationTest.this.photoRepository.findById(pending.getId()))
                     .isPresent()
                     .hasValueSatisfying(p -> assertThat(p.isConfirmed()).isTrue());
@@ -249,8 +256,8 @@ class PhotoPresignIntegrationTest {
     class EdgeCase {
 
         @Test
-        @DisplayName("presigned URL 만료 시각은 현재 시각 이후다")
-        void presignPut_expirationIsAfterNow() {
+        @DisplayName("presigned URL 만료 기간은 양수다 (config TTL 그대로 노출)")
+        void presignPut_expiresInIsPositive() {
             // Given
             final String objectKey = "raids/" + UUID.randomUUID() + "/photos/exp.jpg";
 
@@ -259,7 +266,7 @@ class PhotoPresignIntegrationTest {
                     PhotoPresignIntegrationTest.this.photoStoragePort.presignPut(objectKey, "image/jpeg");
 
             // Then
-            assertThat(result.expiration()).isAfter(java.time.Instant.now());
+            assertThat(result.expiresIn()).isPositive();
         }
 
         @Test
@@ -277,7 +284,7 @@ class PhotoPresignIntegrationTest {
         }
 
         @Test
-        @DisplayName("동일 objectKey 로 duplicate confirm 재실행 — link 1건 유지 (멱등)")
+        @DisplayName("동일 objectKey 로 confirm 재실행 — 멱등 반환 (Photo.confirmed=true 유지)")
         void confirm_duplicatePresignConfirm_idempotent() {
             // Given
             final UUID raidId = UUID.randomUUID();
@@ -288,16 +295,16 @@ class PhotoPresignIntegrationTest {
                     raidId, uploaderId, objectKey, PhotoVisibility.PUBLIC, "image/jpeg");
             final UUID photoUuid = UUID.fromString(pending.getId());
 
-            // When — 동일 trashType 으로 confirm 2회
+            // When — confirm 2회 (멱등성 검증)
             PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                    raidId, photoUuid, uploaderId, objectKey, TrashType.PLASTIC_BAG);
+                    raidId, photoUuid, uploaderId, objectKey);
             PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                    raidId, photoUuid, uploaderId, objectKey, TrashType.PLASTIC_BAG);
+                    raidId, photoUuid, uploaderId, objectKey);
 
-            // Then — link 1건만 존재
-            final long linkCount = PhotoPresignIntegrationTest.this.trashPhotoRepository
-                    .countByRaidIdAndTrashType(raidId, TrashType.PLASTIC_BAG);
-            assertThat(linkCount).isEqualTo(1L);
+            // Then — Photo 1건이고 confirmed=true
+            assertThat(PhotoPresignIntegrationTest.this.photoRepository.findById(pending.getId()))
+                    .isPresent()
+                    .hasValueSatisfying(p -> assertThat(p.isConfirmed()).isTrue());
         }
     }
 
@@ -329,36 +336,95 @@ class PhotoPresignIntegrationTest {
             // When & Then
             assertThatThrownBy(() ->
                     PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                            raidId, photoId, uploaderId, "non-existent-key.jpg", TrashType.CAN))
+                            raidId, photoId, uploaderId, "non-existent-key.jpg"))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(
                             ((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatMediaErrorCode.PHOTO_CONFIRM_NOT_FOUND));
         }
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // HTTP Response Shape — MR !487 의 field rename
+    // (presignedUrl→uploadUrl, expiration Instant→expiresIn long) 회귀 가드.
+    // ─────────────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("HTTP Response Shape")
+    class HttpResponseShape {
 
         @Test
-        @DisplayName("이미 confirm 된 사진에 다른 trashType 으로 재확정 — PHOTO_CONFIRM_TRASH_TYPE_CONFLICT")
-        void confirm_differentTrashType_throwsConflict() {
+        @DisplayName("Happy: POST presigned — 201 + uploadUrl/expiresIn/photoId/objectKey 필드 정합")
+        void presign_http_responseShapeMatchesContract() throws Exception {
             // Given
             final UUID raidId = UUID.randomUUID();
-            final UUID uploaderId = UUID.randomUUID();
-            final String objectKey = "raids/" + raidId + "/photos/conflict.jpg";
-
-            final Photo pending = PhotoPresignIntegrationTest.this.photoService.savePending(
-                    raidId, uploaderId, objectKey, PhotoVisibility.PUBLIC, "image/jpeg");
-            final UUID photoUuid = UUID.fromString(pending.getId());
-
-            PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                    raidId, photoUuid, uploaderId, objectKey, TrashType.CAN);
+            final UUID userId = UUID.randomUUID();
+            final String body = """
+                    {"contentType":"image/jpeg","visibility":"PUBLIC"}
+                    """;
 
             // When & Then
-            assertThatThrownBy(() ->
-                    PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                            raidId, photoUuid, uploaderId, objectKey, TrashType.CIGARETTE))
-                    .isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> assertThat(
-                            ((BusinessException) ex).getErrorCode())
-                            .isEqualTo(ChatMediaErrorCode.PHOTO_CONFIRM_TRASH_TYPE_CONFLICT));
+            PhotoPresignIntegrationTest.this.mockMvc
+                    .perform(post("/api/v1/chat/raids/{raidId}/photos/presigned", raidId)
+                            .header("X-User-Id", userId.toString())
+                            .header("X-User-Role", "USER")
+                            .header("X-Account-State", "ACTIVE")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.uploadUrl").value(startsWith("http")))
+                    .andExpect(jsonPath("$.uploadUrl").value(matchesRegex(".*X-Amz-Signature=.+")))
+                    .andExpect(jsonPath("$.uploadUrl").value(matchesRegex(".*X-Amz-Expires=\\d+.*")))
+                    .andExpect(jsonPath("$.expiresIn").value(greaterThan(0)))
+                    .andExpect(jsonPath("$.photoId").value(
+                            matchesRegex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")))
+                    .andExpect(jsonPath("$.objectKey").value(
+                            startsWith("raids/" + raidId + "/photos/")));
+        }
+
+        @Test
+        @DisplayName("Happy: image/png contentType 도 동일 shape 반환")
+        void presign_http_pngContentType_sameShape() throws Exception {
+            // Given
+            final UUID raidId = UUID.randomUUID();
+            final UUID userId = UUID.randomUUID();
+            final String body = """
+                    {"contentType":"image/png","visibility":"PUBLIC"}
+                    """;
+
+            // When & Then
+            PhotoPresignIntegrationTest.this.mockMvc
+                    .perform(post("/api/v1/chat/raids/{raidId}/photos/presigned", raidId)
+                            .header("X-User-Id", userId.toString())
+                            .header("X-User-Role", "USER")
+                            .header("X-Account-State", "ACTIVE")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.uploadUrl").value(startsWith("http")))
+                    .andExpect(jsonPath("$.uploadUrl").value(matchesRegex(".*X-Amz-Signature=.+")))
+                    .andExpect(jsonPath("$.expiresIn").value(greaterThan(0)));
+        }
+
+        @Test
+        @DisplayName("Negative: contentType 누락 시 validation 실패 — 400")
+        void presign_http_missingContentType_returns400() throws Exception {
+            // Given
+            final UUID raidId = UUID.randomUUID();
+            final UUID userId = UUID.randomUUID();
+            final String body = """
+                    {"visibility":"PUBLIC"}
+                    """;
+
+            // When & Then
+            PhotoPresignIntegrationTest.this.mockMvc
+                    .perform(post("/api/v1/chat/raids/{raidId}/photos/presigned", raidId)
+                            .header("X-User-Id", userId.toString())
+                            .header("X-User-Role", "USER")
+                            .header("X-Account-State", "ACTIVE")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().is4xxClientError());
         }
     }
 }

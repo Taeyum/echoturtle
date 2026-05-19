@@ -188,9 +188,9 @@ class TurtleAliasControllerIntegrationTest extends EngagementIntegrationTestBase
     class TurtleMeBadges {
 
         @Test
-        @DisplayName("happy — 보유 뱃지 있을 때 alias 응답이 원본 응답과 byte-equal 이다")
-        void getMyBadges_hasBadges_aliasResponseEqualToOriginal() {
-            // given — 뱃지 마스터 2종 + userId 보유 1종
+        @DisplayName("happy — 마스터 전체 + 보유 뱃지는 owned=true / 미보유는 owned=false 로 반환한다")
+        void getMyBadges_returnsAllMastersWithOwnedFlag() {
+            // given — 신규 마스터 2종 + userId 보유 1종 (badge1)
             final UUID badgeId1 = UUID.randomUUID();
             final UUID badgeId2 = UUID.randomUUID();
             final Badge badge1 = Badge.builder()
@@ -208,42 +208,40 @@ class TurtleAliasControllerIntegrationTest extends EngagementIntegrationTestBase
             TurtleAliasControllerIntegrationTest.this.badgeRepository.save(badge1);
             TurtleAliasControllerIntegrationTest.this.badgeRepository.save(badge2);
 
-            final UUID userBadgeId = UUID.randomUUID();
             final UserBadge userBadge = UserBadge.builder()
-                    .id(userBadgeId)
+                    .id(UUID.randomUUID())
                     .userId(TurtleAliasControllerIntegrationTest.this.userId)
                     .badgeId(badgeId1)
                     .raidId(null)
                     .build();
             TurtleAliasControllerIntegrationTest.this.userBadgeRepository.save(userBadge);
 
-            // when — alias controller 경로 응답
-            final ResponseEntity<List<BadgeResponse.Item>> aliasResp =
+            // when
+            final ResponseEntity<List<BadgeResponse.Item>> resp =
                     TurtleAliasControllerIntegrationTest.this.turtleAliasController.getMyBadges(
                             mockPrincipal(TurtleAliasControllerIntegrationTest.this.userId));
 
-            // when — 원본 BadgeService 직접 호출 응답 (기존 /badges/me 로직과 동일)
-            final List<BadgeWithOwnership> pairs = TurtleAliasControllerIntegrationTest.this.badgeService
-                    .getAllWithOwnership(TurtleAliasControllerIntegrationTest.this.userId);
-            final List<BadgeResponse.Item> originalItems = pairs.stream()
-                    .filter(p -> p.userBadge() != null)
-                    .map(p -> BadgeResponse.Item.of(p.badge(), p.userBadge(), true))
-                    .toList();
-
-            // then — alias 응답이 원본과 byte-equal
-            assertThat(aliasResp.getStatusCode().value()).isEqualTo(200);
-            assertThat(aliasResp.getBody()).isNotNull();
-            assertThat(aliasResp.getBody()).isEqualTo(originalItems);
-            // 보유 뱃지 1종만 포함
-            assertThat(aliasResp.getBody()).hasSize(1);
-            assertThat(aliasResp.getBody().get(0).badgeId()).isEqualTo(badgeId1);
-            assertThat(aliasResp.getBody().get(0).owned()).isTrue();
+            // then — 보유 1종 owned=true + awardedAt 채움, 미보유 1종 owned=false + awardedAt null
+            assertThat(resp.getStatusCode().value()).isEqualTo(200);
+            assertThat(resp.getBody()).isNotNull();
+            final BadgeResponse.Item ownedItem = resp.getBody().stream()
+                    .filter(i -> badgeId1.equals(i.id()))
+                    .findFirst()
+                    .orElseThrow();
+            final BadgeResponse.Item unownedItem = resp.getBody().stream()
+                    .filter(i -> badgeId2.equals(i.id()))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(ownedItem.owned()).isTrue();
+            assertThat(ownedItem.awardedAt()).isNotNull();
+            assertThat(unownedItem.owned()).isFalse();
+            assertThat(unownedItem.awardedAt()).isNull();
         }
 
         @Test
-        @DisplayName("edge — 보유 뱃지 없을 때 빈 목록을 반환한다")
-        void getMyBadges_noBadgesOwned_returnsEmptyList() {
-            // given — 뱃지 마스터 존재, userId 보유 뱃지 없음
+        @DisplayName("edge — 보유 뱃지 없을 때 마스터 전체를 owned=false 로 반환한다")
+        void getMyBadges_noBadgesOwned_returnsAllMastersWithOwnedFalse() {
+            // given — 마스터 1종 추가, userId 보유 뱃지 없음
             final UUID badgeId = UUID.randomUUID();
             final Badge badge = Badge.builder()
                     .id(badgeId)
@@ -258,18 +256,23 @@ class TurtleAliasControllerIntegrationTest extends EngagementIntegrationTestBase
                     TurtleAliasControllerIntegrationTest.this.turtleAliasController.getMyBadges(
                             mockPrincipal(TurtleAliasControllerIntegrationTest.this.userId));
 
-            // then
+            // then — 응답 비어 있지 않고 (마스터 시드 + 추가 1종 포함), 모두 owned=false / awardedAt=null
             assertThat(resp.getStatusCode().value()).isEqualTo(200);
             assertThat(resp.getBody()).isNotNull();
-            assertThat(resp.getBody()).isEmpty();
+            assertThat(resp.getBody()).isNotEmpty();
+            assertThat(resp.getBody()).allMatch(i -> Boolean.FALSE.equals(i.owned()));
+            assertThat(resp.getBody()).allMatch(i -> i.awardedAt() == null);
+            assertThat(resp.getBody()).anyMatch(i -> badgeId.equals(i.id()));
         }
 
         @Test
-        @DisplayName("negative — 보유 뱃지 조회 시 미인증 사용자 null principal 은 컨트롤러 진입 전 PreAuthorize 에서 거부된다")
-        void getMyBadges_principalIsAlwaysResolvedByPreAuthorize_ownedBadgesOnlyReturned() {
-            // given — 보유 뱃지 2종
+        @DisplayName("happy — 보유 뱃지 N종이 owned=true 로 반환되고 나머지 마스터는 owned=false 로 반환된다")
+        void getMyBadges_principalAuthenticated_ownedBadgesFlagged() {
+            // given — 신규 마스터 2종 + userId 가 둘 다 보유
+            final List<UUID> badgeIds = new java.util.ArrayList<>(2);
             for (int i = 0; i < 2; i++) {
                 final UUID bid = UUID.randomUUID();
+                badgeIds.add(bid);
                 final Badge b = Badge.builder()
                         .id(bid)
                         .code("ALIAS_OWNED_" + i + "_" + bid.toString().substring(0, 8))
@@ -292,10 +295,14 @@ class TurtleAliasControllerIntegrationTest extends EngagementIntegrationTestBase
                     TurtleAliasControllerIntegrationTest.this.turtleAliasController.getMyBadges(
                             mockPrincipal(TurtleAliasControllerIntegrationTest.this.userId));
 
-            // then — 보유 뱃지 2종만, owned=true
+            // then — 보유 2종은 owned=true, 응답에 마스터 시드도 owned=false 로 함께 노출
             assertThat(resp.getBody()).isNotNull();
-            assertThat(resp.getBody()).hasSize(2);
-            assertThat(resp.getBody()).allMatch(BadgeResponse.Item::owned);
+            final List<UUID> ownedIds = resp.getBody().stream()
+                    .filter(i -> Boolean.TRUE.equals(i.owned()))
+                    .map(BadgeResponse.Item::id)
+                    .toList();
+            assertThat(ownedIds).contains(badgeIds.get(0), badgeIds.get(1));
+            assertThat(resp.getBody()).anyMatch(i -> Boolean.FALSE.equals(i.owned()));
         }
     }
 

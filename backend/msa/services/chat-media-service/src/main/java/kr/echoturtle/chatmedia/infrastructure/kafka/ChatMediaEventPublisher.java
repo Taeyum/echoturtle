@@ -2,7 +2,6 @@ package kr.echoturtle.chatmedia.infrastructure.kafka;
 
 import kr.echoturtle.chatmedia.domain.ChatMessage;
 import kr.echoturtle.chatmedia.domain.Photo;
-import kr.echoturtle.chatmedia.domain.TrashType;
 import kr.echoturtle.chatmedia.infrastructure.kafka.event.ChatMessagePostedPayload;
 import kr.echoturtle.chatmedia.infrastructure.kafka.event.PhotoConfirmedPayload;
 import kr.echoturtle.chatmedia.infrastructure.kafka.event.PhotoDeletedPayload;
@@ -67,16 +66,17 @@ public class ChatMediaEventPublisher {
      * 사진 confirm 완료 이벤트를 Outbox 에 저장한다.
      *
      * <p>호출자는 반드시 도메인 트랜잭션 안에서 호출해야 한다.
-     * payload 에는 photoId, raidId, uploaderId, objectKey, trashType, visibility, confirmedAt 을 포함한다.</p>
+     * payload 에는 photoId, raidId, uploaderId, objectKey, visibility, confirmedAt 을 포함한다.
+     * {@code trashType} 필드는 binary 호환성 위해 record 시그니처에 유지하되 null 로 발행한다 —
+     * monolithic 처럼 chat-media 는 사진 분류 책임을 갖지 않으며,
+     * downstream consumer (user-service NotificationEventConsumer) 도 trashType 을 무시한다.</p>
      *
-     * @param photo     확정된 Photo 도메인 객체
-     * @param trashType 확정된 쓰레기 종류
+     * @param photo 확정된 Photo 도메인 객체
      * @throws org.springframework.transaction.IllegalTransactionStateException 호출자 트랜잭션 없는 경우
      * @since 2026-05-12
      */
-    public void publishPhotoConfirmed(final Photo photo, final TrashType trashType) {
+    public void publishPhotoConfirmed(final Photo photo) {
         Objects.requireNonNull(photo, "photo는 필수입니다");
-        Objects.requireNonNull(trashType, "trashType은 필수입니다");
 
         final Instant confirmedAt = Instant.now();
         final PhotoConfirmedPayload payload = new PhotoConfirmedPayload(
@@ -84,7 +84,7 @@ public class ChatMediaEventPublisher {
                 photo.getRaidId(),
                 photo.getUploaderId(),
                 photo.getObjectKey(),
-                trashType,
+                null,
                 photo.getVisibility(),
                 confirmedAt
         );

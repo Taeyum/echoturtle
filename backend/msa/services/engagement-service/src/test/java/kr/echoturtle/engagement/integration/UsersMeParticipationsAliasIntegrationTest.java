@@ -174,8 +174,14 @@ class UsersMeParticipationsAliasIntegrationTest {
                             .header(TrustedHeaders.X_ACCOUNT_STATE, "REGISTERED"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content.length()").value(1))
+                    .andExpect(jsonPath("$.content[0].id").exists())
                     .andExpect(jsonPath("$.content[0].raidId").value(raid.getId().toString()))
                     .andExpect(jsonPath("$.content[0].userId").value(userId.toString()))
+                    .andExpect(jsonPath("$.content[0].raid.raidId").value(raid.getId().toString()))
+                    .andExpect(jsonPath("$.content[0].raid.title").value("alias 참여 테스트 레이드"))
+                    .andExpect(jsonPath("$.content[0].raid.status").value("SCHEDULED"))
+                    .andExpect(jsonPath("$.content[0].raid.type").value("CITIZEN"))
+                    .andExpect(jsonPath("$.content[0].description").exists())
                     .andExpect(jsonPath("$.totalElements").value(1));
         }
 

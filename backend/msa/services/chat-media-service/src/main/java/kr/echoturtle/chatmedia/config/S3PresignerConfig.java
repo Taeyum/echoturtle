@@ -34,7 +34,9 @@ public class S3PresignerConfig {
      *
      * <p>accessKey/secretKey 가 설정되면 StaticCredentialsProvider 를 사용하고,
      * 그렇지 않으면 DefaultCredentialsProvider 를 사용한다.
-     * endpoint 가 설정되면 path-style access 를 강제하여 MinIO/LocalStack 와 호환한다.</p>
+     * presigned URL 에 박힐 host 는 {@code public-endpoint} 우선, 없으면 {@code endpoint} 로 fallback —
+     * browser 가 접근 가능한 host 를 분리 지정하기 위함 (split-horizon DNS).
+     * presign endpoint 가 설정되면 path-style access 를 강제하여 MinIO/LocalStack 와 호환한다.</p>
      *
      * @param props S3 연결 설정 프로퍼티
      * @return 설정된 {@link S3Presigner}
@@ -44,7 +46,8 @@ public class S3PresignerConfig {
     public S3Presigner s3Presigner(final ChatMediaS3Properties props) {
         final AwsCredentialsProvider credentialsProvider = resolveCredentials(props);
         final Region region = Region.of(props.region());
-        final boolean hasCustomEndpoint = props.endpoint() != null && !props.endpoint().isBlank();
+        final String presignEndpoint = resolvePresignEndpoint(props);
+        final boolean hasCustomEndpoint = presignEndpoint != null && !presignEndpoint.isBlank();
 
         final S3Configuration serviceConfig = S3Configuration.builder()
                 .pathStyleAccessEnabled(hasCustomEndpoint)
@@ -56,10 +59,28 @@ public class S3PresignerConfig {
                 .serviceConfiguration(serviceConfig);
 
         if (hasCustomEndpoint) {
-            builder.endpointOverride(URI.create(props.endpoint()));
+            builder.endpointOverride(URI.create(presignEndpoint));
         }
 
         return builder.build();
+    }
+
+    /**
+     * presigned URL 발급에 사용할 endpoint 를 결정한다.
+     *
+     * <p>{@code publicEndpoint} 가 명시되어 있으면 우선 사용, 없으면 {@code endpoint} 로 fallback.
+     * docker-compose 환경에서 chat-media-service ↔ MinIO 내부 통신은 {@code minio:9000} 으로 하면서
+     * browser 로 노출되는 presigned URL 만 {@code localhost:9100} 으로 발급하기 위한 분리 로직이다.</p>
+     *
+     * @param props S3 설정 프로퍼티
+     * @return presigned URL endpoint (null 또는 blank 면 AWS 기본 endpoint 사용)
+     * @since 2026-05-19
+     */
+    private static String resolvePresignEndpoint(final ChatMediaS3Properties props) {
+        if (props.publicEndpoint() != null && !props.publicEndpoint().isBlank()) {
+            return props.publicEndpoint();
+        }
+        return props.endpoint();
     }
 
     /**

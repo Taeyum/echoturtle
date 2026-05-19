@@ -160,6 +160,7 @@ chat-media:
     base-url: ${USER_SERVICE_URL:http://localhost:8082}
   s3:
     endpoint: http://localhost:9100
+    public-endpoint: ${CHAT_MEDIA_S3_PUBLIC_ENDPOINT:http://localhost:9100}
     region: ap-northeast-2
     bucket: chat-media
     expiration-seconds: 3600
@@ -235,6 +236,7 @@ echoturtle:
 chat-media:
   s3:
     endpoint: ${CHAT_MEDIA_S3_ENDPOINT:}
+    public-endpoint: ${CHAT_MEDIA_S3_PUBLIC_ENDPOINT:}
     region: ${CHAT_MEDIA_S3_REGION:ap-northeast-2}
     bucket: ${CHAT_MEDIA_S3_BUCKET}
     expiration-seconds: ${CHAT_MEDIA_S3_EXPIRATION_SECONDS:3600}
