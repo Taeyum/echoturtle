@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.OffsetDateTime;
 import java.util.Map;
-import kr.echoturtle.mqttbridge.domain.MqttEnvelope;
+import kr.echoturtle.common.event.envelope.MqttEnvelope;
 import kr.echoturtle.mqttbridge.domain.UplinkEventPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -53,6 +53,7 @@ class MqttUplinkMessageHandlerTest {
         MqttEnvelope envelope = new MqttEnvelope(
                 "msg_20260517_000001",
                 type,
+                null, null, null, null,
                 OffsetDateTime.parse("2026-05-17T10:00:00+09:00"),
                 data
         );

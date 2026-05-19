@@ -9,8 +9,8 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import kr.echoturtle.common.event.TurtleEventTypes;
 import kr.echoturtle.common.event.TurtleTopics;
+import kr.echoturtle.common.event.envelope.MqttEnvelope;
 import kr.echoturtle.mqttbridge.application.UplinkBridgeService;
-import kr.echoturtle.mqttbridge.domain.MqttEnvelope;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -129,6 +129,7 @@ class TrashDetectionPublishIntegrationTest {
         MqttEnvelope envelope = new MqttEnvelope(
                 "msg_20260517_000001",
                 "trash_detected",
+                "TURTLE-001", null, null, null,
                 OffsetDateTime.now(ZoneOffset.UTC),
                 Map.of(
                         "trash_id", "TRASH-IT-001",
@@ -174,6 +175,7 @@ class TrashDetectionPublishIntegrationTest {
         MqttEnvelope envelope = new MqttEnvelope(
                 "msg_20260517_000002",
                 "trash_detected",
+                "TURTLE-002", null, null, null,
                 OffsetDateTime.now(ZoneOffset.UTC),
                 Map.of(
                         "trash_id", "TRASH-IT-002",

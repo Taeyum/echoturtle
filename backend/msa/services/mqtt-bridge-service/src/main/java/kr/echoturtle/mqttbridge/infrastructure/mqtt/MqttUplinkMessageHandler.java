@@ -1,7 +1,7 @@
 package kr.echoturtle.mqttbridge.infrastructure.mqtt;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import kr.echoturtle.mqttbridge.domain.MqttEnvelope;
+import kr.echoturtle.common.event.envelope.MqttEnvelope;
 import kr.echoturtle.mqttbridge.domain.TopicParseResult;
 import kr.echoturtle.mqttbridge.domain.UplinkEventPort;
 import lombok.RequiredArgsConstructor;
