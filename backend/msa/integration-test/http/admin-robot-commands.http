@@ -1,4 +1,4 @@
-### Admin Robot Commands API — live 검증 시나리오
+### Admin Robot Commands API — live 검증 시나리오 (9종 명령, 잿슨 wire-format 정합)
 ### 전제: robot-device-service (port 8085) + mqtt-bridge-service (port 8086) 기동 중
 ### 전제: mosquitto (port 1883) 기동 중
 ### mosquitto 구독 확인: mosquitto_sub -h localhost -p 1883 -t "eco-turtle/robots/+/commands" -v
@@ -23,32 +23,27 @@ X-User-Role: {{ADMIN_ROLE_HEADER}}
 
 ###
 
-### 2. START 명령 발행 (X-Idempotency-Key 없음 — 자동 생성)
+### 2. START_PATROL 명령 발행 (X-Idempotency-Key 없음 — 자동 생성)
 # 기대: 202 Accepted, body.commandId 가 UUID 형식
 POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
 Content-Type: application/json
 X-User-Role: {{ADMIN_ROLE_HEADER}}
 
 {
-  "command": "START"
+  "command": "START_PATROL"
 }
 
 ###
 
-### 3. MOVE_TO 명령 발행 (필수 파라미터 포함)
-# 기대: 202 Accepted
-# mqtt-bridge 구독: eco-turtle/robots/TURTLE-001/commands 에 MOVE_TO 페이로드 수신
+### 3. END_PLOGGING 명령 발행
+# 현재 작업 중단 후 시작 위치 복귀 및 종료
 POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
 Content-Type: application/json
-X-Idempotency-Key: test-move-to-001
+X-Idempotency-Key: test-end-plogging-001
 X-User-Role: {{ADMIN_ROLE_HEADER}}
 
 {
-  "command": "MOVE_TO",
-  "params": {
-    "latitude": 37.5665,
-    "longitude": 126.9780
-  }
+  "command": "END_PLOGGING"
 }
 
 ###
@@ -65,7 +60,71 @@ X-User-Role: {{ADMIN_ROLE_HEADER}}
 
 ###
 
-### 5-Negative. 존재하지 않는 robotId — 404 기대
+### 5. RESUME 명령 발행 (비상정지 / 일시정지 해제)
+POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
+Content-Type: application/json
+X-Idempotency-Key: test-resume-001
+X-User-Role: {{ADMIN_ROLE_HEADER}}
+
+{
+  "command": "RESUME"
+}
+
+###
+
+### 6. RETURN_TO_POINT 명령 발행
+POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
+Content-Type: application/json
+X-Idempotency-Key: test-return-001
+X-User-Role: {{ADMIN_ROLE_HEADER}}
+
+{
+  "command": "RETURN_TO_POINT"
+}
+
+###
+
+### 7. SET_MODE_MANUAL 명령 발행
+POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
+Content-Type: application/json
+X-Idempotency-Key: test-mode-manual-001
+X-User-Role: {{ADMIN_ROLE_HEADER}}
+
+{
+  "command": "SET_MODE_MANUAL"
+}
+
+###
+
+### 8. SET_MODE_AUTO 명령 발행
+POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
+Content-Type: application/json
+X-Idempotency-Key: test-mode-auto-001
+X-User-Role: {{ADMIN_ROLE_HEADER}}
+
+{
+  "command": "SET_MODE_AUTO"
+}
+
+###
+
+### 9. EXPRESS 명령 발행 (preset_id 필수 파라미터 포함)
+# 잿슨팀이 preset 카탈로그를 관리하며 알 수 없는 preset_id 는 UNSUPPORTED_PRESET 으로 회신
+POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
+Content-Type: application/json
+X-Idempotency-Key: test-express-001
+X-User-Role: {{ADMIN_ROLE_HEADER}}
+
+{
+  "command": "EXPRESS",
+  "params": {
+    "preset_id": "wave_hello"
+  }
+}
+
+###
+
+### 10-Negative. 존재하지 않는 robotId — 404 기대
 POST {{BASE_URL}}/api/v1/admin/robots/TURTLE-UNKNOWN/commands
 Content-Type: application/json
 X-User-Role: {{ADMIN_ROLE_HEADER}}
@@ -76,7 +135,7 @@ X-User-Role: {{ADMIN_ROLE_HEADER}}
 
 ###
 
-### 6-Negative. 지원하지 않는 command — 400 기대 (RDE_005)
+### 11-Negative. 지원하지 않는 command — 400 기대 (RDE_005)
 POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
 Content-Type: application/json
 X-User-Role: {{ADMIN_ROLE_HEADER}}
@@ -87,21 +146,30 @@ X-User-Role: {{ADMIN_ROLE_HEADER}}
 
 ###
 
-### 7-Negative. MOVE_TO 에 필수 파라미터 누락 — 400 기대 (RDE_006)
+### 12-Negative. 구버전 START 명령 — 400 기대 (잿슨 wire-format 불일치 방지)
 POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
 Content-Type: application/json
 X-User-Role: {{ADMIN_ROLE_HEADER}}
 
 {
-  "command": "MOVE_TO",
-  "params": {
-    "longitude": 126.9780
-  }
+  "command": "START"
 }
 
 ###
 
-### 8-Negative. 인증 없이 호출 — 401/403 기대
+### 13-Negative. EXPRESS 에 preset_id 누락 — 400 기대 (RDE_006)
+POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
+Content-Type: application/json
+X-User-Role: {{ADMIN_ROLE_HEADER}}
+
+{
+  "command": "EXPRESS",
+  "params": {}
+}
+
+###
+
+### 14-Negative. 인증 없이 호출 — 401/403 기대
 POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
 Content-Type: application/json
 
@@ -111,7 +179,7 @@ Content-Type: application/json
 
 ###
 
-### 9. 멱등성 검증 — 동일 X-Idempotency-Key 재전송 (Outbox 중복 삽입 방지 확인)
+### 15. 멱등성 검증 — 동일 X-Idempotency-Key 재전송 (Outbox 중복 삽입 방지 확인)
 # 기대: 202 Accepted (두 번째 요청도 Outbox insert 후 relay). Kafka idempotent producer 가 중복 방지.
 # 실제 MQTT publish 가 중복 발행되는지는 mosquitto_sub 로 확인 필요
 POST {{BASE_URL}}/api/v1/admin/robots/{{ADMIN_ROBOT_ID}}/commands
