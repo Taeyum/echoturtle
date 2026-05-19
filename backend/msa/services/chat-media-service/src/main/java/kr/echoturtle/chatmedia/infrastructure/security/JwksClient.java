@@ -5,6 +5,7 @@ import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.MessagingException;
 import org.springframework.stereotype.Component;
 
@@ -50,8 +51,13 @@ public class JwksClient {
     /**
      * JwksClient 를 생성한다.
      *
+     * <p>{@code @Autowired} 는 패키지 수준 테스트용 생성자가 함께 존재하는 다중 생성자 환경에서
+     * Spring 이 어느 생성자를 사용할지 명확히 선택하도록 명시한다. 미명시 시 default 생성자를 찾고
+     * 실패한다 ({@code NoSuchMethodException}).</p>
+     *
      * @param properties JWKS 설정 프로퍼티 (URI / issuer / audience / cacheTtl)
      */
+    @Autowired
     public JwksClient(final JwksProperties properties) {
         this.properties = Objects.requireNonNull(properties, "properties 는 null 일 수 없습니다");
         this.httpClient = HttpClient.newBuilder()
