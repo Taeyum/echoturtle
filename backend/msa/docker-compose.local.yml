@@ -170,6 +170,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       kafka: { condition: service_healthy }
+      redis: { condition: service_healthy }
     environment:
       SPRING_PROFILES_ACTIVE: prod
       DB_HOST: postgres
@@ -177,6 +178,9 @@ services:
       DB_USERNAME: turtle
       DB_PASSWORD: turtle
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ""
     ports:
       - "8087:8080"
 
