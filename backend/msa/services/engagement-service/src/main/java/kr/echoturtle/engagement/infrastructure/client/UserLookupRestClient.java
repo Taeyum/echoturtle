@@ -42,11 +42,11 @@ public class UserLookupRestClient implements UserLookupPort {
      * {@code user-service} 기본 URL 과 {@link RestClient.Builder} 를 주입받아 초기화한다.
      *
      * @param builder         Spring 자동 구성 {@link RestClient.Builder} 빈
-     * @param userServiceUrl  user-service 기본 URL (예: {@code http://user-service})
+     * @param userServiceUrl  user-service 기본 URL (예: {@code http://user-service:8080})
      */
     public UserLookupRestClient(
             final RestClient.Builder builder,
-            @Value("${engagement.user-service.url:http://user-service}") final String userServiceUrl) {
+            @Value("${engagement.user-service.url:http://user-service:8080}") final String userServiceUrl) {
         this.restClient = builder
                 .baseUrl(userServiceUrl)
                 .build();
