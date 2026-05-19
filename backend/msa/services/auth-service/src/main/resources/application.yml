@@ -224,7 +224,9 @@ cookie:
 
 auth:
   test-fixture:
-    enabled: false
+    # prod 기본 false. K8s ConfigMap/Secret 에서 AUTH_TEST_FIXTURE_ENABLED env 미설정 시 비활성.
+    # docker compose smoke / E2E 검증 시 env var 로 명시 활성화 가능.
+    enabled: ${AUTH_TEST_FIXTURE_ENABLED:false}
 
 auth-service:
   user-service:
