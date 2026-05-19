@@ -19,7 +19,6 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequ
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 import java.time.Duration;
-import java.time.Instant;
 
 /**
  * AWS SDK v2 S3 기반 {@link PhotoStoragePort} 구현 어댑터.
@@ -56,16 +55,16 @@ public class S3PhotoStorageAdapter implements PhotoStoragePort {
                     .contentType(contentType)
                     .build();
 
+            final long expiresIn = this.props.expirationSeconds();
             final PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
-                    .signatureDuration(Duration.ofSeconds(this.props.expirationSeconds()))
+                    .signatureDuration(Duration.ofSeconds(expiresIn))
                     .putObjectRequest(putRequest)
                     .build();
 
             final PresignedPutObjectRequest presigned = this.s3Presigner.presignPutObject(presignRequest);
-            final Instant expiration = presigned.expiration();
 
-            log.debug("presigned PUT URL 발급 — objectKey={}, expiration={}", objectKey, expiration);
-            return new PresignResult(presigned.url().toString(), expiration);
+            log.debug("presigned PUT URL 발급 — objectKey={}, expiresIn={}s", objectKey, expiresIn);
+            return new PresignResult(presigned.url().toString(), expiresIn);
 
         } catch (final Exception e) {
             log.error("S3 presigned URL 발급 실패 — objectKey={}", objectKey, e);

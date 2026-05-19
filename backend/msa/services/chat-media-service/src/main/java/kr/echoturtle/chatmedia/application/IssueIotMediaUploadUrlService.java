@@ -12,8 +12,6 @@ import org.springframework.stereotype.Service;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 
@@ -33,7 +31,6 @@ import java.util.Set;
 @Service
 public class IssueIotMediaUploadUrlService implements IssueIotMediaUploadUrlUseCase {
 
-    private static final Duration PRESIGN_TTL = Duration.ofMinutes(5);
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "image/jpeg",
             "image/png",
@@ -94,17 +91,16 @@ public class IssueIotMediaUploadUrlService implements IssueIotMediaUploadUrlUseC
                 this.uuidV7Generator.next() + "." + extension;
 
         final PresignResult presignResult = this.photoStoragePort.presignPut(objectKey, command.contentType());
-        final long expiresInSeconds = computeExpiresIn(presignResult.expiration());
         final String imageUrl = composeImageUrl(objectKey);
 
         log.debug("iot.media.presign issued robotId={} objectKey={} ttl={}s",
-                command.robotId(), objectKey, expiresInSeconds);
+                command.robotId(), objectKey, presignResult.expiresIn());
 
         return new IssueIotMediaUploadUrlResult(
                 presignResult.uploadUrl(),
                 imageUrl,
                 objectKey,
-                expiresInSeconds);
+                presignResult.expiresIn());
     }
 
     /**
@@ -120,11 +116,6 @@ public class IssueIotMediaUploadUrlService implements IssueIotMediaUploadUrlUseC
         final String base = this.photoBaseUrl == null ? "" : this.photoBaseUrl.replaceAll("/+$", "");
         final String encodedKey = URLEncoder.encode(objectKey, StandardCharsets.UTF_8);
         return base + "/api/v1/iot/media/binary?key=" + encodedKey;
-    }
-
-    private static long computeExpiresIn(final Instant expiration) {
-        final long seconds = Duration.between(Instant.now(), expiration).getSeconds();
-        return Math.max(0, seconds);
     }
 
     private static String resolveExtension(final String contentType) {

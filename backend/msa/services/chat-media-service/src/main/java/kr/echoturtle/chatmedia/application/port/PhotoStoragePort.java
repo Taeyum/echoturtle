@@ -1,7 +1,6 @@
 package kr.echoturtle.chatmedia.application.port;
 
 import java.io.InputStream;
-import java.time.Instant;
 
 /**
  * 사진 객체 저장소와의 계약을 정의하는 포트.
@@ -38,11 +37,14 @@ public interface PhotoStoragePort {
     /**
      * Presigned PUT URL 발급 결과.
      *
-     * @param uploadUrl  클라이언트가 PUT 업로드에 사용할 presigned URL
-     * @param expiration URL 만료 시각
+     * <p>monolithic {@code S3PresignedUrlIssuer.PresignedUploadUrl} 와 동일한 schema 를 따른다 —
+     * 응답 body 에서 클라이언트가 사용하는 {@code uploadUrl} / {@code expiresIn} 필드 이름과 일치시킨다.</p>
+     *
+     * @param uploadUrl 클라이언트가 PUT 업로드에 사용할 presigned URL
+     * @param expiresIn URL 유효 기간 (초)
      * @since 2026-05-14
      */
-    record PresignResult(String uploadUrl, Instant expiration) {
+    record PresignResult(String uploadUrl, long expiresIn) {
     }
 
     /**
