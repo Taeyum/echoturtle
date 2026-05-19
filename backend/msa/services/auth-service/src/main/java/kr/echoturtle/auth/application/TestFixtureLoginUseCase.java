@@ -5,20 +5,18 @@ import kr.echoturtle.auth.application.dto.TestFixtureLoginResult;
 import kr.echoturtle.auth.infrastructure.jwt.JwtTokenIssuer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 /**
  * 테스트 픽스처 로그인 유스케이스.
  *
  * <p>OAuth provider 교환 없이 지정된 userId/role 로 Access JWT 를 직접 발급한다.
- * local 프로파일 + {@code auth.test-fixture.enabled=true} 환경에서만 활성화된다.</p>
+ * {@code auth.test-fixture.enabled=true} 환경에서만 활성화된다 (prod 기본 false, env var 로 활성화 가능).</p>
  *
  * <p>트랜잭션 불필요 — Redis/DB 쓰기 없이 JWT 를 메모리에서만 서명·반환한다.</p>
  *
  * @since 2026-05-14
  */
-@Profile("local")
 @ConditionalOnProperty(name = "auth.test-fixture.enabled", havingValue = "true")
 @Service
 @RequiredArgsConstructor
