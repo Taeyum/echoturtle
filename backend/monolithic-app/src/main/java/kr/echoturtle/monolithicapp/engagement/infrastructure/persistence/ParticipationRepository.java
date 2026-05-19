@@ -4,6 +4,7 @@ import jakarta.persistence.LockModeType;
 import kr.echoturtle.monolithicapp.engagement.domain.ActorState;
 import kr.echoturtle.monolithicapp.engagement.domain.Participation;
 import kr.echoturtle.monolithicapp.engagement.domain.ParticipationStatus;
+import kr.echoturtle.monolithicapp.engagement.domain.RaidType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -48,6 +49,20 @@ public interface ParticipationRepository extends JpaRepository<Participation, UU
      * @since 2026-04-23
      */
     long countByRaidIdAndStatusIn(UUID raidId, List<ParticipationStatus> statuses);
+
+    @Query("""
+            SELECT COUNT(p)
+            FROM Participation p
+            WHERE p.status IN :statuses
+              AND p.raidId IN (
+                  SELECT r.id
+                  FROM Raid r
+                  WHERE r.raidType = :raidType
+              )
+            """)
+    long countByRaidTypeAndStatusIn(
+            @Param("raidType") RaidType raidType,
+            @Param("statuses") List<ParticipationStatus> statuses);
 
     /**
      * 사용자의 전체 참여 이력을 페이지 조회한다.
