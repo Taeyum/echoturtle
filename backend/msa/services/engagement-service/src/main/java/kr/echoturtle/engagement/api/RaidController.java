@@ -140,7 +140,8 @@ public class RaidController {
     @GetMapping("/{raidId}")
     public ResponseEntity<RaidResponse.Detail> getRaid(@PathVariable final UUID raidId) {
         final Raid raid = this.raidService.findById(raidId);
-        return ResponseEntity.ok(RaidResponse.Detail.from(raid));
+        final int currentParticipants = (int) this.raidQueryService.countParticipants(raidId);
+        return ResponseEntity.ok(RaidResponse.Detail.from(raid, currentParticipants));
     }
 
     /**

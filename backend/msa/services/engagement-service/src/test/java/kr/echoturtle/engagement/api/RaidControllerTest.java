@@ -109,18 +109,34 @@ class RaidControllerTest {
     class HappyPath {
 
         @Test
-        @DisplayName("GET /{raidId} — 인증 사용자가 레이드 단건 조회 시 200 반환")
+        @DisplayName("GET /{raidId} — 인증 사용자가 레이드 단건 조회 시 200 + currentParticipants 반환")
         void getRaid_exists_returns200() throws Exception {
             final UUID raidId = UUID.randomUUID();
             final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED);
             when(raidService.findById(raidId)).thenReturn(raid);
+            when(raidQueryService.countParticipants(raidId)).thenReturn(3L);
 
             mockMvc.perform(get("/api/v1/raids/{raidId}", raidId)
                             .with(authentication(userAuth())))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.raidId").value(raidId.toString()))
                     .andExpect(jsonPath("$.raidType").value("CITIZEN"))
-                    .andExpect(jsonPath("$.status").value("SCHEDULED"));
+                    .andExpect(jsonPath("$.status").value("SCHEDULED"))
+                    .andExpect(jsonPath("$.currentParticipants").value(3));
+        }
+
+        @Test
+        @DisplayName("GET /{raidId} — 활성 참여자 0명이면 currentParticipants=0 반환")
+        void getRaid_zeroParticipants_returns0() throws Exception {
+            final UUID raidId = UUID.randomUUID();
+            final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED);
+            when(raidService.findById(raidId)).thenReturn(raid);
+            when(raidQueryService.countParticipants(raidId)).thenReturn(0L);
+
+            mockMvc.perform(get("/api/v1/raids/{raidId}", raidId)
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.currentParticipants").value(0));
         }
 
         @Test
