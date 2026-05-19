@@ -669,10 +669,26 @@ docker-frontend-release:
   image: docker:24
   services:
     - docker:24-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
   rules:
-    - when: never
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - frontend/**
+  before_script:
+    # BE 잡과 동일 — Alpine python pyexpat 결함 회피 위해 ECR credential helper (Go binary) 사용 (#413).
+    - apk add --no-cache curl
+    - curl -fL https://amazon-ecr-credential-helper-releases.s3.us-east-2.amazonaws.com/0.8.0/linux-amd64/docker-credential-ecr-login -o /usr/local/bin/docker-credential-ecr-login
+    - chmod +x /usr/local/bin/docker-credential-ecr-login
+    - mkdir -p ~/.docker
+    - echo "{\"credHelpers\":{\"$ECR_URL\":\"ecr-login\"}}" > ~/.docker/config.json
+    # 빌드 타임에 박힐 VITE_ 변수는 FE_ENV_PRODUCTION File Variable 로 주입.
+    - cp "$FE_ENV_PRODUCTION" frontend/.env.production
   script:
-    - echo "frontend release placeholder — Phase 7 ECR push 자리"
+    # build context = frontend/ — Dockerfile 안에서 npm ci + vite build + nginx serve
+    - docker build -t $ECR_URL/echoturtle-frontend:$CI_COMMIT_SHORT_SHA -f frontend/Dockerfile frontend/
+    - docker push $ECR_URL/echoturtle-frontend:$CI_COMMIT_SHORT_SHA
 
 # ============================================================
 # Deploy stage 제거됨 (#135 — ArgoCD Image Updater 도입)
