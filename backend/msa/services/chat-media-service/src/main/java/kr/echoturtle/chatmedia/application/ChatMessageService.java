@@ -1,11 +1,13 @@
 package kr.echoturtle.chatmedia.application;
 
 import kr.echoturtle.chatmedia.domain.ChatMessage;
+import kr.echoturtle.chatmedia.event.ChatMessageSentEvent;
 import kr.echoturtle.chatmedia.infrastructure.kafka.ChatMediaEventPublisher;
 import kr.echoturtle.chatmedia.infrastructure.persistence.ChatMessageRepository;
 import kr.echoturtle.common.domain.UuidV7Generator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,9 @@ import java.util.UUID;
  * Mongo write 는 트랜잭션 보장 범위에 포함되지 않으며, PG outbox INSERT 의 MANDATORY 전파 정책을 충족하기 위해
  * 반드시 활성 JPA transaction 이 필요하다.</p>
  *
+ * <p>MongoDB 저장 완료 후 {@link ChatMessageSentEvent} 를 발행하여
+ * {@link kr.echoturtle.chatmedia.infrastructure.websocket.WebSocketBroadcaster} 가 STOMP broadcast 를 수행한다.</p>
+ *
  * @since 2026-05-12
  */
 @Slf4j
@@ -33,6 +38,7 @@ public class ChatMessageService {
     private final ChatMessageRepository chatMessageRepository;
     private final UuidV7Generator uuidV7Generator;
     private final ChatMediaEventPublisher eventPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     /**
      * 채팅 메시지를 저장하고 저장된 ChatMessage 를 반환한다.
@@ -66,7 +72,17 @@ public class ChatMessageService {
         final ChatMessage saved = this.chatMessageRepository.save(message);
         this.eventPublisher.publishMessagePosted(saved);
 
-        log.debug("채팅 메시지 저장 + outbox 등록 — messageId={}, raidId={}", messageId, raidId);
+        this.applicationEventPublisher.publishEvent(new ChatMessageSentEvent(
+                saved.getId(),
+                saved.getRaidId(),
+                saved.getSenderId(),
+                saved.getSenderNickname(),
+                null,   // senderProfileImageUrl: user-profile 연동 전 null placeholder
+                saved.getContent(),
+                saved.getSentAt()
+        ));
+
+        log.debug("채팅 메시지 저장 + outbox 등록 + WS 이벤트 발행 — messageId={}, raidId={}", messageId, raidId);
         return saved;
     }
 
