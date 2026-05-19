@@ -111,14 +111,16 @@ public class ChatPhotoController {
     }
 
     /**
-     * 사진 업로드를 확정하고 쓰레기 종류와 연결한다.
+     * 사진 업로드를 확정한다.
      *
-     * <p>objectKey 와 trashType 을 검증하여 Photo 를 confirmed 상태로 전환하고
-     * TrashPhoto link 를 생성한다. 동일 trashType 으로 재확정 시 멱등 처리된다.</p>
+     * <p>{@code objectKey} 매칭과 {@code photoId} 일치 검증으로 타인의 presign 결과 도용 + ID 조작을 차단하고
+     * Photo 를 confirmed 상태로 전환한다.
+     * 이미 confirmed 인 경우 멱등 반환하며 이벤트를 재발행하지 않는다.
+     * 본 endpoint 는 일반 활동 사진의 확정만 담당하며 쓰레기 종류별 link 생성은 IoT/수거 path 의 책임이다.</p>
      *
      * @param raidId    레이드 ID
      * @param photoId   확정할 사진 ID
-     * @param req       confirm 요청 (objectKey, trashType)
+     * @param req       confirm 요청 (objectKey)
      * @param principal 인증된 사용자 principal
      * @return 200 OK + {@link PhotoResponse}
      * @since 2026-05-12
@@ -134,8 +136,7 @@ public class ChatPhotoController {
                 raidId,
                 photoId,
                 principal.userId(),
-                req.objectKey(),
-                req.trashType()
+                req.objectKey()
         );
         final UploaderProfileSnapshot uploader = this.uploaderProfileResolver
                 .resolveAll(List.of(photo.getUploaderId()))
