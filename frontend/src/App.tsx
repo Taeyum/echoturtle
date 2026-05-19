@@ -129,7 +129,7 @@ function Layout() {
     <div className="flex flex-col h-full">
       {showNav && <GlobalHeader />}
       <NotificationToastViewport />
-      <main className={`flex-1 overflow-y-auto ${showNav ? 'pb-16' : ''}`}>
+      <main className={`min-h-0 flex-1 ${showNav ? 'overflow-y-auto pb-16' : 'overflow-hidden'}`}>
         <Routes>
           {/* 공개 라우트 */}
           <Route path={ROUTES.ONBOARDING}    element={<OnboardingPage />} />
