@@ -2,9 +2,11 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.api.dto.MyParticipationResponse;
 import kr.echoturtle.engagement.application.event.ParticipationAppliedEvent;
 import kr.echoturtle.engagement.application.event.ParticipationCompletedEvent;
 import kr.echoturtle.engagement.application.event.ParticipationVerifiedEvent;
+import kr.echoturtle.engagement.domain.ActivityLog;
 import kr.echoturtle.engagement.domain.ActivityType;
 import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
@@ -12,6 +14,7 @@ import kr.echoturtle.engagement.domain.ParticipationStatus;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.error.EngagementErrorCode;
+import kr.echoturtle.engagement.infrastructure.persistence.ActivityLogRepository;
 import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
 import kr.echoturtle.engagement.infrastructure.persistence.RaidRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,9 +26,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 참여 서비스 — 신청/인증/취소/재신청 및 참여 이력 조회를 담당한다.
@@ -53,6 +60,7 @@ public class ParticipationService {
     private final EngagementEventPublisher eventPublisher;
     private final HostQrTokenGenerator hostQrTokenGenerator;
     private final ActivityLogService activityLogService;
+    private final ActivityLogRepository activityLogRepository;
 
     /**
      * 레이드 참여를 신청한다.
@@ -337,5 +345,106 @@ public class ParticipationService {
         if (count >= capacity) {
             throw new BusinessException(EngagementErrorCode.CAPACITY_EXCEEDED);
         }
+    }
+
+    /**
+     * 내 참여 이력을 raid summary + earnedPoints + description 과 함께 페이지 조회한다.
+     *
+     * <p>monolithic-app {@code ParticipationService.findMyParticipations} 와 byte-equal 응답을
+     * 보장한다. raid 는 batch fetch 로 N+1 을 회피하고, earnedPoints 는 ActivityLog 에서
+     * PARTICIPATION_APPLIED + PARTICIPATION_VERIFIED 합산으로 산출한다. description 은
+     * BR-RAID-007 정책에 따라 GUEST/REGISTERED + 적립 포인트 구간으로 자동 분기한다.</p>
+     *
+     * @param userId       사용자 ID
+     * @param statusFilter 참여 상태 필터 (null 이면 전체)
+     * @param pageable     페이지 설정
+     * @return 페이지 응답 ({@link MyParticipationResponse})
+     * @since 2026-05-20
+     */
+    public Page<MyParticipationResponse> findMyParticipations(
+            final UUID userId, final ParticipationStatus statusFilter, final Pageable pageable) {
+        Objects.requireNonNull(userId, "userId must not be null");
+        final Page<EngagementParticipation> page = (statusFilter == null)
+                ? this.participationRepository.findByUserId(userId, pageable)
+                : this.participationRepository.findByUserIdAndStatus(userId, statusFilter, pageable);
+        final List<EngagementParticipation> participations = page.getContent();
+        if (participations.isEmpty()) {
+            return page.map(this::toMyParticipationFallback);
+        }
+        final List<UUID> raidIds = participations.stream()
+                .map(EngagementParticipation::getRaidId)
+                .distinct()
+                .toList();
+        final List<UUID> participationIds = participations.stream()
+                .map(EngagementParticipation::getId)
+                .toList();
+        final Map<UUID, Raid> raidsById = this.raidRepository.findAllById(raidIds).stream()
+                .collect(Collectors.toMap(Raid::getId, Function.identity()));
+        final Map<UUID, Integer> earnedPointsByParticipationId =
+                this.lookupEarnedPoints(userId, participationIds);
+        return page.map(p -> toMyParticipation(p, raidsById, earnedPointsByParticipationId));
+    }
+
+    private MyParticipationResponse toMyParticipation(
+            final EngagementParticipation participation,
+            final Map<UUID, Raid> raidsById,
+            final Map<UUID, Integer> earnedPointsByParticipationId) {
+        final Raid raid = raidsById.get(participation.getRaidId());
+        if (raid == null) {
+            throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
+        }
+        final Integer earnedPoints = participation.getActorStateAtCreation() == ActorState.REGISTERED
+                ? earnedPointsByParticipationId.getOrDefault(participation.getId(), 0)
+                : null;
+        final String description = resolveParticipationDescription(participation, earnedPoints);
+        return new MyParticipationResponse(
+                participation.getId(),
+                participation.getRaidId(),
+                new MyParticipationResponse.RaidSummary(
+                        raid.getId(), raid.getTitle(), raid.getStatus(), raid.getRaidType()),
+                participation.getUserId(),
+                participation.getActorStateAtCreation(),
+                participation.getStatus(),
+                participation.getAppliedAt(),
+                participation.getVerifiedAt(),
+                participation.getCompletedAt(),
+                participation.getCancelledAt(),
+                earnedPoints,
+                description
+        );
+    }
+
+    private MyParticipationResponse toMyParticipationFallback(final EngagementParticipation participation) {
+        // empty page 시에는 도달하지 않지만 Page.map 시그니처를 위해 유지
+        throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
+    }
+
+    private Map<UUID, Integer> lookupEarnedPoints(final UUID userId, final List<UUID> participationIds) {
+        if (participationIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return this.activityLogRepository.findByUserIdAndRefIdInAndActivityTypeIn(
+                        userId,
+                        participationIds,
+                        List.of(ActivityType.PARTICIPATION_APPLIED, ActivityType.PARTICIPATION_VERIFIED))
+                .stream()
+                .collect(Collectors.groupingBy(
+                        ActivityLog::getRefId,
+                        Collectors.summingInt(log -> log.getEarnedPoints() != null ? log.getEarnedPoints() : 0)));
+    }
+
+    private String resolveParticipationDescription(
+            final EngagementParticipation participation, final Integer earnedPoints) {
+        if (participation.getActorStateAtCreation() == ActorState.GUEST) {
+            return "비회원 참여 - 경험치 지급 없음";
+        }
+        final int resolvedPoints = earnedPoints != null ? earnedPoints : 0;
+        if (resolvedPoints >= 25) {
+            return "참여 신청 + QR 인증 보상 지급";
+        }
+        if (resolvedPoints >= 5) {
+            return "참여 신청 보상 지급";
+        }
+        return "회원 참여 - 경험치 지급 이력 없음";
     }
 }
