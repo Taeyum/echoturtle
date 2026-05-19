@@ -30,6 +30,7 @@ export interface HomeActiveResponse {
   }
   cumulativeStats?: {
     officialCollectedCount: number
+    officialParticipantCount?: number
   }
   activeRaid: ActiveRaidSummary | null
   robots: RobotSummary[]

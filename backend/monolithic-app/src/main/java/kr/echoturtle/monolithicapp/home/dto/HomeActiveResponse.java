@@ -37,7 +37,7 @@ public record HomeActiveResponse(
      *
      * @param officialCollectedCount 공식 플로깅에 연결된 누적 수거 건수
      */
-    public record CumulativeStats(long officialCollectedCount) {
+    public record CumulativeStats(long officialCollectedCount, long officialParticipantCount) {
     }
 
     /**
