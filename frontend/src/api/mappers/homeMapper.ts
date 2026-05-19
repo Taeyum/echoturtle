@@ -18,6 +18,7 @@ export function toHomeStatus(
       mode: 'today',
       collectedCount: res.todayStats?.totalCollected ?? 0,
       officialCollectedCount: res.cumulativeStats?.officialCollectedCount ?? res.todayStats?.totalCollected ?? 0,
+      officialParticipantCount: res.cumulativeStats?.officialParticipantCount ?? res.todayStats?.totalParticipants ?? 0,
       participantCount: res.todayStats?.totalParticipants ?? 0,
     },
     turtles: res.robots.map((r) => ({

@@ -11,7 +11,6 @@ import { useRaidLiveTrashStats } from '@/hooks/useRaidLiveTrashStats'
 import type { HomeStatus, RaidLiveTrashStats } from '@/types'
 import type { ParticipationHistoryItem } from '@/types/participation'
 import MapSection from '@/components/home/MapSection'
-import StatRow from '@/components/home/StatRow'
 import LiveRaidCard from '@/components/home/LiveRaidCard'
 import IdleSection from '@/components/home/IdleSection'
 import UpcomingRaidCard from '@/components/home/UpcomingRaidCard'
@@ -71,6 +70,7 @@ export default function HomePage() {
     ? liveTrashStats.stats.totalCount
     : summary.collectedCount
   const officialCollectedCount = summary.officialCollectedCount ?? summary.collectedCount
+  const officialParticipantCount = summary.officialParticipantCount ?? summary.participantCount
   const appliedRaidIds = new Set(
     (myParticipations ?? [])
       .filter((item) => item.status !== 'CANCELLED')
@@ -160,15 +160,11 @@ export default function HomePage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.08 }}
           >
-            <IdleSection />
+            <IdleSection
+              collectedCount={officialCollectedCount}
+              participantCount={officialParticipantCount}
+            />
           </motion.div>
-
-          <StatRow
-            items={[
-              { value: summary.collectedCount, label: '누적 수거량', color: 'text-primary-600' },
-              { value: summary.participantCount, label: '누적 참여자', color: 'text-ocean-600' },
-            ]}
-          />
 
           {raid.upcomingRaid && (
             <UpcomingRaidCard
@@ -178,11 +174,6 @@ export default function HomePage() {
           )}
 
           <CitizenRaidScroll raids={activeUserRaids} />
-
-          {/* Motivation */}
-          <p className="mx-5 mb-4 mt-2 text-center text-[13px] font-bold leading-relaxed text-gray-500">
-            지금까지 거북이가 쓰레기 {formatCount(officialCollectedCount)}개를 수거했어요
-          </p>
         </>
       )}
 

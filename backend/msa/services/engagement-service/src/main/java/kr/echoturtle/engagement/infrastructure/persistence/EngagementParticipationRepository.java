@@ -4,6 +4,7 @@ import jakarta.persistence.LockModeType;
 import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
+import kr.echoturtle.engagement.domain.RaidType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +12,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -108,6 +110,31 @@ public interface EngagementParticipationRepository extends JpaRepository<Engagem
      * @since 2026-05-11
      */
     boolean existsByRaidIdAndUserId(UUID raidId, UUID userId);
+
+    /**
+     * 특정 레이드 유형과 참여 상태 목록으로 누적 참여자 수를 집계한다.
+     *
+     * <p>home 화면 {@code cumulativeStats.officialParticipantCount} 를 위한 쿼리이다.
+     * engagement_participation 에는 raidType 컬럼이 없으므로 raids 테이블을 서브쿼리로 조인한다.</p>
+     *
+     * @param raidType 레이드 유형
+     * @param statuses 집계 대상 참여 상태 컬렉션 (APPLIED, VERIFIED, COMPLETED)
+     * @return 해당 유형 레이드의 지정 상태 참여 누적 건수
+     * @since 2026-05-19
+     */
+    @Query("""
+            SELECT COUNT(p)
+            FROM EngagementParticipation p
+            WHERE p.status IN :statuses
+              AND p.raidId IN (
+                  SELECT r.id
+                  FROM Raid r
+                  WHERE r.raidType = :raidType
+              )
+            """)
+    long countByRaidTypeAndStatusIn(
+            @Param("raidType") RaidType raidType,
+            @Param("statuses") Collection<ParticipationStatus> statuses);
 
     /**
      * 복수 레이드의 활성 참여자 수를 단일 GROUP BY 쿼리로 집계한다 — N+1 방지용 배치 조회.

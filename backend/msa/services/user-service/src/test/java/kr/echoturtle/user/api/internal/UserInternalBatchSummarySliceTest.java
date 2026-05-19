@@ -6,6 +6,7 @@ import kr.echoturtle.common.web.GlobalExceptionHandler;
 import kr.echoturtle.user.api.internal.dto.BatchUserSummaryRequest;
 import kr.echoturtle.user.api.internal.dto.BatchUserSummaryResponse;
 import kr.echoturtle.user.api.internal.dto.BatchUserSummaryResponse.UserSummary;
+import kr.echoturtle.user.application.UserClaimService;
 import kr.echoturtle.user.application.UserInternalBatchSummaryService;
 import kr.echoturtle.user.application.UserQueryService;
 import kr.echoturtle.user.config.SecurityConfig;
@@ -53,6 +54,9 @@ class UserInternalBatchSummarySliceTest {
 
     @MockitoBean
     UserInternalBatchSummaryService batchSummaryService;
+
+    @MockitoBean
+    UserClaimService userClaimService;
 
     private static final String ENDPOINT = "/internal/users/summary/batch";
     private static final String INTERNAL_HEADER = "X-Turtle-Internal-Service";

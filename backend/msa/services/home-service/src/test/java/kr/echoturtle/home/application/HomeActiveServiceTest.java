@@ -3,6 +3,7 @@ package kr.echoturtle.home.application;
 import kr.echoturtle.home.dto.HomeActiveResponse;
 import kr.echoturtle.home.infrastructure.engagement.ActiveRaidClient;
 import kr.echoturtle.home.infrastructure.engagement.ActiveRaidResponse;
+import kr.echoturtle.home.infrastructure.engagement.CumulativeOfficialParticipantCountClient;
 import kr.echoturtle.home.infrastructure.engagement.ParticipantsCountClient;
 import kr.echoturtle.home.infrastructure.robotcollection.CumulativeOfficialCountClient;
 import kr.echoturtle.home.infrastructure.robotcollection.TodayStatsClient;
@@ -49,6 +50,8 @@ class HomeActiveServiceTest {
     @Mock
     private CumulativeOfficialCountClient cumulativeOfficialCountClient;
     @Mock
+    private CumulativeOfficialParticipantCountClient cumulativeOfficialParticipantCountClient;
+    @Mock
     private ActivePositionsClient activePositionsClient;
 
     private HomeActiveService service;
@@ -60,6 +63,7 @@ class HomeActiveServiceTest {
                 this.participantsCountClient,
                 this.todayStatsClient,
                 this.cumulativeOfficialCountClient,
+                this.cumulativeOfficialParticipantCountClient,
                 this.activePositionsClient
         );
     }
@@ -71,7 +75,7 @@ class HomeActiveServiceTest {
     class HappyCase {
 
         @Test
-        @DisplayName("활성 OFFICIAL 레이드 존재 시 hasActiveRaid=true + 필드 조합 정상")
+        @DisplayName("활성 OFFICIAL 레이드 존재 시 hasActiveRaid=true + officialParticipantCount 포함 필드 조합 정상")
         void getActiveComposite_활성레이드존재_정상조합() {
             // given
             final UUID raidId = UUID.randomUUID();
@@ -80,6 +84,7 @@ class HomeActiveServiceTest {
             when(activeRaidClient.findActiveOfficialRaid()).thenReturn(Optional.of(raid));
             when(todayStatsClient.getTotalCollectedToday()).thenReturn(50L);
             when(cumulativeOfficialCountClient.count()).thenReturn(300L);
+            when(cumulativeOfficialParticipantCountClient.count()).thenReturn(250L);
             when(participantsCountClient.countParticipants(raidId)).thenReturn(12L);
             when(activePositionsClient.findActivePositions(raidId)).thenReturn(List.of(
                     new ActivePositionItem(UUID.randomUUID(), "TURTLE-001", "거북이1",
@@ -97,6 +102,7 @@ class HomeActiveServiceTest {
             assertThat(response.todayStats().totalCollected()).isEqualTo(50L);
             assertThat(response.todayStats().totalParticipants()).isEqualTo(12L);
             assertThat(response.cumulativeStats().officialCollectedCount()).isEqualTo(300L);
+            assertThat(response.cumulativeStats().officialParticipantCount()).isEqualTo(250L);
             assertThat(response.robots()).hasSize(1);
             assertThat(response.robots().get(0).robotCode()).isEqualTo("TURTLE-001");
         }
@@ -108,6 +114,7 @@ class HomeActiveServiceTest {
             when(activeRaidClient.findActiveOfficialRaid()).thenReturn(Optional.empty());
             when(todayStatsClient.getTotalCollectedToday()).thenReturn(10L);
             when(cumulativeOfficialCountClient.count()).thenReturn(0L);
+            when(cumulativeOfficialParticipantCountClient.count()).thenReturn(0L);
             when(activePositionsClient.findActivePositions(isNull())).thenReturn(List.of());
 
             // when
@@ -117,6 +124,7 @@ class HomeActiveServiceTest {
             assertThat(response.hasActiveRaid()).isFalse();
             assertThat(response.activeRaid()).isNull();
             assertThat(response.todayStats().totalParticipants()).isEqualTo(0L);
+            assertThat(response.cumulativeStats().officialParticipantCount()).isEqualTo(0L);
             verify(participantsCountClient, never()).countParticipants(any());
         }
     }
@@ -135,6 +143,7 @@ class HomeActiveServiceTest {
             when(activeRaidClient.findActiveOfficialRaid()).thenReturn(Optional.of(buildActiveRaid(raidId)));
             when(todayStatsClient.getTotalCollectedToday()).thenReturn(0L);
             when(cumulativeOfficialCountClient.count()).thenReturn(0L);
+            when(cumulativeOfficialParticipantCountClient.count()).thenReturn(0L);
             when(participantsCountClient.countParticipants(raidId)).thenReturn(0L);
             when(activePositionsClient.findActivePositions(raidId)).thenReturn(List.of(
                     new ActivePositionItem(UUID.randomUUID(), "TURTLE-002", "거북이2", null)
@@ -161,6 +170,7 @@ class HomeActiveServiceTest {
             when(activeRaidClient.findActiveOfficialRaid()).thenReturn(Optional.of(raidWithNullLocation));
             when(todayStatsClient.getTotalCollectedToday()).thenReturn(0L);
             when(cumulativeOfficialCountClient.count()).thenReturn(0L);
+            when(cumulativeOfficialParticipantCountClient.count()).thenReturn(0L);
             when(participantsCountClient.countParticipants(raidId)).thenReturn(0L);
             when(activePositionsClient.findActivePositions(raidId)).thenReturn(List.of());
 
@@ -173,12 +183,13 @@ class HomeActiveServiceTest {
         }
 
         @Test
-        @DisplayName("totalCollected=0, officialCollectedCount=0 경계 — 0 값 그대로 반환")
+        @DisplayName("수거/참여 통계 모두 0 — 0 값 그대로 반환")
         void getActiveComposite_모든수거통계_zero() {
             // given
             when(activeRaidClient.findActiveOfficialRaid()).thenReturn(Optional.empty());
             when(todayStatsClient.getTotalCollectedToday()).thenReturn(0L);
             when(cumulativeOfficialCountClient.count()).thenReturn(0L);
+            when(cumulativeOfficialParticipantCountClient.count()).thenReturn(0L);
             when(activePositionsClient.findActivePositions(isNull())).thenReturn(List.of());
 
             // when
@@ -187,6 +198,7 @@ class HomeActiveServiceTest {
             // then
             assertThat(response.todayStats().totalCollected()).isEqualTo(0L);
             assertThat(response.cumulativeStats().officialCollectedCount()).isEqualTo(0L);
+            assertThat(response.cumulativeStats().officialParticipantCount()).isEqualTo(0L);
         }
     }
 
@@ -203,6 +215,7 @@ class HomeActiveServiceTest {
             when(activeRaidClient.findActiveOfficialRaid()).thenReturn(Optional.empty());
             when(todayStatsClient.getTotalCollectedToday()).thenReturn(20L);
             when(cumulativeOfficialCountClient.count()).thenReturn(150L);
+            when(cumulativeOfficialParticipantCountClient.count()).thenReturn(0L);   // fallback
             when(activePositionsClient.findActivePositions(isNull())).thenReturn(List.of());
 
             // when
@@ -212,6 +225,7 @@ class HomeActiveServiceTest {
             assertThat(response.hasActiveRaid()).isFalse();
             assertThat(response.todayStats().totalCollected()).isEqualTo(20L);
             assertThat(response.cumulativeStats().officialCollectedCount()).isEqualTo(150L);
+            assertThat(response.cumulativeStats().officialParticipantCount()).isEqualTo(0L);
             verify(participantsCountClient, never()).countParticipants(any());
         }
 
@@ -223,6 +237,7 @@ class HomeActiveServiceTest {
             when(activeRaidClient.findActiveOfficialRaid()).thenReturn(Optional.of(buildActiveRaid(raidId)));
             when(todayStatsClient.getTotalCollectedToday()).thenReturn(0L);   // fallback
             when(cumulativeOfficialCountClient.count()).thenReturn(100L);
+            when(cumulativeOfficialParticipantCountClient.count()).thenReturn(80L);
             when(participantsCountClient.countParticipants(raidId)).thenReturn(5L);
             when(activePositionsClient.findActivePositions(raidId)).thenReturn(List.of());
 
@@ -233,6 +248,28 @@ class HomeActiveServiceTest {
             assertThat(response.todayStats().totalCollected()).isEqualTo(0L);
             assertThat(response.hasActiveRaid()).isTrue();
             assertThat(response.cumulativeStats().officialCollectedCount()).isEqualTo(100L);
+            assertThat(response.cumulativeStats().officialParticipantCount()).isEqualTo(80L);
+        }
+
+        @Test
+        @DisplayName("engagement cumulative-participants 장애(fallback 0) — officialParticipantCount=0 + 나머지 정상")
+        void getActiveComposite_cumulativeParticipants장애_fallback() {
+            // given — cumulativeOfficialParticipantCountClient fallback 으로 0 반환
+            final UUID raidId = UUID.randomUUID();
+            when(activeRaidClient.findActiveOfficialRaid()).thenReturn(Optional.of(buildActiveRaid(raidId)));
+            when(todayStatsClient.getTotalCollectedToday()).thenReturn(30L);
+            when(cumulativeOfficialCountClient.count()).thenReturn(200L);
+            when(cumulativeOfficialParticipantCountClient.count()).thenReturn(0L);  // fallback
+            when(participantsCountClient.countParticipants(raidId)).thenReturn(7L);
+            when(activePositionsClient.findActivePositions(raidId)).thenReturn(List.of());
+
+            // when
+            final HomeActiveResponse response = service.getActiveComposite();
+
+            // then
+            assertThat(response.cumulativeStats().officialParticipantCount()).isEqualTo(0L);
+            assertThat(response.hasActiveRaid()).isTrue();
+            assertThat(response.cumulativeStats().officialCollectedCount()).isEqualTo(200L);
         }
 
         @Test
@@ -243,6 +280,7 @@ class HomeActiveServiceTest {
             when(activeRaidClient.findActiveOfficialRaid()).thenReturn(Optional.of(buildActiveRaid(raidId)));
             when(todayStatsClient.getTotalCollectedToday()).thenReturn(30L);
             when(cumulativeOfficialCountClient.count()).thenReturn(200L);
+            when(cumulativeOfficialParticipantCountClient.count()).thenReturn(160L);
             when(participantsCountClient.countParticipants(raidId)).thenReturn(7L);
             when(activePositionsClient.findActivePositions(raidId)).thenReturn(List.of());  // fallback
 

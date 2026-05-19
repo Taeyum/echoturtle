@@ -65,6 +65,8 @@ public class HomeActiveService {
         final TodayStatsResponse stats = this.collectionStatsService.today();
         final long totalCollected = stats.todayStats().totalCollected();
         final long officialCollectedCount = this.trashDetectionRepository.countOfficialCollectedDetections();
+        final long officialParticipantCount = this.participationRepository.countByRaidTypeAndStatusIn(
+                RaidType.OFFICIAL, ACTIVE_PARTICIPATION_STATUSES);
         final long participants = activeRaid
                 .map(raid -> this.participationRepository.countByRaidIdAndStatusIn(
                         raid.getId(), ACTIVE_PARTICIPATION_STATUSES))
@@ -84,14 +86,14 @@ public class HomeActiveService {
                 .map(raid -> new HomeActiveResponse(
                         true,
                         new HomeActiveResponse.TodayStats(totalCollected, participants),
-                        new HomeActiveResponse.CumulativeStats(officialCollectedCount),
+                        new HomeActiveResponse.CumulativeStats(officialCollectedCount, officialParticipantCount),
                         toActiveRaidSummary(raid, participants),
                         robots,
                         motto))
                 .orElseGet(() -> new HomeActiveResponse(
                         false,
                         new HomeActiveResponse.TodayStats(totalCollected, 0L),
-                        new HomeActiveResponse.CumulativeStats(officialCollectedCount),
+                        new HomeActiveResponse.CumulativeStats(officialCollectedCount, officialParticipantCount),
                         null,
                         robots,
                         motto));

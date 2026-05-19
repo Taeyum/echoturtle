@@ -104,4 +104,13 @@ public final class TurtleTopics {
      * 로봇 상태 보고 이벤트 토픽.
      */
     public static final String ROBOT_STATUS_V1 = "turtle.robot.status.v1";
+
+    /**
+     * 게스트 자격 흡수 이벤트 토픽.
+     *
+     * <p>producer: user-service ({@code UserClaimService} — Outbox afterCommit 발행).
+     * consumer: engagement-service, robot-collection-service (활동 소유권 마이그레이션).
+     * CloudEvents type: {@link TurtleEventTypes#USER_GUEST_CLAIMED_V1}.</p>
+     */
+    public static final String USER_GUEST_CLAIMED_V1 = "turtle.user.guest.claimed.v1";
 }

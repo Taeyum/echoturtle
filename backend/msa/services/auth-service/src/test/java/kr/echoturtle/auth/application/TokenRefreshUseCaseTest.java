@@ -13,7 +13,7 @@ import kr.echoturtle.auth.infrastructure.jwt.RefreshClaims;
 import kr.echoturtle.auth.infrastructure.persistence.RefreshTokenStore;
 import kr.echoturtle.auth.infrastructure.persistence.RotateResult;
 import kr.echoturtle.auth.infrastructure.user.UserServiceClient;
-import kr.echoturtle.auth.infrastructure.user.UserServiceUnavailableException;
+import kr.echoturtle.auth.application.UserServiceUnavailableException;
 import kr.echoturtle.auth.infrastructure.user.UserSnapshotContext;
 import kr.echoturtle.common.web.BusinessException;
 import org.junit.jupiter.api.DisplayName;

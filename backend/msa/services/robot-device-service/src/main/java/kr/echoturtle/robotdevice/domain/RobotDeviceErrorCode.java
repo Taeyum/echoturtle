@@ -28,7 +28,10 @@ public enum RobotDeviceErrorCode implements ErrorCode {
     UNSUPPORTED_COMMAND(HttpStatus.BAD_REQUEST, "RDE_005", "지원하지 않는 로봇 명령 유형입니다"),
 
     /** 필수 명령 파라미터 누락. */
-    MISSING_COMMAND_PARAMS(HttpStatus.BAD_REQUEST, "RDE_006", "명령 실행에 필요한 파라미터가 누락되었습니다");
+    MISSING_COMMAND_PARAMS(HttpStatus.BAD_REQUEST, "RDE_006", "명령 실행에 필요한 파라미터가 누락되었습니다"),
+
+    /** 수동 제어 속도 값이 허용 범위를 초과함. */
+    INVALID_SPEED_VALUE(HttpStatus.BAD_REQUEST, "RDE_007", "속도 값이 허용 범위를 초과하였습니다 — [-1.0, 1.0]");
 
     private final HttpStatus httpStatus;
     private final String code;

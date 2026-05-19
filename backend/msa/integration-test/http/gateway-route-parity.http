@@ -1,0 +1,153 @@
+### MR #450 라우트 parity 검증 — SSE ticket / rankings / share map-image
+### engagement-service 신규 경로가 Gateway 를 정상 경유하는지 smoke 검증한다.
+### 전제: 11 서비스 bootRun (discovery / gateway / auth / ... / engagement)
+###       auth-service `auth.test-fixture.enabled: true` (local profile)
+###
+### Phase A: fixture login (USER role)
+### Phase B: POST /api/v1/sse/tickets (인증 필수, Gateway → engagement)
+### Phase C: GET  /api/v1/rankings/cumulative (인증 불필요, 공개 endpoint)
+### Phase D: GET  /api/v1/share/map-image (인증 불필요, 공개 endpoint, SSRF 방지)
+
+@host    = http://localhost:8080
+@authHost = http://localhost:8081
+
+#####################################################################
+### Phase A — fixture login (USER role)
+#####################################################################
+
+### A-1. test-fixture login — USER
+###   auth.test-fixture.enabled=true (local profile) 활성 시에만 200 응답.
+POST {{authHost}}/internal/test-fixture/auth/login
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000002",
+  "role": "PARTICIPANT"
+}
+
+> {%
+  client.test("A-1 status 200", () => { client.assert(response.status === 200, "status=" + response.status); });
+  const setCookie = response.headers.valuesOf("Set-Cookie").find(c => c.startsWith("AUTH_SESSION="));
+  client.assert(setCookie, "AUTH_SESSION Set-Cookie required");
+  client.global.set("userAuthSession", setCookie.split(";")[0].split("=")[1]);
+  client.global.set("userUserId", response.body?.userId || "");
+%}
+
+#####################################################################
+### Phase B — POST /api/v1/sse/tickets (MR #450 신규 경로)
+###   Gateway eng 라우트: /api/v1/sse/** → engagement-service
+###   raidId 는 임의 UUID — ticket 발급 자체는 raidId 존재 여부 무관 (service 검증 없음)
+#####################################################################
+
+### B-1. SSE ticket 발급 — Happy (인증 USER)
+###   201 Created + { ticket, raidId, expiresAt, ttlSeconds } 응답을 기대한다.
+POST {{host}}/api/v1/sse/tickets
+Authorization: Bearer ignored-by-session
+Cookie: AUTH_SESSION={{userAuthSession}}
+Content-Type: application/json
+
+{
+  "raidId": "00000000-0000-0000-0000-000000000099"
+}
+
+> {%
+  client.test("B-1 status 201 (SSE ticket 발급)", () => {
+    client.assert(response.status === 201, "status=" + response.status +
+      " — Gateway eng 라우트 /api/v1/sse/** 가 engagement-service 로 전달되어야 한다");
+  });
+  if (response.status === 201) {
+    client.test("B-1 ticket 필드 존재", () => { client.assert(response.body?.ticket, "ticket is required"); });
+    client.global.set("sseTicket", response.body?.ticket || "");
+  }
+%}
+
+### B-2. SSE ticket 발급 — Negative (인증 없음 → 401 or 403)
+###   Gateway 가 JWT 없는 요청을 차단하거나 engagement SecurityConfig 가 거부한다.
+POST {{host}}/api/v1/sse/tickets
+Content-Type: application/json
+
+{
+  "raidId": "00000000-0000-0000-0000-000000000099"
+}
+
+> {%
+  client.test("B-2 status 401 or 403 (인증 없음)", () => {
+    client.assert(response.status === 401 || response.status === 403,
+      "status=" + response.status + " — 인증 없는 요청은 거부되어야 한다");
+  });
+%}
+
+#####################################################################
+### Phase C — GET /api/v1/rankings/cumulative (MR #450 신규 경로)
+###   Gateway eng 라우트: /api/v1/rankings/** → engagement-service
+###   SecurityConfig permitAll 선언 — 인증 없이 200 응답해야 한다.
+#####################################################################
+
+### C-1. 누적 랭킹 조회 — Happy (인증 없음, 공개 endpoint)
+###   size 기본값 20, 응답에 entries 배열 또는 rankers 배열 포함 여부 smoke.
+GET {{host}}/api/v1/rankings/cumulative
+Accept: application/json
+
+> {%
+  client.test("C-1 status 200 (공개 랭킹)", () => {
+    client.assert(response.status === 200, "status=" + response.status +
+      " — Gateway eng 라우트 /api/v1/rankings/** 가 engagement-service 로 전달되어야 한다");
+  });
+  client.test("C-1 응답 본문 비어있지 않음", () => {
+    client.assert(response.body !== null && response.body !== undefined, "body is null");
+  });
+%}
+
+### C-2. 누적 랭킹 조회 — size 파라미터 지정 (Edge)
+GET {{host}}/api/v1/rankings/cumulative?size=5
+Accept: application/json
+
+> {%
+  client.test("C-2 status 200 (size=5)", () => { client.assert(response.status === 200, "status=" + response.status); });
+%}
+
+### C-3. 누적 랭킹 조회 — size 범위 초과 (Negative: size=101 → 400)
+GET {{host}}/api/v1/rankings/cumulative?size=101
+Accept: application/json
+
+> {%
+  client.test("C-3 status 400 (size > 100 는 Bean Validation 위반)", () => {
+    client.assert(response.status === 400, "status=" + response.status);
+  });
+%}
+
+#####################################################################
+### Phase D — GET /api/v1/share/map-image (MR #450 신규 경로)
+###   Gateway eng 라우트: /api/v1/share/** → engagement-service
+###   SecurityConfig permitAll 선언.
+###   SSRF 방지: *.daum.net 도메인만 허용.
+#####################################################################
+
+### D-1. share map-image — SSRF 차단 (Negative: 허용되지 않은 host → 400)
+###   source 도메인이 daum.net 이 아니면 ShareMapImageController 가 400 을 반환한다.
+GET {{host}}/api/v1/share/map-image?source=https://evil.example.com/malicious.jpg
+Accept: image/*
+
+> {%
+  client.test("D-1 status 400 (SSRF 차단 — daum.net 외 host)", () => {
+    client.assert(response.status === 400, "status=" + response.status +
+      " — daum.net 외 호스트 요청은 ShareMapImageController 에서 400 으로 거부해야 한다");
+  });
+%}
+
+### D-2. share map-image — 라우트 reachability (Edge: 인증 없는 GET 요청 → 200 or 400/502)
+###   source 파라미터 누락 시 400 COMMON_003 이 기대되며, 400 이면 Gateway 경유 성공으로 간주한다.
+###   (실제 Kakao 이미지 서버 응답은 local 환경에서는 502 가 될 수 있다)
+GET {{host}}/api/v1/share/map-image
+Accept: image/*
+
+> {%
+  client.test("D-2 Gateway 경유 확인 (4xx 이면 engagement 도달 성공)", () => {
+    client.assert(response.status >= 400 && response.status < 600,
+      "status=" + response.status + " — 404 이면 Gateway eng 라우트 /api/v1/share/** 가 미등록");
+    // 2xx: Kakao 서버 응답 (source 파라미터 없어 400 이어야 정상)
+    // 4xx: engagement 에 도달해 파라미터 오류를 반환 — 라우트 등록 확인
+    // 502: engagement 미부팅 또는 Kakao 호출 실패
+    client.assert(response.status !== 404, "404 는 Gateway 라우트 미등록 — application.yml eng 라우트 확인 필요");
+  });
+%}

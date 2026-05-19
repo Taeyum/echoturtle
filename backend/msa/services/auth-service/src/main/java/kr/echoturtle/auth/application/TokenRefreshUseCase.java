@@ -13,6 +13,7 @@ import kr.echoturtle.auth.infrastructure.jwt.RefreshClaims;
 import kr.echoturtle.auth.infrastructure.persistence.RefreshTokenStore;
 import kr.echoturtle.auth.infrastructure.persistence.RotateResult;
 import kr.echoturtle.auth.infrastructure.user.UserServiceClient;
+import kr.echoturtle.auth.infrastructure.user.UserServiceUnavailableException;
 import kr.echoturtle.auth.infrastructure.user.UserSnapshotContext;
 import kr.echoturtle.common.web.BusinessException;
 import lombok.RequiredArgsConstructor;
@@ -65,7 +66,12 @@ public class TokenRefreshUseCase {
         // user-service snapshot 조회 — role/accountState 의 신뢰 출처(SoT).
         // rotation 이전에 수행: snapshot 이 4xx/5xx/timeout 으로 실패해도 Redis 의 refresh family 상태가
         // 변하지 않아야 사용자가 동일 refresh token 으로 재시도할 때 reuse 로 오판하지 않는다.
-        final UserSnapshotContext snapshot = this.userServiceClient.getSnapshot(claims.sub());
+        final UserSnapshotContext snapshot;
+        try {
+            snapshot = this.userServiceClient.getSnapshot(claims.sub());
+        } catch (final UserServiceUnavailableException ex) {
+            throw new kr.echoturtle.auth.application.UserServiceUnavailableException(ex.getMessage(), ex);
+        }
 
         final IssuedRefresh newRt = this.issuer.issueRefresh(claims.sub(), claims.fid());
         final Duration ttl = Duration.between(Instant.now(), newRt.expiresAt());
