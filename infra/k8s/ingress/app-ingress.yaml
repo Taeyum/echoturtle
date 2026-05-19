@@ -4,15 +4,16 @@ metadata:
   name: app-ingress
   namespace: app
   annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    # web 도 받아서 redirect-https middleware 가 https 로 강제 이동. websecure 는 정상 처리.
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
     # cert-manager Certificate echoturtle-tls 자동 발급 + 갱신. secretName 은 spec.tls 참조.
-    # Middleware:
+    # Middleware (순서 의미 있음):
+    #  - kube-system-redirect-https: http://* → https://* (302) — 80 진입만 영향, 443 은 통과
+    #  - app-redirect-www: www.echoturtle.kr → echoturtle.kr 301
     #  - kube-system-hsts: Strict-Transport-Security header
     #  - kube-system-ratelimit: 30r/s burst 60
-    #  - app-redirect-www: www.echoturtle.kr → echoturtle.kr 301
-    # 순서 의미 있음 (redirect 가 먼저 → hsts/ratelimit 은 redirect 안 된 정상 트래픽에 적용).
-    traefik.ingress.kubernetes.io/router.middlewares: app-redirect-www@kubernetescrd,kube-system-hsts@kubernetescrd,kube-system-ratelimit@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-redirect-https@kubernetescrd,app-redirect-www@kubernetescrd,kube-system-hsts@kubernetescrd,kube-system-ratelimit@kubernetescrd
 spec:
   tls:
     - hosts:
