@@ -1,8 +1,9 @@
 package kr.echoturtle.engagement.api;
 
 import kr.echoturtle.common.security.UserPrincipal;
-import kr.echoturtle.engagement.api.dto.ParticipationResponse;
+import kr.echoturtle.engagement.api.dto.MyParticipationResponse;
 import kr.echoturtle.engagement.application.ParticipationService;
+import kr.echoturtle.engagement.domain.ParticipationStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -12,6 +13,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -46,12 +48,12 @@ public class UsersMeParticipationsAliasController {
      */
     @GetMapping("/participations")
     @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
-    public ResponseEntity<Page<ParticipationResponse.Detail>> listMyParticipations(
+    public ResponseEntity<Page<MyParticipationResponse>> listMyParticipations(
             @AuthenticationPrincipal final UserPrincipal principal,
+            @RequestParam(value = "participationStatus", required = false) final ParticipationStatus participationStatus,
             @PageableDefault(size = 20) final Pageable pageable) {
-        final Page<ParticipationResponse.Detail> page =
-                this.participationService.findByUserId(principal.userId(), pageable)
-                        .map(ParticipationResponse.Detail::from);
+        final Page<MyParticipationResponse> page = this.participationService.findMyParticipations(
+                principal.userId(), participationStatus, pageable);
         return ResponseEntity.ok(page);
     }
 }
