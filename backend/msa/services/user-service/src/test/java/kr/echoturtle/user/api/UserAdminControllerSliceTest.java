@@ -6,6 +6,7 @@ import java.util.UUID;
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.common.web.CommonWebAutoConfiguration;
 import kr.echoturtle.common.web.GlobalExceptionHandler;
+import kr.echoturtle.user.api.dto.UserSearchResponse;
 import kr.echoturtle.user.application.AdminUserErrorCode;
 import kr.echoturtle.user.application.AdminUserRoleService;
 import kr.echoturtle.user.application.UserAdminQueryService;
@@ -307,6 +308,121 @@ class UserAdminControllerSliceTest {
                             .content("{\"newRole\":\"ADMIN\"}")
                             .accept(MediaType.APPLICATION_JSON))
                     .andExpect(status().isNotFound());
+        }
+    }
+
+    // ─── GET /api/v1/admin/users/search ─────────────────────────────────────
+
+    @Nested
+    @DisplayName("GET /api/v1/admin/users/search")
+    class SearchByEmail {
+
+        @Test
+        @DisplayName("Happy: SUPER_ADMIN 인증 + 유효한 email → 200 + UserSearchResponse 반환")
+        void happy_superAdmin인증_유효email_200() throws Exception {
+            final UserSearchResponse response = new UserSearchResponse(
+                    TARGET_USER_ID,
+                    "target@example.com",
+                    "USER",
+                    List.of("ADMIN", "SUPER_ADMIN")
+            );
+            when(userAdminQueryService.searchByEmail("target@example.com"))
+                    .thenReturn(response);
+
+            mockMvc.perform(get("/api/v1/admin/users/search")
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "SUPER_ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .param("email", "target@example.com")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(TARGET_USER_ID.toString()))
+                    .andExpect(jsonPath("$.email").value("target@example.com"))
+                    .andExpect(jsonPath("$.currentRole").value("USER"))
+                    .andExpect(jsonPath("$.availableRoles").isArray())
+                    .andExpect(jsonPath("$.availableRoles.length()").value(2));
+        }
+
+        @Test
+        @DisplayName("Negative: 이메일 파라미터 없음 → 400 ProblemDetail")
+        void negative_email파라미터없음_400() throws Exception {
+            mockMvc.perform(get("/api/v1/admin/users/search")
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "SUPER_ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("Negative: 이메일 파라미터가 공백 → 400 (NotBlank 검증)")
+        void negative_email공백_400() throws Exception {
+            mockMvc.perform(get("/api/v1/admin/users/search")
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "SUPER_ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .param("email", "   ")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("Negative: 존재하지 않는 이메일 → 404 ProblemDetail")
+        void negative_존재하지않는email_404() throws Exception {
+            when(userAdminQueryService.searchByEmail("unknown@example.com"))
+                    .thenThrow(new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+            mockMvc.perform(get("/api/v1/admin/users/search")
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "SUPER_ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .param("email", "unknown@example.com")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("Negative: ADMIN 역할로 호출 → 403 (SUPER_ADMIN 전용)")
+        void negative_admin역할_403() throws Exception {
+            mockMvc.perform(get("/api/v1/admin/users/search")
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .param("email", "target@example.com")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("Negative: 인증 헤더 없음 → 401")
+        void negative_인증없음_401() throws Exception {
+            mockMvc.perform(get("/api/v1/admin/users/search")
+                            .param("email", "target@example.com")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("Edge: currentRole 이 SUPER_ADMIN 이면 availableRoles 가 USER/ADMIN 두 항목이다")
+        void edge_currentRole이SUPER_ADMIN_availableRoles_2개() throws Exception {
+            final UserSearchResponse response = new UserSearchResponse(
+                    TARGET_USER_ID,
+                    "superadmin@example.com",
+                    "SUPER_ADMIN",
+                    List.of("USER", "ADMIN")
+            );
+            when(userAdminQueryService.searchByEmail("superadmin@example.com"))
+                    .thenReturn(response);
+
+            mockMvc.perform(get("/api/v1/admin/users/search")
+                            .header("X-User-Id", ADMIN_USER_ID.toString())
+                            .header("X-User-Role", "SUPER_ADMIN")
+                            .header("X-Account-State", "REGISTERED")
+                            .param("email", "superadmin@example.com")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.currentRole").value("SUPER_ADMIN"))
+                    .andExpect(jsonPath("$.availableRoles.length()").value(2));
         }
     }
 

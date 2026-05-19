@@ -1,0 +1,42 @@
+# cert-manager Helm values
+# - 자동 CRD 설치 (Helm 3.4+ supported)
+# - controller / cainjector / webhook 3개 컴포넌트 모두 기본 설정 (replicaCount 1)
+# - Node-A 고정 (role: app) — Traefik 가 ACME HTTP-01 challenge 를 Pod 로 라우팅하려면
+#   cert-manager 가 cluster 내부에서 접근 가능하면 되니 nodeSelector 강제는 아님.
+#   다만 Node-A 외 노드에 cert-manager 떴을 때 cross-node hop 1번 늘어남.
+
+crds:
+  enabled: true
+
+# Prometheus ServiceMonitor 활성화 (monitoring stack 이 이미 있으면 자동 scrape)
+prometheus:
+  enabled: true
+  servicemonitor:
+    enabled: true
+
+# Resources 보수적 (LE 인증서 4개만 받으니 부담 0)
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+webhook:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
+cainjector:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi

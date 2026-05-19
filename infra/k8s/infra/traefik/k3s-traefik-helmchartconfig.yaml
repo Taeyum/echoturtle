@@ -1,0 +1,43 @@
+# ⚠ 이 파일은 k3s addon 이 관리하는 호스트 매니페스트의 git mirror.
+#
+# 실제 deployment 는 Node-A 호스트의 `/var/lib/rancher/k3s/server/manifests/traefik-config.yaml`
+# 에 박혀있고, k3s addon controller 가 cluster 에 자동 apply 한다 (objectset.rio.cattle.io
+# owner-name: traefik-config). 본 파일을 ArgoCD 가 적용하면 owner 충돌 → traefik-policies
+# Application 의 exclude 에 의해 git mirror 만 유지.
+#
+# 변경 절차:
+#   1. 본 git 파일 수정 + commit + push (PR 통해)
+#   2. 머지 후 Node-A 호스트에서 manual scp / cat:
+#        sudo cp /home/ubuntu/S14P31C205/infra/k8s/infra/traefik/k3s-traefik-helmchartconfig.yaml \
+#                /var/lib/rancher/k3s/server/manifests/traefik-config.yaml
+#   3. k3s addon controller 가 ~30초 내 helm-controller 트리거 → Traefik Pod restart
+#
+# 2026-05-19 변경: hostPort 80/443 + entrypoint redirect + 기본 TLSOption 박음.
+# hostPort 80 은 호스트 docker-proxy (echoturtle-nginx) 가 80 점유 중이면 Pod CrashLoop —
+# Step 6 (cutover) 에서 nginx stop 직후 적용해야 함. nginx 가 살아있는 상태에서 본 파일을
+# 호스트에 박으면 Traefik Pod 새 replicas 가 못 뜸 (기존 1 replica 는 NodePort 그대로 유지).
+
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    ports:
+      web:
+        exposedPort: 80
+        nodePort: 30080
+        hostPort: 80                # ★ NEW — 호스트 80 직접 점유
+        redirectTo:                 # ★ NEW — http → https 자동
+          port: websecure
+          priority: 10
+      websecure:
+        exposedPort: 443
+        nodePort: 30443
+        hostPort: 443               # ★ NEW
+        tls:
+          enabled: true
+          options: kube-system-mozilla-intermediate@kubernetescrd   # ★ NEW
+    service:
+      type: NodePort

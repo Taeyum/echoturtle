@@ -38,6 +38,10 @@ import java.util.UUID;
  * {@link kr.echoturtle.chatmedia.application.PhotoBinaryService} 가 담당하므로
  * Security 레이어는 permitAll 로 통과시킨다.</p>
  *
+ * <p>{@code /ws/chat/**} 는 WebSocket HTTP 핸드셰이크 경로이므로 permitAll 로 열어두고,
+ * 실제 인증은 STOMP CONNECT 프레임 레이어에서
+ * {@link kr.echoturtle.chatmedia.infrastructure.websocket.StompAuthChannelInterceptor} 가 수행한다.</p>
+ *
  * @since 2026-05-12
  */
 @Configuration
@@ -65,6 +69,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/info").permitAll()
                         // Prometheus scrape
                         .requestMatchers("/actuator/prometheus").permitAll()
+                        // WebSocket 핸드셰이크 — HTTP 레이어는 permitAll, STOMP CONNECT 레이어에서 JWT 검증
+                        .requestMatchers("/ws/chat/**").permitAll()
                         // internal/** — 서비스 간 HMAC 인증 (후속 task 에서 InternalHmacAuthenticationFilter 추가)
                         .requestMatchers("/internal/**").authenticated()
                         // 사진 갤러리 목록은 PUBLIC 사진 조회를 위해 인증 없이 허용한다.

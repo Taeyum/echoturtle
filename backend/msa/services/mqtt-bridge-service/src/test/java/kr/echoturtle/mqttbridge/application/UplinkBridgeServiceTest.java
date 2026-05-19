@@ -14,8 +14,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import kr.echoturtle.common.event.TurtleEventTypes;
 import kr.echoturtle.common.event.TurtleTopics;
+import kr.echoturtle.common.event.envelope.MqttEnvelope;
 import kr.echoturtle.mqttbridge.domain.MqttBridgeTopics;
-import kr.echoturtle.mqttbridge.domain.MqttEnvelope;
 import kr.echoturtle.mqttbridge.domain.RobotStatusPayload;
 import kr.echoturtle.mqttbridge.domain.RobotTelemetryPayload;
 import org.apache.kafka.clients.producer.RecordMetadata;
@@ -266,6 +266,7 @@ class UplinkBridgeServiceTest {
             final Map<String, Object> data = buildBaseDataMap();
             data.put("confidence", 0.0);
             MqttEnvelope envelope = new MqttEnvelope("msg_20260517_000001", "trash_detected",
+                    "TURTLE-004", null, null, null,
                     OffsetDateTime.now(), data);
 
             // When / Then
@@ -295,6 +296,7 @@ class UplinkBridgeServiceTest {
             final Map<String, Object> data = buildBaseDataMap();
             data.put("class_name", "can"); // class_id=4 (plastic_bottle) 와 불일치
             MqttEnvelope envelope = new MqttEnvelope("msg_20260517_000001", "trash_detected",
+                    "TURTLE-006", null, null, null,
                     OffsetDateTime.now(), data);
 
             // When
@@ -314,6 +316,7 @@ class UplinkBridgeServiceTest {
                     "class_id", "not-a-number"
             );
             MqttEnvelope envelope = new MqttEnvelope("msg_20260517_000001", "trash_detected",
+                    "TURTLE-007", null, null, null,
                     OffsetDateTime.now(), malformedData);
 
             // When / Then — 예외 전파 없음
@@ -361,6 +364,7 @@ class UplinkBridgeServiceTest {
             return new MqttEnvelope(
                     "msg_20260517_000001",
                     "trash_detected",
+                    deviceId, null, null, null,
                     OffsetDateTime.now(),
                     buildBaseDataMap());
         }
@@ -371,6 +375,7 @@ class UplinkBridgeServiceTest {
             return new MqttEnvelope(
                     "msg_20260517_000001",
                     "trash_detected",
+                    deviceId, null, null, null,
                     OffsetDateTime.now(),
                     data);
         }

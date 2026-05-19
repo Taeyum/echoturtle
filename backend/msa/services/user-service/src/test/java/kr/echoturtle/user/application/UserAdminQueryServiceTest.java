@@ -3,13 +3,16 @@ package kr.echoturtle.user.application;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.user.api.dto.UserSearchResponse;
 import kr.echoturtle.user.application.dto.UserAdminDetailResponse;
 import kr.echoturtle.user.application.dto.UserAdminListResponse;
 import kr.echoturtle.user.domain.User;
+import kr.echoturtle.user.domain.UserRole;
 import kr.echoturtle.user.infrastructure.persistence.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -292,6 +295,126 @@ class UserAdminQueryServiceTest {
         void negative_null_userId_예외() {
             assertThatThrownBy(() -> sut.getUser(null))
                 .isInstanceOf(NullPointerException.class);
+        }
+    }
+
+    // ─── searchByEmail ────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("searchByEmail() — 이메일 단건 검색")
+    class SearchByEmail {
+
+        @Test
+        @DisplayName("Happy: USER 역할 사용자 조회 시 availableRoles 가 ADMIN/SUPER_ADMIN 두 항목이다")
+        void happy_USER역할_availableRoles_2개() {
+            // given
+            User user = makeRegisteredUser(); // role = USER
+            when(userRepository.findRegisteredByEmailIgnoreCase("user@example.com"))
+                    .thenReturn(Optional.of(user));
+
+            // when
+            UserSearchResponse result = sut.searchByEmail("user@example.com");
+
+            // then
+            assertThat(result.id()).isEqualTo(user.getId());
+            assertThat(result.email()).isEqualTo("user@example.com");
+            assertThat(result.currentRole()).isEqualTo("USER");
+            assertThat(result.availableRoles()).hasSize(2)
+                    .containsExactlyInAnyOrder("ADMIN", "SUPER_ADMIN");
+        }
+
+        @Test
+        @DisplayName("Happy: availableRoles 는 현재 역할을 제외한 UserRole 전체 목록이다")
+        void happy_availableRoles_현재역할제외_전체목록() {
+            // given
+            User user = makeRegisteredUser(); // USER
+            when(userRepository.findRegisteredByEmailIgnoreCase("user@example.com"))
+                    .thenReturn(Optional.of(user));
+
+            // when
+            UserSearchResponse result = sut.searchByEmail("user@example.com");
+
+            // then — UserRole.values() 에서 USER 를 뺀 나머지
+            List<String> expected = Arrays.stream(UserRole.values())
+                    .filter(r -> r != UserRole.USER)
+                    .map(UserRole::name)
+                    .toList();
+            assertThat(result.availableRoles()).containsExactlyInAnyOrderElementsOf(expected);
+        }
+
+        @Test
+        @DisplayName("Happy: 이메일 앞뒤 공백이 있어도 trim 후 조회한다")
+        void happy_이메일공백_trim후조회() {
+            // given
+            User user = makeRegisteredUser();
+            when(userRepository.findRegisteredByEmailIgnoreCase("user@example.com"))
+                    .thenReturn(Optional.of(user));
+
+            // when
+            UserSearchResponse result = sut.searchByEmail("  user@example.com  ");
+
+            // then
+            assertThat(result.email()).isEqualTo("user@example.com");
+            verify(userRepository).findRegisteredByEmailIgnoreCase("user@example.com");
+        }
+
+        @Test
+        @DisplayName("Edge: ADMIN 역할 사용자 조회 시 availableRoles 가 USER/SUPER_ADMIN 두 항목이다")
+        void edge_ADMIN역할_availableRoles_user_super_admin() {
+            // given
+            UUID id = UUID.randomUUID();
+            User user = User.newRegistered(id, "admin@example.com", "관리자");
+            user.grantAdminRole();
+            when(userRepository.findRegisteredByEmailIgnoreCase("admin@example.com"))
+                    .thenReturn(Optional.of(user));
+
+            // when
+            UserSearchResponse result = sut.searchByEmail("admin@example.com");
+
+            // then
+            assertThat(result.currentRole()).isEqualTo("ADMIN");
+            assertThat(result.availableRoles()).hasSize(2)
+                    .containsExactlyInAnyOrder("USER", "SUPER_ADMIN");
+        }
+
+        @Test
+        @DisplayName("Edge: SUPER_ADMIN 역할 사용자 조회 시 availableRoles 가 USER/ADMIN 두 항목이다")
+        void edge_SUPER_ADMIN역할_availableRoles_user_admin() {
+            // given
+            UUID id = UUID.randomUUID();
+            User user = User.newRegistered(id, "super@example.com", "최고관리자");
+            user.grantSuperAdminRole();
+            when(userRepository.findRegisteredByEmailIgnoreCase("super@example.com"))
+                    .thenReturn(Optional.of(user));
+
+            // when
+            UserSearchResponse result = sut.searchByEmail("super@example.com");
+
+            // then
+            assertThat(result.currentRole()).isEqualTo("SUPER_ADMIN");
+            assertThat(result.availableRoles()).hasSize(2)
+                    .containsExactlyInAnyOrder("USER", "ADMIN");
+        }
+
+        @Test
+        @DisplayName("Negative: REGISTERED 활성 사용자가 없으면 USER_NOT_FOUND BusinessException 을 던진다")
+        void negative_사용자없음_USER_NOT_FOUND() {
+            // given
+            when(userRepository.findRegisteredByEmailIgnoreCase("unknown@example.com"))
+                    .thenReturn(Optional.empty());
+
+            // when / then
+            assertThatThrownBy(() -> sut.searchByEmail("unknown@example.com"))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(UserErrorCode.USER_NOT_FOUND));
+        }
+
+        @Test
+        @DisplayName("Negative: email 이 null 이면 NullPointerException 을 던진다")
+        void negative_null_email_예외() {
+            assertThatThrownBy(() -> sut.searchByEmail(null))
+                    .isInstanceOf(NullPointerException.class);
         }
     }
 }

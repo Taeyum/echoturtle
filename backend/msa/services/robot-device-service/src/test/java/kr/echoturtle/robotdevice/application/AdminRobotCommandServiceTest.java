@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
 /**
  * {@link AdminRobotCommandService} 단위 테스트.
  *
- * <p>Happy:Edge:Negative = 40:30:30 비율로 케이스를 분배한다.</p>
+ * <p>9종 명령(잿슨 wire-format 정합) 기준으로 Happy:Edge:Negative = 40:30:30 으로 케이스를 분배한다.</p>
  *
  * @since 2026-05-18
  */
@@ -74,6 +74,10 @@ class AdminRobotCommandServiceTest {
     @DisplayName("sendCommand() — 명령 발행")
     class SendCommand {
 
+        // =========================================================
+        // Happy Path (40%)
+        // =========================================================
+
         @Test
         @DisplayName("Happy: 유효한 STOP 명령 발행 시 ACCEPTED 응답을 반환한다")
         void happy_validStop_returnsAccepted() {
@@ -99,8 +103,8 @@ class AdminRobotCommandServiceTest {
         }
 
         @Test
-        @DisplayName("Happy: START 명령 — 필수 파라미터 없는 명령은 params null 로 발행 가능하다")
-        void happy_startCommand_nullParams_publishedSuccessfully() {
+        @DisplayName("Happy: START_PATROL 명령 — 필수 파라미터 없는 명령은 params null 로 발행 가능하다")
+        void happy_startPatrolCommand_nullParams_publishedSuccessfully() {
             // Given
             when(robotDeviceRepository.findByRobotCode("TURTLE-001"))
                     .thenReturn(Optional.of(dummyDevice));
@@ -110,17 +114,17 @@ class AdminRobotCommandServiceTest {
             final SendRobotCommandResponse result = sut.sendCommand(
                     "TURTLE-001",
                     "cmd-id-001",
-                    new SendRobotCommandRequest("START", null)
+                    new SendRobotCommandRequest("START_PATROL", null)
             );
 
             // Then
-            assertThat(result.command()).isEqualTo("START");
+            assertThat(result.command()).isEqualTo("START_PATROL");
             assertThat(result.status()).isEqualTo(SendRobotCommandResponse.STATUS_ACCEPTED);
         }
 
         @Test
-        @DisplayName("Happy: MOVE_TO 명령 — 필수 파라미터(latitude, longitude) 포함 시 정상 발행한다")
-        void happy_moveTo_withRequiredParams_publishedSuccessfully() {
+        @DisplayName("Happy: END_PLOGGING 명령 — params null 로 발행 가능하다")
+        void happy_endPlogging_nullParams_publishedSuccessfully() {
             // Given
             when(robotDeviceRepository.findByRobotCode("TURTLE-001"))
                     .thenReturn(Optional.of(dummyDevice));
@@ -129,14 +133,38 @@ class AdminRobotCommandServiceTest {
             // When
             final SendRobotCommandResponse result = sut.sendCommand(
                     "TURTLE-001",
-                    "cmd-move-001",
-                    new SendRobotCommandRequest("MOVE_TO", Map.of("latitude", 37.5, "longitude", 127.0))
+                    "cmd-end-001",
+                    new SendRobotCommandRequest("END_PLOGGING", null)
             );
 
             // Then
-            assertThat(result.command()).isEqualTo("MOVE_TO");
+            assertThat(result.command()).isEqualTo("END_PLOGGING");
             assertThat(result.status()).isEqualTo(SendRobotCommandResponse.STATUS_ACCEPTED);
         }
+
+        @Test
+        @DisplayName("Happy: EXPRESS 명령 — preset_id 파라미터 포함 시 정상 발행한다")
+        void happy_express_withPresetId_publishedSuccessfully() {
+            // Given
+            when(robotDeviceRepository.findByRobotCode("TURTLE-001"))
+                    .thenReturn(Optional.of(dummyDevice));
+            doNothing().when(outboxPublisher).publish(anyString(), anyString(), anyString(), any(), anyString(), any(), any());
+
+            // When
+            final SendRobotCommandResponse result = sut.sendCommand(
+                    "TURTLE-001",
+                    "cmd-express-001",
+                    new SendRobotCommandRequest("EXPRESS", Map.of("preset_id", "wave_hello"))
+            );
+
+            // Then
+            assertThat(result.command()).isEqualTo("EXPRESS");
+            assertThat(result.status()).isEqualTo(SendRobotCommandResponse.STATUS_ACCEPTED);
+        }
+
+        // =========================================================
+        // Edge Case (30%)
+        // =========================================================
 
         @Test
         @DisplayName("Edge: X-Idempotency-Key 로 제공된 commandId 가 응답에 그대로 반영된다")
@@ -159,8 +187,8 @@ class AdminRobotCommandServiceTest {
         }
 
         @Test
-        @DisplayName("Edge: SPEAK 명령 — text 파라미터 포함 시 정상 발행한다")
-        void edge_speakCommand_withTextParam_publishedSuccessfully() {
+        @DisplayName("Edge: SET_MODE_MANUAL 명령 — 필수 파라미터 없이 발행 가능하다")
+        void edge_setModeManual_noParams_publishedSuccessfully() {
             // Given
             when(robotDeviceRepository.findByRobotCode("TURTLE-001"))
                     .thenReturn(Optional.of(dummyDevice));
@@ -169,17 +197,17 @@ class AdminRobotCommandServiceTest {
             // When
             final SendRobotCommandResponse result = sut.sendCommand(
                     "TURTLE-001",
-                    "cmd-speak-001",
-                    new SendRobotCommandRequest("SPEAK", Map.of("text", "안녕하세요"))
+                    "cmd-mode-manual-001",
+                    new SendRobotCommandRequest("SET_MODE_MANUAL", null)
             );
 
             // Then
-            assertThat(result.command()).isEqualTo("SPEAK");
+            assertThat(result.command()).isEqualTo("SET_MODE_MANUAL");
         }
 
         @Test
-        @DisplayName("Edge: SET_MODE 명령 — mode 파라미터 포함 시 정상 발행한다")
-        void edge_setModeCommand_withModeParam_publishedSuccessfully() {
+        @DisplayName("Edge: SET_MODE_AUTO 명령 — 필수 파라미터 없이 발행 가능하다")
+        void edge_setModeAuto_noParams_publishedSuccessfully() {
             // Given
             when(robotDeviceRepository.findByRobotCode("TURTLE-001"))
                     .thenReturn(Optional.of(dummyDevice));
@@ -188,13 +216,36 @@ class AdminRobotCommandServiceTest {
             // When
             final SendRobotCommandResponse result = sut.sendCommand(
                     "TURTLE-001",
-                    "cmd-mode-001",
-                    new SendRobotCommandRequest("SET_MODE", Map.of("mode", "AUTO"))
+                    "cmd-mode-auto-001",
+                    new SendRobotCommandRequest("SET_MODE_AUTO", null)
             );
 
             // Then
-            assertThat(result.command()).isEqualTo("SET_MODE");
+            assertThat(result.command()).isEqualTo("SET_MODE_AUTO");
         }
+
+        @Test
+        @DisplayName("Edge: RETURN_TO_POINT 명령 — 필수 파라미터 없이 발행 가능하다")
+        void edge_returnToPoint_noParams_publishedSuccessfully() {
+            // Given
+            when(robotDeviceRepository.findByRobotCode("TURTLE-001"))
+                    .thenReturn(Optional.of(dummyDevice));
+            doNothing().when(outboxPublisher).publish(anyString(), anyString(), anyString(), any(), anyString(), any(), any());
+
+            // When
+            final SendRobotCommandResponse result = sut.sendCommand(
+                    "TURTLE-001",
+                    "cmd-return-001",
+                    new SendRobotCommandRequest("RETURN_TO_POINT", null)
+            );
+
+            // Then
+            assertThat(result.command()).isEqualTo("RETURN_TO_POINT");
+        }
+
+        // =========================================================
+        // Negative Test (30%)
+        // =========================================================
 
         @Test
         @DisplayName("Negative: 존재하지 않는 robotId 로 요청 시 DEVICE_NOT_FOUND 예외를 던진다")
@@ -235,8 +286,8 @@ class AdminRobotCommandServiceTest {
         }
 
         @Test
-        @DisplayName("Negative: MOVE_TO 명령에 latitude 누락 시 MISSING_COMMAND_PARAMS 예외를 던진다")
-        void negative_moveTo_missingLatitude_throwsMissingParams() {
+        @DisplayName("Negative: 구버전 START 명령 전달 시 UNSUPPORTED_COMMAND 예외를 던진다")
+        void negative_legacyStart_throwsUnsupportedCommand() {
             // Given
             when(robotDeviceRepository.findByRobotCode("TURTLE-001"))
                     .thenReturn(Optional.of(dummyDevice));
@@ -245,16 +296,16 @@ class AdminRobotCommandServiceTest {
             assertThatThrownBy(() -> sut.sendCommand(
                     "TURTLE-001",
                     UUID.randomUUID().toString(),
-                    new SendRobotCommandRequest("MOVE_TO", Map.of("longitude", 127.0))
+                    new SendRobotCommandRequest("START", null)
             ))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                            .isEqualTo(RobotDeviceErrorCode.MISSING_COMMAND_PARAMS));
+                            .isEqualTo(RobotDeviceErrorCode.UNSUPPORTED_COMMAND));
         }
 
         @Test
-        @DisplayName("Negative: SPEAK 명령에 text 파라미터 누락 시 MISSING_COMMAND_PARAMS 예외를 던진다")
-        void negative_speak_missingText_throwsMissingParams() {
+        @DisplayName("Negative: EXPRESS 명령에 preset_id 누락 시 MISSING_COMMAND_PARAMS 예외를 던진다")
+        void negative_express_missingPresetId_throwsMissingParams() {
             // Given
             when(robotDeviceRepository.findByRobotCode("TURTLE-001"))
                     .thenReturn(Optional.of(dummyDevice));
@@ -263,7 +314,7 @@ class AdminRobotCommandServiceTest {
             assertThatThrownBy(() -> sut.sendCommand(
                     "TURTLE-001",
                     UUID.randomUUID().toString(),
-                    new SendRobotCommandRequest("SPEAK", Map.of())
+                    new SendRobotCommandRequest("EXPRESS", Map.of())
             ))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())

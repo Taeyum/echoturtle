@@ -1,5 +1,6 @@
 package kr.echoturtle.mqttbridge.domain;
 
+import kr.echoturtle.common.event.envelope.MqttEnvelope;
 import kr.echoturtle.common.event.payload.TrashDetectionPayload;
 
 /**

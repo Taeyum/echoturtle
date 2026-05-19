@@ -41,22 +41,22 @@ Content-Type: application/json
 ###   IotRobotCommandAliasController 가 동일한 AdminRobotCommandService 를 재사용한다.
 #####################################################################
 
-### B-1. SPEAK 명령 발행 — Happy (alias 경로, ADMIN)
+### B-1. EXPRESS 명령 발행 — Happy (alias 경로, ADMIN)
 ###   202 Accepted + { commandId, robotId, command, status:"ACCEPTED" } 기대
 POST {{host}}/api/v1/iot/robots/{{robotId}}/commands
 Cookie: AUTH_SESSION={{adminAuthSession}}
 Content-Type: application/json
-X-Idempotency-Key: iot-alias-speak-001
+X-Idempotency-Key: iot-alias-express-001
 
 {
-  "command": "SPEAK",
+  "command": "EXPRESS",
   "params": {
-    "text": "테스트 음성 안내"
+    "preset_id": "wave_hello"
   }
 }
 
 > {%
-  client.test("B-1 status 202 (IoT alias SPEAK)", () => {
+  client.test("B-1 status 202 (IoT alias EXPRESS)", () => {
     client.assert(response.status === 202, "status=" + response.status +
       " — Gateway rdev-admin 라우트 /api/v1/iot/robots/** 가 robot-device-service 로 전달되어야 한다");
   });
@@ -117,22 +117,22 @@ Content-Type: application/json
 ###   AdminRobotCommandController 직접 호출 — alias 와 동일 동작
 #####################################################################
 
-### C-1. SPEAK 명령 발행 — Happy (기존 경로)
+### C-1. EXPRESS 명령 발행 — Happy (기존 경로)
 ###   alias 경로(B-1)와 동일한 서비스를 호출하므로 응답 구조가 동일해야 한다.
 POST {{host}}/api/v1/admin/robots/{{robotId}}/commands
 Cookie: AUTH_SESSION={{adminAuthSession}}
 Content-Type: application/json
-X-Idempotency-Key: admin-speak-001
+X-Idempotency-Key: admin-express-001
 
 {
-  "command": "SPEAK",
+  "command": "EXPRESS",
   "params": {
-    "text": "기존 경로 음성 안내"
+    "preset_id": "wave_hello"
   }
 }
 
 > {%
-  client.test("C-1 status 202 (기존 admin 경로 SPEAK)", () => {
+  client.test("C-1 status 202 (기존 admin 경로 EXPRESS)", () => {
     client.assert(response.status === 202, "status=" + response.status);
   });
   if (response.status === 202) {

@@ -15,8 +15,9 @@ import org.springframework.security.web.server.SecurityWebFilterChain;
  * <ul>
  *   <li>local 프로파일: {@code /actuator/health}, {@code /actuator/info} 인증 없이 허용,
  *       나머지 경로도 permitAll (인증은 JwtAuthGlobalFilter 위임)</li>
- *   <li>non-local 프로파일: actuator 포함 전 경로에 인증 요구
- *       (oauth2ResourceServer JWT 검증 활성화)</li>
+ *   <li>non-local 프로파일: local 과 동일하게 Spring Security 레벨에서는 전 경로 permitAll.
+ *       인증은 {@link kr.echoturtle.gateway.filter.JwtAuthGlobalFilter} 에 위임한다
+ *       (cookie 기반 인증 패턴 정합)</li>
  * </ul>
  *
  * @since 2026-05-14
@@ -51,8 +52,9 @@ public class SecurityConfig {
      * non-local 프로파일용 SecurityWebFilterChain을 등록한다.
      *
      * <p>{@code /actuator/health/**} 와 {@code /actuator/info} 는 k8s liveness/readiness/startup
-     * probe 호출용으로 인증 없이 허용한다. 나머지 경로는 oauth2ResourceServer JWT 검증을 통해
-     * Bearer 토큰 없이 접근하면 401을 반환한다.</p>
+     * probe 호출용으로 인증 없이 허용한다. 나머지 경로도 Spring Security 레벨에서는 permitAll 로 통과시키며,
+     * 인증은 {@link kr.echoturtle.gateway.filter.JwtAuthGlobalFilter} 에 위임한다.
+     * FE 가 cookie 기반 인증을 사용하므로 oauth2ResourceServer JWT 검증은 적용하지 않는다.</p>
      *
      * @param http ServerHttpSecurity 빌더
      * @return non-local 환경용 SecurityWebFilterChain
@@ -64,10 +66,7 @@ public class SecurityConfig {
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers("/actuator/health/**", "/actuator/info").permitAll()
-                        .anyExchange().authenticated()
-                )
-                .oauth2ResourceServer(oauth2 -> oauth2
-                        .jwt(jwt -> {})
+                        .anyExchange().permitAll()
                 )
                 .build();
     }

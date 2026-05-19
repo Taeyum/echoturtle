@@ -84,4 +84,18 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("SELECT u FROM User u WHERE LOWER(u.nickname) LIKE LOWER(CONCAT('%', :search, '%')) "
         + "OR LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%'))")
     Page<User> findByNicknameOrEmailContaining(@Param("search") String search, Pageable pageable);
+
+    /**
+     * REGISTERED 상태이고 익명화되지 않은 사용자를 이메일로 단건 조회한다.
+     *
+     * <p>대소문자를 구분하지 않고 조회하며, GUEST 또는 익명화된 사용자는 결과에 포함하지 않는다.
+     * 관리자 이메일 단건 검색 API 에서 사용한다.</p>
+     *
+     * @param email 검색할 이메일 (정규화된 소문자 트림 문자열)
+     * @return REGISTERED 활성 사용자 {@link Optional}
+     * @since 2026-05-19
+     */
+    @Query("SELECT u FROM User u WHERE LOWER(u.email) = LOWER(:email) "
+        + "AND u.accountState = 'REGISTERED' AND u.anonymizedAt IS NULL")
+    Optional<User> findRegisteredByEmailIgnoreCase(@Param("email") String email);
 }

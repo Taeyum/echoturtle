@@ -1,10 +1,12 @@
 package kr.echoturtle.user.api;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import java.util.UUID;
 import kr.echoturtle.common.security.UserPrincipal;
 import kr.echoturtle.user.api.dto.AdminUserRoleChangeRequest;
 import kr.echoturtle.user.api.dto.AdminUserRoleChangeResponse;
+import kr.echoturtle.user.api.dto.UserSearchResponse;
 import kr.echoturtle.user.application.AdminUserRoleService;
 import kr.echoturtle.user.application.UserAdminQueryService;
 import kr.echoturtle.user.application.dto.AdminUserRoleChangeResult;
@@ -17,6 +19,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,6 +40,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/admin/users")
 @RequiredArgsConstructor
+@Validated
 @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 public class UserAdminController {
 
@@ -62,6 +66,25 @@ public class UserAdminController {
             @RequestParam(required = false) String search) {
         UserAdminListResponse response = this.userAdminQueryService.listUsers(pageable, search);
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * 이메일로 REGISTERED 활성 사용자를 단건 검색한다.
+     *
+     * <p>SUPER_ADMIN 만 호출 가능하다. 대소문자를 구분하지 않고 조회하며,
+     * GUEST 또는 익명화된 사용자는 검색 대상에서 제외한다.
+     * monolithic {@code GET /api/v1/admin/users/search} 와 contract 동일.</p>
+     *
+     * @param email 검색할 이메일 (공백 불가)
+     * @return 200 OK + {@link UserSearchResponse} (없으면 404 ProblemDetail)
+     * @throws kr.echoturtle.common.web.BusinessException 검색 대상이 없으면 USER_NOT_FOUND
+     * @since 2026-05-19
+     */
+    @GetMapping("/search")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public ResponseEntity<UserSearchResponse> searchByEmail(
+            @RequestParam @NotBlank final String email) {
+        return ResponseEntity.ok(this.userAdminQueryService.searchByEmail(email));
     }
 
     /**
