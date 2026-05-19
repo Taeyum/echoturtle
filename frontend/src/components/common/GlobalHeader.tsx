@@ -21,11 +21,11 @@ export default function GlobalHeader() {
   return (
     <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-white/35 bg-white/70 px-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)] backdrop-blur-xl">
       <h1
-        className="flex cursor-pointer items-center gap-1.5 text-[23px] font-black tracking-[-0.075em] text-gray-950"
+        className="flex cursor-pointer items-center gap-1.5 text-[23px] font-black tracking-[-0.045em] text-gray-950"
         onClick={() => navigate(ROUTES.HOME)}
       >
         <span className="drop-shadow-[0_1px_0_rgba(15,23,42,0.16)]">Echo</span>
-        <span className="bg-gradient-to-r from-primary-600 via-mint-500 to-ocean-600 bg-clip-text text-transparent drop-shadow-[0_1px_0_rgba(15,118,110,0.18)]">
+        <span className="inline-block pr-1 bg-gradient-to-r from-primary-600 via-mint-500 to-ocean-600 bg-clip-text text-transparent drop-shadow-[0_1px_0_rgba(15,118,110,0.18)]">
           Turtle
         </span>
         <img
