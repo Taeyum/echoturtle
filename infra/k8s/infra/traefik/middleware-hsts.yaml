@@ -1,0 +1,11 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  # 호스트 nginx 의 `add_header Strict-Transport-Security "max-age=2592000" always` 이관.
+  # 30일 유지 (Mozilla preload 등록 안 함). 1년 / preload 는 추후 별 이슈.
+  name: hsts
+  namespace: kube-system
+spec:
+  headers:
+    customResponseHeaders:
+      Strict-Transport-Security: "max-age=2592000; includeSubDomains"
