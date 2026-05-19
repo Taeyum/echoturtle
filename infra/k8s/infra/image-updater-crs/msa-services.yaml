@@ -25,3 +25,7 @@ spec:
   applicationRefs:
     - namePattern: "*-service"
       useAnnotations: true
+    # frontend Application 은 "*-service" glob 에 안 걸려서 별도 매칭 추가.
+    # BE 와 동일하게 image-list / write-back-method 등 annotation 4종 박혀있음.
+    - namePattern: "frontend"
+      useAnnotations: true
