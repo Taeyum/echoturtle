@@ -89,7 +89,7 @@ class BadgeControllerIntegrationTest extends EngagementIntegrationTestBase {
 
             // 이 테스트가 적재한 3종만 검증 (공유 DB 에서 다른 테스트 잔류 뱃지 제외)
             final List<BadgeResponse.Item> myItems = items.stream()
-                    .filter(item -> badgeIds.subList(0, 3).contains(item.badgeId()))
+                    .filter(item -> badgeIds.subList(0, 3).contains(item.id()))
                     .toList();
             assertThat(myItems).hasSize(3);
             assertThat(myItems).allMatch(BadgeResponse.Item::owned);
@@ -113,7 +113,7 @@ class BadgeControllerIntegrationTest extends EngagementIntegrationTestBase {
             final List<BadgeResponse.Item> items = resp.getBody();
             assertThat(items).isNotNull();
             final List<BadgeResponse.Item> myItems = items.stream()
-                    .filter(item -> badgeIds.get(0).equals(item.badgeId()))
+                    .filter(item -> badgeIds.get(0).equals(item.id()))
                     .toList();
             assertThat(myItems).hasSize(1);
             assertThat(myItems.get(0).owned()).isTrue();
@@ -164,7 +164,7 @@ class BadgeControllerIntegrationTest extends EngagementIntegrationTestBase {
             final List<BadgeResponse.Item> items = resp.getBody();
             assertThat(items).isNotNull();
             final List<BadgeResponse.Item> myItems = items.stream()
-                    .filter(item -> badgeIds.get(0).equals(item.badgeId()))
+                    .filter(item -> badgeIds.get(0).equals(item.id()))
                     .toList();
             assertThat(myItems).hasSize(1);
             assertThat(myItems.get(0).awardedAt()).isNotNull();
@@ -191,8 +191,8 @@ class BadgeControllerIntegrationTest extends EngagementIntegrationTestBase {
             final List<BadgeResponse.Item> items = resp.getBody();
             assertThat(items).isNotNull();
             final List<UUID> myBadgeIds = items.stream()
-                    .filter(item -> badgeIds.contains(item.badgeId()))
-                    .map(BadgeResponse.Item::badgeId)
+                    .filter(item -> badgeIds.contains(item.id()))
+                    .map(BadgeResponse.Item::id)
                     .toList();
             assertThat(myBadgeIds).containsExactly(badgeIds.get(1));
             assertThat(myBadgeIds).doesNotContain(badgeIds.get(0));
@@ -237,7 +237,7 @@ class BadgeControllerIntegrationTest extends EngagementIntegrationTestBase {
             final List<BadgeResponse.Item> items = resp.getBody();
             assertThat(items).isNotNull();
             final List<BadgeResponse.Item> myItems = items.stream()
-                    .filter(item -> badgeIds.contains(item.badgeId()))
+                    .filter(item -> badgeIds.contains(item.id()))
                     .toList();
             assertThat(myItems).hasSize(2);
             assertThat(myItems).allMatch(item -> item.owned() == null);

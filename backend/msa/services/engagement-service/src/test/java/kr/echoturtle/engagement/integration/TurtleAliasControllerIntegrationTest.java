@@ -236,7 +236,7 @@ class TurtleAliasControllerIntegrationTest extends EngagementIntegrationTestBase
             assertThat(aliasResp.getBody()).isEqualTo(originalItems);
             // 보유 뱃지 1종만 포함
             assertThat(aliasResp.getBody()).hasSize(1);
-            assertThat(aliasResp.getBody().get(0).badgeId()).isEqualTo(badgeId1);
+            assertThat(aliasResp.getBody().get(0).id()).isEqualTo(badgeId1);
             assertThat(aliasResp.getBody().get(0).owned()).isTrue();
         }
 
