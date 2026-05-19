@@ -138,6 +138,8 @@ services:
       KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-dev-placeholder}
       KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-dev-placeholder}
       OUTBOX_FIXED_DELAY: "5000"
+      # local docker compose smoke 한정 — test-fixture login endpoint 활성화. K8s 운영 환경에서는 미설정.
+      AUTH_TEST_FIXTURE_ENABLED: "true"
     ports:
       - "8081:8080"
 
