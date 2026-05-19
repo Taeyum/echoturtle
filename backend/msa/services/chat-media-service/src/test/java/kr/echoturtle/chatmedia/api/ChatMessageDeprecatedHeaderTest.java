@@ -2,8 +2,11 @@ package kr.echoturtle.chatmedia.api;
 
 import kr.echoturtle.chatmedia.api.dto.ChatMessageRequest;
 import kr.echoturtle.chatmedia.api.dto.ChatMessageResponse;
+import kr.echoturtle.chatmedia.application.ChatMessageQueryService;
 import kr.echoturtle.chatmedia.application.ChatMessageService;
 import kr.echoturtle.chatmedia.domain.ChatMessage;
+import kr.echoturtle.chatmedia.infrastructure.projection.UploaderProfileSnapshot;
+import kr.echoturtle.chatmedia.infrastructure.projection.UserServiceInternalClient;
 import kr.echoturtle.common.security.UserPrincipal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,6 +35,12 @@ class ChatMessageDeprecatedHeaderTest {
     @Mock
     private ChatMessageService chatMessageService;
 
+    @Mock
+    private ChatMessageQueryService chatMessageQueryService;
+
+    @Mock
+    private UserServiceInternalClient userServiceInternalClient;
+
     @InjectMocks
     private ChatMessageController controller;
 
@@ -42,9 +52,11 @@ class ChatMessageDeprecatedHeaderTest {
         final UUID userId = UUID.randomUUID();
         final UserPrincipal principal = new UserPrincipal(userId, "USER", "ACTIVE", null);
         final ChatMessageRequest req = new ChatMessageRequest(raidId, "레거시 메시지");
+        final UploaderProfileSnapshot snapshot = new UploaderProfileSnapshot(userId, "테스터", null, 0L);
+        given(userServiceInternalClient.findAllByIdIn(List.of(userId))).willReturn(List.of(snapshot));
         final ChatMessage saved = ChatMessage.create(
-                UUID.randomUUID().toString(), raidId, userId, null, "레거시 메시지");
-        given(chatMessageService.send(raidId, userId, null, "레거시 메시지")).willReturn(saved);
+                UUID.randomUUID().toString(), raidId, userId, "테스터", "레거시 메시지");
+        given(chatMessageService.send(raidId, userId, "테스터", "레거시 메시지")).willReturn(saved);
 
         // When
         final ResponseEntity<ChatMessageResponse> response = controller.send(req, principal);
