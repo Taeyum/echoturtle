@@ -6,7 +6,13 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
+    # ArgoCD UI 는 자체 인증 (sso/local) 이라 ratelimit 불필요.
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-hsts@kubernetescrd
 spec:
+  tls:
+    - hosts:
+        - argocd.echoturtle.kr
+      secretName: argocd-tls
   rules:
     - host: argocd.echoturtle.kr
       http:

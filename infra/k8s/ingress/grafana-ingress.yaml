@@ -6,7 +6,12 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-hsts@kubernetescrd
 spec:
+  tls:
+    - hosts:
+        - grafana.echoturtle.kr
+      secretName: grafana-tls
   rules:
     - host: grafana.echoturtle.kr
       http:

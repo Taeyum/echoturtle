@@ -6,9 +6,24 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
+    # cert-manager Certificate echoturtle-tls 자동 발급 + 갱신. secretName 은 spec.tls 참조.
+    # Middleware:
+    #  - kube-system-hsts: Strict-Transport-Security header
+    #  - kube-system-ratelimit: 30r/s burst 60
+    #  - app-redirect-www: www.echoturtle.kr → echoturtle.kr 301
+    # 순서 의미 있음 (redirect 가 먼저 → hsts/ratelimit 은 redirect 안 된 정상 트래픽에 적용).
+    traefik.ingress.kubernetes.io/router.middlewares: app-redirect-www@kubernetescrd,kube-system-hsts@kubernetescrd,kube-system-ratelimit@kubernetescrd
 spec:
+  tls:
+    - hosts:
+        - echoturtle.kr
+        - www.echoturtle.kr
+      secretName: echoturtle-tls
+  # k14c205.p.ssafy.io 는 SSAFY 검수용이지만 호스트 certbot renewal 이 disabled
+  # 상태였음 (`.conf.disabled`). cert-manager Certificate 도 미생성 — host 제거.
+  # 추후 다시 활성화 필요 시 Certificate + host 한 줄 추가.
   rules:
-    - host: k14c205.p.ssafy.io
+    - host: echoturtle.kr
       http:
         paths:
           - path: /api
@@ -32,23 +47,11 @@ spec:
                 name: frontend-svc
                 port:
                   number: 80
-    - host: echoturtle.kr
+    - host: www.echoturtle.kr
       http:
         paths:
-          - path: /api
-            pathType: Prefix
-            backend:
-              service:
-                name: gateway-service
-                port:
-                  number: 8080
-          - path: /ws
-            pathType: Prefix
-            backend:
-              service:
-                name: gateway-service
-                port:
-                  number: 8080
+          # redirect-www middleware 가 처리하지만 매칭 시 path 가 있어야 라우터가 생성되므로
+          # SPA fallback 위해 같은 backend 박아둠 (실제로는 middleware 가 먼저 301 처리해 통과 안 함).
           - path: /
             pathType: Prefix
             backend:
