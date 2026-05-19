@@ -5,6 +5,7 @@ import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.engagement.application.event.ParticipationAppliedEvent;
 import kr.echoturtle.engagement.application.event.ParticipationCompletedEvent;
 import kr.echoturtle.engagement.application.event.ParticipationVerifiedEvent;
+import kr.echoturtle.engagement.domain.ActivityType;
 import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
@@ -51,6 +52,7 @@ public class ParticipationService {
     private final Clock systemClock;
     private final EngagementEventPublisher eventPublisher;
     private final HostQrTokenGenerator hostQrTokenGenerator;
+    private final ActivityLogService activityLogService;
 
     /**
      * 레이드 참여를 신청한다.
@@ -84,9 +86,16 @@ public class ParticipationService {
             if (part.getStatus() == ParticipationStatus.CANCELLED) {
                 this.checkCapacity(raidId, raid.getCapacity());
                 part.reapply();
+                final OffsetDateTime reappliedAt = OffsetDateTime.now(this.systemClock);
                 this.eventPublisher.publish(new ParticipationAppliedEvent(
-                        part.getId(), raidId, userId, actorState,
-                        OffsetDateTime.now(this.systemClock)));
+                        part.getId(), raidId, userId, actorState, reappliedAt));
+                this.activityLogService.record(
+                        userId,
+                        ActivityType.PARTICIPATION_APPLIED,
+                        raidId,
+                        "레이드 참여 재신청",
+                        "APPLY:" + raidId + ":" + userId,
+                        reappliedAt);
                 log.info("참여 재신청 — participationId={}, raidId={}, userId={}", part.getId(), raidId, userId);
                 return part;
             }
@@ -101,9 +110,16 @@ public class ParticipationService {
                 .actorStateAtCreation(actorState)
                 .build();
         this.participationRepository.save(participation);
+        final OffsetDateTime appliedAt = OffsetDateTime.now(this.systemClock);
         this.eventPublisher.publish(new ParticipationAppliedEvent(
-                participation.getId(), raidId, userId, actorState,
-                OffsetDateTime.now(this.systemClock)));
+                participation.getId(), raidId, userId, actorState, appliedAt));
+        this.activityLogService.record(
+                userId,
+                ActivityType.PARTICIPATION_APPLIED,
+                raidId,
+                "레이드 참여 신청",
+                "APPLY:" + raidId + ":" + userId,
+                appliedAt);
         log.info("참여 신청 — participationId={}, raidId={}, userId={}, actorState={}",
                 participation.getId(), raidId, userId, actorState);
         return participation;
@@ -139,6 +155,13 @@ public class ParticipationService {
         }
         this.eventPublisher.publish(new ParticipationVerifiedEvent(
                 participation.getId(), raidId, userId, now));
+        this.activityLogService.record(
+                userId,
+                ActivityType.PARTICIPATION_VERIFIED,
+                raidId,
+                "QR 인증 완료",
+                "VERIFY:" + raidId + ":" + userId,
+                now);
         log.info("참여 인증 완료 — raidId={}, userId={}", raidId, userId);
         return participation;
     }
@@ -167,6 +190,13 @@ public class ParticipationService {
         }
         this.eventPublisher.publish(new ParticipationVerifiedEvent(
                 participation.getId(), participation.getRaidId(), participation.getUserId(), verifiedAt));
+        this.activityLogService.record(
+                participation.getUserId(),
+                ActivityType.PARTICIPATION_VERIFIED,
+                participation.getRaidId(),
+                "QR 인증 완료",
+                "VERIFY:" + participation.getRaidId() + ":" + participation.getUserId(),
+                verifiedAt);
         log.info("참여 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());
         return participation;
     }
