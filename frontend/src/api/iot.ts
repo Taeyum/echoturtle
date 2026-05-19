@@ -14,10 +14,8 @@ export type RobotCommandAction =
   | 'EXPRESS'
 
 export interface RobotCommandRequest {
-  action: RobotCommandAction
-  robot_name?: string
-  data?: Record<string, unknown>
-  reason?: string
+  command: RobotCommandAction
+  params?: Record<string, unknown>
 }
 
 export interface ManualControlRequest {
