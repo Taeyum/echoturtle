@@ -17,7 +17,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +62,7 @@ class IssueIotMediaUploadUrlServiceTest {
             given(photoStoragePort.presignPut(
                     eq("iot/trash/" + ROBOT_ID + "/" + uuid + ".jpg"),
                     eq("image/jpeg")
-            )).willReturn(new PresignResult("https://s3.example.com/presigned", Instant.now().plusSeconds(300)));
+            )).willReturn(new PresignResult("https://s3.example.com/presigned", 300L));
 
             final IssueIotMediaUploadUrlResult result = service.issue(
                     new IssueIotMediaUploadUrlCommand(ROBOT_ID, "image/jpeg"));
@@ -80,7 +79,7 @@ class IssueIotMediaUploadUrlServiceTest {
             final UUID uuid = UUID.randomUUID();
             given(uuidV7Generator.next()).willReturn(uuid);
             given(photoStoragePort.presignPut(anyString(), eq(contentType)))
-                    .willReturn(new PresignResult("https://s3.example.com/presigned", Instant.now().plusSeconds(300)));
+                    .willReturn(new PresignResult("https://s3.example.com/presigned", 300L));
 
             final IssueIotMediaUploadUrlResult result = service.issue(
                     new IssueIotMediaUploadUrlCommand(ROBOT_ID, contentType));
@@ -95,7 +94,7 @@ class IssueIotMediaUploadUrlServiceTest {
             final UUID uuid = UUID.randomUUID();
             given(uuidV7Generator.next()).willReturn(uuid);
             given(photoStoragePort.presignPut(anyString(), anyString()))
-                    .willReturn(new PresignResult("https://s3.example.com/presigned", Instant.now().plusSeconds(300)));
+                    .willReturn(new PresignResult("https://s3.example.com/presigned", 300L));
 
             final IssueIotMediaUploadUrlResult result = service.issue(
                     new IssueIotMediaUploadUrlCommand(robotId, "image/jpeg"));
@@ -109,7 +108,7 @@ class IssueIotMediaUploadUrlServiceTest {
             final UUID uuid = UUID.randomUUID();
             given(uuidV7Generator.next()).willReturn(uuid);
             given(photoStoragePort.presignPut(anyString(), anyString()))
-                    .willReturn(new PresignResult("https://s3.example.com/presigned", Instant.now().plusSeconds(300)));
+                    .willReturn(new PresignResult("https://s3.example.com/presigned", 300L));
 
             final IssueIotMediaUploadUrlResult result = service.issue(
                     new IssueIotMediaUploadUrlCommand(ROBOT_ID, "image/jpeg"));

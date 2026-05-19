@@ -165,7 +165,7 @@ class PhotoPresignIntegrationTest {
 
             // Then
             assertThat(result.uploadUrl()).contains("X-Amz-Signature");
-            assertThat(result.expiration()).isNotNull();
+            assertThat(result.expiresIn()).isPositive();
         }
 
         @Test
@@ -249,8 +249,8 @@ class PhotoPresignIntegrationTest {
     class EdgeCase {
 
         @Test
-        @DisplayName("presigned URL 만료 시각은 현재 시각 이후다")
-        void presignPut_expirationIsAfterNow() {
+        @DisplayName("presigned URL 만료 기간은 양수다 (config TTL 그대로 노출)")
+        void presignPut_expiresInIsPositive() {
             // Given
             final String objectKey = "raids/" + UUID.randomUUID() + "/photos/exp.jpg";
 
@@ -259,7 +259,7 @@ class PhotoPresignIntegrationTest {
                     PhotoPresignIntegrationTest.this.photoStoragePort.presignPut(objectKey, "image/jpeg");
 
             // Then
-            assertThat(result.expiration()).isAfter(java.time.Instant.now());
+            assertThat(result.expiresIn()).isPositive();
         }
 
         @Test

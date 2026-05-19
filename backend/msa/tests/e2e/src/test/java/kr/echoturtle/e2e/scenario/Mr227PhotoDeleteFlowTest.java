@@ -185,15 +185,15 @@ class Mr227PhotoDeleteFlowTest {
         final Map<?, ?> presignBody = presignResp.getBody();
         assertThat(presignBody).isNotNull();
         final String photoId = (String) presignBody.get("photoId");
-        final String presignedUrl = (String) presignBody.get("presignedUrl");
+        final String uploadUrl = (String) presignBody.get("uploadUrl");
         final String objectKey = (String) presignBody.get("objectKey");
         assertThat(photoId).as("photoId 는 비어있으면 안 된다").isNotBlank();
-        assertThat(presignedUrl).as("presignedUrl 은 비어있으면 안 된다").isNotBlank();
+        assertThat(uploadUrl).as("uploadUrl 은 비어있으면 안 된다").isNotBlank();
         assertThat(objectKey).as("objectKey 는 비어있으면 안 된다").isNotBlank();
 
         // ── Step 3: MinIO PUT ─────────────────────────────────────────────────
         final ResponseEntity<Void> uploadResp = this.client.uploadObject(
-                presignedUrl,
+                uploadUrl,
                 FIXTURE_JPEG,
                 "image/jpeg"
         );

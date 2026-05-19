@@ -72,7 +72,7 @@ public class ChatPhotoController {
      * 사진 S3 직접 업로드를 위한 presigned URL 을 발급한다.
      *
      * <p>서버가 UUIDv7 photoId 와 objectKey 를 생성하고 Photo 문서를 pending 상태로 저장한다.
-     * 클라이언트는 presignedUrl 로 PUT 업로드 후 confirm 요청을 전송해야 한다.</p>
+     * 클라이언트는 uploadUrl 로 PUT 업로드 후 confirm 요청을 전송해야 한다.</p>
      *
      * @param raidId    레이드 ID
      * @param req       presign 요청 (contentType, visibility)
@@ -105,8 +105,8 @@ public class ChatPhotoController {
                 .body(new PresignedUrlResponse(
                         photo.getId(),
                         presignResult.uploadUrl(),
-                        photo.getObjectKey(),
-                        presignResult.expiration()
+                        presignResult.expiresIn(),
+                        photo.getObjectKey()
                 ));
     }
 
