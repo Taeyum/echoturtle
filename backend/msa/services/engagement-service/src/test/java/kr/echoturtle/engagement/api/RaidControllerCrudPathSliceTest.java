@@ -12,6 +12,7 @@ import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
 import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidService;
 import kr.echoturtle.engagement.config.SecurityConfig;
+import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
@@ -112,9 +113,9 @@ class RaidControllerCrudPathSliceTest {
             final UUID raidId = UUID.randomUUID();
             final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED);
             final UnifiedRaidResponse unified = buildUnified(raidId);
-            when(raidService.createCitizenRaid(any(), any(), any(), isNull(), any(), any(), any(), any(), any()))
+            when(raidService.createCitizenRaid(any(), any(), any(), isNull(), any(), any(), any(), any(), any(), any(ActorState.class)))
                     .thenReturn(raid);
-            when(raidResponseFactory.toUnifiedResponse(eq(raid), eq(0), any()))
+            when(raidResponseFactory.toUnifiedResponse(eq(raid), eq(1), any()))
                     .thenReturn(unified);
 
             final CreateRaidRequest req = new CreateRaidRequest(
@@ -140,9 +141,9 @@ class RaidControllerCrudPathSliceTest {
             final UUID raidId = UUID.randomUUID();
             final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED);
             final UnifiedRaidResponse unified = buildUnified(raidId);
-            when(raidService.createCitizenRaid(any(), any(), any(), isNull(), any(), any(), any(), any(), any()))
+            when(raidService.createCitizenRaid(any(), any(), any(), isNull(), any(), any(), any(), any(), any(), any(ActorState.class)))
                     .thenReturn(raid);
-            when(raidResponseFactory.toUnifiedResponse(any(), eq(0), any()))
+            when(raidResponseFactory.toUnifiedResponse(any(), eq(1), any()))
                     .thenReturn(unified);
 
             final CreateRaidRequest req = new CreateRaidRequest(
@@ -220,7 +221,7 @@ class RaidControllerCrudPathSliceTest {
         void createCitizenRaid_deprecatedAlias_returns201WithDeprecationHeader() throws Exception {
             final UUID raidId = UUID.randomUUID();
             final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED);
-            when(raidService.createCitizenRaid(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+            when(raidService.createCitizenRaid(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                     .thenReturn(raid);
 
             final kr.echoturtle.engagement.api.dto.RaidRequest.Create req =

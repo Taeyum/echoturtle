@@ -9,6 +9,7 @@ import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
 import kr.echoturtle.engagement.application.event.RaidCancelledEvent;
 import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
 import kr.echoturtle.engagement.application.event.RaidCreatedEvent;
+import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
 import kr.echoturtle.engagement.domain.Raid;
@@ -60,6 +61,7 @@ public class RaidService {
     private final Clock systemClock;
     private final EngagementEventPublisher eventPublisher;
     private final HostQrTokenGenerator hostQrTokenGenerator;
+    private final ParticipationService participationService;
 
     /**
      * 레이드 ID 로 단건을 조회한다.
@@ -192,7 +194,12 @@ public class RaidService {
     }
 
     /**
-     * 시민 레이드를 생성한다.
+     * 시민 레이드를 생성한다 — host 자동 참여 없는 legacy 시그니처.
+     *
+     * <p>레이드만 생성하고 생성자(host)의 참여 row 는 적재하지 않는다. 기존 호출자(IT 등)
+     * 호환을 위해 유지되며, 신규 호출은 host 자동 참여를 포함하는
+     * {@link #createCitizenRaid(UUID, String, String, String, Double, Double, Integer, OffsetDateTime, OffsetDateTime, ActorState)}
+     * overload 를 사용한다.</p>
      *
      * @param creatorId   생성자 ID
      * @param title       제목
@@ -203,7 +210,7 @@ public class RaidService {
      * @param capacity    정원
      * @param scheduledAt 예정 일시
      * @param endAt       종료 일시
-     * @return 생성된 레이드 엔티티
+     * @return 생성된 레이드 엔티티 (host 자동 등록 없음)
      * @since 2026-05-11
      */
     @Transactional
@@ -240,7 +247,49 @@ public class RaidService {
         this.eventPublisher.publish(new RaidCreatedEvent(
                 raid.getId(), raid.getRaidType(), raid.getCreatorId(),
                 raid.getScheduledAt(), raid.getEndAt(), OffsetDateTime.now(this.systemClock)));
-        log.info("시민 레이드 생성 — raidId={}, creatorId={}", raid.getId(), creatorId);
+        log.info("시민 레이드 생성 (host 자동 참여 없음) — raidId={}, creatorId={}", raid.getId(), creatorId);
+        return raid;
+    }
+
+    /**
+     * 시민 레이드를 생성하고 host 를 자동 참여자로 등록한다 — 표준 신규 경로.
+     *
+     * <p>controller 가 호출하는 표준 진입점. raid 저장 + {@link RaidCreatedEvent} 발행 +
+     * {@link ParticipationService#apply}로 host 자동 참여 등록(actorState 명시)을
+     * 단일 트랜잭션 안에서 원자적으로 수행한다.</p>
+     *
+     * @param creatorId   생성자 ID
+     * @param title       제목
+     * @param description 설명
+     * @param locationName 장소명
+     * @param locationLat  위도
+     * @param locationLng  경도
+     * @param capacity    정원
+     * @param scheduledAt 예정 일시
+     * @param endAt       종료 일시
+     * @param actorState  생성자의 계정 상태 (BR-RAID-007 reward 판정 기준)
+     * @return 생성된 레이드 엔티티 (host 가 APPLIED 상태로 자동 참여 등록됨)
+     * @since 2026-05-20
+     */
+    @Transactional
+    public Raid createCitizenRaid(
+            final UUID creatorId,
+            final String title,
+            final String description,
+            final String locationName,
+            final Double locationLat,
+            final Double locationLng,
+            final Integer capacity,
+            final OffsetDateTime scheduledAt,
+            final OffsetDateTime endAt,
+            final ActorState actorState) {
+        Objects.requireNonNull(actorState, "actorState must not be null");
+        final Raid raid = this.createCitizenRaid(
+                creatorId, title, description, locationName,
+                locationLat, locationLng, capacity, scheduledAt, endAt);
+        this.participationService.apply(raid.getId(), creatorId, actorState);
+        log.info("host 자동 참여 등록 — raidId={}, creatorId={}, actorState={}",
+                raid.getId(), creatorId, actorState);
         return raid;
     }
 

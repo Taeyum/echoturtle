@@ -11,6 +11,7 @@ import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
 import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidService;
 import kr.echoturtle.engagement.config.SecurityConfig;
+import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
@@ -143,7 +144,7 @@ class RaidControllerTest {
         @DisplayName("POST /citizen — 인증 사용자가 시민 레이드 생성 시 201 반환")
         void createCitizenRaid_authenticated_returns201() throws Exception {
             final Raid raid = buildRaid(UUID.randomUUID(), RaidType.CITIZEN, RaidStatus.SCHEDULED);
-            when(raidService.createCitizenRaid(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+            when(raidService.createCitizenRaid(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(ActorState.class)))
                     .thenReturn(raid);
 
             final RaidRequest.Create request = new RaidRequest.Create(
@@ -156,7 +157,8 @@ class RaidControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.raidType").value("CITIZEN"));
+                    .andExpect(jsonPath("$.raidType").value("CITIZEN"))
+                    .andExpect(jsonPath("$.currentParticipants").value(1));
         }
 
         @Test
