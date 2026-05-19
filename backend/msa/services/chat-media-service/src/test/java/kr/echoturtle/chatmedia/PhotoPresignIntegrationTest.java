@@ -235,18 +235,12 @@ class PhotoPresignIntegrationTest {
                     .build();
             httpClient.send(putRequest, HttpResponse.BodyHandlers.discarding());
 
-            // confirm
+            // confirm — monolithic parity: trashType 없이 단순 확정
             final UUID photoUuid = UUID.fromString(pending.getId());
             PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                    raidId, photoUuid, uploaderId, objectKey, TrashType.CAN);
+                    raidId, photoUuid, uploaderId, objectKey);
 
-            // Then — trash_photos link 존재
-            final Optional<TrashPhoto> link = PhotoPresignIntegrationTest.this.trashPhotoRepository
-                    .findByRaidIdAndPhotoId(raidId, pending.getId());
-            assertThat(link).isPresent();
-            assertThat(link.get().getTrashType()).isEqualTo(TrashType.CAN);
-
-            // Photo confirmed 확인
+            // Then — Photo confirmed=true 적재
             assertThat(PhotoPresignIntegrationTest.this.photoRepository.findById(pending.getId()))
                     .isPresent()
                     .hasValueSatisfying(p -> assertThat(p.isConfirmed()).isTrue());
@@ -290,7 +284,7 @@ class PhotoPresignIntegrationTest {
         }
 
         @Test
-        @DisplayName("동일 objectKey 로 duplicate confirm 재실행 — link 1건 유지 (멱등)")
+        @DisplayName("동일 objectKey 로 confirm 재실행 — 멱등 반환 (Photo.confirmed=true 유지)")
         void confirm_duplicatePresignConfirm_idempotent() {
             // Given
             final UUID raidId = UUID.randomUUID();
@@ -301,16 +295,16 @@ class PhotoPresignIntegrationTest {
                     raidId, uploaderId, objectKey, PhotoVisibility.PUBLIC, "image/jpeg");
             final UUID photoUuid = UUID.fromString(pending.getId());
 
-            // When — 동일 trashType 으로 confirm 2회
+            // When — confirm 2회 (멱등성 검증)
             PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                    raidId, photoUuid, uploaderId, objectKey, TrashType.PLASTIC_BAG);
+                    raidId, photoUuid, uploaderId, objectKey);
             PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                    raidId, photoUuid, uploaderId, objectKey, TrashType.PLASTIC_BAG);
+                    raidId, photoUuid, uploaderId, objectKey);
 
-            // Then — link 1건만 존재
-            final long linkCount = PhotoPresignIntegrationTest.this.trashPhotoRepository
-                    .countByRaidIdAndTrashType(raidId, TrashType.PLASTIC_BAG);
-            assertThat(linkCount).isEqualTo(1L);
+            // Then — Photo 1건이고 confirmed=true
+            assertThat(PhotoPresignIntegrationTest.this.photoRepository.findById(pending.getId()))
+                    .isPresent()
+                    .hasValueSatisfying(p -> assertThat(p.isConfirmed()).isTrue());
         }
     }
 
@@ -342,36 +336,11 @@ class PhotoPresignIntegrationTest {
             // When & Then
             assertThatThrownBy(() ->
                     PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                            raidId, photoId, uploaderId, "non-existent-key.jpg", TrashType.CAN))
+                            raidId, photoId, uploaderId, "non-existent-key.jpg"))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(
                             ((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatMediaErrorCode.PHOTO_CONFIRM_NOT_FOUND));
-        }
-
-        @Test
-        @DisplayName("이미 confirm 된 사진에 다른 trashType 으로 재확정 — PHOTO_CONFIRM_TRASH_TYPE_CONFLICT")
-        void confirm_differentTrashType_throwsConflict() {
-            // Given
-            final UUID raidId = UUID.randomUUID();
-            final UUID uploaderId = UUID.randomUUID();
-            final String objectKey = "raids/" + raidId + "/photos/conflict.jpg";
-
-            final Photo pending = PhotoPresignIntegrationTest.this.photoService.savePending(
-                    raidId, uploaderId, objectKey, PhotoVisibility.PUBLIC, "image/jpeg");
-            final UUID photoUuid = UUID.fromString(pending.getId());
-
-            PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                    raidId, photoUuid, uploaderId, objectKey, TrashType.CAN);
-
-            // When & Then
-            assertThatThrownBy(() ->
-                    PhotoPresignIntegrationTest.this.photoConfirmService.confirm(
-                            raidId, photoUuid, uploaderId, objectKey, TrashType.CIGARETTE))
-                    .isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> assertThat(
-                            ((BusinessException) ex).getErrorCode())
-                            .isEqualTo(ChatMediaErrorCode.PHOTO_CONFIRM_TRASH_TYPE_CONFLICT));
         }
     }
 
