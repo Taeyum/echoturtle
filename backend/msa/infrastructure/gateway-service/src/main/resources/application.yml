@@ -142,6 +142,8 @@ management:
         include: health, info
   endpoint:
     health:
+      probes:
+        enabled: true   # K8s liveness/readiness probe + docker HEALTHCHECK (/actuator/health/liveness) 정합
       show-details: never   # prod 기본값. local 프로파일에서만 always override
 
 ---

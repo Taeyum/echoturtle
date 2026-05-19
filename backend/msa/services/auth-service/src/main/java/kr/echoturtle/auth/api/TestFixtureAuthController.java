@@ -8,7 +8,6 @@ import kr.echoturtle.auth.application.TestFixtureLoginUseCase;
 import kr.echoturtle.auth.application.dto.TestFixtureLoginResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,17 +20,16 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>OAuth provider 를 우회하여 지정한 userId/role 로 즉시 {@code AUTH_SESSION} HttpOnly 쿠키와
  * Access JWT 를 발급한다. 로컬 E2E / 통합 테스트 환경에서만 활성화된다.</p>
  *
- * <p>보안 격리 3단계:</p>
+ * <p>보안 격리 2단계:</p>
  * <ol>
- *   <li>{@code @Profile("local")} — prod/dev/test 클래스패스 자체 비활성</li>
- *   <li>{@code @ConditionalOnProperty(auth.test-fixture.enabled=true)} — local 프로파일에서도
- *       프로퍼티 미설정 시 비활성</li>
- *   <li>Path {@code /internal/test-fixture/...} — Gateway {@code /api/v1/**} 외부라 외부 호출 차단</li>
+ *   <li>{@code @ConditionalOnProperty(auth.test-fixture.enabled=true)} — property 미설정 시 비활성.
+ *       prod profile 기본값은 {@code ${AUTH_TEST_FIXTURE_ENABLED:false}} 라 env 명시 시에만 활성화</li>
+ *   <li>Path {@code /internal/test-fixture/...} — Gateway {@code /api/v1/**} route 외부 + K8s
+ *       ingress {@code /internal/} 차단으로 외부 호출 불가</li>
  * </ol>
  *
  * @since 2026-05-14
  */
-@Profile("local")
 @ConditionalOnProperty(name = "auth.test-fixture.enabled", havingValue = "true")
 @RestController
 @RequestMapping("/internal/test-fixture/auth")

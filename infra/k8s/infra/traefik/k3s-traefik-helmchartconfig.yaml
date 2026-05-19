@@ -41,3 +41,7 @@ spec:
           options: kube-system-mozilla-intermediate@kubernetescrd   # ★ NEW
     service:
       type: NodePort
+    # ★ NEW — node-a 고정. 외부 트래픽은 3.36.131.103 (node-a public IP) 으로 들어오므로
+    # hostPort 80/443 도 node-a 에서 점유해야 함. role=app 라벨이 node-a 에만 박힘.
+    nodeSelector:
+      role: app
