@@ -105,13 +105,14 @@ public class TurtleAliasController {
     }
 
     /**
-     * 내가 보유한 뱃지 목록을 조회한다 — {@code /api/v1/badges/me} alias.
+     * 내 뱃지 목록을 조회한다.
      *
-     * <p>응답 schema 는 {@link BadgeController#getMyBadges} 와 byte-equal 이다.
-     * 미획득 뱃지는 포함하지 않으며 {@code owned=true} 항목만 반환한다.</p>
+     * <p>전체 마스터 뱃지를 {@code pointThreshold} 오름차순으로 반환하며,
+     * 미획득 뱃지도 {@code owned=false} 로 포함한다. 보유 뱃지는
+     * {@code owned=true} 와 함께 {@code awardedAt} 이 채워진다.</p>
      *
      * @param principal 인증된 사용자 principal
-     * @return 보유 뱃지 목록 응답
+     * @return 마스터 뱃지 + 보유 여부 응답
      * @since 2026-05-18
      */
     @GetMapping("/badges")
@@ -120,7 +121,6 @@ public class TurtleAliasController {
             @AuthenticationPrincipal final UserPrincipal principal) {
         final List<BadgeWithOwnership> pairs = this.badgeService.getAllWithOwnership(principal.userId());
         final List<BadgeResponse.Item> items = pairs.stream()
-                .filter(p -> p.userBadge() != null)
                 .map(p -> BadgeResponse.Item.of(p.badge(), p.userBadge(), true))
                 .toList();
         return ResponseEntity.ok(items);
