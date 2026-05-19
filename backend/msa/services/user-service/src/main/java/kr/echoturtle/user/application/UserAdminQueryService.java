@@ -2,14 +2,17 @@ package kr.echoturtle.user.application;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.user.api.dto.UserSearchResponse;
 import kr.echoturtle.user.application.dto.UserAdminDetailResponse;
 import kr.echoturtle.user.application.dto.UserAdminListResponse;
 import kr.echoturtle.user.domain.User;
+import kr.echoturtle.user.domain.UserRole;
 import kr.echoturtle.user.infrastructure.persistence.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -75,6 +78,37 @@ public class UserAdminQueryService {
             page.getSize(),
             page.getTotalElements(),
             page.getTotalPages()
+        );
+    }
+
+    /**
+     * 이메일로 REGISTERED 활성 사용자를 단건 검색한다.
+     *
+     * <p>이메일은 대소문자를 구분하지 않고 조회하며, GUEST 또는 익명화된 사용자는 결과에서 제외한다.
+     * {@code availableRoles} 는 현재 역할을 제외한 {@link UserRole} 전체 목록으로 계산한다.</p>
+     *
+     * @param email 검색할 이메일 (null 금지)
+     * @return 이메일에 해당하는 사용자 역할 정보
+     * @throws BusinessException REGISTERED 활성 사용자가 없으면 ({@link UserErrorCode#USER_NOT_FOUND})
+     * @since 2026-05-19
+     */
+    public UserSearchResponse searchByEmail(final String email) {
+        Objects.requireNonNull(email, "email must not be null");
+        final String normalizedEmail = email.trim();
+
+        final User user = this.userRepository.findRegisteredByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+        final List<String> availableRoles = Arrays.stream(UserRole.values())
+                .filter(role -> role != user.getRole())
+                .map(UserRole::name)
+                .toList();
+
+        return new UserSearchResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getRole().name(),
+                availableRoles
         );
     }
 
