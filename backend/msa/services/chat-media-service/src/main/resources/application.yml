@@ -61,8 +61,9 @@ echoturtle:
       scheduling:
         enabled: true
 
-# WebSocket STOMP CONNECT JWT 자체 검증 설정
-# chat-media 가 auth-service JWKS 를 fetch 하여 RS256 서명을 직접 검증한다.
+# chat-media 도메인 설정
+# - security.jwt: WebSocket STOMP CONNECT 시 auth-service JWKS 로 RS256 서명을 직접 검증
+# - user-service: senderNickname 조회용 internal API base URL
 chat-media:
   security:
     jwt:
@@ -70,9 +71,6 @@ chat-media:
       audience: ${JWT_AUDIENCE:turtle-api}
       jwks-uri: ${CHAT_MEDIA_JWKS_URI:http://auth-service:8080/.well-known/jwks.json}
       cache-ttl-seconds: ${CHAT_MEDIA_JWKS_CACHE_TTL:600}
-
-# user-service 내부 API base URL — senderNickname 조회용
-chat-media:
   user-service:
     base-url: ${USER_SERVICE_URL:http://user-service:8080}
     enabled: true
@@ -154,13 +152,12 @@ echoturtle:
     trusted-header-stripping:
       enabled: false
 
-# user-service 내부 API base URL — local 개발환경 override
+# chat-media 도메인 설정 (local override)
+# - user-service.base-url: local 개발환경 직접 라우팅
+# - s3: MinIO endpoint + access/secret env var 우선
 chat-media:
   user-service:
     base-url: ${USER_SERVICE_URL:http://localhost:8082}
-
-# MinIO local: endpoint=http://localhost:9100, access-key/secret-key env var 우선
-chat-media:
   s3:
     endpoint: http://localhost:9100
     region: ap-northeast-2
