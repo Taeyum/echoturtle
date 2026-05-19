@@ -34,11 +34,8 @@ export default function LoginPromptSheet({ isOpen, onClose, context = 'default' 
           <p className="text-base font-semibold text-gray-800">{MESSAGES[context]}</p>
         </div>
         <div className="space-y-3">
-          <Button variant="secondary" fullWidth size="lg" onClick={() => goLogin('kakao')}>
-            카카오로 로그인
-          </Button>
           <Button variant="outline" fullWidth size="lg" onClick={() => goLogin('google')}>
-            구글로 로그인
+            로그인하러 가기
           </Button>
         </div>
         <button onClick={onClose} className="w-full text-sm text-gray-400 text-center py-1">

@@ -66,8 +66,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers("/actuator/info").permitAll()
                         .requestMatchers("/actuator/prometheus").permitAll()
-                        // 홈 composite — monolithic permitAll 정합 (비로그인 사용자도 접근)
-                        .requestMatchers("/api/v1/home/active").permitAll()
+                        // 홈 composite — monolithic permitAll 정합 (v1/v2 alias, 비로그인 사용자도 접근)
+                        .requestMatchers("/api/v1/home/active", "/api/v2/home/active").permitAll()
                         .anyRequest().authenticated()
                 );
         return http.build();

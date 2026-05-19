@@ -13,3 +13,8 @@ data:
 
   # Kafka (consumer of MQTT events, producer to com.turtle.* topics)
   KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
+
+  # trash_detected MQTT → Kafka 발행 활성화 (#482)
+  # UplinkBridgeService.publishTrashDetection 의 가드를 통과시켜
+  # 잿슨 → mqtt-bridge → turtle.trash.detected.v1 Kafka 발행 루트를 연다.
+  ECHOTURTLE_MQTTBRIDGE_TRASHDETECTION_KAFKAPUBLISHENABLED: "true"
