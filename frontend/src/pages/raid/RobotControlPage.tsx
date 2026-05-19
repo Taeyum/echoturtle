@@ -46,8 +46,8 @@ interface CommandConfig {
 }
 
 const ROBOT_OPTIONS = [
-  { id: 'turtle_small_001', label: '마리' },
-  { id: 'turtle_big_001', label: '두리' },
+  { id: 'TURTLE-001', label: '두리' },
+  { id: 'TURTLE-002', label: '마리' },
 ]
 
 const COMMANDS: CommandConfig[] = [
@@ -177,9 +177,8 @@ export default function RobotControlPage() {
     setPendingAction(action)
     try {
       const response = await iotApi.issueCommand(robotId.trim(), {
-        action,
-        data: data ?? {},
-        reason: '데모 제어',
+        command: action,
+        params: data ?? {},
       })
       handleSuccess(action, response.data)
     } catch (error) {
