@@ -23,8 +23,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * {@link HomeController} WebMvcTest 슬라이스 테스트.
  *
- * <p>인증 헤더 유무에 따른 401/200 및 composite 응답 직렬화를 검증한다.
- * Happy : Edge : Negative = 40 : 30 : 30.</p>
+ * <p>monolithic-app parity 로 {@code /api/v1/home/active} 는 permitAll 이다.
+ * 인증 헤더 유무와 무관하게 200 응답을 보장하며, composite 응답 직렬화를 검증한다.</p>
  *
  * @since 2026-05-18
  */
@@ -107,36 +107,49 @@ class HomeControllerSliceTest {
         }
     }
 
-    // ─── Negative Case (30%) ──────────────────────────────────────────────────
+    // ─── Anonymous (permitAll) Case ───────────────────────────────────────────
 
     @Nested
-    @DisplayName("Negative: 인증 실패 시나리오")
-    class NegativeCase {
+    @DisplayName("Anonymous: 비로그인 호출 (monolithic parity, permitAll)")
+    class AnonymousCase {
 
         @Test
-        @DisplayName("X-User-Id 헤더 없음 — 401 Unauthorized")
-        void getHomeActive_미인증_401() throws Exception {
+        @DisplayName("X-User-Id 헤더 없음 — 비로그인도 200 OK")
+        void getHomeActive_미인증_200() throws Exception {
+            // given
+            final HomeActiveResponse response = buildResponse(false);
+            when(homeActiveService.getActiveComposite()).thenReturn(response);
+
             // when/then
             mockMvc.perform(get("/api/v1/home/active"))
-                    .andExpect(status().isUnauthorized());
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.hasActiveRaid").value(false));
         }
 
         @Test
-        @DisplayName("X-User-Id 가 빈 문자열 — 401 Unauthorized")
-        void getHomeActive_빈userId_401() throws Exception {
+        @DisplayName("X-User-Id 가 빈 문자열 — 200 OK (헤더 무시, anonymous)")
+        void getHomeActive_빈userId_200() throws Exception {
+            // given
+            final HomeActiveResponse response = buildResponse(false);
+            when(homeActiveService.getActiveComposite()).thenReturn(response);
+
             // when/then
             mockMvc.perform(get("/api/v1/home/active")
                             .header("X-User-Id", ""))
-                    .andExpect(status().isUnauthorized());
+                    .andExpect(status().isOk());
         }
 
         @Test
-        @DisplayName("X-User-Id 가 잘못된 UUID 형식 — 401 Unauthorized")
-        void getHomeActive_잘못된UUID_401() throws Exception {
+        @DisplayName("X-User-Id 가 잘못된 UUID 형식 — 200 OK (TrustedHeaderAuthFilter 무시, anonymous)")
+        void getHomeActive_잘못된UUID_200() throws Exception {
+            // given
+            final HomeActiveResponse response = buildResponse(false);
+            when(homeActiveService.getActiveComposite()).thenReturn(response);
+
             // when/then
             mockMvc.perform(get("/api/v1/home/active")
                             .header("X-User-Id", "not-a-uuid"))
-                    .andExpect(status().isUnauthorized());
+                    .andExpect(status().isOk());
         }
     }
 
