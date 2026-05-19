@@ -18,11 +18,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.localstack.LocalStackContainer;
@@ -46,6 +49,12 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.matchesRegex;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -59,6 +68,7 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
  * @since 2026-05-14
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 @Testcontainers
 @ActiveProfiles("integration-test")
 @Import(TestOutboxConfig.class)
@@ -120,6 +130,9 @@ class PhotoPresignIntegrationTest {
 
     @Autowired
     private PhotoStoragePort photoStoragePort;
+
+    @Autowired
+    private MockMvc mockMvc;
 
     /** LocalStack S3 직접 조작용 동기 클라이언트. */
     private S3Client s3Client;
@@ -359,6 +372,90 @@ class PhotoPresignIntegrationTest {
                     .satisfies(ex -> assertThat(
                             ((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatMediaErrorCode.PHOTO_CONFIRM_TRASH_TYPE_CONFLICT));
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // HTTP Response Shape — MR !487 의 field rename
+    // (presignedUrl→uploadUrl, expiration Instant→expiresIn long) 회귀 가드.
+    // ─────────────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("HTTP Response Shape")
+    class HttpResponseShape {
+
+        @Test
+        @DisplayName("Happy: POST presigned — 201 + uploadUrl/expiresIn/photoId/objectKey 필드 정합")
+        void presign_http_responseShapeMatchesContract() throws Exception {
+            // Given
+            final UUID raidId = UUID.randomUUID();
+            final UUID userId = UUID.randomUUID();
+            final String body = """
+                    {"contentType":"image/jpeg","visibility":"PUBLIC"}
+                    """;
+
+            // When & Then
+            PhotoPresignIntegrationTest.this.mockMvc
+                    .perform(post("/api/v1/chat/raids/{raidId}/photos/presigned", raidId)
+                            .header("X-User-Id", userId.toString())
+                            .header("X-User-Role", "USER")
+                            .header("X-Account-State", "ACTIVE")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.uploadUrl").value(startsWith("http")))
+                    .andExpect(jsonPath("$.uploadUrl").value(matchesRegex(".*X-Amz-Signature=.+")))
+                    .andExpect(jsonPath("$.uploadUrl").value(matchesRegex(".*X-Amz-Expires=\\d+.*")))
+                    .andExpect(jsonPath("$.expiresIn").value(greaterThan(0)))
+                    .andExpect(jsonPath("$.photoId").value(
+                            matchesRegex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")))
+                    .andExpect(jsonPath("$.objectKey").value(
+                            startsWith("raids/" + raidId + "/photos/")));
+        }
+
+        @Test
+        @DisplayName("Happy: image/png contentType 도 동일 shape 반환")
+        void presign_http_pngContentType_sameShape() throws Exception {
+            // Given
+            final UUID raidId = UUID.randomUUID();
+            final UUID userId = UUID.randomUUID();
+            final String body = """
+                    {"contentType":"image/png","visibility":"PUBLIC"}
+                    """;
+
+            // When & Then
+            PhotoPresignIntegrationTest.this.mockMvc
+                    .perform(post("/api/v1/chat/raids/{raidId}/photos/presigned", raidId)
+                            .header("X-User-Id", userId.toString())
+                            .header("X-User-Role", "USER")
+                            .header("X-Account-State", "ACTIVE")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.uploadUrl").value(startsWith("http")))
+                    .andExpect(jsonPath("$.uploadUrl").value(matchesRegex(".*X-Amz-Signature=.+")))
+                    .andExpect(jsonPath("$.expiresIn").value(greaterThan(0)));
+        }
+
+        @Test
+        @DisplayName("Negative: contentType 누락 시 validation 실패 — 400")
+        void presign_http_missingContentType_returns400() throws Exception {
+            // Given
+            final UUID raidId = UUID.randomUUID();
+            final UUID userId = UUID.randomUUID();
+            final String body = """
+                    {"visibility":"PUBLIC"}
+                    """;
+
+            // When & Then
+            PhotoPresignIntegrationTest.this.mockMvc
+                    .perform(post("/api/v1/chat/raids/{raidId}/photos/presigned", raidId)
+                            .header("X-User-Id", userId.toString())
+                            .header("X-User-Role", "USER")
+                            .header("X-Account-State", "ACTIVE")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().is4xxClientError());
         }
     }
 }
