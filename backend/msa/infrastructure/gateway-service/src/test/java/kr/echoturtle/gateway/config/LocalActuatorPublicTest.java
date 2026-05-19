@@ -18,9 +18,10 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * <p>local 프로파일은 {@code /actuator/health}, {@code /actuator/info} 를 permitAll 로 허용하고
  * 나머지 경로도 permitAll (인증은 JwtAuthGlobalFilter 위임) 한다.</p>
  *
- * <p>non-local (prod 포함) 프로파일은 k8s liveness/readiness/startup probe 호출을 위해
- * {@code /actuator/health/**}, {@code /actuator/info} 를 permitAll 로 허용하고 나머지 경로는
- * oauth2ResourceServer JWT 검증으로 인증을 요구한다.</p>
+ * <p>non-local (prod 포함) 프로파일은 local 과 동일하게 전 경로 permitAll 이며,
+ * 인증은 {@link kr.echoturtle.gateway.filter.JwtAuthGlobalFilter} 에 위임한다.
+ * oauth2ResourceServer JWT 검증은 적용하지 않으므로, Bearer 토큰 없이도
+ * Spring Security 레벨에서 401 을 반환하지 않는다.</p>
  *
  * @since 2026-05-14
  */
@@ -71,7 +72,7 @@ class LocalActuatorPublicTest {
     }
 
     @Nested
-    @DisplayName("prod 프로파일: actuator health probe 공개 + 비-allowlist 경로 인증 요구")
+    @DisplayName("prod 프로파일: 전 경로 permitAll — JwtAuthGlobalFilter 인증 위임")
     @SpringBootTest(
             webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
             properties = {
@@ -129,34 +130,60 @@ class LocalActuatorPublicTest {
         }
 
         /**
-         * prod 환경에서 비-allowlist actuator endpoint 가 인증 없이 호출되면 401 을 반환함을 검증한다.
+         * prod 환경에서 비-allowlist actuator endpoint 가 인증 없이 호출되어도 401 을 반환하지 않음을 검증한다.
          *
-         * <p>{@code /actuator/health/**}, {@code /actuator/info} 외의 actuator 경로는 prod 에서
-         * 노출되지 않더라도 Spring Security WebFilterChain 이 authorizeExchange 평가를 먼저 수행하여
-         * 401 을 반환한다. 추후 actuator endpoint 가 실수로 permitAll 매처에 추가되는 회귀를 차단한다.</p>
+         * <p>{@link SecurityConfig#defaultSecurityWebFilterChain} 이 {@code anyExchange().permitAll()} 로
+         * 변경되었으므로 Spring Security 레벨에서는 401 을 반환하지 않는다.
+         * 인증 판단은 {@link kr.echoturtle.gateway.filter.JwtAuthGlobalFilter} 에 위임된다.</p>
          */
         @Test
-        @DisplayName("prod 프로파일에서 /actuator/env 는 인증 없이 401을 반환한다 (비-allowlist actuator 보호)")
-        void actuatorEnvReturns401WithoutAuthInProd() {
+        @DisplayName("prod 프로파일에서 /actuator/env 는 인증 없이 401이 아니다 (anyExchange permitAll)")
+        void actuatorEnvDoesNotReturn401WithoutAuthInProd() {
             webTestClient.get()
                     .uri("/actuator/env")
                     .exchange()
-                    .expectStatus().isEqualTo(HttpStatus.UNAUTHORIZED);
+                    .expectStatus().value(status ->
+                            org.assertj.core.api.Assertions.assertThat(status)
+                                    .as("anyExchange().permitAll() 이므로 Spring Security 레벨에서 401 이 아니어야 한다")
+                                    .isNotEqualTo(HttpStatus.UNAUTHORIZED.value()));
         }
 
         /**
-         * prod 환경에서 비-actuator 일반 API 경로가 인증 없이 호출되면 401 을 반환함을 검증한다.
+         * prod 환경에서 일반 API 경로가 인증 없이 호출되어도 Spring Security 레벨에서는 401 을 반환하지 않음을 검증한다.
          *
-         * <p>{@code anyExchange().authenticated()} 동작 회귀 보호. permitAll 매처가 의도치 않게
-         * 전체 경로로 확장되는 회귀를 차단한다.</p>
+         * <p>{@link SecurityConfig#defaultSecurityWebFilterChain} 이 {@code anyExchange().permitAll()} 이므로
+         * Bearer 토큰 없는 요청도 401 없이 다운스트림(또는 JwtAuthGlobalFilter) 으로 전달된다.
+         * FE 가 cookie 기반 인증을 사용하므로 oauth2ResourceServer 는 더 이상 활성화하지 않는다.</p>
          */
         @Test
-        @DisplayName("prod 프로파일에서 /api/v1/users/me 는 인증 없이 401을 반환한다 (anyExchange 보호)")
-        void apiEndpointReturns401WithoutAuthInProd() {
+        @DisplayName("prod 프로파일에서 /api/v1/users/me 는 인증 없이 401이 아니다 (JwtAuthGlobalFilter 위임)")
+        void apiEndpointDoesNotReturn401WithoutAuthInProd() {
             webTestClient.get()
                     .uri("/api/v1/users/me")
                     .exchange()
-                    .expectStatus().isEqualTo(HttpStatus.UNAUTHORIZED);
+                    .expectStatus().value(status ->
+                            org.assertj.core.api.Assertions.assertThat(status)
+                                    .as("anyExchange().permitAll() 이므로 Spring Security 레벨에서 401 이 아니어야 한다")
+                                    .isNotEqualTo(HttpStatus.UNAUTHORIZED.value()));
+        }
+
+        /**
+         * prod 환경에서 oauth2ResourceServer 가 SecurityWebFilterChain 에 적용되지 않음을 검증한다.
+         *
+         * <p>{@link SecurityConfig#defaultSecurityWebFilterChain} 에서 oauth2ResourceServer 설정을 제거했으므로
+         * Authorization Bearer 헤더 없이도 Spring Security 가 BearerTokenAuthenticationFilter 를 적용하지 않는다.
+         * 임의 경로에 토큰 없는 요청이 401 을 반환하지 않음으로 간접 검증한다.</p>
+         */
+        @Test
+        @DisplayName("prod 프로파일에서 /api/v1/auth/login 은 인증 없이 401이 아니다 (oauth2ResourceServer 미적용 검증)")
+        void authLoginDoesNotReturn401WithoutBearerInProd() {
+            webTestClient.post()
+                    .uri("/api/v1/auth/login")
+                    .exchange()
+                    .expectStatus().value(status ->
+                            org.assertj.core.api.Assertions.assertThat(status)
+                                    .as("oauth2ResourceServer 미적용이므로 Spring Security 레벨에서 401 이 아니어야 한다")
+                                    .isNotEqualTo(HttpStatus.UNAUTHORIZED.value()));
         }
     }
 }
