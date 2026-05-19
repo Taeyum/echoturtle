@@ -99,6 +99,21 @@ services:
     volumes:
       - minio-data:/data
 
+  # MinIO 부팅 직후 chat-media bucket 을 자동 생성한다 (fresh volume 시 NoSuchBucket 회피).
+  # one-shot 실행 (restart: no) — 이미 존재하면 idempotent.
+  # container_name 미지정 — monolithic-app compose 의 echoturtle-minio-init 와 충돌 회피.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio: { condition: service_started }
+    entrypoint: >
+      /bin/sh -c "
+      until (/usr/bin/mc alias set local http://minio:9000 turtle turtle-local) do sleep 1; done &&
+      /usr/bin/mc mb --ignore-existing local/chat-media &&
+      echo 'minio-init: chat-media bucket ready'
+      "
+    restart: "no"
+
   # ---------- application service (모두 prod profile) ----------
   auth-service:
     build:
@@ -207,6 +222,7 @@ services:
       CHAT_MEDIA_S3_BUCKET: chat-media
       CHAT_MEDIA_S3_REGION: ap-northeast-2
       CHAT_MEDIA_S3_ENDPOINT: http://minio:9000
+      CHAT_MEDIA_S3_PUBLIC_ENDPOINT: http://localhost:9100
       CHAT_MEDIA_S3_ACCESS_KEY: turtle
       CHAT_MEDIA_S3_SECRET_KEY: turtle-local
       CHAT_MEDIA_S3_EXPIRATION_SECONDS: "3600"
