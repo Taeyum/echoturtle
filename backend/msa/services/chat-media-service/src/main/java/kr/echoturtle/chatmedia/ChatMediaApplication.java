@@ -2,7 +2,9 @@ package kr.echoturtle.chatmedia;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
+import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
@@ -14,6 +16,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * <p>{@code @EnableScheduling} — {@link kr.echoturtle.common.event.PollingOutboxRelay}
  * outbox relay 를 주기 실행한다.</p>
  *
+ * <p>{@code @EnableAsync} — {@link kr.echoturtle.chatmedia.infrastructure.websocket.WebSocketBroadcaster}
+ * 의 {@code @Async @EventListener} broadcast 를 비동기 처리한다.</p>
+ *
  * <p>JPA Auditing은 별도 JpaConfig에서 활성화한다 —
  * {@code @DataJpaTest} 슬라이스 테스트와의 빈 충돌을 방지하기 위해 분리한다.</p>
  *
@@ -22,6 +27,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 @EnableDiscoveryClient
 @EnableScheduling
+@EnableAsync
+@ConfigurationPropertiesScan
 public class ChatMediaApplication {
 
     /**
