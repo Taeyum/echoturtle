@@ -19,6 +19,7 @@ import kr.echoturtle.engagement.application.HomeRaidQueryService;
 import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidService;
 import kr.echoturtle.engagement.application.RaidService.CitizenRaidsMeta;
+import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
@@ -299,10 +300,11 @@ public class RaidController {
                 request.lng(),
                 request.capacity(),
                 request.scheduledAt(),
-                request.endAt()
+                request.endAt(),
+                ActorState.fromAccountState(principal.accountState())
         );
         final UnifiedRaidResponse response = this.raidResponseFactory.toUnifiedResponse(
-                raid, 0, OffsetDateTime.now());
+                raid, 1, OffsetDateTime.now());
         return ResponseEntity
                 .created(URI.create("/api/v1/raids/" + raid.getId()))
                 .body(response);
@@ -334,11 +336,12 @@ public class RaidController {
                 request.locationLng(),
                 request.capacity(),
                 request.scheduledAt(),
-                request.endAt()
+                request.endAt(),
+                ActorState.fromAccountState(principal.accountState())
         );
         return ResponseEntity
                 .created(URI.create("/api/v1/raids/" + raid.getId()))
-                .body(RaidResponse.Detail.from(raid));
+                .body(RaidResponse.Detail.from(raid, 1));
     }
 
     /**
