@@ -42,7 +42,7 @@ public class AdminRobotCommandController {
      * @return 202 Accepted + 명령 수락 응답
      */
     @PostMapping("/{robotId}/commands")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<SendRobotCommandResponse> sendCommand(
             @PathVariable final String robotId,
             @RequestHeader(value = "X-Idempotency-Key", required = false) final String idempotencyKey,

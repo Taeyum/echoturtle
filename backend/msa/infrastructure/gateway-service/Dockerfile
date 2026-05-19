@@ -23,7 +23,7 @@ RUN ./gradlew :infrastructure:gateway-service:bootJar --no-daemon -x test \
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
-RUN apk add --no-cache wget tzdata && \
+RUN apk add --no-cache wget tzdata libc6-compat && \
     cp /usr/share/zoneinfo/Asia/Seoul /etc/localtime && \
     echo "Asia/Seoul" > /etc/timezone && \
     addgroup -g 1000 spring && \
