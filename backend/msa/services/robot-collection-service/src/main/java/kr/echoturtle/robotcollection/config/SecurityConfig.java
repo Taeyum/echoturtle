@@ -107,7 +107,12 @@ public class SecurityConfig {
     }
 
     /**
-     * TrustedHeaderStrippingFilter 가 등록되지 않은 경우 no-op fallback 을 등록한다.
+     * TrustedHeaderStrippingFilter 가 등록되지 않은 경우 진짜 no-op fallback 을 등록한다.
+     *
+     * <p>{@code echoturtle.security.trusted-header-stripping.enabled=false} 환경에서
+     * common-security AutoConfiguration 이 빈을 등록하지 않으므로 fallback 이 필요하다.
+     * Gateway 재주입 신뢰 헤더가 마스킹되지 않도록 {@code shouldNotFilter} 를 항상 true 로
+     * 오버라이드하여 stripping 동작을 비활성화한다.</p>
      *
      * @return no-op {@link TrustedHeaderStrippingFilter}
      * @since 2026-05-12
@@ -115,7 +120,12 @@ public class SecurityConfig {
     @Bean
     @ConditionalOnMissingBean
     public TrustedHeaderStrippingFilter trustedHeaderStrippingFilter() {
-        return new TrustedHeaderStrippingFilter();
+        return new TrustedHeaderStrippingFilter() {
+            @Override
+            protected boolean shouldNotFilter(final HttpServletRequest request) {
+                return true;
+            }
+        };
     }
 
     /**
