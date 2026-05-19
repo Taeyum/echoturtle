@@ -52,7 +52,7 @@ engagement:
   test-fixture:
     enabled: false
   user-service:
-    url: http://user-service
+    url: ${USER_SERVICE_URL:http://user-service:8080}
   robot-collection-service:
     url: http://robot-collection-service:8089
 
@@ -160,7 +160,7 @@ engagement:
     # prod 프로파일에서는 이 값을 true 로 설정해도 Bean 이 생성되지 않는다.
     enabled: true
   user-service:
-    url: http://user-service
+    url: ${USER_SERVICE_URL:http://localhost:8082}
   robot-collection-service:
     url: http://localhost:8089
 
