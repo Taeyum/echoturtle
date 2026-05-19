@@ -16,6 +16,11 @@
 # hostPort 80 은 호스트 docker-proxy (echoturtle-nginx) 가 80 점유 중이면 Pod CrashLoop —
 # Step 6 (cutover) 에서 nginx stop 직후 적용해야 함. nginx 가 살아있는 상태에서 본 파일을
 # 호스트에 박으면 Traefik Pod 새 replicas 가 못 뜸 (기존 1 replica 는 NodePort 그대로 유지).
+#
+# 2026-05-19 follow-up #2: Helm chart 39.0 의 `ports.web.redirectTo` 가 entrypoint
+# args 로 변환 안 됨 → 80 응답 404. additionalArguments 로 entrypoint level redirect
+# 직접 박음. ingress 의 router.tls=true + spec.tls 조합이 web entrypoint router 매칭을
+# 차단해서 Middleware redirect-https 도 동작 안 했음. entrypoint 차원이 가장 단순/확실.
 
 apiVersion: helm.cattle.io/v1
 kind: HelmChartConfig
@@ -28,20 +33,29 @@ spec:
       web:
         exposedPort: 80
         nodePort: 30080
-        hostPort: 80                # ★ NEW — 호스트 80 직접 점유
-        redirectTo:                 # ★ NEW — http → https 자동
-          port: websecure
-          priority: 10
+        hostPort: 80                # 호스트 80 직접 점유
       websecure:
         exposedPort: 443
         nodePort: 30443
-        hostPort: 443               # ★ NEW
+        hostPort: 443
         tls:
           enabled: true
-          options: kube-system-mozilla-intermediate@kubernetescrd   # ★ NEW
+          options: kube-system-mozilla-intermediate@kubernetescrd
+    # entrypoint level http → https redirect (router 매칭 무관, 가장 단순).
+    # Helm 39.0 의 ports.web.redirectTo 는 동작 안 함 (chart bug).
+    additionalArguments:
+      - "--entrypoints.web.http.redirections.entrypoint.to=:443"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.web.http.redirections.entrypoint.permanent=true"
     service:
       type: NodePort
-    # ★ NEW — node-a 고정. 외부 트래픽은 3.36.131.103 (node-a public IP) 으로 들어오므로
+    # node-a 고정. 외부 트래픽은 3.36.131.103 (node-a public IP) 으로 들어오므로
     # hostPort 80/443 도 node-a 에서 점유해야 함. role=app 라벨이 node-a 에만 박힘.
     nodeSelector:
       role: app
+    deployment:
+      # hostPort 80/443 이라 rolling update 시 새/옛 Pod 가 동일 노드에서
+      # 포트 충돌 → 새 Pod 가 영구 Pending. Recreate 로 옛 Pod 먼저 종료.
+      strategy:
+        type: Recreate
+        rollingUpdate: null
