@@ -11,6 +11,11 @@ spring:
     exclude:
       - org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration
       - org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration
+  data:
+    redis:
+      # 기본값 — local/prod profile 에서 override
+      host: localhost
+      port: 6379
   cloud:
     discovery:
       enabled: false
@@ -43,6 +48,14 @@ logging:
   level:
     kr.echoturtle: INFO
 
+engagement:
+  test-fixture:
+    enabled: false
+  user-service:
+    url: ${USER_SERVICE_URL:http://user-service:8080}
+  robot-collection-service:
+    url: http://robot-collection-service:8089
+
 echoturtle:
   event:
     kafka:
@@ -54,6 +67,15 @@ echoturtle:
       enabled: false
   security:
     trusted-header-stripping:
+      # downstream service 인 본 service 에서는 항상 false 가 정답이다.
+      # Gateway 가 외부 X-User-* / X-Guest-* 헤더를 검증 후 stripping + 재주입까지 전담하므로,
+      # downstream 에서 재차 strip 하면 Gateway 가 주입한 신뢰 헤더까지 마스킹되어
+      # TrustedHeaderAuthFilter 가 인증 객체를 채우지 못해 모든 인증 필수 endpoint 가 401/403 으로 떨어진다
+      # (common-security 의 TrustedHeaderStrippingFilter 가 HIGHEST_PRECEDENCE 의 servlet filter
+      # 로 등록되어 Spring Security FilterChainProxy 보다 먼저 request 를 wrapping 한다).
+      # 외부에서 downstream 직접 포트로 trusted header spoofing 을 시도하는 위협은 NetworkPolicy /
+      # SecurityGroup / HMAC 서명 / mTLS layer 에서 차단해야 하며, 본 flag 의 책임 범위가 아니다.
+      # HMAC / mTLS 도입은 별 MR (이슈 #316 후속).
       enabled: false
 
 ---
@@ -81,6 +103,11 @@ spring:
     schemas: engagement
     default-schema: engagement
     locations: classpath:db/migration
+
+  data:
+    redis:
+      host: ${MSA_REDIS_HOST:localhost}
+      port: ${MSA_REDIS_PORT:16379}
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
@@ -118,11 +145,24 @@ echoturtle:
       fixed-delay: 5000
   security:
     trusted-header-stripping:
-      enabled: true
+      # base default 와 동일 (false). Gateway 우회 직통 호출 (.http 시나리오의 auth-service /
+      # robot-collection-service /internal/test-fixture/* 직통) 케이스를 위해 명시적으로 다시 박는다.
+      enabled: false
   common:
     infra:
       scheduling:
         enabled: true
+
+engagement:
+  test-fixture:
+    # local profile 한정으로 test-fixture endpoint 를 활성화한다.
+    # SchedulerTestFixtureController 는 @Profile("local") + @ConditionalOnProperty 이중 조건이므로
+    # prod 프로파일에서는 이 값을 true 로 설정해도 Bean 이 생성되지 않는다.
+    enabled: true
+  user-service:
+    url: ${USER_SERVICE_URL:http://localhost:8082}
+  robot-collection-service:
+    url: http://localhost:8089
 
 ---
 spring:
@@ -149,6 +189,11 @@ spring:
     schemas: engagement
     default-schema: engagement
     locations: classpath:db/migration
+
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
@@ -177,7 +222,9 @@ echoturtle:
       fixed-delay: 5000
   security:
     trusted-header-stripping:
-      enabled: true
+      # prod 도 downstream service 이므로 false 가 정답. Gateway 가 stripping + 재주입 전담.
+      # 외부 spoofing 방어는 NetworkPolicy + HMAC / mTLS layer 책임 (HMAC 도입은 별 MR — 이슈 #316 후속).
+      enabled: false
   common:
     infra:
       scheduling:

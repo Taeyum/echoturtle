@@ -121,8 +121,8 @@ export default function LoginPage() {
           >
             <TurtleIcon size={64} />
           </motion.div>
-          <h1 className="text-[28px] font-extrabold text-gray-900 mb-2">
-            Echo<span className="text-primary-500">Turtle</span>
+          <h1 className="mb-2 text-[28px] font-extrabold text-gray-900">
+            Echo<span className="inline-block pr-1 text-primary-500">Turtle</span>
           </h1>
           <p className="text-[14px] font-medium text-gray-400 text-center leading-relaxed">
             바다를 지키는 작은 움직임,<br />지금 함께 시작해요

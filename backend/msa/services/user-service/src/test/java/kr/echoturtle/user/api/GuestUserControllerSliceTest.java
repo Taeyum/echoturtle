@@ -2,9 +2,14 @@ package kr.echoturtle.user.api;
 
 import java.util.Optional;
 import java.util.UUID;
+import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.common.web.CommonWebAutoConfiguration;
+import kr.echoturtle.common.web.GlobalExceptionHandler;
 import kr.echoturtle.user.application.GuestContextResolverService;
 import kr.echoturtle.user.application.GuestContextResolverService.GuestContext;
+import kr.echoturtle.user.application.PromoteResult;
 import kr.echoturtle.user.application.UserCommandService;
+import kr.echoturtle.user.application.UserErrorCode;
 import kr.echoturtle.user.config.SecurityConfig;
 import kr.echoturtle.user.domain.OAuthProvider;
 import kr.echoturtle.user.domain.User;
@@ -13,7 +18,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
 import org.springframework.http.MediaType;
@@ -37,18 +42,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @since 2026-05-10
  */
 @WebMvcTest(GuestUserController.class)
-@Import(SecurityConfig.class)
-@MockBean(JpaMetamodelMappingContext.class)
+@Import({SecurityConfig.class, CommonWebAutoConfiguration.class, GlobalExceptionHandler.class})
+@MockitoBean(types = JpaMetamodelMappingContext.class)
 @DisplayName("GuestUserController 슬라이스 테스트")
 class GuestUserControllerSliceTest {
 
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private UserCommandService userCommandService;
 
-    @MockBean
+    @MockitoBean
     private GuestContextResolverService guestContextResolverService;
 
     @Nested
@@ -97,24 +102,26 @@ class GuestUserControllerSliceTest {
     class Promote {
 
         @Test
-        @DisplayName("Happy: Auth contract shape (guestId/externalId) → 200 + {userId, role, accountState}")
+        @DisplayName("Happy: Auth contract shape (guestId/externalId) → 200 + {userId, role, accountState, wasNewlyCreated=false}")
         void happy_Auth_contract_shape_200() throws Exception {
             UUID guestId = UUID.randomUUID();
-            User promoted = User.createGuest(guestId);
-            promoted.promote("테스트유저");
+            User promoted = User.newGuest(guestId, guestId);
+            promoted.promote("test@example.com", "테스트유저");
 
             when(userCommandService.promoteOrCreate(
                     eq(guestId),
                     eq(OAuthProvider.KAKAO),
                     eq("kakao-12345"),
+                    eq("test@example.com"),
                     eq("테스트유저")))
-                .thenReturn(promoted);
+                .thenReturn(new PromoteResult(promoted, false));
 
             String requestBody = """
                 {
                   "guestId": "%s",
                   "provider": "KAKAO",
                   "externalId": "kakao-12345",
+                  "email": "test@example.com",
                   "nickname": "테스트유저"
                 }
                 """.formatted(guestId);
@@ -126,27 +133,30 @@ class GuestUserControllerSliceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(guestId.toString()))
                 .andExpect(jsonPath("$.role").value("USER"))
-                .andExpect(jsonPath("$.accountState").value("REGISTERED"));
+                .andExpect(jsonPath("$.accountState").value("REGISTERED"))
+                .andExpect(jsonPath("$.wasNewlyCreated").value(false));
         }
 
         @Test
-        @DisplayName("Happy: guestId 없는 payload(신규 OAuth login) → 200 OK 처리")
+        @DisplayName("Happy: guestId 없는 payload(신규 OAuth login) → 200 + wasNewlyCreated=true")
         void happy_nullGuestId_200() throws Exception {
             UUID newUserId = UUID.randomUUID();
-            User newUser = User.createGuest(newUserId);
-            newUser.promote("신규유저");
+            User newUser = User.newGuest(newUserId, newUserId);
+            newUser.promote("new@example.com", "신규유저");
 
             when(userCommandService.promoteOrCreate(
                     isNull(),
                     eq(OAuthProvider.GOOGLE),
                     eq("google-new-sub"),
+                    eq("new@example.com"),
                     eq("신규유저")))
-                .thenReturn(newUser);
+                .thenReturn(new PromoteResult(newUser, true));
 
             String requestBody = """
                 {
                   "provider": "GOOGLE",
                   "externalId": "google-new-sub",
+                  "email": "new@example.com",
                   "nickname": "신규유저"
                 }
                 """;
@@ -157,22 +167,24 @@ class GuestUserControllerSliceTest {
                     .content(requestBody))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(newUserId.toString()))
-                .andExpect(jsonPath("$.accountState").value("REGISTERED"));
+                .andExpect(jsonPath("$.accountState").value("REGISTERED"))
+                .andExpect(jsonPath("$.wasNewlyCreated").value(true));
         }
 
         @Test
-        @DisplayName("Happy: 동일 (provider, externalId) 재호출 시 기존 userId를 반환한다 (idempotent)")
+        @DisplayName("Happy: 동일 (provider, externalId) 재호출 시 기존 userId를 반환하고 wasNewlyCreated=false이다 (idempotent)")
         void happy_existingLink_returnsExistingUserId() throws Exception {
             UUID existingUserId = UUID.randomUUID();
-            User existingUser = User.createGuest(existingUserId);
-            existingUser.promote("기존유저");
+            User existingUser = User.newGuest(existingUserId, existingUserId);
+            existingUser.promote("existing@example.com", "기존유저");
 
             when(userCommandService.promoteOrCreate(
                     any(),
                     eq(OAuthProvider.GOOGLE),
                     eq("google-existing-sub"),
+                    any(),
                     any()))
-                .thenReturn(existingUser);
+                .thenReturn(new PromoteResult(existingUser, false));
 
             String requestBody = """
                 {
@@ -187,7 +199,8 @@ class GuestUserControllerSliceTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(requestBody))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(existingUserId.toString()));
+                .andExpect(jsonPath("$.userId").value(existingUserId.toString()))
+                .andExpect(jsonPath("$.wasNewlyCreated").value(false));
         }
 
         @Test
@@ -207,6 +220,33 @@ class GuestUserControllerSliceTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(legacyRequestBody))
                 .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("Negative: email 없는 신규 OAuth 진입 → 400 (EMAIL_REQUIRED, USER_006)")
+        void negative_missingEmail_newRegistered_400() throws Exception {
+            when(userCommandService.promoteOrCreate(
+                    isNull(),
+                    eq(OAuthProvider.GOOGLE),
+                    eq("google-no-email"),
+                    isNull(),
+                    eq("닉네임")))
+                .thenThrow(new BusinessException(UserErrorCode.EMAIL_REQUIRED));
+
+            String requestBody = """
+                {
+                  "provider": "GOOGLE",
+                  "externalId": "google-no-email",
+                  "nickname": "닉네임"
+                }
+                """;
+
+            mockMvc.perform(post("/internal/users/promote")
+                    .header("X-Turtle-Internal-Service", "auth-service")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(requestBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("USER_006"));
         }
 
         @Test

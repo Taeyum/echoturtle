@@ -15,6 +15,7 @@ import UserRecordDetailPage from '@/pages/record/UserRecordDetailPage'
 import RaidPage             from '@/pages/raid/RaidPage'
 import RaidExplorePage      from '@/pages/raid/RaidExplorePage'
 import RaidDetailPage       from '@/pages/raid/RaidDetailPage'
+import RobotControlPage     from '@/pages/raid/RobotControlPage'
 import RaidCreatePage       from '@/pages/raid/RaidCreatePage'
 import MyTurtlePage         from '@/pages/turtle/MyTurtlePage'
 import QrSharePage          from '@/pages/share/QrSharePage'
@@ -128,7 +129,7 @@ function Layout() {
     <div className="flex flex-col h-full">
       {showNav && <GlobalHeader />}
       <NotificationToastViewport />
-      <main className={`flex-1 overflow-y-auto ${showNav ? 'pb-16' : ''}`}>
+      <main className={`min-h-0 flex-1 ${showNav ? 'overflow-y-auto pb-16' : 'overflow-hidden'}`}>
         <Routes>
           {/* 공개 라우트 */}
           <Route path={ROUTES.ONBOARDING}    element={<OnboardingPage />} />
@@ -139,6 +140,9 @@ function Layout() {
           <Route path={ROUTES.RAID}          element={<RaidPage />} />
           <Route path={ROUTES.RAID_EXPLORE}  element={<RaidExplorePage />} />
           <Route path={ROUTES.RAID_DETAIL}   element={<RaidDetailPage />} />
+          <Route path={ROUTES.RAID_CONTROL} element={
+            <PrivateRoute><RobotControlPage /></PrivateRoute>
+          } />
           <Route path={ROUTES.SHARE}         element={<QrSharePage />} />
           <Route path={ROUTES.LOGIN}         element={<LoginPage />} />
           <Route path={ROUTES.SIGNUP}        element={<SignupPage />} />

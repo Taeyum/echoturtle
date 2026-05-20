@@ -12,13 +12,15 @@
     # If the driver publishes single-channel pulses instead, this may be 390.
     ticks_per_revolution: 1560.0
 
-    # For a tracked platform this is the effective drive radius, not a free wheel.
-    # Keep this as a measurable hypothesis until the real drive sprocket/track
-    # displacement per revolution is checked.
-    effective_wheel_radius_m: 0.021
+    # Calibrated from a 2026-05-14 straight-drive check:
+    # encoder delta [8473, 9058] produced about 1.0 m forward travel with
+    # about 78 mm right drift. This is an effective track drive radius.
+    effective_wheel_radius_m: 0.028440
 
-    # Effective distance between left/right track contact centers.
-    track_width_m: 0.137553
+    # Effective skid-steer track width from the same first-pass check. This is
+    # intentionally larger than the physical contact-center distance because
+    # track slip made yaw overestimated with the geometric width.
+    track_width_m: 0.430416
 
     left_ticks_sign: 1.0
     right_ticks_sign: 1.0

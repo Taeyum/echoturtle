@@ -1,12 +1,14 @@
 # ============================================================
-# EchoTurtle GitLab CI Pipeline (MSA, Phase 6 #293 정합)
+# EchoTurtle GitLab CI Pipeline (MSA, Phase 7-B #406 머지 후)
 # - BE 폴더 구조: backend/msa/{services, infrastructure, libs}
 # - Gradle multi-module (rootProject.name = "msa")
-# - 8 docker build 대상: services 7 + infrastructure/gateway-service 1
+# - 10 docker build 대상: services 9 + infrastructure/gateway-service 1
+#   (services: auth, user, engagement, chat-media, robot-device, robot-collection,
+#              mqtt-bridge, home, notification)
 # - discovery-server: build/test만 (local-only, prod 미배포)
 # - libs/build.gradle.kts/settings.gradle.kts 변경 시 모든 서비스 fan-out 트리거
 # - ECR prefix: echoturtle-<service> (group: kr.echoturtle 일관)
-# - docker stage 전체 placeholder (BE Dockerfile 추가 후 Phase B 별도 이슈에서 활성화)
+# - docker stage 활성화 (Phase 7-B #406 머지 → BE Dockerfile + .spring-docker 빌드 컨텍스트 정합)
 # - release 브랜치 머지 시 ArgoCD Image Updater가 ECR polling으로 매니페스트 patch
 # - 잠정값 / placeholder 정책은 infra/docs/CICD.md 참조
 # ============================================================
@@ -24,20 +26,16 @@ variables:
 # ------------------------------------------------------------
 workflow:
   rules:
+    # MR 자체에서는 파이프라인 생성 안 함 (머지 후 push 이벤트만 사용)
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: never
+    # dev/release push 는 항상 파이프라인 생성. 실제 build/docker 여부는 job 레벨 changes 가 결정.
+    # (이전엔 workflow 레벨 changes 로 필터링했으나, GitLab 의 머지 commit changes 평가 버그로
+    #  자동 트리거가 자주 누락 → 수동 "Run pipeline" 의존 → 영구화)
+    # Image Updater 무한루프 보호: 각 docker job 의 changes 가 backend/msa/services/<svc>/** 만
+    # 보므로 infra/k8s/** 만 변경된 commit 은 모든 build/test/docker job 이 skip 됨.
     - if: '$CI_COMMIT_BRANCH == "dev"'
-      changes:
-        - backend/**
-        - frontend/**
-        - ai/**
-        - edge/**
     - if: '$CI_COMMIT_BRANCH == "release"'
-      changes:
-        - backend/**
-        - frontend/**
-        - ai/**
-        - edge/**
     - when: never
 
 stages:
@@ -102,12 +100,25 @@ stages:
   image: docker:24
   services:
     - docker:24-dind
+  variables:
+    # K8s gitlab-runner 의 dind sidecar 연결 — docker CLI 가 tcp://docker:2375 로 daemon 호출.
+    # privileged = true 는 infra/k8s/infra/gitlab-runner/values.yaml:24 에 박혀있음 (#414).
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
   before_script:
-    - apk add --no-cache aws-cli
-    - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_URL
+    # Alpine 3.20 의 Python 3.12 자체가 pyexpat ABI 결함 — #410 의 pip awscli 시도도 동일 이유로 fail.
+    # Python 우회: AWS 공식 docker-credential-ecr-login (Go binary) 로 ECR auth 처리 (#413).
+    # docker push 시점에 ~/.docker/config.json 의 credHelper 자동 호출 →
+    # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY env (GitLab CI Variables) 로 ECR token 발급.
+    - apk add --no-cache curl
+    - curl -fL https://amazon-ecr-credential-helper-releases.s3.us-east-2.amazonaws.com/0.8.0/linux-amd64/docker-credential-ecr-login -o /usr/local/bin/docker-credential-ecr-login
+    - chmod +x /usr/local/bin/docker-credential-ecr-login
+    - mkdir -p ~/.docker
+    - echo "{\"credHelpers\":{\"$ECR_URL\":\"ecr-login\"}}" > ~/.docker/config.json
   script:
-    - docker build -t $ECR_URL/echoturtle-$SERVICE_NAME:$CI_COMMIT_SHORT_SHA backend/msa/$SERVICE_PATH/
-    - docker push $ECR_URL/echoturtle-$SERVICE_NAME:$CI_COMMIT_SHORT_SHA
+    # build context = backend/msa/ (멀티모듈 gradle root) + -f 로 Dockerfile 명시 (#406 머지 산물)
+    - docker build -t $ECR_URL/echoturtle-$SERVICE_NAME:$CI_COMMIT_SHORT_SHA -f backend/msa/$SERVICE_PATH/Dockerfile backend/msa/
+    - docker push $ECR_URL/echoturtle-$SERVICE_NAME:$CI_COMMIT_SHORT_SHA   # auto-auth via cred helper
 
 # ------------------------------------------------------------
 # auth-service (services/)
@@ -146,7 +157,12 @@ docker-auth-service-release:
     SERVICE_NAME: auth-service
     SERVICE_PATH: services/auth-service
   rules:
-    - when: never   # Phase B (BE Dockerfile 추가 후 별도 이슈에서 활성화)
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - backend/msa/services/auth-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 # ------------------------------------------------------------
 # user-service (services/)
@@ -185,7 +201,12 @@ docker-user-service-release:
     SERVICE_NAME: user-service
     SERVICE_PATH: services/user-service
   rules:
-    - when: never   # Phase B
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - backend/msa/services/user-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 # ------------------------------------------------------------
 # engagement-service (services/)
@@ -224,7 +245,12 @@ docker-engagement-service-release:
     SERVICE_NAME: engagement-service
     SERVICE_PATH: services/engagement-service
   rules:
-    - when: never   # Phase B
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - backend/msa/services/engagement-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 # ------------------------------------------------------------
 # chat-media-service (services/)
@@ -263,7 +289,12 @@ docker-chat-media-service-release:
     SERVICE_NAME: chat-media-service
     SERVICE_PATH: services/chat-media-service
   rules:
-    - when: never   # Phase B
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - backend/msa/services/chat-media-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 # ------------------------------------------------------------
 # robot-device-service (services/)
@@ -302,7 +333,12 @@ docker-robot-device-service-release:
     SERVICE_NAME: robot-device-service
     SERVICE_PATH: services/robot-device-service
   rules:
-    - when: never   # Phase B
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - backend/msa/services/robot-device-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 # ------------------------------------------------------------
 # robot-collection-service (services/)
@@ -341,7 +377,12 @@ docker-robot-collection-service-release:
     SERVICE_NAME: robot-collection-service
     SERVICE_PATH: services/robot-collection-service
   rules:
-    - when: never   # Phase B
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - backend/msa/services/robot-collection-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 # ------------------------------------------------------------
 # mqtt-bridge-service (services/)
@@ -380,7 +421,100 @@ docker-mqtt-bridge-service-release:
     SERVICE_NAME: mqtt-bridge-service
     SERVICE_PATH: services/mqtt-bridge-service
   rules:
-    - when: never   # Phase B
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - backend/msa/services/mqtt-bridge-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+
+# ------------------------------------------------------------
+# home-service (services/) — stateless, robot-collection 내부 호출
+# ------------------------------------------------------------
+build-home-service-dev:
+  extends: .spring-build
+  variables:
+    SERVICE_NAME: home-service
+    SERVICE_PATH: services/home-service
+    GRADLE_MODULE: services:home-service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - backend/msa/services/home-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+
+test-home-service-dev:
+  extends: .spring-test
+  variables:
+    SERVICE_NAME: home-service
+    SERVICE_PATH: services/home-service
+    GRADLE_MODULE: services:home-service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - backend/msa/services/home-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+
+docker-home-service-release:
+  extends: .spring-docker
+  variables:
+    SERVICE_NAME: home-service
+    SERVICE_PATH: services/home-service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - backend/msa/services/home-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+
+# ------------------------------------------------------------
+# notification-service (services/) — PostgreSQL + Kafka consumer (Story 05 이후)
+# ------------------------------------------------------------
+build-notification-service-dev:
+  extends: .spring-build
+  variables:
+    SERVICE_NAME: notification-service
+    SERVICE_PATH: services/notification-service
+    GRADLE_MODULE: services:notification-service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - backend/msa/services/notification-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+
+test-notification-service-dev:
+  extends: .spring-test
+  variables:
+    SERVICE_NAME: notification-service
+    SERVICE_PATH: services/notification-service
+    GRADLE_MODULE: services:notification-service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+      changes:
+        - backend/msa/services/notification-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
+
+docker-notification-service-release:
+  extends: .spring-docker
+  variables:
+    SERVICE_NAME: notification-service
+    SERVICE_PATH: services/notification-service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - backend/msa/services/notification-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 # ------------------------------------------------------------
 # gateway-service (infrastructure/) — Spring Cloud Gateway, prod 진입점
@@ -419,7 +553,12 @@ docker-gateway-service-release:
     SERVICE_NAME: gateway-service
     SERVICE_PATH: infrastructure/gateway-service
   rules:
-    - when: never   # Phase B
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - backend/msa/infrastructure/gateway-service/**
+        - backend/msa/libs/**
+        - backend/msa/build.gradle.kts
+        - backend/msa/settings.gradle.kts
 
 # ------------------------------------------------------------
 # discovery-server (infrastructure/) — Eureka, local-only
@@ -515,7 +654,11 @@ deploy-frontend-dev:
   before_script:
     - apk add --no-cache openssh-client rsync
     - mkdir -p ~/.ssh && chmod 700 ~/.ssh
-    - cp "$NODE_A_SSH_KEY" ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+    # SSH 키 정규화: Windows 클립보드 경유로 붙여넣어진 File Variable에 CRLF가 섞이면
+    # OpenSSH가 "error in libcrypto"로 거부함. tr로 CR 제거 + trailing newline 보장.
+    - tr -d '\r' < "$NODE_A_SSH_KEY" > ~/.ssh/id_ed25519
+    - printf '\n' >> ~/.ssh/id_ed25519
+    - chmod 600 ~/.ssh/id_ed25519
     - ssh-keyscan -H 3.36.131.103 >> ~/.ssh/known_hosts 2>/dev/null
   script:
     - rsync -az --delete frontend/dist/ ubuntu@3.36.131.103:~/frontend/dist.staging/
@@ -526,10 +669,26 @@ docker-frontend-release:
   image: docker:24
   services:
     - docker:24-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
   rules:
-    - when: never
+    - if: '$CI_COMMIT_BRANCH == "release"'
+      changes:
+        - frontend/**
+  before_script:
+    # BE 잡과 동일 — Alpine python pyexpat 결함 회피 위해 ECR credential helper (Go binary) 사용 (#413).
+    - apk add --no-cache curl
+    - curl -fL https://amazon-ecr-credential-helper-releases.s3.us-east-2.amazonaws.com/0.8.0/linux-amd64/docker-credential-ecr-login -o /usr/local/bin/docker-credential-ecr-login
+    - chmod +x /usr/local/bin/docker-credential-ecr-login
+    - mkdir -p ~/.docker
+    - echo "{\"credHelpers\":{\"$ECR_URL\":\"ecr-login\"}}" > ~/.docker/config.json
+    # 빌드 타임에 박힐 VITE_ 변수는 FE_ENV_PRODUCTION File Variable 로 주입.
+    - cp "$FE_ENV_PRODUCTION" frontend/.env.production
   script:
-    - echo "frontend release placeholder — Phase 7 ECR push 자리"
+    # build context = frontend/ — Dockerfile 안에서 npm ci + vite build + nginx serve
+    - docker build -t $ECR_URL/echoturtle-frontend:$CI_COMMIT_SHORT_SHA -f frontend/Dockerfile frontend/
+    - docker push $ECR_URL/echoturtle-frontend:$CI_COMMIT_SHORT_SHA
 
 # ============================================================
 # Deploy stage 제거됨 (#135 — ArgoCD Image Updater 도입)

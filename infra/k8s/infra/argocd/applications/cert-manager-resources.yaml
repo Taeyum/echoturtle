@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  # cert-manager (CRD + controller) 와 분리. 본 Application 은 ClusterIssuer + Certificate 만
+  # 관리. cert-manager 가 먼저 떠야 CRD 가 cluster 에 박혀 본 Application 이 sync 가능.
+  name: cert-manager-resources
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://lab.ssafy.com/s14-final/S14P31C205.git
+    targetRevision: release
+    path: infra/k8s/infra/cert-manager
+    directory:
+      recurse: false
+      # values.yaml 은 cert-manager Application 의 values 라 본 Application 에서 제외
+      exclude: 'values.yaml'
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+      - ServerSideApply=true

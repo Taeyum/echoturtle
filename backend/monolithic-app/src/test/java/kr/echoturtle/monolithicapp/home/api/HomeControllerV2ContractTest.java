@@ -68,7 +68,7 @@ class HomeControllerV2ContractTest {
         this.sampleResponse = new HomeActiveResponse(
                 false,
                 new HomeActiveResponse.TodayStats(5L, 2L),
-                new HomeActiveResponse.CumulativeStats(24L),
+                new HomeActiveResponse.CumulativeStats(24L, 6L),
                 null,
                 List.of(),
                 "쓰레기 없는 도시를 만들어요"
@@ -98,6 +98,7 @@ class HomeControllerV2ContractTest {
                     .andExpect(jsonPath("$.hasActiveRaid").isBoolean())
                     .andExpect(jsonPath("$.todayStats").exists())
                     .andExpect(jsonPath("$.cumulativeStats").exists())
+                    .andExpect(jsonPath("$.cumulativeStats.officialParticipantCount").value(6))
                     .andExpect(jsonPath("$.robots").isArray())
                     .andExpect(jsonPath("$.mottoMessage").isString());
         }

@@ -79,9 +79,9 @@ class TurtleStatsRewardIntegrationTest extends EngagementIntegrationTestBase {
     }
 
     @Test
-    @DisplayName("임계값 미달 시 BadgeAwardedEvent 를 발행하지 않는다")
+    @DisplayName("임계값 미달 시 HIGH_THRESHOLD_BADGE 는 수여되지 않는다")
     void awardEligibleBadges_belowThreshold_noOutboxEvent() {
-        // given
+        // given — pointThreshold=1000 의 뱃지 등록 (totalPoints=50 으로 임계값 미달)
         final UUID badgeId = UUID.randomUUID();
         final Badge badge = Badge.builder()
                 .id(badgeId)
@@ -93,14 +93,25 @@ class TurtleStatsRewardIntegrationTest extends EngagementIntegrationTestBase {
 
         final UUID userId = UUID.randomUUID();
 
-        // when — 임계값 미달 포인트
+        // when — 임계값(1000) 미달 포인트(50) 로 수여 시도
         final List<Badge> awarded = this.turtleStatsService.awardEligibleBadges(userId, 50, null);
 
-        // then — 수여 없음
-        assertThat(awarded).isEmpty();
+        // then — HIGH_THRESHOLD_BADGE 는 수여 목록에 포함되지 않아야 한다.
+        // 공유 DB 환경에서는 다른 테스트가 저장한 저임계값 뱃지가 잔류하므로
+        // awarded.isEmpty() 대신 badgeId 기준으로 검증한다.
+        assertThat(awarded)
+                .extracting(Badge::getId)
+                .doesNotContain(badgeId);
 
-        // then — 이벤트 미발행 (beforeEach deleteAll 이후 카운트 0)
-        final long afterCount = this.outboxRepository.count();
-        assertThat(afterCount).isZero();
+        // then — HIGH_THRESHOLD_BADGE 에 대한 Outbox 이벤트가 없어야 한다.
+        // partitionKey=userId 와 aggregateType=Badge 로 1차 필터 후,
+        // payload 에 badgeId 가 포함된 레코드만 확인한다.
+        // 다른 테스트가 삽입한 저임계값 뱃지의 Outbox 이벤트는 badgeId 가 다르므로 제외된다.
+        final boolean hasHighThresholdBadgeEvent = this.outboxRepository.findAll()
+                .stream()
+                .filter(e -> "Badge".equals(e.getAggregateType()))
+                .filter(e -> userId.toString().equals(e.getPartitionKey()))
+                .anyMatch(e -> e.getPayload().contains(badgeId.toString()));
+        assertThat(hasHighThresholdBadgeEvent).isFalse();
     }
 }

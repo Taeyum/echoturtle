@@ -2,13 +2,9 @@ package kr.echoturtle.chatmedia.application;
 
 import kr.echoturtle.chatmedia.domain.Photo;
 import kr.echoturtle.chatmedia.domain.PhotoVisibility;
-import kr.echoturtle.chatmedia.domain.TrashPhoto;
-import kr.echoturtle.chatmedia.domain.TrashType;
 import kr.echoturtle.chatmedia.error.ChatMediaErrorCode;
 import kr.echoturtle.chatmedia.infrastructure.kafka.ChatMediaEventPublisher;
 import kr.echoturtle.chatmedia.infrastructure.persistence.PhotoRepository;
-import kr.echoturtle.chatmedia.infrastructure.persistence.TrashPhotoRepository;
-import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -17,7 +13,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DuplicateKeyException;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -25,15 +20,16 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
 /**
  * PhotoConfirmService 단위 테스트.
+ *
+ * <p>monolithic parity: confirm 은 Photo.confirmed=true 전환 + outbox 발행만 담당하며
+ * trash_photos 적재는 처리하지 않는다. trashType 인자도 받지 않는다.</p>
  *
  * <p>Happy : Edge : Negative = 40 : 30 : 30 비율을 준수한다.</p>
  *
@@ -47,236 +43,63 @@ class PhotoConfirmServiceTest {
     private PhotoRepository photoRepository;
 
     @Mock
-    private TrashPhotoRepository trashPhotoRepository;
-
-    @Mock
-    private UuidV7Generator uuidV7Generator;
-
-    @Mock
     private ChatMediaEventPublisher eventPublisher;
 
     @InjectMocks
     private PhotoConfirmService photoConfirmService;
 
-    // ─────────────────────────────────────────────
-    // Happy Path
-    // ─────────────────────────────────────────────
-
     @Nested
-    @DisplayName("정상 confirm 시나리오")
+    @DisplayName("Happy: 정상 confirm")
     class HappyPath {
 
         @Test
-        @DisplayName("pending photo confirm 성공: Photo.confirmed=true + TrashPhoto link 저장")
-        void confirm_pendingPhoto_savesConfirmedAndLink() {
+        @DisplayName("pending photo confirm — Photo.confirmed=true 저장 + outbox 발행 1회")
+        void confirm_pendingPhoto_savesAndPublishes() {
             final UUID raidId = UUID.randomUUID();
             final UUID uploaderId = UUID.randomUUID();
             final UUID photoId = UUID.randomUUID();
             final String objectKey = "raids/r/photos/p.jpg";
-            final UUID linkId = UUID.randomUUID();
             final Photo photo = createPendingPhoto(photoId.toString(), raidId, uploaderId);
 
             given(photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey))
                     .willReturn(Optional.of(photo));
             given(photoRepository.save(photo)).willReturn(photo);
-            given(uuidV7Generator.next()).willReturn(linkId);
-            given(trashPhotoRepository.save(any(TrashPhoto.class))).willReturn(null);
 
-            final Photo result = photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey, TrashType.CAN);
+            final Photo result = photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey);
 
             assertThat(result.isConfirmed()).isTrue();
             then(photoRepository).should(times(1)).save(photo);
-            then(trashPhotoRepository).should(times(1)).save(any(TrashPhoto.class));
-            then(eventPublisher).should(times(1)).publishPhotoConfirmed(photo, TrashType.CAN);
+            then(eventPublisher).should(times(1)).publishPhotoConfirmed(photo);
         }
 
         @Test
-        @DisplayName("pending photo confirm 후 trashType 이 요청값과 일치")
-        void confirm_pendingPhoto_trashTypeSaved() {
+        @DisplayName("이미 confirmed 인 photo — 멱등 반환 + save/publish 호출 없음")
+        void confirm_alreadyConfirmed_idempotentReturn() {
             final UUID raidId = UUID.randomUUID();
             final UUID uploaderId = UUID.randomUUID();
             final UUID photoId = UUID.randomUUID();
             final String objectKey = "raids/r/photos/p.jpg";
             final Photo photo = createPendingPhoto(photoId.toString(), raidId, uploaderId);
+            photo.confirm();
 
             given(photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey))
                     .willReturn(Optional.of(photo));
-            given(photoRepository.save(photo)).willReturn(photo);
-            given(uuidV7Generator.next()).willReturn(UUID.randomUUID());
-            given(trashPhotoRepository.save(any(TrashPhoto.class))).willAnswer(inv -> {
-                final TrashPhoto link = inv.getArgument(0);
-                assertThat(link.getTrashType()).isEqualTo(TrashType.CIGARETTE);
-                return link;
-            });
 
-            photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey, TrashType.CIGARETTE);
+            final Photo result = photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey);
+
+            assertThat(result.isConfirmed()).isTrue();
+            then(photoRepository).should(never()).save(photo);
+            then(eventPublisher).should(never()).publishPhotoConfirmed(photo);
         }
     }
 
-    // ─────────────────────────────────────────────
-    // Edge Case
-    // ─────────────────────────────────────────────
-
     @Nested
-    @DisplayName("경계 케이스")
+    @DisplayName("Edge: 경계 조건")
     class EdgeCase {
 
         @Test
-        @DisplayName("이미 confirmed + 같은 trashType 으로 재확정: 추가 link/Photo 저장 없음 (멱등)")
-        void confirm_alreadyConfirmedSameTrashType_idempotent() {
-            final UUID raidId = UUID.randomUUID();
-            final UUID uploaderId = UUID.randomUUID();
-            final UUID photoId = UUID.randomUUID();
-            final String objectKey = "raids/r/photos/p.jpg";
-            final Photo photo = createConfirmedPhoto(photoId.toString(), raidId, uploaderId);
-            final TrashPhoto existingLink = createTrashPhoto(raidId, photoId.toString(), TrashType.CAN);
-
-            given(photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey))
-                    .willReturn(Optional.of(photo));
-            given(trashPhotoRepository.findByRaidIdAndPhotoId(raidId, photoId.toString()))
-                    .willReturn(Optional.of(existingLink));
-
-            final Photo result = photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey, TrashType.CAN);
-
-            assertThat(result.isConfirmed()).isTrue();
-            then(photoRepository).should(never()).save(any());
-            then(trashPhotoRepository).should(never()).save(any());
-            then(eventPublisher).should(never()).publishPhotoConfirmed(any(), any());
-        }
-
-        @Test
-        @DisplayName("concurrent confirm 시 DuplicateKeyException: 멱등 처리 — 예외 없이 Photo 반환")
-        void confirm_concurrentDuplicate_idempotentOnDuplicateKey() {
-            final UUID raidId = UUID.randomUUID();
-            final UUID uploaderId = UUID.randomUUID();
-            final UUID photoId = UUID.randomUUID();
-            final String objectKey = "raids/r/photos/p.jpg";
-            final Photo photo = createPendingPhoto(photoId.toString(), raidId, uploaderId);
-
-            given(photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey))
-                    .willReturn(Optional.of(photo));
-            given(photoRepository.save(photo)).willReturn(photo);
-            given(uuidV7Generator.next()).willReturn(UUID.randomUUID());
-            willThrow(new DuplicateKeyException("uniq_raid_photo"))
-                    .given(trashPhotoRepository).save(any(TrashPhoto.class));
-            given(trashPhotoRepository.findByRaidIdAndPhotoId(raidId, photoId.toString()))
-                    .willReturn(Optional.of(createTrashPhoto(raidId, photoId.toString(), TrashType.PLASTIC_BAG)));
-
-            final Photo result = photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey, TrashType.PLASTIC_BAG);
-
-            assertThat(result.isConfirmed()).isTrue();
-        }
-
-        @Test
-        @DisplayName("이미 confirmed 이나 link 없음: link 재생성 후 Photo 반환")
-        void confirm_confirmedWithoutLink_recreatesLink() {
-            final UUID raidId = UUID.randomUUID();
-            final UUID uploaderId = UUID.randomUUID();
-            final UUID photoId = UUID.randomUUID();
-            final String objectKey = "raids/r/photos/p.jpg";
-            final Photo photo = createConfirmedPhoto(photoId.toString(), raidId, uploaderId);
-
-            given(photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey))
-                    .willReturn(Optional.of(photo));
-            given(trashPhotoRepository.findByRaidIdAndPhotoId(raidId, photoId.toString()))
-                    .willReturn(Optional.empty());
-            given(uuidV7Generator.next()).willReturn(UUID.randomUUID());
-            given(trashPhotoRepository.save(any(TrashPhoto.class))).willReturn(null);
-
-            final Photo result = photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey, TrashType.PAPER);
-
-            assertThat(result.isConfirmed()).isTrue();
-            then(trashPhotoRepository).should(times(1)).save(any(TrashPhoto.class));
-        }
-    }
-
-    // ─────────────────────────────────────────────
-    // Negative Case
-    // ─────────────────────────────────────────────
-
-    @Nested
-    @DisplayName("실패 케이스")
-    class NegativeCase {
-
-        @Test
-        @DisplayName("이미 confirmed + 다른 trashType: PHOTO_CONFIRM_TRASH_TYPE_CONFLICT 예외")
-        void confirm_confirmedDifferentTrashType_throwsConflict() {
-            final UUID raidId = UUID.randomUUID();
-            final UUID uploaderId = UUID.randomUUID();
-            final UUID photoId = UUID.randomUUID();
-            final String objectKey = "raids/r/photos/p.jpg";
-            final Photo photo = createConfirmedPhoto(photoId.toString(), raidId, uploaderId);
-            final TrashPhoto existingLink = createTrashPhoto(raidId, photoId.toString(), TrashType.CAN);
-
-            given(photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey))
-                    .willReturn(Optional.of(photo));
-            given(trashPhotoRepository.findByRaidIdAndPhotoId(raidId, photoId.toString()))
-                    .willReturn(Optional.of(existingLink));
-
-            assertThatThrownBy(() ->
-                    photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey, TrashType.CIGARETTE))
-                    .isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                            .isEqualTo(ChatMediaErrorCode.PHOTO_CONFIRM_TRASH_TYPE_CONFLICT));
-        }
-
-        @Test
-        @DisplayName("concurrent confirm 중 다른 trashType 으로 unique 충돌: PHOTO_CONFIRM_TRASH_TYPE_CONFLICT 예외")
-        void confirm_concurrentDuplicateDifferentTrashType_throwsConflict() {
-            final UUID raidId = UUID.randomUUID();
-            final UUID uploaderId = UUID.randomUUID();
-            final UUID photoId = UUID.randomUUID();
-            final String objectKey = "raids/r/photos/p.jpg";
-            final Photo photo = createPendingPhoto(photoId.toString(), raidId, uploaderId);
-
-            given(photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey))
-                    .willReturn(Optional.of(photo));
-            given(photoRepository.save(photo)).willReturn(photo);
-            given(uuidV7Generator.next()).willReturn(UUID.randomUUID());
-            willThrow(new DuplicateKeyException("uniq_raid_photo"))
-                    .given(trashPhotoRepository).save(any(TrashPhoto.class));
-            given(trashPhotoRepository.findByRaidIdAndPhotoId(raidId, photoId.toString()))
-                    .willReturn(Optional.of(createTrashPhoto(raidId, photoId.toString(), TrashType.CAN)));
-
-            assertThatThrownBy(() ->
-                    photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey, TrashType.CIGARETTE))
-                    .isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                            .isEqualTo(ChatMediaErrorCode.PHOTO_CONFIRM_TRASH_TYPE_CONFLICT));
-        }
-
-        @Test
-        @DisplayName("trashType null: IllegalArgumentException 발생")
-        void confirm_nullTrashType_throwsIllegalArgument() {
-            final UUID raidId = UUID.randomUUID();
-            final UUID photoId = UUID.randomUUID();
-            final UUID uploaderId = UUID.randomUUID();
-
-            assertThatThrownBy(() ->
-                    photoConfirmService.confirm(raidId, photoId, uploaderId, "key", null))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("trashType");
-        }
-
-        @Test
-        @DisplayName("objectKey 불일치 — PHOTO_CONFIRM_NOT_FOUND 예외")
-        void confirm_objectKeyMismatch_throwsNotFound() {
-            final UUID raidId = UUID.randomUUID();
-            final UUID uploaderId = UUID.randomUUID();
-
-            given(photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, "wrong-key"))
-                    .willReturn(Optional.empty());
-
-            assertThatThrownBy(() ->
-                    photoConfirmService.confirm(raidId, UUID.randomUUID(), uploaderId, "wrong-key", TrashType.CAN))
-                    .isInstanceOf(BusinessException.class)
-                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                            .isEqualTo(ChatMediaErrorCode.PHOTO_CONFIRM_NOT_FOUND));
-        }
-
-        @Test
-        @DisplayName("삭제 요청된 photo confirm — PHOTO_CONFIRM_NOT_FOUND 예외")
-        void confirm_deleteRequestedPhoto_throwsNotFound() {
+        @DisplayName("photo 가 soft-deleted (not active) — PHOTO_CONFIRM_NOT_FOUND")
+        void confirm_softDeletedPhoto_throwsNotFound() {
             final UUID raidId = UUID.randomUUID();
             final UUID uploaderId = UUID.randomUUID();
             final UUID photoId = UUID.randomUUID();
@@ -288,68 +111,80 @@ class PhotoConfirmServiceTest {
                     .willReturn(Optional.of(photo));
 
             assertThatThrownBy(() ->
-                    photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey, TrashType.CAN))
+                    photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatMediaErrorCode.PHOTO_CONFIRM_NOT_FOUND));
-            then(photoRepository).should(never()).save(any());
-            then(trashPhotoRepository).should(never()).save(any());
-            then(eventPublisher).should(never()).publishPhotoConfirmed(any(), any());
+
+            then(photoRepository).should(never()).save(photo);
+            then(eventPublisher).should(never()).publishPhotoConfirmed(photo);
         }
 
         @Test
-        @DisplayName("photoId 불일치 — PHOTO_ID_MISMATCH 예외")
-        void confirm_photoIdMismatch_throwsMismatch() {
+        @DisplayName("path photoId 와 fetch 된 photo.id 불일치 — PHOTO_ID_MISMATCH")
+        void confirm_photoIdMismatch_throwsIdMismatch() {
             final UUID raidId = UUID.randomUUID();
             final UUID uploaderId = UUID.randomUUID();
-            final UUID wrongPhotoId = UUID.randomUUID();
+            final UUID pathPhotoId = UUID.randomUUID();
+            final UUID actualPhotoId = UUID.randomUUID();
             final String objectKey = "raids/r/photos/p.jpg";
-            final Photo photo = createPendingPhoto("actual-photo-id", raidId, uploaderId);
+            final Photo photo = createPendingPhoto(actualPhotoId.toString(), raidId, uploaderId);
 
             given(photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey))
                     .willReturn(Optional.of(photo));
 
             assertThatThrownBy(() ->
-                    photoConfirmService.confirm(raidId, wrongPhotoId, uploaderId, objectKey, TrashType.CAN))
+                    photoConfirmService.confirm(raidId, pathPhotoId, uploaderId, objectKey))
                     .isInstanceOf(BusinessException.class)
                     .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                             .isEqualTo(ChatMediaErrorCode.PHOTO_ID_MISMATCH));
+
+            then(photoRepository).should(never()).save(photo);
+            then(eventPublisher).should(never()).publishPhotoConfirmed(photo);
+        }
+    }
+
+    @Nested
+    @DisplayName("Negative: 오류 시나리오")
+    class NegativeCase {
+
+        @Test
+        @DisplayName("objectKey 매칭 photo 부재 — PHOTO_CONFIRM_NOT_FOUND")
+        void confirm_objectKeyNotFound_throwsNotFound() {
+            final UUID raidId = UUID.randomUUID();
+            final UUID uploaderId = UUID.randomUUID();
+            final UUID photoId = UUID.randomUUID();
+            final String objectKey = "raids/r/photos/missing.jpg";
+
+            given(photoRepository.findByRaidIdAndUploaderIdAndObjectKey(raidId, uploaderId, objectKey))
+                    .willReturn(Optional.empty());
+
+            assertThatThrownBy(() ->
+                    photoConfirmService.confirm(raidId, photoId, uploaderId, objectKey))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(ChatMediaErrorCode.PHOTO_CONFIRM_NOT_FOUND));
         }
 
         @Test
-        @DisplayName("raidId null: NullPointerException 발생")
-        void confirm_nullRaidId_throwsNPE() {
+        @DisplayName("uploaderId null — NullPointerException + repository 호출 없음")
+        void confirm_nullUploaderId_throwsAndNoSave() {
             assertThatThrownBy(() ->
-                    photoConfirmService.confirm(null, UUID.randomUUID(), UUID.randomUUID(), "key", TrashType.CAN))
+                    photoConfirmService.confirm(UUID.randomUUID(), UUID.randomUUID(), null, "raids/r/photos/p.jpg"))
                     .isInstanceOf(NullPointerException.class);
         }
     }
 
-    // ─────────────────────────────────────────────
-    // test fixtures
-    // ─────────────────────────────────────────────
-
-    private Photo createPendingPhoto(final String id, final UUID raidId, final UUID uploaderId) {
+    private Photo createPendingPhoto(final String photoId, final UUID raidId, final UUID uploaderId) {
         return Photo.builder()
-                .id(id)
+                .id(photoId)
                 .raidId(raidId)
                 .uploaderId(uploaderId)
-                .objectKey("key")
+                .objectKey("raids/r/photos/p.jpg")
                 .visibility(PhotoVisibility.PUBLIC)
-                .fileSize(0L)
                 .contentType("image/jpeg")
-                .uploadedAt(Instant.now())
                 .confirmed(false)
+                .uploadedAt(Instant.now())
                 .build();
-    }
-
-    private Photo createConfirmedPhoto(final String id, final UUID raidId, final UUID uploaderId) {
-        final Photo photo = createPendingPhoto(id, raidId, uploaderId);
-        photo.confirm();
-        return photo;
-    }
-
-    private TrashPhoto createTrashPhoto(final UUID raidId, final String photoId, final TrashType trashType) {
-        return TrashPhoto.create(UUID.randomUUID().toString(), raidId, photoId, trashType, null, null);
     }
 }

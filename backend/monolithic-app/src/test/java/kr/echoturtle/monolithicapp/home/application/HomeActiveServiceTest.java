@@ -90,6 +90,8 @@ class HomeActiveServiceTest {
                         LocalDate.of(2026, 4, 25),
                         new TodayStatsResponse.TodayStats(12L, 2, 0, null, List.of())));
         given(this.trashDetectionRepository.countOfficialCollectedDetections()).willReturn(99L);
+        given(this.participationRepository.countByRaidTypeAndStatusIn(eq(RaidType.OFFICIAL), any()))
+                .willReturn(15L);
         given(this.participationRepository.countByRaidIdAndStatusIn(eq(raidId), any()))
                 .willReturn(7L);
         given(this.robotDeviceQueryService.findActivePositions(Optional.of(raidId))).willReturn(List.of());
@@ -101,6 +103,7 @@ class HomeActiveServiceTest {
         assertThat(response.todayStats().totalCollected()).isEqualTo(12L);
         assertThat(response.todayStats().totalParticipants()).isEqualTo(7L);
         assertThat(response.cumulativeStats().officialCollectedCount()).isEqualTo(99L);
+        assertThat(response.cumulativeStats().officialParticipantCount()).isEqualTo(15L);
         assertThat(response.activeRaid().raidId()).isEqualTo(raidId);
         assertThat(response.activeRaid().verifiedParticipants()).isEqualTo(7L);
         assertThat(response.mottoMessage()).isEqualTo("함께 참여 중");
@@ -116,6 +119,8 @@ class HomeActiveServiceTest {
                         LocalDate.of(2026, 4, 25),
                         new TodayStatsResponse.TodayStats(0L, 0, 0, null, List.of())));
         given(this.trashDetectionRepository.countOfficialCollectedDetections()).willReturn(99L);
+        given(this.participationRepository.countByRaidTypeAndStatusIn(eq(RaidType.OFFICIAL), any()))
+                .willReturn(15L);
         given(this.robotDeviceQueryService.findActivePositions(Optional.empty())).willReturn(List.of());
         given(this.mottoPolicy.generate(any())).willReturn("오늘도 시작해요");
 

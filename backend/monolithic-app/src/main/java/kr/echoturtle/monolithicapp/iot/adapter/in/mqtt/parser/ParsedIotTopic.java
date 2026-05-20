@@ -1,18 +1,18 @@
 package kr.echoturtle.monolithicapp.iot.adapter.in.mqtt.parser;
 
 /**
- * MQTT topic 의 4-tier 파싱 결과를 보관한다.
+ * MQTT 토픽 파싱 결과.
  *
- * <p>topic 패턴: {@code turtle/{deviceId}/{purpose}/{direction}}</p>
+ * <p>토픽 패턴: {@code eco-turtle/{device_type}/{device_id}/{channel}}.</p>
  *
- * @param deviceId  Jetson device 식별자 (2번째 tier)
- * @param purpose   sensor/pose/status/ack 중 하나 (3번째 tier)
- * @param direction 방향 문자열 — 현재는 {@code in} 만 허용 (4번째 tier)
+ * @param deviceType 장치 유형 (2번째 segment) — robots / bins
+ * @param deviceId   장치 식별자 (3번째 segment) — turtle_small_001, bin_001 등
+ * @param channel    채널 (4번째 segment) — status / events / errors
  * @since 2026-05
  */
 public record ParsedIotTopic(
+        IotDeviceType deviceType,
         String deviceId,
-        IotTopicPurpose purpose,
-        String direction
+        IotTopicChannel channel
 ) {
 }

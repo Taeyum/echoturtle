@@ -103,6 +103,9 @@ public class Raid {
     @Column(name = "active_qr_expires_at")
     private OffsetDateTime activeQrExpiresAt;
 
+    @Column(name = "active_qr_url", length = 512)
+    private String activeQrUrl;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -205,7 +208,10 @@ public class Raid {
     /**
      * ACTIVE 상태의 현재 QR 토큰을 발급하거나 교체한다.
      *
+     * <p>기존 QR 세션이 있으면 즉시 무효화하고 새 값으로 교체한다 (재발급 포함).</p>
+     *
      * @param tokenHash 새 QR 토큰 hash
+     * @param hostQrUrl QR 코드에 인코딩할 URL payload
      * @param issuedAt  발급 시각
      * @param expiresAt 만료 시각
      * @throws IllegalStateException    현재 상태가 ACTIVE 가 아닌 경우 (ENG_009)
@@ -214,6 +220,7 @@ public class Raid {
      */
     public void issueActiveQrTokenHash(
             final String tokenHash,
+            final String hostQrUrl,
             final OffsetDateTime issuedAt,
             final OffsetDateTime expiresAt) {
         if (this.status != RaidStatus.ACTIVE) {
@@ -226,6 +233,7 @@ public class Raid {
             throw new IllegalArgumentException("expiresAt must be after issuedAt");
         }
         this.activeQrTokenHash = tokenHash;
+        this.activeQrUrl = hostQrUrl;
         this.activeQrIssuedAt = issuedAt;
         this.activeQrExpiresAt = expiresAt;
     }
@@ -237,6 +245,7 @@ public class Raid {
      */
     public void clearActiveQrToken() {
         this.activeQrTokenHash = null;
+        this.activeQrUrl = null;
         this.activeQrIssuedAt = null;
         this.activeQrExpiresAt = null;
     }
@@ -349,9 +358,6 @@ public class Raid {
             final Integer capacity,
             final OffsetDateTime scheduledAt,
             final OffsetDateTime endAt) {
-        if (this.raidType != RaidType.CITIZEN) {
-            throw new IllegalStateException("ENG_003");
-        }
         if (title != null) {
             this.title = title;
         }

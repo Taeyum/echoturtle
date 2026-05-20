@@ -60,11 +60,12 @@ class FakeTrash:
     yolo_class: str   # trash_aggregator의 YOLO_TO_API_TRASH_TYPE 키 (소문자)
 
 
-# 맵 상 고정 가짜 쓰레기 배치. 로봇이 1m 이내 접근 시 탐지된 것처럼 발행됨.
+# 맵 상 고정 가짜 쓰레기 배치. 로봇이 detection_range_m 이내 접근 시 탐지된 것처럼 발행됨.
+# YOLO class label은 trash_aggregator.YOLO_TO_API_TRASH_TYPE에 있는 9클래스 키를 사용한다.
 FAKE_TRASH_LAYOUT: List[FakeTrash] = [
-    FakeTrash(x=2.0, y=0.0, z=0.0, yolo_class="bottle"),
+    FakeTrash(x=2.0, y=0.0, z=0.0, yolo_class="bottle_cap"),
     FakeTrash(x=0.0, y=2.0, z=0.0, yolo_class="can"),
-    FakeTrash(x=-2.0, y=-2.0, z=0.0, yolo_class="cup"),
+    FakeTrash(x=-2.0, y=-2.0, z=0.0, yolo_class="plastic_bottle"),
 ]
 
 

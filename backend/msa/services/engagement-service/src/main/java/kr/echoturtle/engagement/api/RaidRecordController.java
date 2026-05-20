@@ -4,16 +4,23 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import kr.echoturtle.common.security.GuestPrincipal;
 import kr.echoturtle.common.security.UserPrincipal;
-import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse;
 import kr.echoturtle.engagement.api.dto.RaidRecordResponse;
+import kr.echoturtle.engagement.api.dto.UnifiedRaidResponse;
 import kr.echoturtle.engagement.application.OfficialRecordQueryService;
 import kr.echoturtle.engagement.application.RaidRecordQueryService;
+import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse;
 import kr.echoturtle.engagement.domain.Raid;
+import kr.echoturtle.engagement.domain.RaidType;
 import kr.echoturtle.engagement.domain.TrashReportType;
 import kr.echoturtle.engagement.record.application.TrashPhotoQueryService;
 import kr.echoturtle.engagement.record.application.dto.RecordTrashPhotoCursorResponse;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,6 +31,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -44,6 +53,7 @@ public class RaidRecordController {
     private final RaidRecordQueryService raidRecordQueryService;
     private final OfficialRecordQueryService officialRecordQueryService;
     private final TrashPhotoQueryService trashPhotoQueryService;
+    private final RaidResponseFactory raidResponseFactory;
 
     /**
      * 완료된 공식 레이드의 상세 기록을 조회한다.
@@ -118,6 +128,52 @@ public class RaidRecordController {
         final RecordTrashPhotoCursorResponse response = this.trashPhotoQueryService.findTrashPhotos(
                 raidId, trashType, cursor, size, requesterId, requesterRole);
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * 완료된 시민 레이드 목록을 페이지 단위로 조회한다.
+     *
+     * <p>기본 정렬은 {@code scheduledAt DESC}, 기본 페이지 크기는 5 이다.
+     * 비인증 요청도 허용된다 — SecurityConfig 에서 {@code permitAll} 로 설정한다.</p>
+     *
+     * @param pageable 페이지 설정
+     * @return 완료된 시민 레이드 통합 응답 페이지
+     * @since 2026-05-17
+     */
+    @GetMapping("/citizen")
+    public ResponseEntity<Page<UnifiedRaidResponse>> listCitizenCompleted(
+            @PageableDefault(size = 5, sort = "scheduledAt", direction = Sort.Direction.DESC)
+            final Pageable pageable) {
+        final Page<Raid> raidPage = this.raidRecordQueryService
+                .findCompletedByType(RaidType.CITIZEN, pageable);
+        final OffsetDateTime now = OffsetDateTime.now();
+        final List<UnifiedRaidResponse> content = this.raidResponseFactory
+                .toUnifiedResponseList(raidPage.getContent(), now);
+        return ResponseEntity.ok(
+                new PageImpl<>(content, pageable, raidPage.getTotalElements()));
+    }
+
+    /**
+     * 완료된 공식 레이드 목록을 페이지 단위로 조회한다.
+     *
+     * <p>기본 정렬은 {@code scheduledAt DESC}, 기본 페이지 크기는 5 이다.
+     * 비인증 요청도 허용된다 — SecurityConfig 에서 {@code permitAll} 로 설정한다.</p>
+     *
+     * @param pageable 페이지 설정
+     * @return 완료된 공식 레이드 통합 응답 페이지
+     * @since 2026-05-17
+     */
+    @GetMapping("/official")
+    public ResponseEntity<Page<UnifiedRaidResponse>> listOfficialCompleted(
+            @PageableDefault(size = 5, sort = "scheduledAt", direction = Sort.Direction.DESC)
+            final Pageable pageable) {
+        final Page<Raid> raidPage = this.raidRecordQueryService
+                .findCompletedByType(RaidType.OFFICIAL, pageable);
+        final OffsetDateTime now = OffsetDateTime.now();
+        final List<UnifiedRaidResponse> content = this.raidResponseFactory
+                .toUnifiedResponseList(raidPage.getContent(), now);
+        return ResponseEntity.ok(
+                new PageImpl<>(content, pageable, raidPage.getTotalElements()));
     }
 
     /**

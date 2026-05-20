@@ -5,6 +5,8 @@ import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.engagement.application.event.ParticipationAppliedEvent;
 import kr.echoturtle.engagement.application.event.ParticipationCompletedEvent;
 import kr.echoturtle.engagement.application.event.ParticipationVerifiedEvent;
+import kr.echoturtle.engagement.application.policy.PointPolicy;
+import kr.echoturtle.engagement.domain.ActivityType;
 import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
@@ -63,6 +65,15 @@ class ParticipationServiceTest {
 
     @Mock
     EngagementEventPublisher eventPublisher;
+
+    @Mock
+    HostQrTokenGenerator hostQrTokenGenerator;
+
+    @Mock
+    ActivityLogService activityLogService;
+
+    @Mock
+    PointPolicy pointPolicy;
 
     @InjectMocks
     ParticipationService participationService;
@@ -207,6 +218,91 @@ class ParticipationServiceTest {
             // then
             assertThat(result.getTotalElements()).isEqualTo(1);
         }
+
+        @Test
+        @DisplayName("apply — REGISTERED 신규 신청 시 ActivityLog 에 earnedPoints=5 로 적재된다")
+        void apply_registered_recordsActivityLogWithReward() {
+            // given
+            final Raid raid = scheduledRaid(30);
+            when(raidRepository.findByIdForUpdate(RAID_ID)).thenReturn(Optional.of(raid));
+            when(participationRepository.findByRaidIdAndUserId(RAID_ID, USER_ID)).thenReturn(Optional.empty());
+            when(participationRepository.countByRaidIdAndStatusIn(eq(RAID_ID), any())).thenReturn(0L);
+            when(uuidV7Generator.next()).thenReturn(PART_ID);
+            when(participationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
+            when(pointPolicy.participationApplyReward()).thenReturn(5);
+
+            // when
+            participationService.apply(RAID_ID, USER_ID, ActorState.REGISTERED);
+
+            // then
+            verify(activityLogService).record(
+                    eq(USER_ID), eq(ActivityType.PARTICIPATION_APPLIED),
+                    eq(RAID_ID), any(), any(), eq(5), any());
+        }
+
+        @Test
+        @DisplayName("apply — GUEST 신규 신청 시 ActivityLog 적재가 skip 된다 (BR-RAID-007)")
+        void apply_guest_skipsActivityLogRecord() {
+            // given
+            final Raid raid = scheduledRaid(30);
+            when(raidRepository.findByIdForUpdate(RAID_ID)).thenReturn(Optional.of(raid));
+            when(participationRepository.findByRaidIdAndUserId(RAID_ID, USER_ID)).thenReturn(Optional.empty());
+            when(participationRepository.countByRaidIdAndStatusIn(eq(RAID_ID), any())).thenReturn(0L);
+            when(uuidV7Generator.next()).thenReturn(PART_ID);
+            when(participationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
+
+            // when
+            participationService.apply(RAID_ID, USER_ID, ActorState.GUEST);
+
+            // then
+            org.mockito.Mockito.verifyNoInteractions(activityLogService);
+            org.mockito.Mockito.verifyNoInteractions(pointPolicy);
+        }
+
+        @Test
+        @DisplayName("verify — REGISTERED 인증 시 ActivityLog 에 earnedPoints=20 으로 적재된다")
+        void verify_registered_recordsActivityLogWithReward() {
+            // given
+            final EngagementParticipation part = appliedParticipation();
+            when(participationRepository.findByIdForUpdate(PART_ID)).thenReturn(Optional.of(part));
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
+            when(pointPolicy.participationVerifyReward()).thenReturn(20);
+
+            // when
+            participationService.verify(PART_ID, "hash-abc");
+
+            // then
+            verify(activityLogService).record(
+                    eq(USER_ID), eq(ActivityType.PARTICIPATION_VERIFIED),
+                    eq(RAID_ID), any(), any(), eq(20), any());
+        }
+
+        @Test
+        @DisplayName("verify — GUEST 인증 시 ActivityLog 적재가 skip 된다 (BR-RAID-007)")
+        void verify_guest_skipsActivityLogRecord() {
+            // given
+            final EngagementParticipation part = EngagementParticipation.builder()
+                    .id(PART_ID)
+                    .raidId(RAID_ID)
+                    .userId(USER_ID)
+                    .actorStateAtCreation(ActorState.GUEST)
+                    .build();
+            when(participationRepository.findByIdForUpdate(PART_ID)).thenReturn(Optional.of(part));
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
+
+            // when
+            participationService.verify(PART_ID, "hash-abc");
+
+            // then
+            org.mockito.Mockito.verifyNoInteractions(activityLogService);
+            org.mockito.Mockito.verifyNoInteractions(pointPolicy);
+        }
     }
 
     // ─── Edge Cases ────────────────────────────────────────────────────────────
@@ -294,19 +390,19 @@ class ParticipationServiceTest {
         }
 
         @Test
-        @DisplayName("apply — 레이드 상태가 ACTIVE이면 BusinessException(RAID_NOT_OPEN)을 던진다")
+        @DisplayName("apply — 레이드 상태가 COMPLETED이면 BusinessException(RAID_NOT_OPEN)을 던진다")
         void apply_raidNotScheduled_throwsRaidNotOpen() {
             // given
-            final Raid activeRaid = Raid.builder()
+            final Raid completedRaid = Raid.builder()
                     .id(RAID_ID)
                     .raidType(RaidType.CITIZEN)
-                    .status(RaidStatus.ACTIVE)
-                    .title("활성 레이드")
+                    .status(RaidStatus.COMPLETED)
+                    .title("완료된 레이드")
                     .capacity(30)
-                    .scheduledAt(OffsetDateTime.now().minusHours(1))
-                    .endAt(OffsetDateTime.now().plusHours(1))
+                    .scheduledAt(OffsetDateTime.now().minusHours(3))
+                    .endAt(OffsetDateTime.now().minusHours(1))
                     .build();
-            when(raidRepository.findByIdForUpdate(RAID_ID)).thenReturn(Optional.of(activeRaid));
+            when(raidRepository.findByIdForUpdate(RAID_ID)).thenReturn(Optional.of(completedRaid));
 
             // when & then
             assertThatThrownBy(() ->

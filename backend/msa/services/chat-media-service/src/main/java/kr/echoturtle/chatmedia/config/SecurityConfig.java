@@ -32,7 +32,15 @@ import java.util.UUID;
  * <p>JWT 검증은 Gateway 가 수행하며, chat-media-service 는 신뢰 헤더를 읽어
  * SecurityContext 에 인증 객체를 주입한다.
  * {@code /internal/**} 는 서비스 간 호출 전용 — 인증 필수.
- * {@code /actuator/health/**} 는 k8s liveness/readiness probe 용 — permitAll.</p>
+ * {@code /actuator/health/**} 는 k8s liveness/readiness probe 용 — permitAll.
+ * 사진 binary 스트림 경로(raids/{raidId}/photos/{photoId}/binary)는
+ * PUBLIC/RAID_ONLY 가시성 검증을
+ * {@link kr.echoturtle.chatmedia.application.PhotoBinaryService} 가 담당하므로
+ * Security 레이어는 permitAll 로 통과시킨다.</p>
+ *
+ * <p>{@code /ws/chat/**} 는 WebSocket HTTP 핸드셰이크 경로이므로 permitAll 로 열어두고,
+ * 실제 인증은 STOMP CONNECT 프레임 레이어에서
+ * {@link kr.echoturtle.chatmedia.infrastructure.websocket.StompAuthChannelInterceptor} 가 수행한다.</p>
  *
  * @since 2026-05-12
  */
@@ -61,10 +69,14 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/info").permitAll()
                         // Prometheus scrape
                         .requestMatchers("/actuator/prometheus").permitAll()
+                        // WebSocket 핸드셰이크 — HTTP 레이어는 permitAll, STOMP CONNECT 레이어에서 JWT 검증
+                        .requestMatchers("/ws/chat/**").permitAll()
                         // internal/** — 서비스 간 HMAC 인증 (후속 task 에서 InternalHmacAuthenticationFilter 추가)
                         .requestMatchers("/internal/**").authenticated()
                         // 사진 갤러리 목록은 PUBLIC 사진 조회를 위해 인증 없이 허용한다.
                         .requestMatchers(HttpMethod.GET, "/api/v1/chat/raids/*/photos").permitAll()
+                        // 사진 binary 스트림: PUBLIC 사진은 비인증 허용. RAID_ONLY 권한 검증은 서비스 레이어 책임.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/chat/raids/*/photos/*/binary").permitAll()
                         // 그 외 모든 endpoint 는 인증 필요
                         .anyRequest().authenticated()
                 );

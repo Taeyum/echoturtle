@@ -1,0 +1,21 @@
+apiVersion: traefik.io/v1alpha1
+kind: TLSOption
+metadata:
+  # 호스트 nginx default.conf:18-19 의 정책을 그대로 옮긴 것.
+  # Mozilla Intermediate (2024) + ECDHE-only + TLS 1.2/1.3.
+  # SSL Labs A 등급 기준 + 클라이언트 호환성 균형.
+  name: mozilla-intermediate
+  namespace: kube-system
+spec:
+  minVersion: VersionTLS12
+  # Traefik 가 인식하는 cipher 이름 (IANA 표준). 6개 ciphers — ECDHE-RSA / ECDHE-ECDSA × AES128-GCM / AES256-GCM / CHACHA20-POLY1305
+  cipherSuites:
+    - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+    - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+    - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+    - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+    - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305
+    - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305
+  # TLS 1.3 ciphers 는 Traefik 가 자동 지원 — 명시 X (TLS_AES_128_GCM_SHA256 등 자동 적용)
+  # ssl_prefer_server_ciphers off → client cipher 우선 (Mozilla Intermediate 권고)
+  preferServerCipherSuites: false

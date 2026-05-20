@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
+  Bot,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -22,6 +23,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { raidApi } from '@/api/raid'
+import { userApi } from '@/api/user'
 import { useRaidParticipation } from '@/hooks/useRaidParticipation'
 import { useMyParticipation } from '@/hooks/useMyParticipation'
 import { useLiveNow } from '@/hooks/useLiveNow'
@@ -38,6 +40,7 @@ import type {
   RaidLiveTrashPhotoResponse,
   RaidLiveTrashStats,
   RaidLiveTrashTypeCount,
+  UserProfileResponse,
   VerifyResponse,
 } from '@/types'
 import { isTodayDate } from '@/utils/format'
@@ -89,6 +92,7 @@ export default function RaidDetailPage() {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn())
   const currentUserId = useAuthStore((s) => s.user?.id ?? s.user?.userId ?? null)
+  const storedUserRole = useAuthStore((s) => s.user?.role ?? null)
 
   const [showScanner, setShowScanner] = useState(false)
   const [showChat, setShowChat] = useState(false)
@@ -114,6 +118,10 @@ export default function RaidDetailPage() {
     scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
   }, [id])
 
+  useEffect(() => {
+    setLastVerifyResult(null)
+  }, [id])
+
   const { data: raid } = useQuery<Raid>({
     queryKey: ['raid', id],
     queryFn: async () => {
@@ -133,7 +141,16 @@ export default function RaidDetailPage() {
     refetchInterval: showChat ? 5000 : false,
   })
 
+  const { data: currentUserProfile } = useQuery<UserProfileResponse>({
+    queryKey: ['user', 'me'],
+    queryFn: () => userApi.getMe().then((r) => r.data),
+    enabled: isLoggedIn,
+    staleTime: 30_000,
+  })
+
   const isHost = !!raid?.hostUserId && !!currentUserId && raid.hostUserId === currentUserId
+  const effectiveUserRole = currentUserProfile?.role ?? storedUserRole
+  const canControlRobot = effectiveUserRole === 'ADMIN' || effectiveUserRole === 'SUPER_ADMIN'
 
   const { data: myParticipation } = useMyParticipation(id ?? '', isLoggedIn)
   const participation = useRaidParticipation(id ?? '')
@@ -732,6 +749,20 @@ export default function RaidDetailPage() {
           custom={5}
           className="flex flex-col gap-2.5 px-4"
         >
+          {canControlRobot && (
+            <motion.button
+              whileTap={{ scale: 0.97 }}
+              type="button"
+              onClick={() => navigate(buildRoute.raidControl(raid.raidId))}
+              className="rounded-[22px] bg-slate-900 py-3.5 text-[14px] font-extrabold text-white shadow-[0_14px_32px_rgba(15,23,42,0.18)]"
+            >
+              <span className="flex items-center justify-center gap-2">
+                <Bot size={16} />
+                로봇 제어 (관리자 전용)
+              </span>
+            </motion.button>
+          )}
+
           {isHost && isScheduled && canHostStart && (
             <>
               <motion.button

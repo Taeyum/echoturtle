@@ -15,19 +15,32 @@ spring:
       # -----------------------------------------------------------------------
       # Route 컨트랙트 (allowlist 방식 — 미등록 경로는 404)
       #
-      # id          | upstream service            | path pattern
-      # ------------|-----------------------------|---------------------------------
-      # auth        | auth-service                | /api/v1/auth/**
-      # user        | user-service                | /api/v1/users/**, /api/v1/admin/users/**
-      # notif       | user-service (내부 통합)     | /api/v1/notifications/**
-      # rdev        | robot-device-service        | /api/v1/robot-devices/**
-      # eng         | engagement-service          | /api/v1/raids/**, /api/v1/raid-records/**
-      #             |                             | /api/v1/participations/**, /api/v1/participation/**
-      #             |                             | /api/v1/rewards/**, /api/v1/qr/**
-      #             |                             | /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/badges/**
-      # rcoll       | robot-collection-service    | /api/v1/heatmap/**, /api/v1/collections/**
-      #             |                             | /api/v1/trash-summary/**
-      # chat        | chat-media-service          | /api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+      # id              | upstream service            | path pattern
+      # ----------------|-----------------------------|---------------------------------
+      # auth            | auth-service                | /api/v1/auth/**
+      # eng-user-alias  | engagement-service          | /api/v1/users/me/participations
+      # user            | user-service                | /api/v1/users/**, /api/v1/admin/users/**
+      # notif           | notification-service        | /api/v1/notifications/**
+      # rdev            | robot-device-service        | /api/v1/robot-devices/**
+      # rdev-admin      | robot-device-service        | /api/v1/admin/robots/**, /api/v1/iot/robots/**
+      # eng             | engagement-service          | /api/v1/raids/**, /api/v1/raid-records/**
+      #                 |                             | /api/v1/participations/**, /api/v1/participation/**
+      #                 |                             | /api/v1/rewards/**, /api/v1/qr/**
+      #                 |                             | /api/v1/turtle/**, /api/v1/turtle-stats/**
+      #                 |                             | /api/v1/turtles/**, /api/v1/badges/**
+      #                 |                             | /api/v1/sse/**, /api/v1/rankings/**
+      #                 |                             | /api/v1/share/**
+      # rcoll           | robot-collection-service    | /api/v1/heatmaps/**, /api/v1/collections/**
+      #                 |                             | /api/v1/robot-collections/**
+      # chat            | chat-media-service          | /api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+      # home            | home-service                | /api/v1/home/**
+      # notif-admin     | notification-service        | /api/v1/admin/notifications/**
+      # push-sub        | notification-service        | /api/v1/push-subscriptions/**
+      #
+      # eng-user-alias 는 engagement-service 의 `UsersMeParticipationsAliasController`
+      # (path=/api/v1/users/me/participations) 가 user route 의 `/api/v1/users/**`
+      # 와이드카드보다 먼저 매칭되도록 user route 위에 배치한다 (Spring Cloud Gateway 는
+      # routes 정의 순서대로 평가).
       # -----------------------------------------------------------------------
       routes:
         - id: auth
@@ -36,6 +49,11 @@ spring:
             - Path=/api/v1/auth/**
           filters:
             - GuestSessionInvalidation
+
+        - id: eng-user-alias
+          uri: lb://engagement-service
+          predicates:
+            - Path=/api/v1/users/me/participations
 
         - id: user
           uri: lb://user-service
@@ -52,20 +70,44 @@ spring:
           predicates:
             - Path=/api/v1/robot-devices/**
 
+        - id: rdev-admin
+          uri: lb://robot-device-service
+          predicates:
+            - Path=/api/v1/admin/robots/**, /api/v1/iot/robots/**
+
         - id: eng
           uri: lb://engagement-service
           predicates:
-            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/badges/**
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**, /api/v1/sse/**, /api/v1/rankings/**, /api/v1/share/**
+          metadata:
+            # SSE /api/v1/raids/{raidId}/trash-stream 및 /api/v1/sse/** 의 30분 연결을 위해 response-timeout 을 override.
+            # 이 값이 없으면 Gateway 가 기본 timeout(보통 수십 초) 에 연결을 끊어 SSE 가 지속되지 않는다.
+            response-timeout: 1800000
 
         - id: rcoll
           uri: lb://robot-collection-service
           predicates:
-            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/trash-summary/**
+            - Path=/api/v1/heatmaps/**, /api/v1/collections/**, /api/v1/robot-collections/**
 
         - id: chat
           uri: lb://chat-media-service
           predicates:
-            - Path=/api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+            - Path=/api/v1/chat/**, /api/v1/photos/**, /api/v1/iot/media/**, /ws/chat/**
+
+        - id: home
+          uri: lb://home-service
+          predicates:
+            - Path=/api/v1/home/**
+
+        - id: notif-admin
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/v1/admin/notifications/**
+
+        - id: push-sub
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/v1/push-subscriptions/**
 
       # /internal/** 라우트 미등록: 서비스 간 internal call은 내부 네트워크 + HMAC internal auth 사용
 
@@ -100,10 +142,14 @@ management:
         include: health, info
   endpoint:
     health:
+      probes:
+        enabled: true   # K8s liveness/readiness probe + docker HEALTHCHECK (/actuator/health/liveness) 정합
       show-details: never   # prod 기본값. local 프로파일에서만 always override
 
 ---
-# local 프로파일: 로컬 개발 환경 (Eureka 기반 서비스 디스커버리)
+# local 프로파일: 로컬 개발 환경 (localhost 직접 라우팅 — lb:// 해결 실패 회피)
+# loadBalancer 가 동작하지 않는 환경에서 reactor-netty 가 service 이름을 DNS 조회 시도하여
+# UnknownHostException 발생. 명시 localhost 포트 라우팅으로 우회한다. (Eureka 등록은 유지)
 spring:
   config:
     activate:
@@ -115,6 +161,74 @@ spring:
           # H-3: local 환경에서도 자동 라우트 비활성화 (명시 라우트 allowlist 유지)
           # 내부 서비스 노출 방지 + 명시 allowlist 일관성을 위해 false 유지
           enabled: false
+      routes:
+        - id: auth
+          uri: http://localhost:8081
+          predicates:
+            - Path=/api/v1/auth/**
+          filters:
+            - GuestSessionInvalidation
+
+        - id: eng-user-alias
+          uri: http://localhost:8087
+          predicates:
+            - Path=/api/v1/users/me/participations
+
+        - id: user
+          uri: http://localhost:8082
+          predicates:
+            - Path=/api/v1/users/**, /api/v1/admin/users/**
+
+        - id: notif
+          uri: http://localhost:8082
+          predicates:
+            - Path=/api/v1/notifications/**
+
+        - id: rdev
+          uri: http://localhost:8085
+          predicates:
+            - Path=/api/v1/robot-devices/**
+
+        - id: rdev-admin
+          uri: http://localhost:8085
+          predicates:
+            - Path=/api/v1/admin/robots/**, /api/v1/iot/robots/**
+
+        - id: eng
+          uri: http://localhost:8087
+          predicates:
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**, /api/v1/sse/**, /api/v1/rankings/**, /api/v1/share/**
+          metadata:
+            response-timeout: 1800000
+
+        - id: rcoll
+          uri: http://localhost:8089
+          predicates:
+            - Path=/api/v1/heatmaps/**, /api/v1/collections/**, /api/v1/robot-collections/**
+
+        - id: chat
+          uri: http://localhost:8088
+          predicates:
+            - Path=/api/v1/chat/**, /api/v1/photos/**, /api/v1/iot/media/**, /ws/chat/**
+
+        - id: home
+          uri: http://localhost:8090
+          predicates:
+            - Path=/api/v1/home/**
+
+        - id: notif-admin
+          uri: http://localhost:8091
+          predicates:
+            - Path=/api/v1/admin/notifications/**
+
+        - id: push-sub
+          uri: http://localhost:8091
+          predicates:
+            - Path=/api/v1/push-subscriptions/**
+
+# JWT JWKS local override — auth-service 가 localhost:8081 에서 동작
+jwt:
+  jwks-uri: ${JWT_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
 
 management:
   endpoints:
@@ -156,6 +270,11 @@ spring:
           filters:
             - GuestSessionInvalidation
 
+        - id: eng-user-alias
+          uri: http://engagement-service:8080
+          predicates:
+            - Path=/api/v1/users/me/participations
+
         - id: user
           uri: http://user-service:8080
           predicates:
@@ -171,20 +290,42 @@ spring:
           predicates:
             - Path=/api/v1/robot-devices/**
 
+        - id: rdev-admin
+          uri: http://robot-device-service:8080
+          predicates:
+            - Path=/api/v1/admin/robots/**, /api/v1/iot/robots/**
+
         - id: eng
           uri: http://engagement-service:8080
           predicates:
-            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/badges/**
+            - Path=/api/v1/raids/**, /api/v1/raid-records/**, /api/v1/participations/**, /api/v1/participation/**, /api/v1/rewards/**, /api/v1/qr/**, /api/v1/turtle/**, /api/v1/turtle-stats/**, /api/v1/turtles/**, /api/v1/badges/**, /api/v1/sse/**, /api/v1/rankings/**, /api/v1/share/**
+          metadata:
+            response-timeout: 1800000
 
         - id: rcoll
           uri: http://robot-collection-service:8080
           predicates:
-            - Path=/api/v1/heatmap/**, /api/v1/collections/**, /api/v1/trash-summary/**
+            - Path=/api/v1/heatmaps/**, /api/v1/collections/**, /api/v1/robot-collections/**
 
         - id: chat
           uri: http://chat-media-service:8080
           predicates:
-            - Path=/api/v1/chat/**, /api/v1/photos/**, /ws/chat/**
+            - Path=/api/v1/chat/**, /api/v1/photos/**, /api/v1/iot/media/**, /ws/chat/**
+
+        - id: home
+          uri: http://home-service:8080
+          predicates:
+            - Path=/api/v1/home/**
+
+        - id: notif-admin
+          uri: http://notification-service:8080
+          predicates:
+            - Path=/api/v1/admin/notifications/**
+
+        - id: push-sub
+          uri: http://notification-service:8080
+          predicates:
+            - Path=/api/v1/push-subscriptions/**
 
 # prod: K8s Service DNS 기반 User Service URL (lb:// 불필요)
 gateway:

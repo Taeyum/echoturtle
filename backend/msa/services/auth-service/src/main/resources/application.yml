@@ -29,6 +29,8 @@ management:
         include: health,info,prometheus
   endpoint:
     health:
+      probes:
+        enabled: true
       show-details: always
 
 echoturtle:
@@ -138,4 +140,106 @@ echoturtle:
       fixed-delay: 5000
   security:
     trusted-header-stripping:
+      # downstream service 는 Gateway 가 stripping 을 전담한다. 재차 strip 하면
+      # Gateway 재주입 신뢰 헤더까지 제거되므로 false 로 유지한다.
+      enabled: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/turtle?currentSchema=auth&reWriteBatchedInserts=true
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 5000
+      leak-detection-threshold: 60000
+      max-lifetime: 600000
+
+  jpa:
+    properties:
+      hibernate:
+        default_schema: auth
+
+  flyway:
+    schemas: auth
+    default-schema: auth
+    locations: classpath:db/migration
+
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    consumer:
+      group-id: auth-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: true
+
+eureka:
+  client:
+    enabled: false
+
+app:
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER}
+      audience: ${JWT_AUDIENCE}
+      kid: ${JWT_KID}
+      private-key-pem: ${JWT_PRIVATE_KEY_PEM}
+      public-key-pem: ${JWT_PUBLIC_KEY_PEM}
+      access-ttl-seconds: ${JWT_ACCESS_TTL:3600}
+      refresh-ttl-seconds: ${JWT_REFRESH_TTL:1209600}
+    oauth:
+      google:
+        client-id: ${GOOGLE_CLIENT_ID}
+        client-secret: ${GOOGLE_CLIENT_SECRET}
+        token-uri: https://oauth2.googleapis.com/token
+        user-info-uri: https://openidconnect.googleapis.com/v1/userinfo
+      kakao:
+        client-id: ${KAKAO_CLIENT_ID}
+        client-secret: ${KAKAO_CLIENT_SECRET}
+        token-uri: https://kauth.kakao.com/oauth/token
+        user-info-uri: https://kapi.kakao.com/v2/user/me
+
+cookie:
+  secure: true
+
+auth:
+  test-fixture:
+    # prod 기본 false. K8s ConfigMap/Secret 에서 AUTH_TEST_FIXTURE_ENABLED env 미설정 시 비활성.
+    # docker compose smoke / E2E 검증 시 env var 로 명시 활성화 가능.
+    enabled: ${AUTH_TEST_FIXTURE_ENABLED:false}
+
+auth-service:
+  user-service:
+    base-url: ${USER_SERVICE_URL:http://user-service:8080}
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+    outbox:
       enabled: true
+      fixed-delay: ${OUTBOX_FIXED_DELAY:5000}
+  security:
+    trusted-header-stripping:
+      enabled: false

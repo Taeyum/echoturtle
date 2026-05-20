@@ -81,6 +81,19 @@ class TurtleStatsControllerTest {
         }
 
         @Test
+        @DisplayName("GET /me — 초기 상태(level=1, exp=0) 응답에 expToNextLevel=100 이 포함된다")
+        void getMyStats_initialState_expToNextLevelIs100() throws Exception {
+            final UUID userId = UUID.randomUUID();
+            final TurtleStats stats = buildStats(userId); // level=1, exp=0
+            when(turtleStatsService.findByUserId(any())).thenReturn(stats);
+
+            mockMvc.perform(get("/api/v1/turtle-stats/me")
+                            .with(authentication(userAuth())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.expToNextLevel").value(100));
+        }
+
+        @Test
         @DisplayName("GET /ranking?limit=5 — 랭킹 조회 시 200 반환")
         void getRanking_withLimit5_returns200() throws Exception {
             final List<TurtleStats> statsList = List.of(
@@ -154,10 +167,10 @@ class TurtleStatsControllerTest {
     class NegativeCase {
 
         @Test
-        @DisplayName("GET /me — 미인증 시 403 반환")
-        void getMyStats_unauthenticated_returns403() throws Exception {
+        @DisplayName("GET /me — 미인증 시 401 반환")
+        void getMyStats_unauthenticated_returns401() throws Exception {
             mockMvc.perform(get("/api/v1/turtle-stats/me"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized());
         }
 
         @Test

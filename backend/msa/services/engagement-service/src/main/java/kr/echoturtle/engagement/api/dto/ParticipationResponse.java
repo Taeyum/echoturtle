@@ -17,9 +17,11 @@ public final class ParticipationResponse {
     private ParticipationResponse() {}
 
     /**
-     * 참여 단건 응답 DTO.
+     * 참여 단건 응답 DTO — monolithic {@code ParticipationResponse} contract 정합.
      *
-     * @param participationId      참여 ID
+     * <p>frontend 는 monolithic schema (`id`) 로 기대하므로 필드명을 유지한다.</p>
+     *
+     * @param id                   참여 ID
      * @param raidId               레이드 ID
      * @param userId               사용자 ID
      * @param status               참여 상태
@@ -31,7 +33,7 @@ public final class ParticipationResponse {
      * @since 2026-05-11
      */
     public record Detail(
-            UUID participationId,
+            UUID id,
             UUID raidId,
             UUID userId,
             ParticipationStatus status,

@@ -6,7 +6,7 @@ metadata:
   labels:
     app: user-service
 spec:
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: user-service
@@ -15,20 +15,41 @@ spec:
       labels:
         app: user-service
     spec:
-      # nodeSelector:
-      #   role: app
+      imagePullSecrets:
+        - name: ecr-credentials
       containers:
         - name: user-service
-          image: nginx
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-user-service:b4920b81
           ports:
-            - containerPort: 80
-          resources:
-            requests:
-              memory: "384Mi"
-            limits:
-              memory: "500Mi"
+            - containerPort: 8080
+              name: http
           envFrom:
             - configMapRef:
                 name: user-config
             - secretRef:
                 name: user-secret
+          resources:
+            requests:
+              memory: "384Mi"
+              cpu: "150m"
+            limits:
+              memory: "768Mi"
+              cpu: "600m"
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3

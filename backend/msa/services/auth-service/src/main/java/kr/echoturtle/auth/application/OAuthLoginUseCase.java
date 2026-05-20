@@ -16,6 +16,7 @@ import kr.echoturtle.auth.infrastructure.kafka.AuthEventPublisher;
 import kr.echoturtle.auth.infrastructure.persistence.RefreshTokenStore;
 import kr.echoturtle.auth.infrastructure.user.UserContext;
 import kr.echoturtle.auth.infrastructure.user.UserServiceClient;
+import kr.echoturtle.auth.infrastructure.user.UserServiceUnavailableException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -62,7 +63,7 @@ public class OAuthLoginUseCase {
      * @param currentGuestUserId 현재 세션의 게스트 사용자 ID (게스트 세션 없으면 null)
      * @return 세션 응답 DTO 와 새 Refresh Token 을 포함한 로그인 결과
      * @throws kr.echoturtle.common.web.BusinessException   지원하지 않는 provider 또는 OAuth 교환 실패 시
-     * @throws kr.echoturtle.auth.infrastructure.user.UserServiceUnavailableException user-service 호출 실패 시
+     * @throws kr.echoturtle.auth.application.UserServiceUnavailableException user-service 호출 실패 시
      * @since 2026-05-10
      */
     public OAuthLoginResult login(
@@ -76,12 +77,20 @@ public class OAuthLoginUseCase {
         final OAuthUserInfo info = client.exchange(code, redirectUri);
 
         // 2. user-service promote/create 동기 호출 — 실제 userId/role/accountState 획득
-        final UserContext userContext = this.userServiceClient.promoteOrCreate(
-                currentGuestUserId,
-                info.provider(),
-                info.externalId(),
-                info.nickname()
-        );
+        //    info.email() 은 provider 가 동의 응답에 포함했을 때만 non-null. user-service 는
+        //    REGISTERED 분기 DB CHECK 제약(email IS NOT NULL) 충족을 위해 email 누락 시 거절한다.
+        final UserContext userContext;
+        try {
+            userContext = this.userServiceClient.promoteOrCreate(
+                    currentGuestUserId,
+                    info.provider(),
+                    info.externalId(),
+                    info.email(),
+                    info.nickname()
+            );
+        } catch (final UserServiceUnavailableException ex) {
+            throw new kr.echoturtle.auth.application.UserServiceUnavailableException(ex.getMessage(), ex);
+        }
         final boolean wasGuest = currentGuestUserId != null;
 
         // 3. JWT 발급 (access + refresh + family) — Redis 작업
@@ -113,7 +122,7 @@ public class OAuthLoginUseCase {
                 access,
                 "Bearer",
                 this.jwtKeyProperties.accessTtlSeconds(),
-                false,
+                userContext.wasNewlyCreated(),
                 signupStatus,
                 requiredActions,
                 new AuthSessionResponse.OAuthProfile(info.nickname(), info.provider()),

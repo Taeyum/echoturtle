@@ -1,0 +1,72 @@
+### users/me/participations alias endpoint 시나리오
+### monolithic-app 호환 path alias 검증
+### 사전 조건: ./gradlew :services:engagement-service:bootRun --args='--spring.profiles.active=local'
+### 인증 방식: Gateway trusted header 직접 주입 (X-User-Id / X-User-Role / X-Account-State)
+
+@host = http://localhost:8087
+@contentType = application/json
+@userId = 01966000-0000-7000-8000-000000000001
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. Happy — USER 인증 → 200 OK page response
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 1-1. alias path — USER 인증 후 내 참여 이력 조회
+# expected: 200 OK { "content": [...], "totalElements": N, "totalPages": P }
+GET {{host}}/api/v1/users/me/participations?page=0&size=20
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. Edge — 참여 0건 → 200 empty page
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 2-1. alias path — 참여 이력이 없는 사용자
+# expected: 200 OK { "content": [], "totalElements": 0 }
+GET {{host}}/api/v1/users/me/participations?page=0&size=20
+Accept: {{contentType}}
+X-User-Id: 01966000-ffff-7000-8000-000000000099
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. Negative — 미인증 → 403 Forbidden
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 3-1. alias path — 인증 헤더 없이 호출
+# expected: 403 Forbidden (인증 필수 endpoint, @PreAuthorize("hasAnyRole(...)"))
+GET {{host}}/api/v1/users/me/participations
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. byte-equal 비교 — /participations/my 와 /users/me/participations 동일 응답 확인
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 4-1. 원본 path — /participations/my
+# expected: 200 OK (아래 4-2 응답 body 와 byte-equal 이어야 한다)
+GET {{host}}/api/v1/participations/my?page=0&size=20
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 4-2. alias path — /users/me/participations
+# expected: 200 OK (4-1 응답 body 와 byte-equal 이어야 한다)
+# 같은 userId/page/size 로 두 path 를 호출하면 JSON body 가 동일해야 한다.
+GET {{host}}/api/v1/users/me/participations?page=0&size=20
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###

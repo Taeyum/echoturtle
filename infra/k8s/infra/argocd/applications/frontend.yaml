@@ -6,7 +6,7 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
   annotations:
-    argocd-image-updater.argoproj.io/image-list: app=600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/turtle-frontend
+    argocd-image-updater.argoproj.io/image-list: app=600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-frontend
     argocd-image-updater.argoproj.io/app.update-strategy: latest
     argocd-image-updater.argoproj.io/write-back-method: git
     argocd-image-updater.argoproj.io/git-branch: release
@@ -16,6 +16,11 @@ spec:
     repoURL: https://lab.ssafy.com/s14-final/S14P31C205.git
     targetRevision: release
     path: infra/k8s/node-a/nginx-frontend
+    # Image Updater 가 kustomization.yaml 의 images[].newTag 를 patch 하려면
+    # source type 이 Directory 가 아니라 Kustomize 여야 함. 빈 {} 는 normalize 로 사라지니
+    # non-empty marker 로 namespace 명시 (BE 10개와 동일 패턴, #455 follow-up-2).
+    kustomize:
+      namespace: app
   destination:
     server: https://kubernetes.default.svc
     namespace: app

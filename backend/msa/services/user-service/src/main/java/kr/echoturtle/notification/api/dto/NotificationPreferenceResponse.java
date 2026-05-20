@@ -8,12 +8,14 @@ import kr.echoturtle.notification.domain.NotificationPreference;
  * @param raidEventsEnabled 레이드 이벤트 수신 여부
  * @param chatEventsEnabled 채팅 이벤트 수신 여부
  * @param systemEnabled     시스템 알림 수신 여부
+ * @param webPushEnabled    Web Push 알림 수신 여부
  * @since 2026-05-10
  */
 public record NotificationPreferenceResponse(
         boolean raidEventsEnabled,
         boolean chatEventsEnabled,
-        boolean systemEnabled
+        boolean systemEnabled,
+        boolean webPushEnabled
 ) {
 
     /**
@@ -26,7 +28,8 @@ public record NotificationPreferenceResponse(
         return new NotificationPreferenceResponse(
             pref.isRaidEventsEnabled(),
             pref.isChatEventsEnabled(),
-            pref.isSystemEnabled()
+            pref.isSystemEnabled(),
+            pref.isWebPushEnabled()
         );
     }
 }

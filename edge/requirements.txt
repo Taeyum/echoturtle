@@ -8,3 +8,4 @@ pynmea2
 PyYAML
 websockets
 ultralytics
+paho-mqtt

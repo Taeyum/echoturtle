@@ -86,7 +86,7 @@ class BadgeControllerTest {
 
             mockMvc.perform(get("/api/v1/badges"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$[0].name").value("첫 수거"))
+                    .andExpect(jsonPath("$[0].title").value("첫 수거"))
                     .andExpect(jsonPath("$[0].owned").doesNotExist());
         }
 
@@ -176,10 +176,10 @@ class BadgeControllerTest {
     class NegativeCase {
 
         @Test
-        @DisplayName("GET /me — 미인증 시 403 반환")
-        void getMyBadges_unauthenticated_returns403() throws Exception {
+        @DisplayName("GET /me — 미인증 시 401 반환")
+        void getMyBadges_unauthenticated_returns401() throws Exception {
             mockMvc.perform(get("/api/v1/badges/me"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized());
         }
 
         @Test

@@ -2,12 +2,19 @@ package kr.echoturtle.mqttbridge.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import kr.echoturtle.common.event.TurtleEventTypes;
 import kr.echoturtle.common.event.TurtleTopics;
+import kr.echoturtle.common.event.envelope.MqttEnvelope;
 import kr.echoturtle.mqttbridge.domain.MqttBridgeTopics;
 import kr.echoturtle.mqttbridge.domain.RobotStatusPayload;
 import kr.echoturtle.mqttbridge.domain.RobotTelemetryPayload;
@@ -25,11 +32,12 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.messaging.Message;
-
-import java.util.Map;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -52,7 +60,10 @@ class UplinkBridgeServiceTest {
         ObjectMapper mapper = new ObjectMapper();
         mapper.registerModule(new JavaTimeModule());
         Clock fixedClock = Clock.fixed(Instant.parse("2026-05-10T00:00:00Z"), ZoneOffset.UTC);
-        this.sut = new UplinkBridgeService(kafkaTemplate, mapper, fixedClock);
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
+            this.sut = new UplinkBridgeService(kafkaTemplate, mapper, fixedClock, validator);
+        }
     }
 
     @Nested
@@ -123,7 +134,7 @@ class UplinkBridgeServiceTest {
                     OffsetDateTime.now());
 
             // When / Then — 예외가 전파되지 않는다
-            org.assertj.core.api.Assertions.assertThatCode(
+            assertThatCode(
                     () -> sut.publishRobotStatus("TURTLE-003", payload)
             ).doesNotThrowAnyException();
         }
@@ -167,9 +178,206 @@ class UplinkBridgeServiceTest {
                     "TURTLE-001", Map.of(), OffsetDateTime.now());
 
             // When / Then — 예외가 전파되지 않는다
-            org.assertj.core.api.Assertions.assertThatCode(
+            assertThatCode(
                     () -> sut.publishRobotTelemetry("TURTLE-001", payload)
             ).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("publishTrashDetection")
+    class PublishTrashDetection {
+
+        @Test
+        @DisplayName("[Happy] 유효한 TrashDetectionPayload 를 TRASH_DETECTED_V1 토픽에 발행한다")
+        void publishesValidPayloadToCorrectTopic() {
+            // Given
+            ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", true);
+            stubKafkaSuccess();
+            MqttEnvelope envelope = buildValidTrashEnvelope("TURTLE-001");
+
+            // When
+            sut.publishTrashDetection("TURTLE-001", envelope);
+
+            // Then
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Message<String>> messageCaptor = ArgumentCaptor.forClass(Message.class);
+            verify(kafkaTemplate).send(messageCaptor.capture());
+
+            Message<String> sent = messageCaptor.getValue();
+            assertThat(sent.getHeaders().get(KafkaHeaders.TOPIC))
+                    .isEqualTo(TurtleTopics.TRASH_DETECTED_V1);
+            assertThat(sent.getHeaders().get(KafkaHeaders.KEY)).isEqualTo("TURTLE-001");
+            assertThat(sent.getHeaders().get("ce_source"))
+                    .isEqualTo("/turtle/mqtt-bridge-service");
+            assertThat(sent.getHeaders().get("ce_type"))
+                    .isEqualTo(TurtleEventTypes.TRASH_DETECTED_V1);
+            assertThat(sent.getHeaders().get("ce_id")).isInstanceOf(String.class);
+        }
+
+        @Test
+        @DisplayName("[Happy] 직렬화된 Kafka payload 에 TrashDetectionPayload snake_case 필드가 포함된다")
+        void kafkaPayloadContainsTrashDetectionFields() {
+            // Given
+            ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", true);
+            stubKafkaSuccess();
+            MqttEnvelope envelope = buildValidTrashEnvelope("TURTLE-002");
+
+            // When
+            sut.publishTrashDetection("TURTLE-002", envelope);
+
+            // Then
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Message<String>> messageCaptor = ArgumentCaptor.forClass(Message.class);
+            verify(kafkaTemplate).send(messageCaptor.capture());
+            String json = messageCaptor.getValue().getPayload();
+            assertThat(json).contains("\"trash_id\":\"trash_20260517_0001\"");
+            assertThat(json).contains("\"class_id\":4");
+            assertThat(json).contains("\"class_name\":\"plastic_bottle\"");
+            assertThat(json).contains("\"confidence\":0.95");
+            assertThat(json).contains("\"status\":\"detected\"");
+        }
+
+        @Test
+        @DisplayName("[Happy] class_name 이 null 인 payload 도 정상 발행한다")
+        void publishesPayloadWithNullClassName() {
+            // Given
+            ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", true);
+            stubKafkaSuccess();
+            MqttEnvelope envelope = buildTrashEnvelopeWithoutClassName("TURTLE-003");
+
+            // When / Then
+            assertThatCode(() -> sut.publishTrashDetection("TURTLE-003", envelope))
+                    .doesNotThrowAnyException();
+
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Message<String>> messageCaptor = ArgumentCaptor.forClass(Message.class);
+            verify(kafkaTemplate).send(messageCaptor.capture());
+            assertThat(messageCaptor.getValue().getHeaders().get(KafkaHeaders.TOPIC))
+                    .isEqualTo(TurtleTopics.TRASH_DETECTED_V1);
+        }
+
+        @Test
+        @DisplayName("[Edge] confidence 경계값 0.0 인 payload 를 정상 발행한다")
+        void publishesPayloadWithMinConfidence() {
+            // Given
+            ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", true);
+            stubKafkaSuccess();
+            final Map<String, Object> data = buildBaseDataMap();
+            data.put("confidence", 0.0);
+            MqttEnvelope envelope = new MqttEnvelope("msg_20260517_000001", "trash_detected",
+                    "TURTLE-004", null, null, null,
+                    OffsetDateTime.now(), data);
+
+            // When / Then
+            assertThatCode(() -> sut.publishTrashDetection("TURTLE-004", envelope))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("[Negative] 발행 flag 비활성화 시 Kafka 호출 없이 반환한다")
+        void doesNotPublishWhenFlagDisabled() {
+            // Given — flag default: false
+            ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", false);
+            MqttEnvelope envelope = buildValidTrashEnvelope("TURTLE-005");
+
+            // When
+            sut.publishTrashDetection("TURTLE-005", envelope);
+
+            // Then
+            verify(kafkaTemplate, never()).send(any(Message.class));
+        }
+
+        @Test
+        @DisplayName("[Negative] class_id ↔ class_name 불일치 시 Kafka 발행 없이 warn 로그만 남긴다")
+        void doesNotPublishWhenClassNameMismatch() {
+            // Given
+            ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", true);
+            final Map<String, Object> data = buildBaseDataMap();
+            data.put("class_name", "can"); // class_id=4 (plastic_bottle) 와 불일치
+            MqttEnvelope envelope = new MqttEnvelope("msg_20260517_000001", "trash_detected",
+                    "TURTLE-006", null, null, null,
+                    OffsetDateTime.now(), data);
+
+            // When
+            sut.publishTrashDetection("TURTLE-006", envelope);
+
+            // Then — Kafka 발행 없음
+            verify(kafkaTemplate, never()).send(any(Message.class));
+        }
+
+        @Test
+        @DisplayName("[Negative] 역직렬화 불가 data (필수 필드 타입 불일치) 시 Kafka 발행 없이 warn 로그만 남긴다")
+        void doesNotPublishOnDeserializationFailure() {
+            // Given
+            ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", true);
+            Map<String, Object> malformedData = Map.of(
+                    "trash_id", 12345, // Integer, String 이어야 함
+                    "class_id", "not-a-number"
+            );
+            MqttEnvelope envelope = new MqttEnvelope("msg_20260517_000001", "trash_detected",
+                    "TURTLE-007", null, null, null,
+                    OffsetDateTime.now(), malformedData);
+
+            // When / Then — 예외 전파 없음
+            assertThatCode(() -> sut.publishTrashDetection("TURTLE-007", envelope))
+                    .doesNotThrowAnyException();
+            verify(kafkaTemplate, never()).send(any(Message.class));
+        }
+
+        @Test
+        @DisplayName("[Negative] Kafka 발행 실패 시 예외가 전파되지 않는다")
+        void doesNotThrowOnKafkaFailure() {
+            // Given
+            ReflectionTestUtils.setField(sut, "trashDetectionKafkaPublishEnabled", true);
+            CompletableFuture<SendResult<String, String>> failedFuture = new CompletableFuture<>();
+            failedFuture.completeExceptionally(new RuntimeException("Kafka 연결 실패"));
+            when(kafkaTemplate.send(any(Message.class))).thenReturn(failedFuture);
+
+            MqttEnvelope envelope = buildValidTrashEnvelope("TURTLE-008");
+
+            // When / Then
+            assertThatCode(() -> sut.publishTrashDetection("TURTLE-008", envelope))
+                    .doesNotThrowAnyException();
+        }
+
+        // ---- 픽스처 헬퍼 ----
+
+        private Map<String, Object> buildBaseDataMap() {
+            // mutable map 을 반환하여 테스트별 override 가능
+            final Map<String, Object> data = new LinkedHashMap<>();
+            data.put("trash_id", "trash_20260517_0001");
+            data.put("class_id", 4);
+            data.put("class_name", "plastic_bottle");
+            data.put("position", Map.of(
+                    "frame_id", "map",
+                    "x", 1.0, "y", 2.0, "z", 0.0,
+                    "unit", "m"
+            ));
+            data.put("status", "detected");
+            data.put("observed_at", "2026-05-17T10:00:00Z");
+            data.put("confidence", 0.95);
+            return data;
+        }
+
+        private MqttEnvelope buildValidTrashEnvelope(final String deviceId) {
+            return new MqttEnvelope(
+                    "msg_20260517_000001",
+                    "trash_detected",
+                    deviceId, null, null, null,
+                    OffsetDateTime.now(),
+                    buildBaseDataMap());
+        }
+
+        private MqttEnvelope buildTrashEnvelopeWithoutClassName(final String deviceId) {
+            final Map<String, Object> data = buildBaseDataMap();
+            data.remove("class_name");
+            return new MqttEnvelope(
+                    "msg_20260517_000001",
+                    "trash_detected",
+                    deviceId, null, null, null,
+                    OffsetDateTime.now(),
+                    data);
         }
     }
 

@@ -6,7 +6,7 @@ metadata:
   labels:
     app: engagement-service
 spec:
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app: engagement-service
@@ -15,20 +15,41 @@ spec:
       labels:
         app: engagement-service
     spec:
-      # nodeSelector:
-      #   role: app
+      imagePullSecrets:
+        - name: ecr-credentials
       containers:
         - name: engagement-service
-          image: nginx
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-engagement-service:b4920b81
           ports:
-            - containerPort: 80
-          resources:
-            requests:
-              memory: "384Mi"
-            limits:
-              memory: "600Mi"
+            - containerPort: 8080
+              name: http
           envFrom:
             - configMapRef:
                 name: engagement-config
             - secretRef:
                 name: engagement-secret
+          resources:
+            requests:
+              memory: "384Mi"
+              cpu: "200m"
+            limits:
+              memory: "768Mi"
+              cpu: "800m"
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3

@@ -135,8 +135,8 @@ class TestFixtureAuthControllerIntegrationTest {
         }
 
         @Test
-        @DisplayName("fixture login 발급 JWT 를 decode 하면 role 클레임이 요청값과 일치한다")
-        void fixtureLogin_jwtContainsCorrectRoleClaim() throws Exception {
+        @DisplayName("fixture login 발급 JWT 를 decode 하면 role 클레임이 Spring Security 매핑 후 값과 일치한다")
+        void fixtureLogin_jwtContainsSecurityMappedRoleClaim() throws Exception {
             final MvcResult result = this.mockMvc.perform(post("/internal/test-fixture/auth/login")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"userId\":\"550e8400-e29b-41d4-a716-446655440002\",\"role\":\"OUTSIDER\"}"))
@@ -147,7 +147,9 @@ class TestFixtureAuthControllerIntegrationTest {
             assertThat(authCookie).isNotNull();
 
             final JWTClaimsSet claims = SignedJWT.parse(authCookie.getValue()).getJWTClaimsSet();
-            assertThat(claims.getClaim("role")).isEqualTo("OUTSIDER");
+            // .http 시나리오의 raid 참여 시점 역할 (OUTSIDER) → Spring Security role (USER) 로
+            // TestFixtureLoginUseCase#toSecurityRole 가 매핑한다. JWT 에는 매핑된 USER 가 들어간다.
+            assertThat(claims.getClaim("role")).isEqualTo("USER");
             assertThat(claims.getSubject()).isEqualTo("550e8400-e29b-41d4-a716-446655440002");
         }
 

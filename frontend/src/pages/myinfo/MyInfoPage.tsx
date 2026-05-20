@@ -29,6 +29,8 @@ const ROLE_LABELS: Record<UserRole, string> = {
   SUPER_ADMIN: '슈퍼관리자',
 }
 
+type NicknameCheckStatus = 'idle' | 'checking' | 'available' | 'duplicated' | 'error'
+
 function DeleteModal({
   open,
   onClose,
@@ -90,6 +92,7 @@ export default function MyInfoPage() {
   const [nickname, setNickname] = useState('')
   const [nicknameEditing, setNicknameEditing] = useState(false)
   const [nicknameError, setNicknameError] = useState('')
+  const [nicknameCheckStatus, setNicknameCheckStatus] = useState<NicknameCheckStatus>('idle')
   const [pushError, setPushError] = useState('')
   const [pushSyncing, setPushSyncing] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
@@ -140,6 +143,46 @@ export default function MyInfoPage() {
       email: userInfo.email ?? null,
     })
   }, [nicknameEditing, setUser, user?.socialEmail, user?.socialProvider, userInfo])
+
+  const currentNickname = userInfo?.nickname ?? user?.nickname ?? ''
+  const trimmedNickname = nickname.trim()
+  const isNicknameValid = trimmedNickname.length >= 2
+    && trimmedNickname.length <= 10
+    && !/[^가-힣a-zA-Z0-9]/.test(trimmedNickname)
+  const isNicknameChanged = trimmedNickname !== currentNickname.trim()
+
+  useEffect(() => {
+    if (!nicknameEditing || !isNicknameValid) {
+      setNicknameCheckStatus('idle')
+      return
+    }
+    if (!isNicknameChanged) {
+      setNicknameCheckStatus('available')
+      setNicknameError('')
+      return
+    }
+
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      setNicknameCheckStatus('checking')
+      userApi.checkNickname(trimmedNickname)
+        .then((res) => {
+          if (cancelled) return
+          setNicknameCheckStatus(res.data.available ? 'available' : 'duplicated')
+          setNicknameError(res.data.available ? '' : '이미 사용 중인 닉네임입니다.')
+        })
+        .catch(() => {
+          if (cancelled) return
+          setNicknameCheckStatus('error')
+          setNicknameError('닉네임 확인에 실패했습니다. 다시 시도해주세요.')
+        })
+    }, 400)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [isNicknameChanged, isNicknameValid, nicknameEditing, trimmedNickname])
 
   const nicknameMutation = useMutation({
     mutationFn: (name: string) => userApi.updateProfile({ nickname: name }),
@@ -240,7 +283,7 @@ export default function MyInfoPage() {
     },
   })
 
-  function handleNicknameSave() {
+  async function handleNicknameSave() {
     if (nickname.length < 2 || nickname.length > 10) {
       setNicknameError('닉네임은 2자 이상 10자 이하로 입력해주세요.')
       return
@@ -249,7 +292,28 @@ export default function MyInfoPage() {
       setNicknameError('닉네임은 한글, 영문, 숫자만 사용할 수 있어요.')
       return
     }
-    nicknameMutation.mutate(nickname)
+    if (!isNicknameChanged) {
+      setNickname(currentNickname)
+      setNicknameEditing(false)
+      setNicknameError('')
+      setNicknameCheckStatus('idle')
+      return
+    }
+
+    try {
+      const nicknameCheck = await userApi.checkNickname(trimmedNickname)
+      if (!nicknameCheck.data.available) {
+        setNicknameCheckStatus('duplicated')
+        setNicknameError('이미 사용 중인 닉네임입니다.')
+        return
+      }
+    } catch {
+      setNicknameCheckStatus('error')
+      setNicknameError('닉네임 확인에 실패했습니다. 다시 시도해주세요.')
+      return
+    }
+
+    nicknameMutation.mutate(trimmedNickname)
   }
 
   function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -468,6 +532,7 @@ export default function MyInfoPage() {
                 onChange={(e) => {
                   setNickname(e.target.value)
                   setNicknameError('')
+                  setNicknameCheckStatus('idle')
                   setNicknameEditing(true)
                 }}
                 maxLength={10}
@@ -476,7 +541,7 @@ export default function MyInfoPage() {
               />
               <button
                 onClick={handleNicknameSave}
-                disabled={nicknameMutation.isPending}
+                disabled={nicknameMutation.isPending || !isNicknameValid || (isNicknameChanged && nicknameCheckStatus !== 'available')}
                 className="whitespace-nowrap rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 px-4 py-3 text-[13px] font-bold text-white shadow-[0_12px_28px_rgba(16,185,129,0.2)] disabled:opacity-50"
               >
                 저장

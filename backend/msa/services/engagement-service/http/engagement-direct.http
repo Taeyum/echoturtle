@@ -437,3 +437,78 @@ X-User-Role: USER
 X-Account-State: REGISTERED
 
 ###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 13. 누적 랭킹 (Rankings)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 13-1. 누적 랭킹 조회 — 비인증 (공개 endpoint)
+# expected: 200 OK { snapshotDate, entries: [], myEntry: null }
+GET {{host}}/api/v1/rankings/cumulative
+Accept: application/json
+
+###
+
+### 13-2. 누적 랭킹 조회 — size=5 파라미터
+# expected: 200 OK entries.length <= 5
+GET {{host}}/api/v1/rankings/cumulative?size=5
+Accept: application/json
+
+###
+
+### 13-3. 누적 랭킹 조회 — snapshotDate 지정
+# expected: 200 OK snapshotDate 응답 확인
+GET {{host}}/api/v1/rankings/cumulative?snapshotDate=2026-05-18&size=10
+Accept: application/json
+
+###
+
+### 13-4. 누적 랭킹 조회 — 인증 사용자 (myEntry 포함 가능)
+# expected: 200 OK, myEntry 필드 포함 (스냅샷에 데이터가 있으면 채워짐, 없으면 null)
+GET {{host}}/api/v1/rankings/cumulative?size=20
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+Accept: application/json
+
+###
+
+### 13-5. 누적 랭킹 조회 — size=0 음수값 (422 expected)
+# expected: 422 Unprocessable Entity
+GET {{host}}/api/v1/rankings/cumulative?size=0
+Accept: application/json
+
+###
+
+### 13-6. 누적 랭킹 조회 — size=101 초과 (422 expected)
+# expected: 422 Unprocessable Entity
+GET {{host}}/api/v1/rankings/cumulative?size=101
+Accept: application/json
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 14. 지도 공유 이미지 Proxy (Share Map Image)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 14-1. Kakao 지도 이미지 proxy — 허용 호스트 (공개 endpoint)
+# expected: 200 OK image/png or image/jpeg
+# 주의: 실제 Kakao map static URL 로 교체 필요 (아래는 예시 URL)
+GET {{host}}/api/v1/share/map-image?source=https://map.daum.net/map/staticmap.png%3Fcenter%3D37.5665%2C126.9780%26level%3D3%26size%3D300x200
+Accept: */*
+
+###
+
+### 14-2. Kakao 지도 이미지 proxy — 허용되지 않은 호스트 (400 expected)
+# expected: 400 Bad Request (SSRF 방어)
+GET {{host}}/api/v1/share/map-image?source=https://evil.example.com/image.png
+Accept: */*
+
+###
+
+### 14-3. Kakao 지도 이미지 proxy — source 파라미터 누락 (400 expected)
+# expected: 400 Bad Request
+GET {{host}}/api/v1/share/map-image
+Accept: */*
+
+###

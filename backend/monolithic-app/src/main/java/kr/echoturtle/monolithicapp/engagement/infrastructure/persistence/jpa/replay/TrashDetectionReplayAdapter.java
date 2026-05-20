@@ -90,7 +90,8 @@ public class TrashDetectionReplayAdapter implements RaidTrashDetectionReplayPort
                 entity.getConfidence().doubleValue(),
                 entity.getDetectionStatus(),
                 entity.getObservedAt(),
-                entity.getReceivedAt()
+                entity.getReceivedAt(),
+                entity.getImageUrl()
         );
         return new ReplayItem(entity.getId().toString(), payload);
     }

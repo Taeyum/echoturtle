@@ -1,24 +1,38 @@
 package kr.echoturtle.monolithicapp.iot.application.port.out;
 
+import kr.echoturtle.monolithicapp.iot.adapter.out.mqtt.dto.CommandEnvelope;
+import kr.echoturtle.monolithicapp.iot.adapter.out.mqtt.dto.ManualControlEnvelope;
+
 /**
- * 로봇 디바이스에 명령을 하향 발신하는 Outbound Port.
+ * 로봇 디바이스에 명령/수동 제어를 MQTT 로 하향 발신하는 Outbound Port.
  *
- * <p>현재 모놀리식 단계에서는 {@code MqttRobotCommandPublisher} 가 Stub 으로 주입되어
- * 호출 시 {@link UnsupportedOperationException} 을 던진다.
- * 후속 멀티모듈 단계 (Gradle 멀티모듈) 시점에 실제 MQTT Adapter 로 교체된다.</p>
+ * <p>토픽:</p>
+ * <ul>
+ *   <li>{@code eco-turtle/robots/{robotId}/commands} — command envelope (10종 action)</li>
+ *   <li>{@code eco-turtle/robots/{robotId}/manual-control} — manual_control envelope (조이스틱)</li>
+ * </ul>
+ *
+ * <p>구현체: {@link kr.echoturtle.monolithicapp.iot.adapter.out.mqtt.MqttRobotCommandPublisher}.</p>
  *
  * @since 2026-05
  */
 public interface RobotCommandPublisher {
 
     /**
-     * 지정한 디바이스에 명령 페이로드를 발신한다.
+     * command envelope 를 {@code eco-turtle/robots/{robotId}/commands} 로 publish.
      *
-     * @param deviceId    대상 로봇 디바이스 식별자
-     * @param commandType 명령 유형 (예: "MOVE", "COLLECT", "STOP", "RETURN")
-     * @param payload     명령 페이로드 JSON 문자열
-     * @throws UnsupportedOperationException 현재 모놀리식 단계 Stub 에서 호출 시
+     * @param robotId  대상 로봇 식별자
+     * @param envelope command_id, action 등이 포함된 envelope
      * @since 2026-05
      */
-    void publish(String deviceId, String commandType, String payload);
+    void publishCommand(String robotId, CommandEnvelope envelope);
+
+    /**
+     * manual_control envelope 를 {@code eco-turtle/robots/{robotId}/manual-control} 로 publish.
+     *
+     * @param robotId  대상 로봇 식별자
+     * @param envelope linear_x/angular_z 등이 포함된 envelope
+     * @since 2026-05
+     */
+    void publishManualControl(String robotId, ManualControlEnvelope envelope);
 }

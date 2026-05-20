@@ -23,11 +23,12 @@ D435i 기준 권장 범위: 0.3m ~ 3.0m
 
 실행:
   python realsense_3d_publisher.py --no-display
-  python realsense_3d_publisher.py --no-display --model models/yolo26s.engine --imgsz 640
+  python realsense_3d_publisher.py --no-display --model models/yolo26s.engine --imgsz 1024
   python realsense_3d_publisher.py --debug-depth --min-depth 0.3 --max-depth 3.0
 """
 
 import argparse
+import json
 import sys
 import time
 from collections import deque
@@ -42,7 +43,7 @@ from rclpy.node import Node
 from rclpy.qos import (DurabilityPolicy, QoSProfile, ReliabilityPolicy,
                        qos_profile_sensor_data)
 from sensor_msgs.msg import CameraInfo, Image
-from std_msgs.msg import Header
+from std_msgs.msg import Header, String
 from vision_msgs.msg import Detection3D, Detection3DArray, ObjectHypothesisWithPose
 
 DEPTH_FRAME_ID = "camera_color_optical_frame"
@@ -109,10 +110,16 @@ def draw_3d_label(img: np.ndarray, cx: int, cy: int,
 class TrashDetector(Node):
     def __init__(self, model_name: str, conf: float,
                  imgsz: int, device: str, no_display: bool = False,
-                 display_scale: float = 1.0, depth_percentile: int = 25,
+                 display_scale: float = 1.0, display_every_n: int = 1,
+                 depth_percentile: int = 25,
                  debug_depth: bool = False,
                  min_depth: float = 0.3, max_depth: float = 3.0,
-                 allowed_classes: Optional[set] = None) -> None:
+                 agnostic_nms: bool = True,
+                 allowed_classes: Optional[set] = None,
+                 color_topic: str = "/camera/camera/color/image_raw",
+                 depth_topic: str = "/camera/camera/aligned_depth_to_color/image_raw",
+                 camera_info_topic: str = "/camera/camera/color/camera_info",
+                 detection_2d_topic: str = "/detected_objects_2d") -> None:
         super().__init__("trash_detector")
 
         from ultralytics import YOLO
@@ -123,19 +130,24 @@ class TrashDetector(Node):
         self.imgsz = imgsz
         self.no_display = no_display
         self.display_scale = display_scale
+        self.display_every_n = max(1, display_every_n)
         self.depth_percentile = depth_percentile
         self.debug_depth = debug_depth
         self.min_depth = min_depth
         self.max_depth = max_depth
+        self.agnostic_nms = agnostic_nms
         self.allowed_classes = allowed_classes
+        self.detection_2d_topic = detection_2d_topic
         self.bridge = CvBridge()
 
         self.latest_depth: Optional[np.ndarray] = None
         self.intrinsics: Optional[dict] = None  # fx, fy, ppx, ppy
 
         self.frame_times: deque[float] = deque(maxlen=30)
+        self.frame_index = 0
 
         self.det_pub = self.create_publisher(Detection3DArray, "/detected_objects", 10)
+        self.det_2d_pub = self.create_publisher(String, self.detection_2d_topic, 10)
         self.heartbeat_pub = self.create_publisher(Header, HEARTBEAT_TOPIC, 10)
         self.create_timer(HEARTBEAT_PERIOD_SEC, self._publish_heartbeat)
 
@@ -145,17 +157,23 @@ class TrashDetector(Node):
             durability=DurabilityPolicy.VOLATILE,
         )
 
-        self.create_subscription(Image, "/camera/camera/color/image_raw",
+        self.create_subscription(Image, color_topic,
                                  self._color_cb, qos_profile_sensor_data)
-        self.create_subscription(Image, "/camera/camera/aligned_depth_to_color/image_raw",
+        self.create_subscription(Image, depth_topic,
                                  self._depth_cb, qos_profile_sensor_data)
-        self.create_subscription(CameraInfo, "/camera/camera/color/camera_info",
+        self.create_subscription(CameraInfo, camera_info_topic,
                                  self._info_cb, info_qos)
 
         self.get_logger().info(
             f"모델: {model_name}  conf={conf}  imgsz={imgsz}  device={device}  "
-            f"depth=[{min_depth}, {max_depth}]m"
+            f"depth=[{min_depth}, {max_depth}]m  "
+            f"display={'off' if no_display else 'on'} every={self.display_every_n}  "
+            f"agnostic_nms={self.agnostic_nms}"
         )
+        self.get_logger().info(
+            f"topics: color={color_topic} depth={depth_topic} camera_info={camera_info_topic}"
+        )
+        self.get_logger().info(f"2D detection metadata topic: {self.detection_2d_topic}")
         self.get_logger().info("q: 종료 | d: 깊이 맵 토글")
 
         self.show_depth = False
@@ -181,6 +199,9 @@ class TrashDetector(Node):
                 f"cx={k[2]:.1f} cy={k[5]:.1f}"
             )
 
+    def _stamp_to_sec(self, stamp) -> float:
+        return float(stamp.sec) + float(stamp.nanosec) / 1_000_000_000.0
+
     def _color_cb(self, msg: Image) -> None:
         if self.latest_depth is None or self.intrinsics is None:
             return
@@ -200,8 +221,19 @@ class TrashDetector(Node):
             )
             return
 
-        results = self.model(color_img, imgsz=self.imgsz, conf=self.conf, verbose=False)
-        annotated = results[0].plot() if not self.no_display else None
+        results = self.model(
+            color_img,
+            imgsz=self.imgsz,
+            conf=self.conf,
+            agnostic_nms=self.agnostic_nms,
+            verbose=False,
+        )
+        self.frame_index += 1
+        should_display = (
+            not self.no_display
+            and self.frame_index % self.display_every_n == 0
+        )
+        annotated = results[0].plot() if should_display else None
 
         now = time.perf_counter()
         self.frame_times.append(now)
@@ -211,16 +243,22 @@ class TrashDetector(Node):
         else:
             fps = 0.0
         frame_ms = (now - t_start) * 1000.0
+        speed = getattr(results[0], "speed", {}) or {}
+        preprocess_ms = float(speed.get("preprocess", 0.0) or 0.0)
+        inference_ms = float(speed.get("inference", 0.0) or 0.0)
+        postprocess_ms = float(speed.get("postprocess", 0.0) or 0.0)
 
         n_det = len(results[0].boxes)
         self.get_logger().debug(
-            f"FPS: {fps:5.1f}  {frame_ms:5.1f}ms  | {n_det} detection"
+            f"FPS: {fps:5.1f}  {frame_ms:5.1f}ms/frame  "
+            f"infer={inference_ms:5.1f}ms  | {n_det} detection"
             + ("s" if n_det != 1 else "")
         )
 
         det_array = Detection3DArray()
         det_array.header.stamp = msg.header.stamp
         det_array.header.frame_id = DEPTH_FRAME_ID
+        detections_2d = []
 
         for box in results[0].boxes:
             x1, y1, x2, y2 = box.xyxy[0].cpu().numpy().astype(int)
@@ -253,6 +291,19 @@ class TrashDetector(Node):
                 continue
 
             if self.min_depth <= z <= self.max_depth:
+                detections_2d.append({
+                    "class_name": class_name,
+                    "confidence": conf_score,
+                    "bbox": {
+                        "x1": int(x1),
+                        "y1": int(y1),
+                        "x2": int(x2),
+                        "y2": int(y2),
+                    },
+                    "center_px": {"x": int(cx), "y": int(cy)},
+                    "position": {"x": xyz[0], "y": xyz[1], "z": xyz[2]},
+                    "depth_m": z,
+                })
                 det = Detection3D()
                 det.header = det_array.header
                 hyp = ObjectHypothesisWithPose()
@@ -273,8 +324,25 @@ class TrashDetector(Node):
 
         if det_array.detections:
             self.det_pub.publish(det_array)
+            event = {
+                "stamp_sec": self._stamp_to_sec(msg.header.stamp),
+                "frame_id": DEPTH_FRAME_ID,
+                "image_width": int(color_img.shape[1]),
+                "image_height": int(color_img.shape[0]),
+                "performance": {
+                    "fps": fps,
+                    "frame_ms": frame_ms,
+                    "preprocess_ms": preprocess_ms,
+                    "inference_ms": inference_ms,
+                    "postprocess_ms": postprocess_ms,
+                    "detections_total": n_det,
+                    "detections_published": len(detections_2d),
+                },
+                "detections": detections_2d,
+            }
+            self.det_2d_pub.publish(String(data=json.dumps(event, ensure_ascii=False)))
 
-        if not self.no_display:
+        if should_display:
             cv2.putText(annotated, f"FPS: {fps:.1f}  ({frame_ms:.0f}ms/frame)",
                         (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
 
@@ -307,12 +375,27 @@ def main() -> int:
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--no-display", action="store_true")
     parser.add_argument("--display-scale", type=float, default=0.5)
+    parser.add_argument("--display-every-n", type=int, default=1,
+                        help="화면 표시를 N프레임마다 한 번만 갱신 (추론/발행은 매 프레임 수행)")
     parser.add_argument("--depth-percentile", type=int, default=25)
     parser.add_argument("--debug-depth", action="store_true")
     parser.add_argument("--min-depth", type=float, default=0.3)
     parser.add_argument("--max-depth", type=float, default=3.0)
+    parser.add_argument(
+        "--agnostic-nms",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=(
+            "클래스와 무관하게 겹치는 bbox를 NMS 처리. "
+            "같은 물체가 여러 클래스로 중복 표시되는 것을 줄임"
+        ),
+    )
     parser.add_argument("--classes", nargs="*", default=None,
                         help="허용할 클래스명 목록 (미지정 시 전체). 예: --classes bottle can")
+    parser.add_argument("--color-topic", default="/camera/camera/color/image_raw")
+    parser.add_argument("--depth-topic", default="/camera/camera/aligned_depth_to_color/image_raw")
+    parser.add_argument("--camera-info-topic", default="/camera/camera/color/camera_info")
+    parser.add_argument("--detection-2d-topic", default="/detected_objects_2d")
     args, ros_args = parser.parse_known_args()
 
     allowed = set(args.classes) if args.classes else None
@@ -320,9 +403,14 @@ def main() -> int:
     try:
         node = TrashDetector(args.model, args.conf,
                              args.imgsz, args.device, args.no_display,
-                             args.display_scale, args.depth_percentile,
+                             args.display_scale, args.display_every_n,
+                             args.depth_percentile,
                              args.debug_depth, args.min_depth, args.max_depth,
-                             allowed)
+                             args.agnostic_nms,
+                             allowed,
+                             args.color_topic, args.depth_topic,
+                             args.camera_info_topic,
+                             args.detection_2d_topic)
     except Exception as e:
         print(f"[trash_detector] 시작 실패: {e}", file=sys.stderr)
         rclpy.shutdown()

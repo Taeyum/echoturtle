@@ -56,6 +56,12 @@ dependencies {
     implementation("software.amazon.awssdk:s3")
     implementation("software.amazon.awssdk:url-connection-client")
 
+    // WebSocket / STOMP — /ws/chat 실시간 채팅 브로커
+    implementation("org.springframework.boot:spring-boot-starter-websocket")
+
+    // nimbus-jose-jwt — JWKS 기반 RS256 자체 검증 (auth-service 와 동일 버전)
+    implementation("com.nimbusds:nimbus-jose-jwt:9.37.3")
+
     // JSpecify null safety 어노테이션
     implementation("org.jspecify:jspecify:1.0.0")
 
@@ -66,6 +72,7 @@ dependencies {
     // 테스트
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.kafka:spring-kafka-test")
+    testImplementation("org.wiremock:wiremock-standalone:3.13.0")
     testImplementation("org.testcontainers:postgresql")
     testImplementation("org.testcontainers:mongodb")
     testImplementation("org.testcontainers:kafka")

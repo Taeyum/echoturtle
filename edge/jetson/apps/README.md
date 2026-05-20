@@ -47,5 +47,11 @@ ROBOT_CONFIG=jetson/configs/robots/robot_a.yaml .venv/bin/python jetson/apps/ser
 TELEMETRY_IMU=0 TELEMETRY_GPS=0 TELEMETRY_ENCODER=1 .venv/bin/python jetson/apps/server.py
 ```
 
+서보 보드(PCA9685)가 연결되지 않은 상태에서 모터 조종만 필요하면 서보 초기화를 끌 수 있다.
+
+```bash
+CONTROL_SERVO=0 TELEMETRY_IMU=0 TELEMETRY_GPS=0 TELEMETRY_ENCODER=0 .venv/bin/python jetson/apps/server.py
+```
+
 권한 설정이 아직 없는 환경에서는 GPIO 접근 또는 일부 장치 접근이 실패할 수 있다.
 그 경우에만 `sudo` 실행을 임시로 사용하고, 운영에서는 사용자 권한 그룹/udev 설정으로 해결하는 것을 권장한다.

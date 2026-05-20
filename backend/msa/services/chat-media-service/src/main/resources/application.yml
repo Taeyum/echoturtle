@@ -61,6 +61,30 @@ echoturtle:
       scheduling:
         enabled: true
 
+# chat-media 도메인 설정
+# - security.jwt: WebSocket STOMP CONNECT 시 auth-service JWKS 로 RS256 서명을 직접 검증
+# - user-service: senderNickname 조회용 internal API base URL
+chat-media:
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:http://auth-service:8080}
+      audience: ${JWT_AUDIENCE:turtle-api}
+      jwks-uri: ${CHAT_MEDIA_JWKS_URI:http://auth-service:8080/.well-known/jwks.json}
+      cache-ttl-seconds: ${CHAT_MEDIA_JWKS_CACHE_TTL:600}
+  user-service:
+    base-url: ${USER_SERVICE_URL:http://user-service:8080}
+    enabled: true
+
+# IoT 미디어 업로드 API key — 환경변수 IOT_API_KEY 로 주입 (k3s Secret)
+iot:
+  api:
+    key: ${IOT_API_KEY:}
+
+# IoT binary relay URL 조합용 base URL — 환경변수 APP_PHOTO_BASE_URL 로 주입
+app:
+  photo:
+    base-url: ${APP_PHOTO_BASE_URL:http://localhost:8080}
+
 ---
 spring:
   config:
@@ -128,10 +152,15 @@ echoturtle:
     trusted-header-stripping:
       enabled: false
 
-# MinIO local: endpoint=http://localhost:9100, access-key/secret-key env var 우선
+# chat-media 도메인 설정 (local override)
+# - user-service.base-url: local 개발환경 직접 라우팅
+# - s3: MinIO endpoint + access/secret env var 우선
 chat-media:
+  user-service:
+    base-url: ${USER_SERVICE_URL:http://localhost:8082}
   s3:
     endpoint: http://localhost:9100
+    public-endpoint: ${CHAT_MEDIA_S3_PUBLIC_ENDPOINT:http://localhost:9100}
     region: ap-northeast-2
     bucket: chat-media
     expiration-seconds: 3600
@@ -207,6 +236,7 @@ echoturtle:
 chat-media:
   s3:
     endpoint: ${CHAT_MEDIA_S3_ENDPOINT:}
+    public-endpoint: ${CHAT_MEDIA_S3_PUBLIC_ENDPOINT:}
     region: ${CHAT_MEDIA_S3_REGION:ap-northeast-2}
     bucket: ${CHAT_MEDIA_S3_BUCKET}
     expiration-seconds: ${CHAT_MEDIA_S3_EXPIRATION_SECONDS:3600}

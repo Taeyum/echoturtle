@@ -18,9 +18,9 @@ public final class BadgeResponse {
     /**
      * 뱃지 단건 응답 DTO — 사용자 보유 여부를 포함할 수 있다.
      *
-     * @param badgeId        뱃지 ID
+     * @param id             뱃지 ID
      * @param code           뱃지 코드
-     * @param name           뱃지 이름
+     * @param title          뱃지 이름
      * @param description    뱃지 설명
      * @param iconUrl        아이콘 URL
      * @param pointThreshold 획득 기준 포인트
@@ -29,9 +29,9 @@ public final class BadgeResponse {
      * @since 2026-05-11
      */
     public record Item(
-            UUID badgeId,
+            UUID id,
             String code,
-            String name,
+            String title,
             String description,
             String iconUrl,
             Integer pointThreshold,

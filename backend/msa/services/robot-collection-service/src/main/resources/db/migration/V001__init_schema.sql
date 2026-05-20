@@ -1,5 +1,9 @@
 -- PostGIS extension 생성은 infra init / DB bootstrap (운영) 단계의 책임이며 본 service Flyway 에서 다루지 않는다.
 -- 로컬 환경은 docker-compose 의 postgis 이미지 또는 별도 init script 가 미리 EXTENSION 을 생성한다.
+-- JDBC URL 의 currentSchema=robot_collection 옵션은 매 connection 마다 search_path 를 robot_collection 으로
+-- 설정하여 public schema 에 설치된 PostGIS 의 GEOGRAPHY/GEOMETRY 타입이 unqualified 참조 시
+-- "type geography does not exist" 오류를 일으킨다. migration 시작에 public 을 명시 추가하여 해결한다.
+SET LOCAL search_path TO robot_collection, public;
 
 CREATE SCHEMA IF NOT EXISTS robot_collection;
 

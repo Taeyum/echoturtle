@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: home-config
+  namespace: app
+data:
+  SPRING_PROFILES_ACTIVE: "prod"
+  SERVER_PORT: "8080"
+  # home-service 는 stateless — DB/Kafka/Redis 의존 없음. 3개 downstream MSA fan-out.
+  #
+  # application.yml 의 prod profile 이 hardcoded:
+  #   robot-collection-service.base-url: http://robot-collection-service:8089
+  #   engagement-service.base-url:        http://engagement-service:8087
+  #   robot-device-service.base-url:      http://robot-device-service:8085
+  # 8087/8089/8085 는 local docker-compose host port — k8s Service 는 전부 8080.
+  # 결과: 5개 RestClient 가 fan-out timeout → /api/v1/home/active 가 ~10s hang.
+  # Spring relaxed binding 으로 env 가 application.yml 보다 우선이라 본 override 로 fix.
+  ROBOT_COLLECTION_SERVICE_BASE_URL: "http://robot-collection-service:8080"
+  ENGAGEMENT_SERVICE_BASE_URL: "http://engagement-service:8080"
+  ROBOT_DEVICE_SERVICE_BASE_URL: "http://robot-device-service:8080"

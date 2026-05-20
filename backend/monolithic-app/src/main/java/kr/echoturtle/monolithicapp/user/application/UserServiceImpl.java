@@ -8,6 +8,7 @@ import kr.echoturtle.monolithicapp.user.domain.User;
 import kr.echoturtle.monolithicapp.user.domain.UserCreationOutcome;
 import kr.echoturtle.monolithicapp.user.domain.UserOAuthLink;
 import kr.echoturtle.monolithicapp.user.dto.GuestProvisionCommand;
+import kr.echoturtle.monolithicapp.user.dto.NicknameAvailabilityResponse;
 import kr.echoturtle.monolithicapp.user.dto.ProfileUpdateRequest;
 import kr.echoturtle.monolithicapp.user.dto.ProfileUpdateResponse;
 import kr.echoturtle.monolithicapp.user.dto.PromoteCommand;
@@ -28,6 +29,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -48,6 +50,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class UserServiceImpl implements UserService {
+
+    private static final Pattern NICKNAME_PATTERN = Pattern.compile("^[가-힣a-zA-Z0-9]{2,10}$");
 
     private final UserRepository userRepo;
     private final UserOAuthLinkRepository linkRepo;
@@ -302,6 +306,13 @@ public class UserServiceImpl implements UserService {
         return findById(userId);
     }
 
+    @Override
+    public NicknameAvailabilityResponse checkNickname(final UUID userId, final String nickname) {
+        final String normalizedNickname = normalizeNickname(nickname);
+        validateNicknameFormat(normalizedNickname);
+        return new NicknameAvailabilityResponse(!isNicknameDuplicated(userId, normalizedNickname));
+    }
+
     /**
      * 현재 로그인한 사용자의 프로필(표시 이름)을 수정한다.
      *
@@ -316,9 +327,31 @@ public class UserServiceImpl implements UserService {
     public ProfileUpdateResponse updateMyProfile(final UUID userId, final ProfileUpdateRequest req) {
         final User user = this.userRepo.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
-        user.updateNickname(req.nickname());
+        if (req.nickname() != null) {
+            final String normalizedNickname = normalizeNickname(req.nickname());
+            validateNicknameFormat(normalizedNickname);
+            if (!normalizedNickname.equals(user.getNickname())
+                    && isNicknameDuplicated(userId, normalizedNickname)) {
+                throw new BusinessException(UserErrorCode.NICKNAME_DUPLICATED);
+            }
+            user.updateNickname(normalizedNickname);
+        }
         user.updateProfileImageUrl(req.profileImageUrl());
         return new ProfileUpdateResponse(user.getId(), user.getNickname(), user.getProfileImageUrl(), user.getUpdatedAt());
+    }
+
+    private static String normalizeNickname(final String nickname) {
+        return nickname == null ? "" : nickname.trim();
+    }
+
+    private static void validateNicknameFormat(final String nickname) {
+        if (!NICKNAME_PATTERN.matcher(nickname).matches()) {
+            throw new BusinessException(UserErrorCode.NICKNAME_INVALID_FORMAT);
+        }
+    }
+
+    private boolean isNicknameDuplicated(final UUID userId, final String nickname) {
+        return this.userRepo.existsActiveByNicknameExcludingUserId(nickname, userId);
     }
 
     /**

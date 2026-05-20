@@ -29,7 +29,10 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
  * @since 2026-05-14
  */
 @Configuration
-@EntityScan(basePackages = "kr.echoturtle.robotcollection.domain")
+@EntityScan(basePackages = {
+        "kr.echoturtle.robotcollection.domain",
+        "kr.echoturtle.robotcollection.infrastructure.persistence"
+})
 @EnableJpaRepositories(basePackages = "kr.echoturtle.robotcollection.infrastructure.persistence")
 public class JpaScanConfig {
 }
