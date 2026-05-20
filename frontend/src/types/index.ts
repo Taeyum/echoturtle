@@ -124,9 +124,10 @@ export interface RaidParticipant {
 
 export interface HostQrSession {
   raidId: string
-  status: RaidStatus
+  status: RaidStatus | null
   qrToken: string | null
-  issuedAt: string
+  hostQrUrl: string | null
+  issuedAt: string | null
   expiresAt: string | null
 }
 
