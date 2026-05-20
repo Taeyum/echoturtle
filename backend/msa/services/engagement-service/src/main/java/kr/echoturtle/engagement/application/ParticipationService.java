@@ -2,10 +2,11 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
-import kr.echoturtle.engagement.api.dto.MyParticipationResponse;
 import kr.echoturtle.engagement.application.event.ParticipationAppliedEvent;
 import kr.echoturtle.engagement.application.event.ParticipationCompletedEvent;
 import kr.echoturtle.engagement.application.event.ParticipationVerifiedEvent;
+import kr.echoturtle.engagement.application.policy.PointPolicy;
+import kr.echoturtle.engagement.application.query.MyParticipationView;
 import kr.echoturtle.engagement.domain.ActivityLog;
 import kr.echoturtle.engagement.domain.ActivityType;
 import kr.echoturtle.engagement.domain.ActorState;
@@ -61,6 +62,7 @@ public class ParticipationService {
     private final HostQrTokenGenerator hostQrTokenGenerator;
     private final ActivityLogService activityLogService;
     private final ActivityLogRepository activityLogRepository;
+    private final PointPolicy pointPolicy;
 
     /**
      * 레이드 참여를 신청한다.
@@ -97,13 +99,16 @@ public class ParticipationService {
                 final OffsetDateTime reappliedAt = OffsetDateTime.now(this.systemClock);
                 this.eventPublisher.publish(new ParticipationAppliedEvent(
                         part.getId(), raidId, userId, actorState, reappliedAt));
-                this.activityLogService.record(
-                        userId,
-                        ActivityType.PARTICIPATION_APPLIED,
-                        raidId,
-                        "레이드 참여 재신청",
-                        "APPLY:" + raidId + ":" + userId,
-                        reappliedAt);
+                if (actorState == ActorState.REGISTERED) {
+                    this.activityLogService.record(
+                            userId,
+                            ActivityType.PARTICIPATION_APPLIED,
+                            raidId,
+                            "레이드 참여 재신청",
+                            "APPLY:" + raidId + ":" + userId,
+                            this.pointPolicy.participationApplyReward(),
+                            reappliedAt);
+                }
                 log.info("참여 재신청 — participationId={}, raidId={}, userId={}", part.getId(), raidId, userId);
                 return part;
             }
@@ -121,13 +126,16 @@ public class ParticipationService {
         final OffsetDateTime appliedAt = OffsetDateTime.now(this.systemClock);
         this.eventPublisher.publish(new ParticipationAppliedEvent(
                 participation.getId(), raidId, userId, actorState, appliedAt));
-        this.activityLogService.record(
-                userId,
-                ActivityType.PARTICIPATION_APPLIED,
-                raidId,
-                "레이드 참여 신청",
-                "APPLY:" + raidId + ":" + userId,
-                appliedAt);
+        if (actorState == ActorState.REGISTERED) {
+            this.activityLogService.record(
+                    userId,
+                    ActivityType.PARTICIPATION_APPLIED,
+                    raidId,
+                    "레이드 참여 신청",
+                    "APPLY:" + raidId + ":" + userId,
+                    this.pointPolicy.participationApplyReward(),
+                    appliedAt);
+        }
         log.info("참여 신청 — participationId={}, raidId={}, userId={}, actorState={}",
                 participation.getId(), raidId, userId, actorState);
         return participation;
@@ -163,13 +171,16 @@ public class ParticipationService {
         }
         this.eventPublisher.publish(new ParticipationVerifiedEvent(
                 participation.getId(), raidId, userId, now));
-        this.activityLogService.record(
-                userId,
-                ActivityType.PARTICIPATION_VERIFIED,
-                raidId,
-                "QR 인증 완료",
-                "VERIFY:" + raidId + ":" + userId,
-                now);
+        if (participation.getActorStateAtCreation() == ActorState.REGISTERED) {
+            this.activityLogService.record(
+                    userId,
+                    ActivityType.PARTICIPATION_VERIFIED,
+                    raidId,
+                    "QR 인증 완료",
+                    "VERIFY:" + raidId + ":" + userId,
+                    this.pointPolicy.participationVerifyReward(),
+                    now);
+        }
         log.info("참여 인증 완료 — raidId={}, userId={}", raidId, userId);
         return participation;
     }
@@ -198,13 +209,16 @@ public class ParticipationService {
         }
         this.eventPublisher.publish(new ParticipationVerifiedEvent(
                 participation.getId(), participation.getRaidId(), participation.getUserId(), verifiedAt));
-        this.activityLogService.record(
-                participation.getUserId(),
-                ActivityType.PARTICIPATION_VERIFIED,
-                participation.getRaidId(),
-                "QR 인증 완료",
-                "VERIFY:" + participation.getRaidId() + ":" + participation.getUserId(),
-                verifiedAt);
+        if (participation.getActorStateAtCreation() == ActorState.REGISTERED) {
+            this.activityLogService.record(
+                    participation.getUserId(),
+                    ActivityType.PARTICIPATION_VERIFIED,
+                    participation.getRaidId(),
+                    "QR 인증 완료",
+                    "VERIFY:" + participation.getRaidId() + ":" + participation.getUserId(),
+                    this.pointPolicy.participationVerifyReward(),
+                    verifiedAt);
+        }
         log.info("참여 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());
         return participation;
     }
@@ -348,20 +362,21 @@ public class ParticipationService {
     }
 
     /**
-     * 내 참여 이력을 raid summary + earnedPoints + description 과 함께 페이지 조회한다.
+     * 내 참여 이력을 raid + earnedPoints + description 과 함께 페이지 조회한다.
      *
-     * <p>monolithic-app {@code ParticipationService.findMyParticipations} 와 byte-equal 응답을
-     * 보장한다. raid 는 batch fetch 로 N+1 을 회피하고, earnedPoints 는 ActivityLog 에서
-     * PARTICIPATION_APPLIED + PARTICIPATION_VERIFIED 합산으로 산출한다. description 은
-     * BR-RAID-007 정책에 따라 GUEST/REGISTERED + 적립 포인트 구간으로 자동 분기한다.</p>
+     * <p>application-layer projection ({@link MyParticipationView}) 으로 반환하여 api.dto
+     * 의존을 회피한다. controller 가 byte-equal 응답 DTO 로 wire 한다. raid 는 batch fetch
+     * 로 N+1 을 회피하고, earnedPoints 는 ActivityLog 에서 PARTICIPATION_APPLIED +
+     * PARTICIPATION_VERIFIED 합산으로 산출한다. description 은 BR-RAID-007 정책에 따라
+     * GUEST/REGISTERED + 적립 포인트 구간으로 자동 분기한다.</p>
      *
      * @param userId       사용자 ID
      * @param statusFilter 참여 상태 필터 (null 이면 전체)
      * @param pageable     페이지 설정
-     * @return 페이지 응답 ({@link MyParticipationResponse})
+     * @return projection 페이지 ({@link MyParticipationView})
      * @since 2026-05-20
      */
-    public Page<MyParticipationResponse> findMyParticipations(
+    public Page<MyParticipationView> findMyParticipations(
             final UUID userId, final ParticipationStatus statusFilter, final Pageable pageable) {
         Objects.requireNonNull(userId, "userId must not be null");
         final Page<EngagementParticipation> page = (statusFilter == null)
@@ -369,7 +384,7 @@ public class ParticipationService {
                 : this.participationRepository.findByUserIdAndStatus(userId, statusFilter, pageable);
         final List<EngagementParticipation> participations = page.getContent();
         if (participations.isEmpty()) {
-            return page.map(this::toMyParticipationFallback);
+            return page.map(this::toMyParticipationViewFallback);
         }
         final List<UUID> raidIds = participations.stream()
                 .map(EngagementParticipation::getRaidId)
@@ -382,10 +397,10 @@ public class ParticipationService {
                 .collect(Collectors.toMap(Raid::getId, Function.identity()));
         final Map<UUID, Integer> earnedPointsByParticipationId =
                 this.lookupEarnedPoints(userId, participationIds);
-        return page.map(p -> toMyParticipation(p, raidsById, earnedPointsByParticipationId));
+        return page.map(p -> toMyParticipationView(p, raidsById, earnedPointsByParticipationId));
     }
 
-    private MyParticipationResponse toMyParticipation(
+    private MyParticipationView toMyParticipationView(
             final EngagementParticipation participation,
             final Map<UUID, Raid> raidsById,
             final Map<UUID, Integer> earnedPointsByParticipationId) {
@@ -397,24 +412,10 @@ public class ParticipationService {
                 ? earnedPointsByParticipationId.getOrDefault(participation.getId(), 0)
                 : null;
         final String description = resolveParticipationDescription(participation, earnedPoints);
-        return new MyParticipationResponse(
-                participation.getId(),
-                participation.getRaidId(),
-                new MyParticipationResponse.RaidSummary(
-                        raid.getId(), raid.getTitle(), raid.getStatus(), raid.getRaidType()),
-                participation.getUserId(),
-                participation.getActorStateAtCreation(),
-                participation.getStatus(),
-                participation.getAppliedAt(),
-                participation.getVerifiedAt(),
-                participation.getCompletedAt(),
-                participation.getCancelledAt(),
-                earnedPoints,
-                description
-        );
+        return new MyParticipationView(participation, raid, earnedPoints, description);
     }
 
-    private MyParticipationResponse toMyParticipationFallback(final EngagementParticipation participation) {
+    private MyParticipationView toMyParticipationViewFallback(final EngagementParticipation participation) {
         // empty page 시에는 도달하지 않지만 Page.map 시그니처를 위해 유지
         throw new BusinessException(EngagementErrorCode.RAID_NOT_FOUND);
     }

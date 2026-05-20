@@ -39,7 +39,7 @@ class CreateRaidRequestValidationTest {
         void validate_minimumValidRequest_noViolations() {
             final CreateRaidRequest req = new CreateRaidRequest(
                     "제목",
-                    null, null, null, null,
+                    null, null, null, null, null,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
@@ -55,6 +55,7 @@ class CreateRaidRequestValidationTest {
             final CreateRaidRequest req = new CreateRaidRequest(
                     "테스트 레이드 제목",
                     "설명".repeat(5),
+                    "테스트 장소",
                     37.5665,
                     126.9780,
                     30,
@@ -71,7 +72,7 @@ class CreateRaidRequestValidationTest {
         @DisplayName("isScheduleWindowValid — scheduledAt < endAt 이면 true")
         void isScheduleWindowValid_scheduledBeforeEnd_returnsTrue() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, null,
+                    "제목", null, null, null, null, null,
                     OffsetDateTime.now().plusDays(1),
                     OffsetDateTime.now().plusDays(2)
             );
@@ -83,7 +84,7 @@ class CreateRaidRequestValidationTest {
         @DisplayName("isScheduleWindowValid — endAt 이 null 이면 true (단일 필드 검증만)")
         void isScheduleWindowValid_endAtNull_returnsTrue() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, null,
+                    "제목", null, null, null, null, null,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
@@ -103,7 +104,7 @@ class CreateRaidRequestValidationTest {
         void validate_titleExact120Chars_noViolations() {
             final CreateRaidRequest req = new CreateRaidRequest(
                     "A".repeat(120),
-                    null, null, null, null,
+                    null, null, null, null, null,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
@@ -116,7 +117,7 @@ class CreateRaidRequestValidationTest {
         void validate_title121Chars_sizeViolation() {
             final CreateRaidRequest req = new CreateRaidRequest(
                     "A".repeat(121),
-                    null, null, null, null,
+                    null, null, null, null, null,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
@@ -129,7 +130,7 @@ class CreateRaidRequestValidationTest {
         @DisplayName("capacity = 1 — @Min 경계 통과")
         void validate_capacityMin_noViolations() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, 1,
+                    "제목", null, null, null, null, 1,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
@@ -141,7 +142,7 @@ class CreateRaidRequestValidationTest {
         @DisplayName("capacity = 500 — @Max 경계 통과")
         void validate_capacityMax_noViolations() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, 500,
+                    "제목", null, null, null, null, 500,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
@@ -150,10 +151,10 @@ class CreateRaidRequestValidationTest {
         }
 
         @Test
-        @DisplayName("lat = 90.0 — @DecimalMax 경계 통과")
+        @DisplayName("locationLat = 90.0 — @DecimalMax 경계 통과")
         void validate_latMax_noViolations() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, 90.0, null, null,
+                    "제목", null, null, 90.0, null, null,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
@@ -166,7 +167,7 @@ class CreateRaidRequestValidationTest {
         void isScheduleWindowValid_sameDatetime_returnsFalse() {
             final OffsetDateTime same = OffsetDateTime.now().plusDays(1);
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, null, same, same
+                    "제목", null, null, null, null, null, same, same
             );
 
             assertThat(req.isScheduleWindowValid()).isFalse();
@@ -183,7 +184,7 @@ class CreateRaidRequestValidationTest {
         @DisplayName("title null — @NotBlank 위반")
         void validate_titleNull_notBlankViolation() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    null, null, null, null, null,
+                    null, null, null, null, null, null,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
@@ -196,7 +197,7 @@ class CreateRaidRequestValidationTest {
         @DisplayName("title 빈 문자열 — @NotBlank 위반")
         void validate_titleBlank_notBlankViolation() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "  ", null, null, null, null,
+                    "  ", null, null, null, null, null,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
@@ -209,7 +210,7 @@ class CreateRaidRequestValidationTest {
         @DisplayName("scheduledAt null — @NotNull 위반")
         void validate_scheduledAtNull_notNullViolation() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, null, null, null
+                    "제목", null, null, null, null, null, null, null
             );
 
             final Set<ConstraintViolation<CreateRaidRequest>> violations = validator.validate(req);
@@ -221,7 +222,7 @@ class CreateRaidRequestValidationTest {
         @DisplayName("scheduledAt 과거 시각 — @Future 위반")
         void validate_scheduledAtPast_futureViolation() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, null,
+                    "제목", null, null, null, null, null,
                     OffsetDateTime.now().minusDays(1),
                     null
             );
@@ -235,7 +236,7 @@ class CreateRaidRequestValidationTest {
         @DisplayName("capacity = 0 — @Min 위반")
         void validate_capacityZero_minViolation() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, 0,
+                    "제목", null, null, null, null, 0,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
@@ -249,7 +250,7 @@ class CreateRaidRequestValidationTest {
         @DisplayName("capacity = 501 — @Max 위반")
         void validate_capacity501_maxViolation() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, 501,
+                    "제목", null, null, null, null, 501,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
@@ -260,24 +261,24 @@ class CreateRaidRequestValidationTest {
         }
 
         @Test
-        @DisplayName("lat = 91.0 — @DecimalMax 위반")
+        @DisplayName("locationLat = 91.0 — @DecimalMax 위반")
         void validate_latOutOfRange_decimalMaxViolation() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, 91.0, null, null,
+                    "제목", null, null, 91.0, null, null,
                     OffsetDateTime.now().plusDays(1),
                     null
             );
 
             final Set<ConstraintViolation<CreateRaidRequest>> violations = validator.validate(req);
             assertThat(violations).anySatisfy(v ->
-                    assertThat(v.getPropertyPath().toString()).isEqualTo("lat"));
+                    assertThat(v.getPropertyPath().toString()).isEqualTo("locationLat"));
         }
 
         @Test
         @DisplayName("isScheduleWindowValid — endAt 이 scheduledAt 보다 이전이면 false")
         void isScheduleWindowValid_endBeforeScheduled_returnsFalse() {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, null,
+                    "제목", null, null, null, null, null,
                     OffsetDateTime.now().plusDays(2),
                     OffsetDateTime.now().plusDays(1)
             );

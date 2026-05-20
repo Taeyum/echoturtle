@@ -3,6 +3,7 @@ package kr.echoturtle.engagement.api;
 import kr.echoturtle.common.security.UserPrincipal;
 import kr.echoturtle.engagement.api.dto.MyParticipationResponse;
 import kr.echoturtle.engagement.application.ParticipationService;
+import kr.echoturtle.engagement.application.query.MyParticipationView;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -52,8 +53,8 @@ public class UsersMeParticipationsAliasController {
             @AuthenticationPrincipal final UserPrincipal principal,
             @RequestParam(value = "participationStatus", required = false) final ParticipationStatus participationStatus,
             @PageableDefault(size = 20) final Pageable pageable) {
-        final Page<MyParticipationResponse> page = this.participationService.findMyParticipations(
+        final Page<MyParticipationView> page = this.participationService.findMyParticipations(
                 principal.userId(), participationStatus, pageable);
-        return ResponseEntity.ok(page);
+        return ResponseEntity.ok(page.map(MyParticipationResponseMapper::toResponse));
     }
 }

@@ -81,11 +81,16 @@ public class ActivityLogService {
      * 이 발생한다. 본 메서드는 그 예외를 silent skip 으로 처리하여 호출자 흐름이
      * 깨지지 않게 한다 (멱등성). dedup_key 가 null 이면 항상 새 row 가 적재된다.</p>
      *
+     * <p>{@code earnedPoints} 는 응답 단계의 mypage description 생성 분기
+     * (예: ≥25 → "참여 신청 + QR 인증 보상 지급") 에 사용된다. GUEST 적재 케이스는
+     * 호출자가 BR-RAID-007 에 따라 본 메서드를 호출하지 않도록 분기한다.</p>
+     *
      * @param userId       사용자 ID
      * @param activityType 활동 유형
      * @param refId        참조 도메인 객체 ID (nullable)
      * @param description  활동 설명 (nullable, 255자 이내)
      * @param dedupKey     멱등성 키 (nullable, 255자 이내)
+     * @param earnedPoints 적재 시점 부여 포인트 (0 이상)
      * @param occurredAt   활동 발생 시각 (null → 현재 시각)
      * @return 적재 성공 여부 — false 이면 중복으로 silent skip
      * @since 2026-05-19
@@ -97,6 +102,7 @@ public class ActivityLogService {
             final UUID refId,
             final String description,
             final String dedupKey,
+            final int earnedPoints,
             final OffsetDateTime occurredAt
     ) {
         Objects.requireNonNull(userId, "userId must not be null");
@@ -109,6 +115,7 @@ public class ActivityLogService {
                 .refId(refId)
                 .description(description)
                 .dedupKey(dedupKey)
+                .earnedPoints(earnedPoints)
                 .occurredAt(occurredAt)
                 .build();
 
