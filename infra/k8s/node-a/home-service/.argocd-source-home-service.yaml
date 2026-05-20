@@ -1,3 +1,3 @@
 kustomize:
   images:
-  - 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-home-service:9e136ca0
+  - 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-home-service:1b2449f9
