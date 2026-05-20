@@ -25,5 +25,11 @@ data:
   # CHAT_MEDIA_S3_ENDPOINT: ""  # AWS default — 빈 값으로 두면 region default URL
   # bucket / access key / secret key 는 secret 으로
 
+  # IoT 미디어 호출 base URL — presigned URL 응답의 `image_url` 구성에 사용.
+  # 잿슨이 raw binary 를 S3 에 PUT 한 후, 다른 client (FE / 잿슨) 는 이 base + `/api/v1/iot/media/binary?key=...`
+  # 로 binary relay endpoint 를 호출한다 (메모리 [iot_media_relay_pattern]).
+  # 미설정 시 application.yml default `http://localhost:8080` 사용 → 외부 client 도달 불가.
+  APP_PHOTO_BASE_URL: "https://echoturtle.kr"
+
   # Outbox
   OUTBOX_FIXED_DELAY: "5000"
