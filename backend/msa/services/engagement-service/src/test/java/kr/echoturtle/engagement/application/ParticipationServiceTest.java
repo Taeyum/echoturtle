@@ -529,4 +529,131 @@ class ParticipationServiceTest {
                             .isEqualTo(EngagementErrorCode.INVALID_PARTICIPATION_STATE));
         }
     }
+
+    // ─── verifyByRawToken 보상 chain ───────────────────────────────────────────
+
+    @Nested
+    @DisplayName("verifyByRawToken: 외부 path QR 인증 후 보상 chain 정합화")
+    class VerifyByRawTokenRewardChain {
+
+        private static final String RAW_TOKEN = "test-raw-qr-token";
+        private static final String EXPECTED_HASH = "expected-sha256-hash";
+
+        private Raid activeRaidWithHash() {
+            final Raid raid = Raid.builder()
+                    .id(RAID_ID)
+                    .raidType(RaidType.CITIZEN)
+                    .creatorId(UUID.randomUUID())
+                    .status(RaidStatus.ACTIVE)
+                    .title("ACTIVE raid")
+                    .capacity(30)
+                    .scheduledAt(OffsetDateTime.now().minusHours(1))
+                    .endAt(OffsetDateTime.now().plusHours(1))
+                    .build();
+            final OffsetDateTime now = OffsetDateTime.now();
+            raid.issueActiveQrTokenHash(EXPECTED_HASH, "/qr/url", now.minusMinutes(1), now.plusMinutes(10));
+            return raid;
+        }
+
+        @Test
+        @DisplayName("REGISTERED 본인 verify 시 ActivityLog 적재 + addPoints + awardEligibleBadges 가 호출된다 (보상 chain 복구)")
+        void verifyByRawToken_registered_invokesRewardChain() {
+            // given
+            final EngagementParticipation part = appliedParticipation();
+            final Raid raid = activeRaidWithHash();
+            final TurtleStats stats = TurtleStats.builder().userId(USER_ID).build();
+            stats.addPoints(20);
+
+            when(participationRepository.findByIdForUpdate(PART_ID)).thenReturn(Optional.of(part));
+            when(raidRepository.findById(RAID_ID)).thenReturn(Optional.of(raid));
+            when(hostQrTokenGenerator.hashToken(RAW_TOKEN)).thenReturn(EXPECTED_HASH);
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
+            when(pointPolicy.participationVerifyReward()).thenReturn(20);
+            when(turtleStatsService.addPoints(USER_ID, 20)).thenReturn(stats);
+
+            // when
+            participationService.verifyByRawToken(PART_ID, USER_ID, RAW_TOKEN);
+
+            // then
+            verify(activityLogService).record(
+                    eq(USER_ID), eq(ActivityType.PARTICIPATION_VERIFIED),
+                    eq(RAID_ID), any(), any(), eq(20), any());
+            verify(turtleStatsService).addPoints(USER_ID, 20);
+            verify(turtleStatsService).awardEligibleBadges(USER_ID, stats.getTotalPoints(), RAID_ID);
+        }
+
+        @Test
+        @DisplayName("GUEST 인증 시 ActivityLog 적재 + 포인트 적립 모두 skip 된다 (BR-RAID-007)")
+        void verifyByRawToken_guest_skipsRewardChain() {
+            // given
+            final EngagementParticipation part = EngagementParticipation.builder()
+                    .id(PART_ID)
+                    .raidId(RAID_ID)
+                    .userId(USER_ID)
+                    .actorStateAtCreation(ActorState.GUEST)
+                    .build();
+            final Raid raid = activeRaidWithHash();
+
+            when(participationRepository.findByIdForUpdate(PART_ID)).thenReturn(Optional.of(part));
+            when(raidRepository.findById(RAID_ID)).thenReturn(Optional.of(raid));
+            when(hostQrTokenGenerator.hashToken(RAW_TOKEN)).thenReturn(EXPECTED_HASH);
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
+
+            // when
+            participationService.verifyByRawToken(PART_ID, USER_ID, RAW_TOKEN);
+
+            // then
+            org.mockito.Mockito.verifyNoInteractions(activityLogService);
+            org.mockito.Mockito.verifyNoInteractions(pointPolicy);
+            org.mockito.Mockito.verifyNoInteractions(turtleStatsService);
+        }
+
+        @Test
+        @DisplayName("REGISTERED + reward=0 이면 ActivityLog 는 적재되지만 turtle_stats 증분이 skip 된다 (정책 가드)")
+        void verifyByRawToken_registered_zeroReward_skipsTurtleStatsAddPoints() {
+            // given
+            final EngagementParticipation part = appliedParticipation();
+            final Raid raid = activeRaidWithHash();
+
+            when(participationRepository.findByIdForUpdate(PART_ID)).thenReturn(Optional.of(part));
+            when(raidRepository.findById(RAID_ID)).thenReturn(Optional.of(raid));
+            when(hostQrTokenGenerator.hashToken(RAW_TOKEN)).thenReturn(EXPECTED_HASH);
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
+            when(pointPolicy.participationVerifyReward()).thenReturn(0);
+
+            // when
+            participationService.verifyByRawToken(PART_ID, USER_ID, RAW_TOKEN);
+
+            // then
+            verify(activityLogService).record(
+                    eq(USER_ID), eq(ActivityType.PARTICIPATION_VERIFIED),
+                    eq(RAID_ID), any(), any(), eq(0), any());
+            org.mockito.Mockito.verifyNoInteractions(turtleStatsService);
+        }
+
+        @Test
+        @DisplayName("hash mismatch 면 QR_TOKEN_INVALID 를 던지고 보상 chain 도 호출되지 않는다")
+        void verifyByRawToken_hashMismatch_throwsQrTokenInvalid() {
+            // given
+            final EngagementParticipation part = appliedParticipation();
+            final Raid raid = activeRaidWithHash();
+
+            when(participationRepository.findByIdForUpdate(PART_ID)).thenReturn(Optional.of(part));
+            when(raidRepository.findById(RAID_ID)).thenReturn(Optional.of(raid));
+            when(hostQrTokenGenerator.hashToken(RAW_TOKEN)).thenReturn("wrong-hash");
+
+            // when & then
+            assertThatThrownBy(() ->
+                    participationService.verifyByRawToken(PART_ID, USER_ID, RAW_TOKEN))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo(EngagementErrorCode.QR_TOKEN_INVALID));
+            org.mockito.Mockito.verifyNoInteractions(activityLogService);
+            org.mockito.Mockito.verifyNoInteractions(pointPolicy);
+            org.mockito.Mockito.verifyNoInteractions(turtleStatsService);
+        }
+    }
 }
