@@ -1,3 +1,3 @@
 kustomize:
   images:
-  - 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-robot-device-service:538c1635
+  - 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-robot-device-service:99ba0142
