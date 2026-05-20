@@ -631,6 +631,9 @@ function PhotoSheet({
 
     void Promise.all(
       photos.map(async (photo) => {
+        if (photo.imageUrl && /^https?:\/\//i.test(photo.imageUrl)) {
+          return [photo.photoId, photo.imageUrl] as const
+        }
         try {
           const res = await recordApi.getRaidPhotoBlob(record.raidId, photo.photoId)
           const objectUrl = URL.createObjectURL(res.data)

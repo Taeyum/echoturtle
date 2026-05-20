@@ -270,6 +270,8 @@ export interface RecordTrashPhotoCursorResponse {
   trashType: TrashReportType
   photos: Array<{
     photoId: string
+    imageUrl: string
+    thumbnailUrl: string | null
     objectKey: string
     contentType: string
     visibility: 'PUBLIC' | 'RAID_ONLY'
