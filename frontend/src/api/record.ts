@@ -153,7 +153,10 @@ export const recordApi = {
     })),
 
   getPhotoBlob: (imageUrl: string) =>
-    apiClient.get<Blob>(imageUrl, { responseType: 'blob' }),
+    // chat-media 응답의 imageUrl 은 /api/v1/chat/raids/.../binary 형식.
+    // apiClient.baseURL = '/api/v1' 와 결합 시 이중 prefix (/api/v1/api/v1/...) 가 되어 404.
+    // baseURL 과 합쳐지기 전에 prefix 제거.
+    apiClient.get<Blob>(imageUrl.replace(/^\/api\/v1/, ''), { responseType: 'blob' }),
 
   getRaidPhotoBlob: (raidId: string, photoId: string) =>
     apiClient.get<Blob>(`/chat/raids/${raidId}/photos/${photoId}/binary`, { responseType: 'blob' }),
