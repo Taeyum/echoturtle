@@ -32,14 +32,7 @@ def build_combined_drive_controller(
     pwm_frequency = int(drive_section.get("pwm_frequency_hz", DEFAULT_PWM_FREQUENCY))
     servo_config = ServoDriveConfig(
         servos={
-            slot.name: ServoChannelConfig(
-                channel=slot.channel,
-                min_duty_cycle=slot.min_duty_cycle,
-                max_duty_cycle=slot.max_duty_cycle,
-                min_angle=slot.min_angle,
-                max_angle=slot.max_angle,
-                home_angle=slot.home_angle,
-            )
+            _servo_config_name(slot, servo_section): _servo_channel_config(slot, servo_section)
             for slot in _servo_slots()
         }
     )
@@ -76,3 +69,74 @@ def _servo_slots():
         HARDWARE_PINS.servos.rear_left_x,
         HARDWARE_PINS.servos.rear_right_x,
     )
+
+
+def _servo_channel_config(slot, servo_section: dict) -> ServoChannelConfig:
+    source = _servo_field_source(servo_section, slot.name)
+    min_angle = _clamped_float(
+        _first_present(source, ("min", "min_angle", "minimum"), slot.min_angle),
+        0.0,
+        180.0,
+    )
+    max_angle = _clamped_float(
+        _first_present(source, ("max", "max_angle", "maximum"), slot.max_angle),
+        0.0,
+        180.0,
+    )
+    if min_angle > max_angle:
+        min_angle, max_angle = max_angle, min_angle
+    home_angle = _clamped_float(
+        _first_present(source, ("home", "home_angle"), slot.home_angle),
+        min_angle,
+        max_angle,
+    )
+    min_duty_cycle = int(
+        _first_present(source, ("min_duty_cycle", "min_duty"), slot.min_duty_cycle)
+    )
+    max_duty_cycle = int(
+        _first_present(source, ("max_duty_cycle", "max_duty"), slot.max_duty_cycle)
+    )
+    if min_duty_cycle > max_duty_cycle:
+        min_duty_cycle, max_duty_cycle = max_duty_cycle, min_duty_cycle
+    return ServoChannelConfig(
+        channel=int(_first_present(source, ("channel",), slot.channel)),
+        min_duty_cycle=min_duty_cycle,
+        max_duty_cycle=max_duty_cycle,
+        min_angle=min_angle,
+        max_angle=max_angle,
+        home_angle=home_angle,
+    )
+
+
+def _servo_config_name(slot, servo_section: dict) -> str:
+    source = _servo_field_source(servo_section, slot.name)
+    name = _first_present(source, ("servo_name", "name"))
+    if isinstance(name, str) and name.strip():
+        return name.strip()
+
+    field_to_servo_name = servo_section.get("field_to_servo_name", {})
+    if isinstance(field_to_servo_name, dict):
+        name = field_to_servo_name.get(slot.name)
+        if isinstance(name, str) and name.strip():
+            return name.strip()
+    return slot.name
+
+
+def _servo_field_source(servo_section: dict, field_name: str) -> dict:
+    fields = servo_section.get("fields", {})
+    if not isinstance(fields, dict):
+        return {}
+    source = fields.get(field_name, {})
+    return source if isinstance(source, dict) else {}
+
+
+def _first_present(source: dict, names: tuple[str, ...], default=None):
+    for name in names:
+        if name in source:
+            return source[name]
+    return default
+
+
+def _clamped_float(value, minimum: float, maximum: float) -> float:
+    number = float(value)
+    return max(minimum, min(maximum, number))

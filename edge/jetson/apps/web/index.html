@@ -127,6 +127,33 @@
             </label>
           </div>
           <button id="centerLegsButton" type="button">Center Legs</button>
+          <div class="motion-actions">
+            <label class="swim-toggle">
+              <input id="swimModeToggle" type="checkbox" />
+              <span>Swim Mode</span>
+            </label>
+            <div class="motion-status">
+              <span>Swim</span>
+              <strong id="swimStatus">idle</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel actuator-panel">
+          <div class="panel-title">
+            <h2>Actuators</h2>
+            <span id="actuatorStatus">local</span>
+          </div>
+          <div id="motorCurrentValues" class="motor-current-grid"></div>
+          <div id="servoAngleGrid" class="servo-angle-grid"></div>
+        </div>
+
+        <div class="panel action-panel">
+          <div class="panel-title">
+            <h2>Actions</h2>
+            <span id="actionStatus">idle</span>
+          </div>
+          <div id="actionButtons" class="action-buttons"></div>
         </div>
 
         <div class="panel telemetry-panel">

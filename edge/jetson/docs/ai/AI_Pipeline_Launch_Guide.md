@@ -199,6 +199,7 @@ ros2 run trashbot_mqtt_bridge trash_event_bridge
 | `model` | `/home/jetson/.../d2_yolo26s_1024_fp16.engine` | YOLO/TensorRT 모델 경로 |
 | `imgsz` | `1024` | YOLO 입력 크기. TensorRT engine 빌드 크기와 맞아야 함 |
 | `conf` | `0.15` | confidence threshold |
+| `agnostic_nms` | `true` | 같은 위치의 중복 class 후보를 confidence가 높은 bbox 위주로 정리 |
 | `device` | `cuda` | PyTorch 모델일 때 사용할 장치. TensorRT engine은 `.to(device)`를 사용하지 않음 |
 | `no_display` | `false` | `true`면 OpenCV 화면을 끔 |
 | `display_scale` | `0.5` | 화면 표시 크기 축소 비율 |

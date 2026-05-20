@@ -1,20 +1,8 @@
 actions:
+  # Folders under `configs/sounds/` are automatically exposed as random sound
+  # actions. Keep YAML entries only for curated subsets, fixed ordering, or
+  # compatibility aliases.
   correct:
     mode: random
     files:
       - sounds/correct/correct.wav
-
-  trick:
-    mode: random
-    files:
-      - sounds/baby/baby_byebye.wav
-      - sounds/baby/baby_hello.wav
-      - sounds/baby/baby_ohaw.wav
-      - sounds/trick/gun_fire.wav
-      - sounds/trick/gun_reload.wav
-      - sounds/trick/lol_crazy.wav
-      - sounds/trick/lol_kill.wav
-      - sounds/trick/lol_lose.wav
-      - sounds/trick/lol_mia.wav
-      - sounds/trick/lol_miamia.wav
-      - sounds/trick/lol_win.wav

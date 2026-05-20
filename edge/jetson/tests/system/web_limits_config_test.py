@@ -19,6 +19,11 @@ def test_normalized_web_limits_clamps_and_fills_defaults():
                     "max": 40,
                     "home": 200,
                 },
+                "head_y": {
+                    "min": 52,
+                    "max": 127,
+                    "home": 88,
+                },
             },
         }
     )
@@ -33,6 +38,11 @@ def test_normalized_web_limits_clamps_and_fills_defaults():
         "min": 40.0,
         "max": 140.0,
         "home": 140.0,
+    }
+    assert limits["servos"]["head_y"] == {
+        "min": 50.0,
+        "max": 125.0,
+        "home": 90.0,
     }
     assert limits["servos"]["rear_right_x"] == {
         "min": 45.0,
@@ -86,9 +96,9 @@ def test_save_web_limits_persists_under_control_web_limits(tmp_path):
     assert limits["servos"]["head_x"] == {
         "min": 50.0,
         "max": 120.0,
-        "home": 88.0,
+        "home": 90.0,
     }
     assert saved["control"]["servo"]["invert_fields"] == ["front_left_y"]
 
     payload = web_limits_payload(robot_config)
-    assert payload["limits"]["servos"]["head_x"]["home"] == 88.0
+    assert payload["limits"]["servos"]["head_x"]["home"] == 90.0
