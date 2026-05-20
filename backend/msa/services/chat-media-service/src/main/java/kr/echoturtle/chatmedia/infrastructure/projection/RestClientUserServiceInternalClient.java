@@ -3,7 +3,6 @@ package kr.echoturtle.chatmedia.infrastructure.projection;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
@@ -34,8 +33,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RestClientUserServiceInternalClient implements UserServiceInternalClient {
 
-    @Qualifier("userServiceRestClient")
-    private final RestClient restClient;
+    private final RestClient userServiceRestClient;
 
     /**
      * 사용자 ID 목록으로 user-service 에서 프로필 snapshot 을 일괄 조회한다.
@@ -52,7 +50,7 @@ public class RestClientUserServiceInternalClient implements UserServiceInternalC
     public List<UploaderProfileSnapshot> findAllByIdIn(final Collection<UUID> userIds) {
         final BatchSummaryRequest request = new BatchSummaryRequest(List.copyOf(userIds));
 
-        final BatchSummaryResponse response = this.restClient.post()
+        final BatchSummaryResponse response = this.userServiceRestClient.post()
                 .uri("/internal/users/summary/batch")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(request)

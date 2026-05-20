@@ -2,7 +2,6 @@ package kr.echoturtle.chatmedia.infrastructure.projection;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
@@ -32,14 +31,13 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RestClientEngagementInternalClientAdapter implements EngagementInternalClientAdapter {
 
-    @Qualifier("engagementServiceRestClient")
-    private final RestClient restClient;
+    private final RestClient engagementServiceRestClient;
 
     @Override
     public Optional<EngagementPermissionSnapshot> findRaidPermission(
             final UUID raidId, final UUID requesterId) {
         try {
-            final PhotoPermissionDto dto = this.restClient.get()
+            final PhotoPermissionDto dto = this.engagementServiceRestClient.get()
                     .uri(uriBuilder -> uriBuilder
                             .path("/internal/raids/{raidId}/photo-permission")
                             .queryParam("userId", requesterId)
