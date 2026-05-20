@@ -14,6 +14,7 @@ import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
+import kr.echoturtle.engagement.domain.TurtleStats;
 import kr.echoturtle.engagement.error.EngagementErrorCode;
 import kr.echoturtle.engagement.infrastructure.persistence.ActivityLogRepository;
 import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
@@ -111,7 +112,8 @@ public class ParticipationService {
                             reward,
                             reappliedAt);
                     if (reward > 0) {
-                        this.turtleStatsService.addPoints(userId, reward);
+                        final TurtleStats stats = this.turtleStatsService.addPoints(userId, reward);
+                        this.turtleStatsService.awardEligibleBadges(userId, stats.getTotalPoints(), raidId);
                     }
                 }
                 log.info("참여 재신청 — participationId={}, raidId={}, userId={}", part.getId(), raidId, userId);
@@ -142,7 +144,8 @@ public class ParticipationService {
                     reward,
                     appliedAt);
             if (reward > 0) {
-                this.turtleStatsService.addPoints(userId, reward);
+                final TurtleStats stats = this.turtleStatsService.addPoints(userId, reward);
+                this.turtleStatsService.awardEligibleBadges(userId, stats.getTotalPoints(), raidId);
             }
         }
         log.info("참여 신청 — participationId={}, raidId={}, userId={}, actorState={}",
@@ -191,7 +194,8 @@ public class ParticipationService {
                     reward,
                     now);
             if (reward > 0) {
-                this.turtleStatsService.addPoints(userId, reward);
+                final TurtleStats stats = this.turtleStatsService.addPoints(userId, reward);
+                this.turtleStatsService.awardEligibleBadges(userId, stats.getTotalPoints(), raidId);
             }
         }
         log.info("참여 인증 완료 — raidId={}, userId={}", raidId, userId);
@@ -233,7 +237,9 @@ public class ParticipationService {
                     reward,
                     verifiedAt);
             if (reward > 0) {
-                this.turtleStatsService.addPoints(participation.getUserId(), reward);
+                final TurtleStats stats = this.turtleStatsService.addPoints(participation.getUserId(), reward);
+                this.turtleStatsService.awardEligibleBadges(
+                        participation.getUserId(), stats.getTotalPoints(), participation.getRaidId());
             }
         }
         log.info("참여 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());

@@ -56,4 +56,30 @@ public interface ActivityLogRepository extends JpaRepository<ActivityLog, UUID> 
      */
     List<ActivityLog> findByUserIdAndRefIdInAndActivityTypeIn(
             UUID userId, List<UUID> refIds, List<ActivityType> activityTypes);
+
+    /**
+     * 사용자의 특정 활동 유형 로그 건수를 반환한다.
+     *
+     * <p>뱃지 정책 평가 시 참여 신청 횟수 / QR 인증 횟수 / 주최 보너스 횟수 조회에 사용한다.</p>
+     *
+     * @param userId       사용자 ID
+     * @param activityType 집계 대상 활동 유형
+     * @return 해당 유형의 로그 건수
+     * @since 2026-05-20
+     */
+    long countByUserIdAndActivityType(UUID userId, ActivityType activityType);
+
+    /**
+     * 사용자의 특정 활동 유형 로그를 발생 일시 내림차순으로 조회한다.
+     *
+     * <p>연속 인증 일수 계산 시 PARTICIPATION_VERIFIED 로그를 최신순으로 읽어
+     * streak 을 누적 계산한다.</p>
+     *
+     * @param userId       사용자 ID
+     * @param activityType 조회 대상 활동 유형
+     * @return 발생 일시 내림차순 활동 로그 목록
+     * @since 2026-05-20
+     */
+    List<ActivityLog> findByUserIdAndActivityTypeOrderByOccurredAtDesc(
+            UUID userId, ActivityType activityType);
 }
