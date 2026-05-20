@@ -124,6 +124,12 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       kafka: { condition: service_healthy }
+    # JWT_PRIVATE_KEY_PEM / JWT_PUBLIC_KEY_PEM / JWT_KID 는 .env.local (gitignored) 에서 주입.
+    # 미생성 시 setup: openssl genpkey -algorithm RSA → backend/msa/.env.example 참고.
+    # .env.local 누락 시 JwtKeyConfig.java:50 의 ephemeral RSA-2048 fallback 사용 (rebuild 마다 새 keypair → gateway JWKS cache stale 함정).
+    # prod K8s 환경에서는 Secret 으로 동일 env name 주입 (운영급 검증 동등성 보장).
+    env_file:
+      - .env.local
     environment:
       SPRING_PROFILES_ACTIVE: prod
       DB_HOST: postgres
@@ -137,15 +143,6 @@ services:
       USER_SERVICE_URL: http://user-service:8080
       JWT_ISSUER: http://auth-service:8080
       JWT_AUDIENCE: turtle-api
-      JWT_KID: turtle-key-1
-      # JWT key 는 host 의 .env (compose 가 자동 read) 또는 export 로 주입.
-      # 주의: 현재 auth-service 코드 (JwtKeyConfig.java:50) 는 PEM 미설정/blank 시
-      #       dev 용 ephemeral RSA-2048 키를 자동 생성하고 warn 로그만 남긴다 (fail-fast 아님).
-      #       즉 compose 는 빈 key 로도 정상 부팅된다. dev / 통합테스트 용도로는 OK 지만,
-      #       prod 에서 Secret 누락 시에도 ephemeral key 로 떠 버려 토큰이 인스턴스 재시작마다
-      #       무효화되는 운영 사고로 이어질 수 있다. 대응 옵션은 인계 문서 §11 Open Q §1 참고.
-      JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM:-}
-      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
       JWT_ACCESS_TTL: "3600"
       JWT_REFRESH_TTL: "1209600"
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-dev-placeholder}
@@ -155,6 +152,9 @@ services:
       OUTBOX_FIXED_DELAY: "5000"
       # local docker compose smoke 한정 — test-fixture login endpoint 활성화. K8s 운영 환경에서는 미설정.
       AUTH_TEST_FIXTURE_ENABLED: "true"
+      # local HTTP 환경에서 AUTH_SESSION / REFRESH_TOKEN cookie 의 Secure 속성 비활성화.
+      # K8s 운영 환경(HTTPS)에서는 env 미설정 → application.yml prod default true 유지.
+      COOKIE_SECURE: "false"
     ports:
       - "8081:8080"
 
