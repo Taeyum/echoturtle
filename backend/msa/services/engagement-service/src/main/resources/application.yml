@@ -48,6 +48,10 @@ logging:
   level:
     kr.echoturtle: INFO
 
+app:
+  qr:
+    frontend-base-url: ${QR_FRONTEND_BASE_URL:http://localhost:5173}
+
 engagement:
   test-fixture:
     enabled: false
