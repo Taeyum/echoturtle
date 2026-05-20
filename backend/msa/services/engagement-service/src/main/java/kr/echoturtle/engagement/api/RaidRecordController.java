@@ -7,11 +7,18 @@ import kr.echoturtle.common.security.UserPrincipal;
 import kr.echoturtle.engagement.api.dto.RaidRecordResponse;
 import kr.echoturtle.engagement.api.dto.UnifiedRaidResponse;
 import kr.echoturtle.engagement.application.OfficialRecordQueryService;
+import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidRecordQueryService;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse;
+import kr.echoturtle.engagement.application.port.UserLookupPort;
+import kr.echoturtle.engagement.application.port.UserLookupPort.UserLookupResult;
+import kr.echoturtle.engagement.application.port.UserLookupPort.UserSummaryView;
+import kr.echoturtle.engagement.domain.EngagementParticipation;
+import kr.echoturtle.engagement.domain.ParticipationStatus;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidType;
 import kr.echoturtle.engagement.domain.TrashReportType;
+import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
 import kr.echoturtle.engagement.record.application.TrashPhotoQueryService;
 import kr.echoturtle.engagement.record.application.dto.RecordTrashPhotoCursorResponse;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +40,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -50,10 +58,19 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RaidRecordController {
 
+    private static final List<ParticipationStatus> ACTIVE_PARTICIPATION_STATUSES = List.of(
+            ParticipationStatus.APPLIED,
+            ParticipationStatus.VERIFIED,
+            ParticipationStatus.COMPLETED
+    );
+
     private final RaidRecordQueryService raidRecordQueryService;
     private final OfficialRecordQueryService officialRecordQueryService;
     private final TrashPhotoQueryService trashPhotoQueryService;
     private final RaidResponseFactory raidResponseFactory;
+    private final RaidQueryService raidQueryService;
+    private final EngagementParticipationRepository engagementParticipationRepository;
+    private final UserLookupPort userLookupPort;
 
     /**
      * 완료된 공식 레이드의 상세 기록을 조회한다.
@@ -187,6 +204,44 @@ public class RaidRecordController {
     public ResponseEntity<RaidRecordResponse> getCitizenRecord(
             @PathVariable final UUID raidId) {
         final Raid raid = this.raidRecordQueryService.findCitizenCompleted(raidId);
-        return ResponseEntity.ok(RaidRecordResponse.from(raid));
+        final List<EngagementParticipation> participationList =
+                this.engagementParticipationRepository.findByRaidIdAndStatusIn(raidId, ACTIVE_PARTICIPATION_STATUSES);
+        final Map<UUID, UserSummaryView> userMap = this.lookupParticipants(participationList);
+        final List<RaidRecordResponse.Participant> participants = participationList.stream()
+                .map(p -> toParticipantDto(p, userMap.get(p.getUserId())))
+                .toList();
+        return ResponseEntity.ok(RaidRecordResponse.from(raid, participationList.size(), participants));
+    }
+
+    private Map<UUID, UserSummaryView> lookupParticipants(final List<EngagementParticipation> participationList) {
+        if (participationList.isEmpty()) {
+            return Map.of();
+        }
+        final List<UUID> userIds = participationList.stream()
+                .map(EngagementParticipation::getUserId)
+                .distinct()
+                .toList();
+        final UserLookupResult result = this.userLookupPort.findAllByIds(userIds);
+        return switch (result) {
+            case UserLookupResult.Ok ok -> ok.summaries();
+            case UserLookupResult.UpstreamDown ignored -> Map.of();
+        };
+    }
+
+    private static RaidRecordResponse.Participant toParticipantDto(
+            final EngagementParticipation p, final UserSummaryView summary) {
+        final RaidRecordResponse.UserSummary user = summary != null
+                ? new RaidRecordResponse.UserSummary(
+                        summary.id(), summary.accountState(), summary.role(), summary.nickname())
+                : new RaidRecordResponse.UserSummary(p.getUserId(), null, null, null);
+        return new RaidRecordResponse.Participant(
+                p.getId(),
+                p.getRaidId(),
+                p.getUserId(),
+                user,
+                p.getActorStateAtCreation(),
+                p.getStatus(),
+                p.getVerifiedAt()
+        );
     }
 }
