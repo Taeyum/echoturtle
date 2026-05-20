@@ -5,7 +5,10 @@ import kr.echoturtle.robotcollection.api.dto.LiveTrashPhotoItem;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -85,8 +88,27 @@ public class TrashDetectionLiveQuery {
                         ((Number) row[1]).intValue(),
                         (String) row[2],
                         (String) row[3],
-                        (OffsetDateTime) row[4]
+                        toOffsetDateTime(row[4])
                 ))
                 .toList();
+    }
+
+    /**
+     * PG JDBC 가 {@code timestamptz} 컬럼을 드라이버 버전 / 설정에 따라
+     * {@link OffsetDateTime} 또는 {@link Instant} 또는 {@link Timestamp} 로 반환할 수 있어
+     * 모두 안전하게 {@link OffsetDateTime} 으로 변환한다.
+     *
+     * @param raw native query 결과 셀 객체
+     * @return {@link OffsetDateTime} (입력이 null 이면 null)
+     */
+    private static OffsetDateTime toOffsetDateTime(final Object raw) {
+        return switch (raw) {
+            case null -> null;
+            case OffsetDateTime odt -> odt;
+            case Instant ins -> ins.atOffset(ZoneOffset.UTC);
+            case Timestamp ts -> ts.toInstant().atOffset(ZoneOffset.UTC);
+            default -> throw new IllegalStateException(
+                    "unsupported observed_at type: " + raw.getClass());
+        };
     }
 }
