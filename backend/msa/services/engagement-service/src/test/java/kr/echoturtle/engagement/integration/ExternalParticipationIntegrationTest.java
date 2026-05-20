@@ -74,7 +74,7 @@ class ExternalParticipationIntegrationTest extends EngagementIntegrationTestBase
                     participationLookupService.findById(participation.getId(), userId);
 
             // then
-            assertThat(response.participationId()).isEqualTo(participation.getId());
+            assertThat(response.id()).isEqualTo(participation.getId());
             assertThat(response.raidId()).isEqualTo(raid.getId());
             assertThat(response.status()).isEqualTo(ParticipationStatus.APPLIED);
         }
@@ -94,7 +94,7 @@ class ExternalParticipationIntegrationTest extends EngagementIntegrationTestBase
                     participationLookupService.findById(participation.getId(), creatorId);
 
             // then
-            assertThat(response.participationId()).isEqualTo(participation.getId());
+            assertThat(response.id()).isEqualTo(participation.getId());
         }
 
         @Test

@@ -13,7 +13,9 @@ import java.util.UUID;
  * <p>단일 참여 정보와 해당 사용자 요약 정보를 포함하여 클라이언트에 전달한다.
  * {@link UserSummary} 는 user-service 의 {@code BatchUserSummaryResponse.UserSummary} 와 동일한 4 필드 계약을 따른다.</p>
  *
- * @param participationId      참여 ID
+ * <p>frontend 는 monolithic schema (`id`) 로 기대하므로 필드명을 유지한다.</p>
+ *
+ * @param id                   참여 ID
  * @param raidId               레이드 ID
  * @param user                 참여자 요약 정보
  * @param status               참여 상태
@@ -25,7 +27,7 @@ import java.util.UUID;
  * @since 2026-05-17
  */
 public record UnifiedParticipationResponse(
-        UUID participationId,
+        UUID id,
         UUID raidId,
         UserSummary user,
         ParticipationStatus status,
