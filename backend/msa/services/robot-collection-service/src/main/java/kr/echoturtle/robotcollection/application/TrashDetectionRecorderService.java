@@ -59,40 +59,57 @@ public class TrashDetectionRecorderService {
      * <p>사전 dedup 조회 → raidId 보강 → INSERT → afterCommit publish 순으로 진행된다.
      * UNIQUE 충돌 / raidId null / detectionStatus=LOST 에 해당하면 recorded 발행을 skip 한다.</p>
      *
-     * @param event Kafka consumer 에서 역직렬화한 감지 이벤트 (not null)
+     * <p>{@code deviceId} 는 Kafka partition key 에서 추출한 robotCode 형태이며 envelope.data
+     * 에 들어있지 않아 별도 인자로 받는다. record 의 {@code event.deviceId()} 는 항상 null 이라
+     * 무시하고 이 인자를 SoT 로 사용한다.</p>
+     *
+     * @param event    Kafka consumer 에서 역직렬화한 감지 이벤트 (not null)
+     * @param deviceId Kafka partition key 의 robotCode (예: {@code TURTLE-001})
      * @since 2026-05-17
      */
     @Transactional
     public void record(final TrashDetectionDetectedEvent event) {
+        // record 의 event.deviceId() 를 SoT 로 사용하는 backward-compat overload.
+        // production 흐름에선 consumer 가 record(event, partitionKey) 를 호출하여 partition key 의 deviceId 를 명시 전달한다.
+        this.record(event, event.deviceId());
+    }
+
+    /**
+     * deviceId 를 별도 인자로 받는 record overload.
+     *
+     * @see #record(TrashDetectionDetectedEvent)
+     */
+    @Transactional
+    public void record(final TrashDetectionDetectedEvent event, final String deviceId) {
         // ─── 1. 사전 dedup (UNIQUE 보호용 선행 조회) ──────────────────────────────
         final boolean alreadyExists = this.trashDetectionRepository
-                .findByDeviceIdAndTrashId(event.deviceId(), event.trashId())
+                .findByDeviceIdAndTrashId(deviceId, event.trashId())
                 .isPresent();
         if (alreadyExists) {
             log.debug("TrashDetection 사전 dedup skip — deviceId={}, trashId={}",
-                    event.deviceId(), event.trashId());
+                    deviceId, event.trashId());
             return;
         }
 
         // ─── 2. raidId 보강 (fail-closed) ─────────────────────────────────────────
         final UUID resolvedRaidId = this.robotDeviceCurrentRaidClient
-                .findCurrentRaidId(event.deviceId())
+                .findCurrentRaidId(deviceId)
                 .orElse(null);
 
         // ─── 3. DetectionStatus 파싱 ──────────────────────────────────────────────
         final DetectionStatus detectionStatus;
         try {
             detectionStatus = DetectionStatus.valueOf(event.detectionStatus());
-        } catch (final IllegalArgumentException e) {
+        } catch (final IllegalArgumentException | NullPointerException e) {
             log.warn("TrashDetection 알 수 없는 detectionStatus skip — deviceId={}, status={}",
-                    event.deviceId(), event.detectionStatus());
+                    deviceId, event.detectionStatus());
             return;
         }
 
         // ─── 4. Entity 생성 및 INSERT ─────────────────────────────────────────────
         final TrashDetectionEntity entityToSave = TrashDetectionEntity.create(
                 event.trashId(),
-                event.deviceId(),
+                deviceId,
                 resolvedRaidId,
                 event.classId(),
                 event.className(),
@@ -110,11 +127,11 @@ public class TrashDetectionRecorderService {
         try {
             persisted = this.trashDetectionRepository.saveAndFlush(entityToSave);
             log.debug("TrashDetection INSERT 완료 — detectionId={}, deviceId={}, trashId={}, raidId={}",
-                    persisted.getId(), event.deviceId(), event.trashId(), resolvedRaidId);
+                    persisted.getId(), deviceId, event.trashId(), resolvedRaidId);
         } catch (final DataIntegrityViolationException e) {
             // at-least-once 환경에서 race condition 으로 UNIQUE 위반 발생 시 skip
             log.info("TrashDetection UNIQUE 충돌 skip (race condition) — deviceId={}, trashId={}",
-                    event.deviceId(), event.trashId());
+                    deviceId, event.trashId());
             persisted = null;
         }
 
