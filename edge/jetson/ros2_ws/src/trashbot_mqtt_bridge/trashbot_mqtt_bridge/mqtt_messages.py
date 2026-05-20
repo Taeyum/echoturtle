@@ -21,6 +21,18 @@ TRASH_TYPE_BY_YOLO_CLASS = {
     "glass_bottle": "GLASS_BOTTLE",
 }
 
+TRASH_CLASS_BY_TRASH_TYPE = {
+    "CIGARETTE_BUTT": (0, "cigarette"),
+    "BOTTLE_CAP": (1, "bottle_cap"),
+    "PLASTIC_BAG": (2, "plastic_bag"),
+    "PAPER": (3, "paper"),
+    "PLASTIC_BOTTLE": (4, "plastic_bottle"),
+    "CAN": (5, "can"),
+    "PLASTIC_CONTAINER": (6, "plastic_container"),
+    "STYROFOAM": (7, "styrofoam"),
+    "GLASS_BOTTLE": (8, "glass_bottle"),
+}
+
 CLEANING_METHOD_BY_TRASH_TYPE = {
     "CIGARETTE_BUTT": "SUCTION",
     "BOTTLE_CAP": "SUCTION",
@@ -34,6 +46,8 @@ CLEANING_METHOD_BY_TRASH_TYPE = {
 }
 
 UNKNOWN_TRASH_TYPE = "UNKNOWN_TRASH"
+UNKNOWN_CLASS_ID = -1
+UNKNOWN_CLASS_NAME = "unknown"
 UNKNOWN_CLEANING_METHOD = "UNKNOWN"
 
 
@@ -55,6 +69,7 @@ def robot_envelope(
     robot_id: str,
     robot_name: str,
     data: Dict[str, Any],
+    timestamp: str | None = None,
 ) -> Dict[str, Any]:
     """Build a robot-originated MQTT envelope."""
 
@@ -63,7 +78,7 @@ def robot_envelope(
         "type": message_type,
         "robot_id": robot_id,
         "robot_name": robot_name,
-        "timestamp": now_iso(),
+        "timestamp": timestamp or now_iso(),
         "data": data,
     }
 
@@ -91,6 +106,12 @@ def trash_type_from_yolo(yolo_class: str) -> str:
 def cleaning_method_for(trash_type: str) -> str:
     return CLEANING_METHOD_BY_TRASH_TYPE.get(
         trash_type, UNKNOWN_CLEANING_METHOD
+    )
+
+
+def trash_class_for(trash_type: str) -> tuple[int, str]:
+    return TRASH_CLASS_BY_TRASH_TYPE.get(
+        trash_type, (UNKNOWN_CLASS_ID, UNKNOWN_CLASS_NAME)
     )
 
 
@@ -143,17 +164,34 @@ def trash_detected_payload(
     trash_type: str,
     confidence: float,
     position: Dict[str, float],
+    image_url: str | None = None,
 ) -> Dict[str, Any]:
+    class_id, class_name = trash_class_for(trash_type)
+    observed_at = now_iso()
+    position_with_metadata: Dict[str, Any] = {
+        "frame_id": "map",
+        "x": float(position.get("x", 0.0)),
+        "y": float(position.get("y", 0.0)),
+        "z": float(position.get("z", 0.0)),
+        "unit": "m",
+    }
+    data: Dict[str, Any] = {
+        "trash_id": trash_id,
+        "plogging_id": plogging_id,
+        "class_id": class_id,
+        "class_name": class_name,
+        "cleaning_method": cleaning_method_for(trash_type),
+        "confidence": confidence,
+        "position": position_with_metadata,
+        "observedAt": observed_at,
+    }
+    if image_url:
+        data["image_url"] = image_url
+
     return robot_envelope(
         "trash_detected",
         robot_id,
         robot_name,
-        {
-            "trash_id": trash_id,
-            "plogging_id": plogging_id,
-            "trash_type": trash_type,
-            "cleaning_method": cleaning_method_for(trash_type),
-            "confidence": confidence,
-            "position": position,
-        },
+        data,
+        timestamp=observed_at,
     )

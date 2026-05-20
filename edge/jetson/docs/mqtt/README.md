@@ -175,6 +175,7 @@ trashbot_mqtt_bridge
 | [Phase 2 Trash Event Bridge](phase2_trash_event_bridge.md) | `/confirmed_trash`를 MQTT `trash_detected` 이벤트로 변환 |
 | [Phase 3 Robot Status and Heartbeat](phase3_robot_status_heartbeat.md) | 로봇 생존 신호와 상태를 MQTT `status` topic으로 주기 보고 |
 | [Phase 4 Server Command Bridge](phase4_server_command_bridge.md) | 서버 MQTT `command`를 ROS2 `/commands` topic으로 전달 |
+| [Phase 5 Trash Photo Upload](phase5_trash_photos_upload.md) | `/trash_snapshots`의 service crop을 S3에 업로드하고 `image_url` 포함 이벤트 송신 |
 | [Real Broker Integration Test Plan](real_broker_integration_test_plan.md) | 실제 MQTT broker 기준 BE 구현 전/후 연동 테스트 절차 |
 | [Jetson Python Venv and ROS2 Runtime Setup](jetson_venv_runtime_setup.md) | Jetson에서 venv 생성, requirements 설치, ROS2/venv source 순서 정리 |
 

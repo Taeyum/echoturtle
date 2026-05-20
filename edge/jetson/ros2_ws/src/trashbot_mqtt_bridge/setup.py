@@ -29,6 +29,8 @@ setup(
     entry_points={
         'console_scripts': [
             'trash_event_bridge = trashbot_mqtt_bridge.trash_event_bridge:main',
+            'trash_snapshot_event_bridge = trashbot_mqtt_bridge.trash_snapshot_event_bridge:main',
+            'media_uploader_test = trashbot_mqtt_bridge.media_uploader_test:main',
             'robot_status_publisher = trashbot_mqtt_bridge.robot_status_publisher:main',
             'server_command_bridge = trashbot_mqtt_bridge.server_command_bridge:main',
         ],
