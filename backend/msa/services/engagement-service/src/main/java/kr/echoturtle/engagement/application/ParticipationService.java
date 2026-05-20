@@ -63,6 +63,7 @@ public class ParticipationService {
     private final ActivityLogService activityLogService;
     private final ActivityLogRepository activityLogRepository;
     private final PointPolicy pointPolicy;
+    private final TurtleStatsService turtleStatsService;
 
     /**
      * 레이드 참여를 신청한다.
@@ -100,14 +101,18 @@ public class ParticipationService {
                 this.eventPublisher.publish(new ParticipationAppliedEvent(
                         part.getId(), raidId, userId, actorState, reappliedAt));
                 if (actorState == ActorState.REGISTERED) {
+                    final int reward = this.pointPolicy.participationApplyReward();
                     this.activityLogService.record(
                             userId,
                             ActivityType.PARTICIPATION_APPLIED,
                             raidId,
                             "레이드 참여 재신청",
                             "APPLY:" + raidId + ":" + userId,
-                            this.pointPolicy.participationApplyReward(),
+                            reward,
                             reappliedAt);
+                    if (reward > 0) {
+                        this.turtleStatsService.addPoints(userId, reward);
+                    }
                 }
                 log.info("참여 재신청 — participationId={}, raidId={}, userId={}", part.getId(), raidId, userId);
                 return part;
@@ -127,14 +132,18 @@ public class ParticipationService {
         this.eventPublisher.publish(new ParticipationAppliedEvent(
                 participation.getId(), raidId, userId, actorState, appliedAt));
         if (actorState == ActorState.REGISTERED) {
+            final int reward = this.pointPolicy.participationApplyReward();
             this.activityLogService.record(
                     userId,
                     ActivityType.PARTICIPATION_APPLIED,
                     raidId,
                     "레이드 참여 신청",
                     "APPLY:" + raidId + ":" + userId,
-                    this.pointPolicy.participationApplyReward(),
+                    reward,
                     appliedAt);
+            if (reward > 0) {
+                this.turtleStatsService.addPoints(userId, reward);
+            }
         }
         log.info("참여 신청 — participationId={}, raidId={}, userId={}, actorState={}",
                 participation.getId(), raidId, userId, actorState);
@@ -172,14 +181,18 @@ public class ParticipationService {
         this.eventPublisher.publish(new ParticipationVerifiedEvent(
                 participation.getId(), raidId, userId, now));
         if (participation.getActorStateAtCreation() == ActorState.REGISTERED) {
+            final int reward = this.pointPolicy.participationVerifyReward();
             this.activityLogService.record(
                     userId,
                     ActivityType.PARTICIPATION_VERIFIED,
                     raidId,
                     "QR 인증 완료",
                     "VERIFY:" + raidId + ":" + userId,
-                    this.pointPolicy.participationVerifyReward(),
+                    reward,
                     now);
+            if (reward > 0) {
+                this.turtleStatsService.addPoints(userId, reward);
+            }
         }
         log.info("참여 인증 완료 — raidId={}, userId={}", raidId, userId);
         return participation;
@@ -210,14 +223,18 @@ public class ParticipationService {
         this.eventPublisher.publish(new ParticipationVerifiedEvent(
                 participation.getId(), participation.getRaidId(), participation.getUserId(), verifiedAt));
         if (participation.getActorStateAtCreation() == ActorState.REGISTERED) {
+            final int reward = this.pointPolicy.participationVerifyReward();
             this.activityLogService.record(
                     participation.getUserId(),
                     ActivityType.PARTICIPATION_VERIFIED,
                     participation.getRaidId(),
                     "QR 인증 완료",
                     "VERIFY:" + participation.getRaidId() + ":" + participation.getUserId(),
-                    this.pointPolicy.participationVerifyReward(),
+                    reward,
                     verifiedAt);
+            if (reward > 0) {
+                this.turtleStatsService.addPoints(participation.getUserId(), reward);
+            }
         }
         log.info("참여 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());
         return participation;
