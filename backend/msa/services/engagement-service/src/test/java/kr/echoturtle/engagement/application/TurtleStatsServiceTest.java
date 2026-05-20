@@ -2,9 +2,14 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.engagement.application.event.BadgeAwardedEvent;
+import kr.echoturtle.engagement.application.policy.BadgePolicy;
+import kr.echoturtle.engagement.application.policy.BadgeProgressSnapshot;
+import kr.echoturtle.engagement.domain.ActivityLog;
+import kr.echoturtle.engagement.domain.ActivityType;
 import kr.echoturtle.engagement.domain.Badge;
 import kr.echoturtle.engagement.domain.TurtleStats;
 import kr.echoturtle.engagement.domain.UserBadge;
+import kr.echoturtle.engagement.infrastructure.persistence.ActivityLogRepository;
 import kr.echoturtle.engagement.infrastructure.persistence.BadgeRepository;
 import kr.echoturtle.engagement.infrastructure.persistence.TurtleStatsRepository;
 import kr.echoturtle.engagement.infrastructure.persistence.UserBadgeRepository;
@@ -15,10 +20,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -35,7 +43,8 @@ import static org.mockito.Mockito.when;
 /**
  * TurtleStatsService 단위 테스트.
  *
- * <p>포인트 적립, 랭킹 조회, 뱃지 수여 흐름 및 예외 경로를 검증한다.</p>
+ * <p>포인트 적립, 랭킹 조회, 뱃지 수여 흐름 및 예외 경로를 검증한다.
+ * 뱃지 수여는 BadgePolicy 5 축 평가 + 중복 방지 + BADGE_AWARDED 적재까지 포함한다.</p>
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TurtleStatsService 단위 테스트")
@@ -59,24 +68,40 @@ class TurtleStatsServiceTest {
     @Mock
     Clock systemClock;
 
+    @Mock
+    BadgePolicy badgePolicy;
+
+    @Mock
+    ActivityLogRepository activityLogRepository;
+
+    @Mock
+    ActivityLogService activityLogService;
+
     @InjectMocks
     TurtleStatsService turtleStatsService;
 
     private static final UUID USER_ID = UUID.randomUUID();
+    private static final UUID RAID_ID = UUID.randomUUID();
 
     /** 초기 상태의 TurtleStats 픽스처를 반환한다. */
     private static TurtleStats freshStats() {
         return TurtleStats.builder().userId(USER_ID).build();
     }
 
-    /** 지정 ID와 임계값으로 뱃지 픽스처를 반환한다. */
-    private static Badge badge(final UUID id, final int threshold) {
+    /** 지정 ID와 코드로 뱃지 픽스처를 반환한다. */
+    private static Badge badge(final UUID id, final String code) {
         return Badge.builder()
                 .id(id)
-                .code("BADGE_" + threshold)
-                .title("뱃지 " + threshold)
-                .pointThreshold(threshold)
+                .code(code)
+                .title("뱃지 " + code)
+                .pointThreshold(null)
                 .build();
+    }
+
+    /** clock mock 설정 헬퍼. */
+    private void setupClock() {
+        when(systemClock.instant()).thenReturn(Instant.now());
+        when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
     }
 
     // ─── Happy Path ────────────────────────────────────────────────────────────
@@ -154,31 +179,372 @@ class TurtleStatsServiceTest {
             assertThat(result).hasSize(1);
             assertThat(result.get(badgeId)).isEqualTo(userBadge);
         }
+    }
 
+    // ─── 17 룰 Happy Path ─────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("Happy: awardEligibleBadges 17 룰 5 축별 경계")
+    class AwardEligibleBadgesHappy {
+
+        @Nested
+        @DisplayName("참여 신청 축")
+        class AppliedAxis {
+
+            @Test
+            @DisplayName("applied=1 → FIRST_PARTICIPATION 수여")
+            void applied_1_firstParticipation() {
+                final UUID badgeId = UUID.randomUUID();
+                final Badge b = badge(badgeId, "FIRST_PARTICIPATION");
+
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_APPLIED))
+                        .thenReturn(1L);
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                        .thenReturn(0L);
+                when(activityLogRepository.findByUserIdAndActivityTypeOrderByOccurredAtDesc(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                        .thenReturn(List.of());
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.HOST_BONUS_AWARDED))
+                        .thenReturn(0L);
+                when(badgePolicy.evaluateBadgesToAward(any(BadgeProgressSnapshot.class)))
+                        .thenReturn(List.of("FIRST_PARTICIPATION"));
+                when(badgeRepository.findByCodeIn(List.of("FIRST_PARTICIPATION"))).thenReturn(List.of(b));
+                when(userBadgeRepository.findByUserIdAndBadgeIdIn(eq(USER_ID), any()))
+                        .thenReturn(List.of());
+                when(uuidV7Generator.next()).thenReturn(UUID.randomUUID());
+                when(userBadgeRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+                setupClock();
+
+                final List<Badge> awarded = turtleStatsService.awardEligibleBadges(USER_ID, 0, RAID_ID);
+
+                assertThat(awarded).hasSize(1);
+                assertThat(awarded.get(0).getCode()).isEqualTo("FIRST_PARTICIPATION");
+                verify(eventPublisher).publish(any(BadgeAwardedEvent.class));
+            }
+        }
+
+        @Nested
+        @DisplayName("QR 인증 횟수 축")
+        class VerifiedAxis {
+
+            @Test
+            @DisplayName("verified=1 → FIRST_VERIFICATION 수여")
+            void verified_1_firstVerification() {
+                assertSingleBadgeAwarded("FIRST_VERIFICATION", 1L, 0, 0L, 0);
+            }
+
+            @Test
+            @DisplayName("verified=10 → STEADY_HANDS 수여")
+            void verified_10_steadyHands() {
+                assertSingleBadgeAwarded("STEADY_HANDS", 10L, 0, 0L, 0);
+            }
+
+            @Test
+            @DisplayName("verified=30 → FIELD_MASTER 수여")
+            void verified_30_fieldMaster() {
+                assertSingleBadgeAwarded("FIELD_MASTER", 30L, 0, 0L, 0);
+            }
+
+            @Test
+            @DisplayName("verified=50 → CLEANUP_EXPERT 수여")
+            void verified_50_cleanupExpert() {
+                assertSingleBadgeAwarded("CLEANUP_EXPERT", 50L, 0, 0L, 0);
+            }
+
+            private void assertSingleBadgeAwarded(
+                    final String code,
+                    final long verifiedCount,
+                    final int streak,
+                    final long hostCount,
+                    final int totalPoints) {
+                final UUID badgeId = UUID.randomUUID();
+                final Badge b = badge(badgeId, code);
+
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_APPLIED))
+                        .thenReturn(0L);
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                        .thenReturn(verifiedCount);
+                when(activityLogRepository.findByUserIdAndActivityTypeOrderByOccurredAtDesc(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                        .thenReturn(List.of());
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.HOST_BONUS_AWARDED))
+                        .thenReturn(hostCount);
+                when(badgePolicy.evaluateBadgesToAward(any())).thenReturn(List.of(code));
+                when(badgeRepository.findByCodeIn(List.of(code))).thenReturn(List.of(b));
+                when(userBadgeRepository.findByUserIdAndBadgeIdIn(eq(USER_ID), any()))
+                        .thenReturn(List.of());
+                when(uuidV7Generator.next()).thenReturn(UUID.randomUUID());
+                when(userBadgeRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+                setupClock();
+
+                final List<Badge> awarded = turtleStatsService.awardEligibleBadges(USER_ID, totalPoints, RAID_ID);
+
+                assertThat(awarded).hasSize(1);
+                assertThat(awarded.get(0).getCode()).isEqualTo(code);
+            }
+        }
+
+        @Nested
+        @DisplayName("연속 인증 일수 축 — calculateMaxVerifiedStreakDays 위임 검증")
+        class StreakAxis {
+
+            @Test
+            @DisplayName("3일 연속 PARTICIPATION_VERIFIED 로그 → snapshot.maxVerifiedStreakDays=3 전달")
+            void streak_3days_passedToSnapshot() {
+                // given — 3 일 연속 로그 mock
+                final OffsetDateTime day1 = OffsetDateTime.now(ZoneId.of("Asia/Seoul")).minusDays(2);
+                final OffsetDateTime day2 = OffsetDateTime.now(ZoneId.of("Asia/Seoul")).minusDays(1);
+                final OffsetDateTime day3 = OffsetDateTime.now(ZoneId.of("Asia/Seoul"));
+
+                final ActivityLog log1 = buildActivityLog(day3);
+                final ActivityLog log2 = buildActivityLog(day2);
+                final ActivityLog log3 = buildActivityLog(day1);
+
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_APPLIED))
+                        .thenReturn(0L);
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                        .thenReturn(3L);
+                when(activityLogRepository.findByUserIdAndActivityTypeOrderByOccurredAtDesc(
+                        USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                        .thenReturn(List.of(log1, log2, log3));
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.HOST_BONUS_AWARDED))
+                        .thenReturn(0L);
+                when(badgePolicy.evaluateBadgesToAward(any())).thenReturn(List.of());
+
+                // when
+                turtleStatsService.awardEligibleBadges(USER_ID, 0, null);
+
+                // then — snapshot 의 maxVerifiedStreakDays=3 로 badgePolicy 에 전달되었는지 검증
+                final org.mockito.ArgumentCaptor<BadgeProgressSnapshot> captor =
+                        org.mockito.ArgumentCaptor.forClass(BadgeProgressSnapshot.class);
+                verify(badgePolicy).evaluateBadgesToAward(captor.capture());
+                assertThat(captor.getValue().maxVerifiedStreakDays()).isEqualTo(3);
+            }
+
+            private ActivityLog buildActivityLog(final OffsetDateTime occurredAt) {
+                return ActivityLog.builder()
+                        .id(UUID.randomUUID())
+                        .userId(USER_ID)
+                        .activityType(ActivityType.PARTICIPATION_VERIFIED)
+                        .occurredAt(occurredAt)
+                        .earnedPoints(0)
+                        .build();
+            }
+        }
+
+        @Nested
+        @DisplayName("포인트 축")
+        class PointAxis {
+
+            @Test
+            @DisplayName("totalPoints=100 → GROWTH_START 수여")
+            void points_100_growthStart() {
+                assertSingleBadgeAwardedByPoints("GROWTH_START", 100);
+            }
+
+            @Test
+            @DisplayName("totalPoints=1500 → SEA_PROTECTOR 수여")
+            void points_1500_seaProtector() {
+                assertSingleBadgeAwardedByPoints("SEA_PROTECTOR", 1500);
+            }
+
+            @Test
+            @DisplayName("totalPoints=3000 → LEGENDARY_TURTLE 수여")
+            void points_3000_legendaryTurtle() {
+                assertSingleBadgeAwardedByPoints("LEGENDARY_TURTLE", 3000);
+            }
+
+            private void assertSingleBadgeAwardedByPoints(final String code, final int totalPoints) {
+                final UUID badgeId = UUID.randomUUID();
+                final Badge b = badge(badgeId, code);
+
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_APPLIED))
+                        .thenReturn(0L);
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                        .thenReturn(0L);
+                when(activityLogRepository.findByUserIdAndActivityTypeOrderByOccurredAtDesc(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                        .thenReturn(List.of());
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.HOST_BONUS_AWARDED))
+                        .thenReturn(0L);
+                when(badgePolicy.evaluateBadgesToAward(any())).thenReturn(List.of(code));
+                when(badgeRepository.findByCodeIn(List.of(code))).thenReturn(List.of(b));
+                when(userBadgeRepository.findByUserIdAndBadgeIdIn(eq(USER_ID), any()))
+                        .thenReturn(List.of());
+                when(uuidV7Generator.next()).thenReturn(UUID.randomUUID());
+                when(userBadgeRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+                setupClock();
+
+                final List<Badge> awarded = turtleStatsService.awardEligibleBadges(USER_ID, totalPoints, RAID_ID);
+
+                assertThat(awarded).hasSize(1);
+                assertThat(awarded.get(0).getCode()).isEqualTo(code);
+            }
+        }
+
+        @Nested
+        @DisplayName("주최 보너스 축")
+        class HostAxis {
+
+            @Test
+            @DisplayName("hostBonus=1 → FIRST_HOST 수여")
+            void host_1_firstHost() {
+                assertSingleBadgeAwardedByHost("FIRST_HOST", 1L);
+            }
+
+            @Test
+            @DisplayName("hostBonus=3 → MEETUP_LEADER 수여")
+            void host_3_meetupLeader() {
+                assertSingleBadgeAwardedByHost("MEETUP_LEADER", 3L);
+            }
+
+            @Test
+            @DisplayName("hostBonus=10 → COMMUNITY_MAKER 수여")
+            void host_10_communityMaker() {
+                assertSingleBadgeAwardedByHost("COMMUNITY_MAKER", 10L);
+            }
+
+            private void assertSingleBadgeAwardedByHost(final String code, final long hostCount) {
+                final UUID badgeId = UUID.randomUUID();
+                final Badge b = badge(badgeId, code);
+
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_APPLIED))
+                        .thenReturn(0L);
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                        .thenReturn(0L);
+                when(activityLogRepository.findByUserIdAndActivityTypeOrderByOccurredAtDesc(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                        .thenReturn(List.of());
+                when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.HOST_BONUS_AWARDED))
+                        .thenReturn(hostCount);
+                when(badgePolicy.evaluateBadgesToAward(any())).thenReturn(List.of(code));
+                when(badgeRepository.findByCodeIn(List.of(code))).thenReturn(List.of(b));
+                when(userBadgeRepository.findByUserIdAndBadgeIdIn(eq(USER_ID), any()))
+                        .thenReturn(List.of());
+                when(uuidV7Generator.next()).thenReturn(UUID.randomUUID());
+                when(userBadgeRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+                setupClock();
+
+                final List<Badge> awarded = turtleStatsService.awardEligibleBadges(USER_ID, 0, RAID_ID);
+
+                assertThat(awarded).hasSize(1);
+                assertThat(awarded.get(0).getCode()).isEqualTo(code);
+            }
+        }
+    }
+
+    // ─── 중복 방지 ──────────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("중복 방지: 사전 조회 + UNIQUE race")
+    class DuplicatePrevention {
+
+        /**
+         * ActivityLogService.record 의 dedupKey=null 이라 ActivityLog 자체는 중복 허용.
+         * 뱃지 중복 방지는 user_badges UNIQUE + 사전 조회 책임.
+         */
         @Test
-        @DisplayName("awardEligibleBadges — 임계값 달성한 미보유 뱃지를 신규 수여하고 BadgeAwardedEvent 를 Outbox 에 저장한다")
-        void awardEligibleBadges_eligible_awardsAndPublishesEvent() {
+        @DisplayName("사전 조회 — userBadgeRepository 가 이미 보유 ID 반환 시 수여 제외, 이벤트 미발행")
+        void alreadyOwned_excludedByPreQuery() {
             // given
             final UUID badgeId = UUID.randomUUID();
-            final Badge badge = badge(badgeId, 100);
-            final UUID newBadgeRecordId = UUID.randomUUID();
+            final Badge b = badge(badgeId, "FIRST_PARTICIPATION");
+            final UserBadge owned = UserBadge.builder()
+                    .id(UUID.randomUUID())
+                    .userId(USER_ID)
+                    .badgeId(badgeId)
+                    .build();
 
-            when(badgeRepository.findAllByOrderByPointThresholdAsc()).thenReturn(List.of(badge));
+            setupCountMocks(0L, 0L, 0L);
+            when(badgePolicy.evaluateBadgesToAward(any())).thenReturn(List.of("FIRST_PARTICIPATION"));
+            when(badgeRepository.findByCodeIn(any())).thenReturn(List.of(b));
             when(userBadgeRepository.findByUserIdAndBadgeIdIn(eq(USER_ID), any()))
-                    .thenReturn(List.of());
-            when(uuidV7Generator.next()).thenReturn(newBadgeRecordId);
-            when(userBadgeRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-            when(systemClock.instant()).thenReturn(Instant.now());
-            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
+                    .thenReturn(List.of(owned));
 
             // when
-            final List<Badge> awarded = turtleStatsService.awardEligibleBadges(USER_ID, 150, null);
+            final List<Badge> awarded = turtleStatsService.awardEligibleBadges(USER_ID, 0, null);
 
             // then
-            assertThat(awarded).hasSize(1);
-            assertThat(awarded.get(0).getId()).isEqualTo(badgeId);
-            verify(userBadgeRepository).save(any(UserBadge.class));
-            verify(eventPublisher).publish(any(BadgeAwardedEvent.class));
+            assertThat(awarded).isEmpty();
+            verify(userBadgeRepository, never()).saveAndFlush(any());
+            verify(eventPublisher, never()).publish(any(BadgeAwardedEvent.class));
+        }
+
+        @Test
+        @DisplayName("UNIQUE race — saveAndFlush 가 DataIntegrityViolationException throw 시 silent skip")
+        void uniqueRace_silentSkip() {
+            // given
+            final UUID badgeId = UUID.randomUUID();
+            final Badge b = badge(badgeId, "GROWTH_START");
+
+            setupCountMocks(0L, 0L, 0L);
+            when(badgePolicy.evaluateBadgesToAward(any())).thenReturn(List.of("GROWTH_START"));
+            when(badgeRepository.findByCodeIn(any())).thenReturn(List.of(b));
+            when(userBadgeRepository.findByUserIdAndBadgeIdIn(eq(USER_ID), any()))
+                    .thenReturn(List.of());
+            when(uuidV7Generator.next()).thenReturn(UUID.randomUUID());
+            when(userBadgeRepository.saveAndFlush(any()))
+                    .thenThrow(new DataIntegrityViolationException("UNIQUE violation"));
+            setupClock(); // awardedAt = OffsetDateTime.now(systemClock) 호출 전 필요
+
+            // when — 예외 전파 없이 정상 반환
+            final List<Badge> awarded = turtleStatsService.awardEligibleBadges(USER_ID, 100, null);
+
+            // then — race skip 됐으므로 awarded 는 비어있음
+            assertThat(awarded).isEmpty();
+            verify(eventPublisher, never()).publish(any(BadgeAwardedEvent.class));
+        }
+
+        private void setupCountMocks(final long verifiedCount, final long appliedCount, final long hostCount) {
+            when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_APPLIED))
+                    .thenReturn(appliedCount);
+            when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                    .thenReturn(verifiedCount);
+            when(activityLogRepository.findByUserIdAndActivityTypeOrderByOccurredAtDesc(
+                    USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                    .thenReturn(List.of());
+            when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.HOST_BONUS_AWARDED))
+                    .thenReturn(hostCount);
+        }
+    }
+
+    // ─── BADGE_AWARDED ActivityLog 적재 검증 ─────────────────────────────────
+
+    @Nested
+    @DisplayName("BADGE_AWARDED ActivityLog 적재")
+    class BadgeAwardedActivityLog {
+
+        @Test
+        @DisplayName("수여 성공 시 ActivityLogService.record 가 BADGE_AWARDED + refId=badgeId + earnedPoints=0 으로 호출된다")
+        void awarded_recordsBadgeAwardedActivityLog() {
+            // given
+            final UUID badgeId = UUID.randomUUID();
+            final Badge b = badge(badgeId, "FIRST_HOST");
+
+            when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_APPLIED))
+                    .thenReturn(0L);
+            when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                    .thenReturn(0L);
+            when(activityLogRepository.findByUserIdAndActivityTypeOrderByOccurredAtDesc(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                    .thenReturn(List.of());
+            when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.HOST_BONUS_AWARDED))
+                    .thenReturn(1L);
+            when(badgePolicy.evaluateBadgesToAward(any())).thenReturn(List.of("FIRST_HOST"));
+            when(badgeRepository.findByCodeIn(any())).thenReturn(List.of(b));
+            when(userBadgeRepository.findByUserIdAndBadgeIdIn(eq(USER_ID), any()))
+                    .thenReturn(List.of());
+            when(uuidV7Generator.next()).thenReturn(UUID.randomUUID());
+            when(userBadgeRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+            setupClock();
+
+            // when
+            turtleStatsService.awardEligibleBadges(USER_ID, 0, RAID_ID);
+
+            // then
+            verify(activityLogService).record(
+                    eq(USER_ID),
+                    eq(ActivityType.BADGE_AWARDED),
+                    eq(badgeId),
+                    eq("뱃지 수여: FIRST_HOST"),
+                    eq(null),
+                    eq(0),
+                    any(OffsetDateTime.class));
         }
     }
 
@@ -204,32 +570,6 @@ class TurtleStatsServiceTest {
         }
 
         @Test
-        @DisplayName("awardEligibleBadges — 이미 보유한 뱃지는 수여 대상에서 제외하고 이벤트를 발행하지 않는다")
-        void awardEligibleBadges_alreadyOwned_excludesAndNoEvent() {
-            // given
-            final UUID badgeId = UUID.randomUUID();
-            final Badge badge = badge(badgeId, 100);
-            final UserBadge owned = UserBadge.builder()
-                    .id(UUID.randomUUID())
-                    .userId(USER_ID)
-                    .badgeId(badgeId)
-                    .raidId(null)
-                    .build();
-
-            when(badgeRepository.findAllByOrderByPointThresholdAsc()).thenReturn(List.of(badge));
-            when(userBadgeRepository.findByUserIdAndBadgeIdIn(eq(USER_ID), any()))
-                    .thenReturn(List.of(owned));
-
-            // when
-            final List<Badge> awarded = turtleStatsService.awardEligibleBadges(USER_ID, 200, null);
-
-            // then
-            assertThat(awarded).isEmpty();
-            verify(userBadgeRepository, never()).save(any());
-            verify(eventPublisher, never()).publish(any(BadgeAwardedEvent.class));
-        }
-
-        @Test
         @DisplayName("addPoints — points=0 이면 totalPoints 변화 없이 pickup 만 증가한다")
         void addPoints_zeroPoints_onlyIncreasesPickup() {
             // given
@@ -242,6 +582,29 @@ class TurtleStatsServiceTest {
             // then
             assertThat(result.getTotalPoints()).isEqualTo(0);
             assertThat(result.getTotalPickups()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("awardEligibleBadges — eligibleCodes 비어있으면 DB 조회 없이 빈 목록 반환")
+        void awardEligibleBadges_emptyEligibleCodes_returnsEmptyWithoutDbQuery() {
+            // given
+            when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_APPLIED))
+                    .thenReturn(0L);
+            when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                    .thenReturn(0L);
+            when(activityLogRepository.findByUserIdAndActivityTypeOrderByOccurredAtDesc(USER_ID, ActivityType.PARTICIPATION_VERIFIED))
+                    .thenReturn(List.of());
+            when(activityLogRepository.countByUserIdAndActivityType(USER_ID, ActivityType.HOST_BONUS_AWARDED))
+                    .thenReturn(0L);
+            when(badgePolicy.evaluateBadgesToAward(any())).thenReturn(List.of());
+
+            // when
+            final List<Badge> awarded = turtleStatsService.awardEligibleBadges(USER_ID, 0, null);
+
+            // then
+            assertThat(awarded).isEmpty();
+            verify(badgeRepository, never()).findByCodeIn(any());
+            verify(userBadgeRepository, never()).findByUserIdAndBadgeIdIn(any(), any());
         }
     }
 
@@ -259,19 +622,10 @@ class TurtleStatsServiceTest {
         }
 
         @Test
-        @DisplayName("awardEligibleBadges — 임계값 미달 시 빈 목록을 반환한다")
-        void awardEligibleBadges_belowThreshold_returnsEmpty() {
-            // given
-            final Badge badge = badge(UUID.randomUUID(), 500);
-            when(badgeRepository.findAllByOrderByPointThresholdAsc()).thenReturn(List.of(badge));
-
-            // when
-            final List<Badge> awarded = turtleStatsService.awardEligibleBadges(USER_ID, 100, null);
-
-            // then
-            assertThat(awarded).isEmpty();
-            verify(userBadgeRepository, never()).findByUserIdAndBadgeIdIn(any(), any());
+        @DisplayName("awardEligibleBadges — userId가 null이면 NullPointerException을 던진다")
+        void awardEligibleBadges_nullUserId_throwsNpe() {
+            assertThatThrownBy(() -> turtleStatsService.awardEligibleBadges(null, 100, null))
+                    .isInstanceOf(NullPointerException.class);
         }
     }
-
 }
