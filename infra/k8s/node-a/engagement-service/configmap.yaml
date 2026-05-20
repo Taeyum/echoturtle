@@ -29,3 +29,10 @@ data:
   # /api/v1/raids/{raidId}/trash-stats/live 가 500. Spring relaxed binding 으로
   # ENGAGEMENT_ROBOT_COLLECTION_SERVICE_URL → engagement.robot-collection-service.url 매핑.
   ENGAGEMENT_ROBOT_COLLECTION_SERVICE_URL: "http://robot-collection-service:8080"
+
+  # Host QR payload 의 deep-link base URL. engagement-service 가 hostQrUrl 을
+  # `${QR_FRONTEND_BASE_URL}/r/{raidId}/verify?token=...` 형식으로 생성한다 (engagement MR !596).
+  # 미설정 시 application.yml default 가 `http://localhost:5173` 이라 외부 카메라 QR 스캔 시
+  # 사용자 단말의 localhost 로 redirect 되어 인증 진입 불가. PWA host 기준으로 박는다.
+  # app-ingress 의 frontend-svc host = echoturtle.kr (msa.echoturtle.kr 은 gateway/API 쪽).
+  QR_FRONTEND_BASE_URL: "https://echoturtle.kr"
