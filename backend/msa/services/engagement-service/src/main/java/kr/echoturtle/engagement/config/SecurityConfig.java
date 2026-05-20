@@ -110,6 +110,8 @@ public class SecurityConfig {
                         // E2E 시나리오에서 인증 헤더 없이 직접 호출하므로 permitAll 로 허용한다.
                         // 운영 환경에서는 Bean 자체가 생성되지 않으므로 이 matcher 는 무의미하다.
                         .requestMatchers("/internal/test-fixture/scheduler/**").permitAll()
+                        // internal/raids/** — chat-media 등 cross-service permission 조회 (gateway 가 /internal/** 외부 차단)
+                        .requestMatchers("/internal/raids/**").permitAll()
                         // internal/** — InternalHmacAuthenticationFilter 가 서비스 간 HMAC 검증 (다음 단계 추가)
                         .requestMatchers("/internal/**").authenticated()
                         // 레이드 단건 공개 조회 — UUID RegexRequestMatcher 로 PathVariable 형태 처리

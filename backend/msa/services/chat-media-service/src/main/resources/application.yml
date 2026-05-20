@@ -74,6 +74,9 @@ chat-media:
   user-service:
     base-url: ${USER_SERVICE_URL:http://user-service:8080}
     enabled: true
+  engagement-service:
+    base-url: ${ENGAGEMENT_SERVICE_URL:http://engagement-service:8080}
+    enabled: true
 
 # IoT 미디어 업로드 API key — 환경변수 IOT_API_KEY 로 주입 (k3s Secret)
 iot:
