@@ -41,11 +41,61 @@ telemetry:
     join_timeout_s: 1.0
 
 control:
+  motors:
+    left:
+      min: -1.0
+      max: 1.0
+      invert: false
+    right:
+      min: -1.0
+      max: 1.0
+      invert: false
   servo:
     invert_fields:
       - front_left_y
     normalized_min_angle: 0.0
     normalized_max_angle: 180.0
+    fields:
+      head_x:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
+      head_y:
+        min: 45.0
+        max: 115.0
+        home: 90.0
+        invert: false
+      front_left_x:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
+      front_left_y:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: true
+      front_right_x:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
+      front_right_y:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
+      rear_left_x:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
+      rear_right_x:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
 
 relay:
   enabled: false
