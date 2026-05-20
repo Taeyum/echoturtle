@@ -358,9 +358,6 @@ public class Raid {
             final Integer capacity,
             final OffsetDateTime scheduledAt,
             final OffsetDateTime endAt) {
-        if (this.raidType != RaidType.CITIZEN) {
-            throw new IllegalStateException("ENG_003");
-        }
         if (title != null) {
             this.title = title;
         }
