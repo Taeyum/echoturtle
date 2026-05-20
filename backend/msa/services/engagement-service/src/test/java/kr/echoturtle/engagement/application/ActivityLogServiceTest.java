@@ -146,11 +146,14 @@ class ActivityLogServiceTest {
 
             final boolean result = ActivityLogServiceTest.this.service.record(
                     userId, ActivityType.PARTICIPATION_APPLIED,
-                    UUID.randomUUID(), "참여 신청", "APPLY:R:U",
+                    UUID.randomUUID(), "참여 신청", "APPLY:R:U", 5,
                     OffsetDateTime.now());
 
             Assertions.assertThat(result).isTrue();
-            verify(ActivityLogServiceTest.this.activityLogRepository).saveAndFlush(any(ActivityLog.class));
+            final org.mockito.ArgumentCaptor<ActivityLog> captor =
+                    org.mockito.ArgumentCaptor.forClass(ActivityLog.class);
+            verify(ActivityLogServiceTest.this.activityLogRepository).saveAndFlush(captor.capture());
+            Assertions.assertThat(captor.getValue().getEarnedPoints()).isEqualTo(5);
         }
 
         @Test
@@ -162,7 +165,7 @@ class ActivityLogServiceTest {
 
             final boolean result = ActivityLogServiceTest.this.service.record(
                     UUID.randomUUID(), ActivityType.PARTICIPATION_APPLIED,
-                    UUID.randomUUID(), "참여 재신청", "APPLY:R:U",
+                    UUID.randomUUID(), "참여 재신청", "APPLY:R:U", 5,
                     OffsetDateTime.now());
 
             Assertions.assertThat(result).isFalse();
@@ -173,9 +176,26 @@ class ActivityLogServiceTest {
         void nullUserId_throwsAndNoSave() {
             Assertions.assertThatThrownBy(() -> ActivityLogServiceTest.this.service.record(
                     null, ActivityType.PARTICIPATION_APPLIED,
-                    UUID.randomUUID(), "desc", "key", OffsetDateTime.now()))
+                    UUID.randomUUID(), "desc", "key", 0, OffsetDateTime.now()))
                     .isInstanceOf(NullPointerException.class);
             verifyNoInteractions(ActivityLogServiceTest.this.activityLogRepository);
+        }
+
+        @Test
+        @DisplayName("Happy: earnedPoints=20 으로 적재 시 ActivityLog 의 earned_points 가 20")
+        void verifyReward_persistedAsEarnedPoints() {
+            final UUID userId = UUID.randomUUID();
+            given(ActivityLogServiceTest.this.uuidV7Generator.next()).willReturn(UUID.randomUUID());
+
+            ActivityLogServiceTest.this.service.record(
+                    userId, ActivityType.PARTICIPATION_VERIFIED,
+                    UUID.randomUUID(), "QR 인증 완료", "VERIFY:R:U", 20,
+                    OffsetDateTime.now());
+
+            final org.mockito.ArgumentCaptor<ActivityLog> captor =
+                    org.mockito.ArgumentCaptor.forClass(ActivityLog.class);
+            verify(ActivityLogServiceTest.this.activityLogRepository).saveAndFlush(captor.capture());
+            Assertions.assertThat(captor.getValue().getEarnedPoints()).isEqualTo(20);
         }
     }
 

@@ -104,6 +104,11 @@ class UserGuestClaimedConsumerIT extends EngagementIntegrationTestBase {
             final UUID raidId = UUID.randomUUID();
             final UUID participationId = UUID.randomUUID();
             jdbcTemplate.update("""
+                    INSERT INTO engagement.raids
+                    (id, raid_type, status, title, capacity, scheduled_at)
+                    VALUES (?, 'CITIZEN', 'SCHEDULED', '테스트 레이드', 30, now() + interval '1 hour')
+                    """, raidId);
+            jdbcTemplate.update("""
                     INSERT INTO engagement.engagement_participation
                     (id, raid_id, user_id, actor_state_at_creation, status, applied_at, created_at, updated_at)
                     VALUES (?, ?, ?, 'GUEST', 'APPLIED', now(), now(), now())
@@ -166,6 +171,11 @@ class UserGuestClaimedConsumerIT extends EngagementIntegrationTestBase {
             final UUID guestUserId = UUID.randomUUID();
             final UUID raidId = UUID.randomUUID();
 
+            jdbcTemplate.update("""
+                    INSERT INTO engagement.raids
+                    (id, raid_type, status, title, capacity, scheduled_at)
+                    VALUES (?, 'CITIZEN', 'SCHEDULED', '테스트 레이드', 30, now() + interval '1 hour')
+                    """, raidId);
             jdbcTemplate.update("""
                     INSERT INTO engagement.engagement_participation
                     (id, raid_id, user_id, actor_state_at_creation, status, applied_at, created_at, updated_at)
