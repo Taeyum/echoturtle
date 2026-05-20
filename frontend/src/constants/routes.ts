@@ -12,6 +12,7 @@ export const ROUTES = {
   RAID_EDIT:         '/raid/:id/edit',
   TURTLE:            '/turtle',
   SHARE:             '/share/:participationId',
+  QR_VERIFY:         '/r/:raidId/verify',
   LOGIN:             '/login',
   SIGNUP:            '/signup',
   SIGNUP_NICKNAME:   '/signup/nickname',
@@ -26,4 +27,5 @@ export const buildRoute = {
   raidControl:     (id: string) => `/raid/${id}/control`,
   raidEdit:        (id: string) => `/raid/${id}/edit`,
   share:           (participationId: string) => `/share/${participationId}`,
+  qrVerify:        (raidId: string, token: string) => `/r/${raidId}/verify?token=${encodeURIComponent(token)}`,
 }
