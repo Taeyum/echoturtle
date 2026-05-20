@@ -9,6 +9,45 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { consumeOAuthState } from '@/utils/oauthState'
 import { buildOAuthUrl, getOAuthRedirectUri } from '@/utils/oauthUrl'
 
+/**
+ * 로그인 성공 후 복귀할 안전한 path 를 반환한다.
+ *
+ * QR deep-link `/r/{raidId}/verify` 같이 외부 진입점에서 로그인 페이지로 우회한 경우
+ * `?redirect=<path>` query 가 있다면 그 경로로 navigate. open-redirect 방지를 위해
+ * 동일 origin 의 path (`/` 로 시작) 만 허용한다.
+ */
+function resolveRedirectTarget(raw: string | null): string | null {
+  if (!raw) return null
+  // path-only ("/..." or "/r/...") 만 허용. protocol/host 포함 시 거부
+  if (!raw.startsWith('/') || raw.startsWith('//')) return null
+  return raw
+}
+
+const OAUTH_REDIRECT_KEY = 'oauth_redirect_after_login'
+
+/**
+ * OAuth provider 로 떠나기 직전 redirect query 를 sessionStorage 에 보존한다.
+ * 외부 OAuth 페이지를 거치며 `?redirect=...` query 가 손실되는 흐름에서도
+ * callback 도착 시 원래 deep-link 로 복귀할 수 있도록 한다.
+ */
+function persistRedirectForOAuth(raw: string | null): void {
+  const safe = resolveRedirectTarget(raw)
+  if (safe) {
+    sessionStorage.setItem(OAUTH_REDIRECT_KEY, safe)
+  } else {
+    sessionStorage.removeItem(OAUTH_REDIRECT_KEY)
+  }
+}
+
+/**
+ * OAuth 시작 시 보관한 redirect 를 consume 하여 반환한다.
+ */
+function consumeOAuthRedirect(): string | null {
+  const raw = sessionStorage.getItem(OAUTH_REDIRECT_KEY)
+  sessionStorage.removeItem(OAUTH_REDIRECT_KEY)
+  return resolveRedirectTarget(raw)
+}
+
 const fadeUp = {
   hidden: { opacity: 0, y: 30, filter: 'blur(6px)' },
   visible: (i: number) => ({
@@ -57,9 +96,13 @@ export default function LoginPage() {
           session.requiredActions.includes('SET_NICKNAME')
 
         if (needsNickname) {
+          // 닉네임 설정이 끝난 뒤에도 deep-link 로 복귀하도록 보존된 redirect 는 유지
           navigate(ROUTES.SIGNUP_NICKNAME, { replace: true })
         } else {
-          navigate(ROUTES.HOME, { replace: true })
+          // QR deep-link 등에서 redirect query 를 들고 들어온 경우 안전한 path 로만 복귀
+          const redirect =
+            resolveRedirectTarget(searchParams.get('redirect')) ?? consumeOAuthRedirect()
+          navigate(redirect ?? ROUTES.HOME, { replace: true })
         }
       })
       .catch(() => {
@@ -70,11 +113,13 @@ export default function LoginPage() {
 
   function handleKakaoLogin() {
     setErrorMessage(null)
+    persistRedirectForOAuth(searchParams.get('redirect'))
     window.location.href = buildOAuthUrl('kakao')
   }
 
   function handleGoogleLogin() {
     setErrorMessage(null)
+    persistRedirectForOAuth(searchParams.get('redirect'))
     window.location.href = buildOAuthUrl('google')
   }
 

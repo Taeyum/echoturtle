@@ -2,6 +2,7 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.common.web.BusinessException;
+import kr.echoturtle.engagement.application.dto.HostQrSessionResponse;
 import kr.echoturtle.engagement.application.event.RaidActivatedEvent;
 import kr.echoturtle.engagement.application.event.RaidCancelledEvent;
 import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
@@ -15,6 +16,7 @@ import kr.echoturtle.engagement.domain.RaidType;
 import kr.echoturtle.engagement.error.EngagementErrorCode;
 import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
 import kr.echoturtle.engagement.infrastructure.persistence.RaidRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -45,6 +48,8 @@ import static org.mockito.Mockito.when;
 @DisplayName("RaidService 단위 테스트")
 class RaidServiceTest {
 
+    private static final String TEST_FRONTEND_BASE_URL = "http://localhost:5173";
+
     @Mock
     RaidRepository raidRepository;
 
@@ -64,10 +69,18 @@ class RaidServiceTest {
     org.springframework.context.ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
+    HostQrTokenGenerator hostQrTokenGenerator;
+
+    @Mock
     ParticipationService participationService;
 
     @InjectMocks
     RaidService raidService;
+
+    @BeforeEach
+    void injectFrontendBaseUrl() {
+        ReflectionTestUtils.setField(this.raidService, "frontendBaseUrl", TEST_FRONTEND_BASE_URL);
+    }
 
     // ─── Happy Path ────────────────────────────────────────────────────────────
 
@@ -237,6 +250,54 @@ class RaidServiceTest {
             assertThat(published.raidId()).isEqualTo(raidId);
             assertThat(published.participantUserIds())
                     .containsExactlyInAnyOrder(participantA, participantB);
+        }
+
+        @Test
+        @DisplayName("activate — hostQrUrl 이 프론트엔드 딥링크 절대 URL 형식으로 발급된다")
+        void activate_generatesHostQrUrlWithFrontendDeepLinkFormat() {
+            // given
+            final UUID creatorId = UUID.randomUUID();
+            final UUID raidId = UUID.randomUUID();
+            final OffsetDateTime scheduledAt = OffsetDateTime.now().minusMinutes(10);
+            final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.SCHEDULED, creatorId, scheduledAt);
+            when(raidRepository.findByIdForUpdate(raidId)).thenReturn(Optional.of(raid));
+            when(systemClock.instant()).thenReturn(java.time.Instant.now());
+            when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
+            when(hostQrTokenGenerator.generateRawToken()).thenReturn("raw-token-abc");
+            when(hostQrTokenGenerator.hashToken("raw-token-abc")).thenReturn("hash-abc");
+
+            // when
+            final HostQrSessionResponse response = raidService.activate(raidId, creatorId);
+
+            // then
+            assertThat(response.hostQrUrl())
+                    .startsWith(TEST_FRONTEND_BASE_URL + "/r/" + raidId + "/verify?token=");
+            assertThat(response.hostQrUrl())
+                    .endsWith("raw-token-abc");
+        }
+
+        @Test
+        @DisplayName("reissueHostQr — hostQrUrl 이 프론트엔드 딥링크 절대 URL 형식으로 재발급된다")
+        void reissueHostQr_generatesHostQrUrlWithFrontendDeepLinkFormat() {
+            // given
+            final UUID creatorId = UUID.randomUUID();
+            final UUID raidId = UUID.randomUUID();
+            final Raid raid = buildRaid(raidId, RaidType.CITIZEN, RaidStatus.ACTIVE, creatorId,
+                    OffsetDateTime.now().minusHours(1));
+            when(raidRepository.findByIdForUpdate(raidId)).thenReturn(Optional.of(raid));
+            when(systemClock.instant()).thenReturn(java.time.Instant.now());
+            when(systemClock.getZone()).thenReturn(java.time.ZoneOffset.UTC);
+            when(hostQrTokenGenerator.generateRawToken()).thenReturn("raw-token-xyz");
+            when(hostQrTokenGenerator.hashToken("raw-token-xyz")).thenReturn("hash-xyz");
+
+            // when
+            final HostQrSessionResponse response = raidService.reissueHostQr(raidId, creatorId);
+
+            // then
+            assertThat(response.hostQrUrl())
+                    .startsWith(TEST_FRONTEND_BASE_URL + "/r/" + raidId + "/verify?token=");
+            assertThat(response.hostQrUrl())
+                    .endsWith("raw-token-xyz");
         }
 
         @Test

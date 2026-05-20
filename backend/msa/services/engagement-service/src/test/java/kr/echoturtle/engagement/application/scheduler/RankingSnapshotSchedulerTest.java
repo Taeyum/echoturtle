@@ -46,7 +46,7 @@ class RankingSnapshotSchedulerTest {
     RankingSnapshotScheduler scheduler;
 
     @Nested
-    @DisplayName("runDailyCumulativeSnapshot — 매일 KST 00:00")
+    @DisplayName("runDailyCumulativeSnapshot — 매 분 0초")
     class DailyRun {
 
         @Test

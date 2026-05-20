@@ -15,7 +15,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 
 /**
- * 누적 랭킹 스냅샷 스케줄러 — 매일 KST 00:00에 누적 순위 스냅샷을 재산정하고,
+ * 누적 랭킹 스냅샷 스케줄러 — 매 분 0초 (테스트 편의 단축) 마다 누적 순위 스냅샷을 재산정하고,
  * 부팅 직후 / 10분 주기 catch-up 으로 missed 상황을 회복한다.
  *
  * <p><b>스냅샷 산출 source</b>: turtle_stats DESC top 100. turtle_stats 가 비어있으면
@@ -46,9 +46,9 @@ class RankingSnapshotScheduler {
     private final TurtleStatsRepository turtleStatsRepository;
 
     /**
-     * 당일 00시 기준 누적 랭킹 스냅샷을 재산정한다.
+     * 당일 누적 랭킹 스냅샷을 재산정한다.
      *
-     * <p>실행 시각: 매일 KST 00:00 (cron {@code "0 0 0 * * *"}).</p>
+     * <p>실행 시각: 매 분 0초 (cron {@code "0 * * * * *"}, 테스트 편의 단축).</p>
      *
      * @since 2026-05-18
      */
@@ -57,7 +57,7 @@ class RankingSnapshotScheduler {
             lockAtMostFor = "PT5M",
             lockAtLeastFor = "PT30S"
     )
-    @Scheduled(cron = "0 0 0 * * *", zone = "Asia/Seoul")
+    @Scheduled(cron = "0 * * * * *", zone = "Asia/Seoul")
     public void runDailyCumulativeSnapshot() {
         final LocalDate today = LocalDate.now(KST);
         log.info("누적 랭킹 스냅샷 시작 — snapshotDate={}", today);
