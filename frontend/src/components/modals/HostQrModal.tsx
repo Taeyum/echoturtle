@@ -12,10 +12,6 @@ interface Props {
   reissuing: boolean
 }
 
-function buildQrPayload(token: string) {
-  return JSON.stringify({ token })
-}
-
 function formatTime(value: string | null | undefined) {
   if (!value) return null
   return new Date(value).toLocaleString('ko-KR', {
@@ -32,9 +28,9 @@ export default function HostQrModal({ open, session, onClose, onReissue, reissui
   useEffect(() => {
     let active = true
 
-    if (!open || !session?.qrToken) return
+    if (!open || !session?.hostQrUrl) return
 
-    QRCode.toDataURL(buildQrPayload(session.qrToken), {
+    QRCode.toDataURL(session.hostQrUrl, {
       width: 320,
       margin: 1,
       color: {
@@ -54,7 +50,7 @@ export default function HostQrModal({ open, session, onClose, onReissue, reissui
 
   const issuedAtLabel = session ? formatTime(session.issuedAt) : null
   const expiresAtLabel = session ? formatTime(session.expiresAt) : null
-  const hasRawToken = !!session?.qrToken
+  const hasQrUrl = !!session?.hostQrUrl
 
   return (
     <AnimatePresence>
@@ -92,9 +88,9 @@ export default function HostQrModal({ open, session, onClose, onReissue, reissui
             <div className="rounded-[28px] border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-sky-50 p-5">
               <div className="flex justify-center">
                 <div className="rounded-[28px] bg-white p-4 shadow-[0_18px_36px_rgba(15,23,42,0.08)]">
-                  {hasRawToken && qrDataUrl ? (
+                  {hasQrUrl && qrDataUrl ? (
                     <img src={qrDataUrl} alt="활성 QR 코드" className="h-[260px] w-[260px] rounded-[20px]" />
-                  ) : hasRawToken ? (
+                  ) : hasQrUrl ? (
                     <div className="flex h-[260px] w-[260px] items-center justify-center rounded-[20px] bg-slate-100 text-[13px] font-semibold text-slate-500">
                       QR 생성 중...
                     </div>
@@ -135,7 +131,7 @@ export default function HostQrModal({ open, session, onClose, onReissue, reissui
                 className="flex items-center justify-center gap-2 rounded-[20px] border border-slate-200 bg-white py-3.5 text-[14px] font-bold text-slate-700"
               >
                 <RefreshCcw size={16} className={reissuing ? 'animate-spin' : ''} />
-                {reissuing ? 'QR 코드 재발급 중...' : hasRawToken ? 'QR 코드 재발급' : 'QR 코드 발급'}
+                {reissuing ? 'QR 코드 재발급 중...' : hasQrUrl ? 'QR 코드 재발급' : 'QR 코드 발급'}
               </button>
               <button
                 onClick={onClose}
