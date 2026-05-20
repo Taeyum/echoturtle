@@ -9,6 +9,7 @@ import kr.echoturtle.robotcollection.application.event.TrashDetectionDetectedEve
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
@@ -48,11 +49,14 @@ public class TrashDetectionConsumer {
      * 쓰레기 감지 이벤트를 수신하여 감지 기록 서비스에 위임한다.
      *
      * <p>ce_source 헤더 없음 / mismatch / unknown ce_type 이면 silent skip 한다.
-     * envelope / data 역직렬화 실패는 {@link IllegalStateException} rethrow 로 DLT 정책을 적용한다.</p>
+     * envelope / data 역직렬화 실패는 {@link IllegalStateException} rethrow 로 DLT 정책을 적용한다.
+     * deviceId 는 Kafka partition key ({@link KafkaHeaders#RECEIVED_KEY}) 로 받아
+     * {@link TrashDetectionRecorderService#record(TrashDetectionDetectedEvent, String)} 에 별도 전달한다.</p>
      *
-     * @param payload  CloudEvents 봉투 JSON 문자열
-     * @param ceSource CloudEvents {@code ce_source} 헤더. 헤더 부재 시 null
-     * @param ceType   CloudEvents {@code ce_type} 헤더. 헤더 부재 시 null
+     * @param payload     CloudEvents 봉투 JSON 문자열
+     * @param ceSource    CloudEvents {@code ce_source} 헤더. 헤더 부재 시 null
+     * @param ceType      CloudEvents {@code ce_type} 헤더. 헤더 부재 시 null
+     * @param partitionKey Kafka 메시지 partition key — mqtt-bridge 가 deviceId (robot_code) 로 set
      * @since 2026-05-17
      */
     @KafkaListener(
@@ -63,7 +67,8 @@ public class TrashDetectionConsumer {
     public void onTrashDetected(
             @Payload final String payload,
             @Header(name = "ce_source", required = false) final String ceSource,
-            @Header(name = "ce_type", required = false) final String ceType) {
+            @Header(name = "ce_type", required = false) final String ceType,
+            @Header(name = KafkaHeaders.RECEIVED_KEY, required = false) final String partitionKey) {
 
         // ─── header 부재 skip ─────────────────────────────────────────────────────
         if (ceSource == null || ceType == null) {
@@ -88,8 +93,14 @@ public class TrashDetectionConsumer {
         // ─── data 역직렬화 (실패 시 rethrow → DLT) ───────────────────────────────
         final TrashDetectionDetectedEvent event = this.deserialize(data, ceType);
 
-        // ─── recorder service 위임 ────────────────────────────────────────────────
-        this.recorderService.record(event);
+        // ─── partition key (deviceId) 검증 ────────────────────────────────────────
+        if (partitionKey == null || partitionKey.isBlank()) {
+            log.warn("partition key (deviceId) 없는 메시지 skip — topic={}", TurtleTopics.TRASH_DETECTED_V1);
+            return;
+        }
+
+        // ─── recorder service 위임 — deviceId 는 partition key 에서 ──────────────
+        this.recorderService.record(event, partitionKey);
     }
 
     /**
