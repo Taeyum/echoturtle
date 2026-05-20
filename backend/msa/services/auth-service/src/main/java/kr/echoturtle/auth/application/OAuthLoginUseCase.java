@@ -117,8 +117,22 @@ public class OAuthLoginUseCase {
         final List<String> requiredActions = "PROFILE_SETUP_REQUIRED".equals(signupStatus)
                 ? List.of("SET_NICKNAME") : List.of();
 
+        final AuthSessionResponse.UserResponse user = new AuthSessionResponse.UserResponse(
+                userContext.userId(),
+                userContext.accountState(),
+                userContext.role(),
+                userContext.guestId(),
+                userContext.email(),
+                userContext.nickname(),
+                userContext.profileImageUrl(),
+                userContext.promotedAt(),
+                userContext.anonymizedAt(),
+                userContext.lastActiveAt(),
+                userContext.createdAt()
+        );
         final AuthSessionResponse sessionResponse = new AuthSessionResponse(
                 userContext.userId(),
+                user,
                 access,
                 "Bearer",
                 this.jwtKeyProperties.accessTtlSeconds(),

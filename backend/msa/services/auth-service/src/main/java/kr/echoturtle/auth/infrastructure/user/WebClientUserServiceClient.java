@@ -70,8 +70,20 @@ public class WebClientUserServiceClient implements UserServiceClient {
                                 + "구버전 응답 또는 rolling deploy 중 contract drift 가능성"
                 );
             }
-            return new UserContext(response.userId(), response.role(), response.accountState(),
-                    response.wasNewlyCreated());
+            return new UserContext(
+                    response.userId(),
+                    response.role(),
+                    response.accountState(),
+                    response.email(),
+                    response.nickname(),
+                    response.profileImageUrl(),
+                    response.guestId(),
+                    response.promotedAt(),
+                    response.anonymizedAt(),
+                    response.lastActiveAt(),
+                    response.createdAt(),
+                    response.wasNewlyCreated()
+            );
         } catch (final HttpServerErrorException ex) {
             log.error("user-service promote 호출 실패: status={}, body={}",
                     ex.getStatusCode(), ex.getResponseBodyAsString());

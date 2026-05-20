@@ -2,6 +2,8 @@ package kr.echoturtle.user.api;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import kr.echoturtle.user.api.dto.UserResponse;
 import kr.echoturtle.user.application.GuestContextResolverService;
@@ -143,16 +145,36 @@ public class GuestUserController {
      * internal promote 전용 contract를 표현한다.
      * {@code wasNewlyCreated}는 auth-service가 신규 가입 분기를 판단하기 위한 신뢰 출처(SoT)다.</p>
      *
-     * @param userId          승격된 사용자 ID
-     * @param role            권한 (USER | ADMIN)
-     * @param accountState    계정 상태 (REGISTERED)
-     * @param wasNewlyCreated {@code true}이면 이번 호출로 신규 사용자가 생성된 것이고,
-     *                        {@code false}이면 기존 사용자가 승격되거나 기존 OAuth 연결을 재사용한 것이다
+     * <p>monolithic {@code AuthSessionResponse.user} parity 를 위해 nickname/email/profileImageUrl
+     * 등 사용자 표시 필드를 함께 반환한다. auth-service 가 callback 응답 body 의 {@code user}
+     * 필드를 구성할 때 본 응답을 그대로 매핑한다.</p>
+     *
+     * @param userId           승격된 사용자 ID
+     * @param role             권한 (USER | ADMIN, GUEST 상태이면 null)
+     * @param accountState     계정 상태 (GUEST | REGISTERED)
+     * @param email            이메일 (REGISTERED 이면 non-null, GUEST/익명화 후 null)
+     * @param nickname         닉네임 (nullable — 초기 OAuth 가입 시 provider 본명 또는 null)
+     * @param profileImageUrl  프로필 이미지 URL 또는 data URL (nullable)
+     * @param guestId          게스트 세션 ID (GUEST 이면 non-null, REGISTERED 이면 null)
+     * @param promotedAt       GUEST → REGISTERED 전환 시각 (REGISTERED 이면 non-null)
+     * @param anonymizedAt     익명화(탈퇴) 시각 (nullable)
+     * @param lastActiveAt     마지막 활동 시각 (non-null)
+     * @param createdAt        계정 생성 시각 (non-null)
+     * @param wasNewlyCreated  {@code true}이면 이번 호출로 신규 사용자가 생성된 것이고,
+     *                         {@code false}이면 기존 사용자가 승격되거나 기존 OAuth 연결을 재사용한 것이다
      */
     public record PromoteResponse(
             UUID userId,
             String role,
             String accountState,
+            String email,
+            String nickname,
+            String profileImageUrl,
+            UUID guestId,
+            Instant promotedAt,
+            Instant anonymizedAt,
+            Instant lastActiveAt,
+            OffsetDateTime createdAt,
             boolean wasNewlyCreated
     ) {
 
@@ -166,8 +188,16 @@ public class GuestUserController {
             User user = result.user();
             return new PromoteResponse(
                 user.getId(),
-                user.getRole().name(),
+                user.getRole() != null ? user.getRole().name() : null,
                 user.getAccountState().name(),
+                user.getEmail(),
+                user.getNickname(),
+                user.getProfileImageUrl(),
+                user.getGuestId(),
+                user.getPromotedAt(),
+                user.getAnonymizedAt(),
+                user.getLastActiveAt(),
+                user.getCreatedAt(),
                 result.wasNewlyCreated()
             );
         }
