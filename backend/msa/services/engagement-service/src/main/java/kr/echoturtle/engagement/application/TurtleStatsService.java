@@ -4,9 +4,12 @@ import kr.echoturtle.common.domain.UuidV7Generator;
 import kr.echoturtle.engagement.application.event.BadgeAwardedEvent;
 import kr.echoturtle.engagement.application.policy.BadgePolicy;
 import kr.echoturtle.engagement.application.policy.BadgeProgressSnapshot;
+import kr.echoturtle.engagement.application.policy.PointPolicy;
 import kr.echoturtle.engagement.domain.ActivityLog;
 import kr.echoturtle.engagement.domain.ActivityType;
 import kr.echoturtle.engagement.domain.Badge;
+import kr.echoturtle.engagement.domain.Raid;
+import kr.echoturtle.engagement.domain.RaidType;
 import kr.echoturtle.engagement.domain.TurtleStats;
 import kr.echoturtle.engagement.domain.UserBadge;
 import kr.echoturtle.engagement.infrastructure.persistence.ActivityLogRepository;
@@ -65,6 +68,7 @@ public class TurtleStatsService {
     private final EngagementEventPublisher eventPublisher;
     private final Clock systemClock;
     private final BadgePolicy badgePolicy;
+    private final PointPolicy pointPolicy;
     private final ActivityLogRepository activityLogRepository;
     private final ActivityLogService activityLogService;
 
@@ -233,6 +237,60 @@ public class TurtleStatsService {
         }
 
         return awarded;
+    }
+
+    /**
+     * 시민 클린업 주최자 보너스를 지급한다 — raid 종료 후 정산 흐름의 진입점.
+     *
+     * <p>{@link PointPolicy#calculateCitizenHostBonus} 로 reward 를 계산한 뒤
+     * {@code HOST_BONUS:{raidId}} dedupKey 로 {@link ActivityLogService#record} 를 호출한다.
+     * record 반환값이 {@code false} 이면 동일 raid 에 대한 정산이 이미 적재된 것이므로
+     * 즉시 return 하여 {@link #addPoints} / {@link #awardEligibleBadges} 의 재실행을
+     * 차단한다 (중복 완료 이벤트 수신 시 포인트 재지급 방지).</p>
+     *
+     * <p>적재 성공 후에는 호스트 거북이에 reward 를 가산하고, 누적 포인트 기준으로
+     * {@link #awardEligibleBadges} 를 호출하여 {@code FIRST_HOST} /
+     * {@code MEETUP_LEADER} / {@code COMMUNITY_MAKER} 평가 chain 을 trigger 한다.</p>
+     *
+     * <p>CITIZEN 외 레이드, creator 가 null 인 경우는 보상 자체가 정의되지 않으므로 skip 한다.</p>
+     *
+     * @param raid          종료된 레이드 (raidType / creatorId 평가)
+     * @param verifiedCount 종료 시점 VERIFIED 참여자 수
+     * @since 2026-05-20
+     */
+    @Transactional
+    public void awardCitizenHostBonus(final Raid raid, final int verifiedCount) {
+        Objects.requireNonNull(raid, "raid must not be null");
+
+        if (raid.getRaidType() != RaidType.CITIZEN || raid.getCreatorId() == null) {
+            return;
+        }
+
+        final int reward = this.pointPolicy.calculateCitizenHostBonus(verifiedCount);
+        if (reward <= 0) {
+            return;
+        }
+
+        final UUID hostId = raid.getCreatorId();
+        final OffsetDateTime now = OffsetDateTime.now(this.systemClock);
+        final boolean recorded = this.activityLogService.record(
+                hostId,
+                ActivityType.HOST_BONUS_AWARDED,
+                raid.getId(),
+                "시민 클린업 주최 보너스",
+                "HOST_BONUS:" + raid.getId(),
+                reward,
+                now);
+        if (!recorded) {
+            log.info("주최 보너스 중복 적재 silent skip — raidId={}, hostId={}", raid.getId(), hostId);
+            return;
+        }
+
+        final TurtleStats stats = this.addPoints(hostId, reward);
+        this.awardEligibleBadges(hostId, stats.getTotalPoints(), raid.getId());
+
+        log.info("시민 클린업 주최 보너스 지급 — raidId={}, hostId={}, reward={}, verifiedCount={}",
+                raid.getId(), hostId, reward, verifiedCount);
     }
 
     /**

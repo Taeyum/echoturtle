@@ -3,6 +3,7 @@ package kr.echoturtle.engagement.application;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import kr.echoturtle.engagement.application.event.RaidCancelledEvent;
+import kr.echoturtle.engagement.application.event.RaidCompletedEvent;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
 import kr.echoturtle.engagement.domain.Raid;
@@ -19,6 +20,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -54,6 +56,9 @@ class RaidAutoCompletionServiceTest {
 
     @Mock
     EngagementEventPublisher eventPublisher;
+
+    @Mock
+    ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
     MeterRegistry meterRegistry;
@@ -244,6 +249,95 @@ class RaidAutoCompletionServiceTest {
             // Then
             assertThat(result).isFalse();
             verify(eventPublisher, never()).publish(any(RaidCancelledEvent.class));
+        }
+    }
+
+    // ─── ACTIVE → COMPLETED 자동 완료 ──────────────────────────────────────────
+
+    @Nested
+    @DisplayName("completeExpiredActiveRaid — ACTIVE → COMPLETED 자동 전이")
+    class ActiveCompletion {
+
+        @Test
+        @DisplayName("ACTIVE 만료 → raid.complete + Outbox + Spring event 동반 발행 + meter increment + true 반환")
+        void activeExpired_completesAndEmitsBothChannels() {
+            // Given
+            final Raid raid = buildRaidWithStatus(RaidStatus.ACTIVE, EXPIRED_END_AT);
+            final UUID participantId = UUID.randomUUID();
+
+            when(raidRepository.findByIdForActiveUpdate(RAID_ID)).thenReturn(Optional.of(raid));
+            when(participationRepository.findByRaidIdAndStatusIn(
+                    RAID_ID,
+                    List.of(ParticipationStatus.APPLIED, ParticipationStatus.VERIFIED)
+            )).thenReturn(List.of(buildParticipation(participantId)));
+            when(meterRegistry.counter(anyString())).thenReturn(counter);
+
+            // When
+            final boolean result = service.completeExpiredActiveRaid(RAID_ID);
+
+            // Then
+            assertThat(result).isTrue();
+            assertThat(raid.getStatus()).isEqualTo(RaidStatus.COMPLETED);
+
+            final ArgumentCaptor<RaidCompletedEvent> outboxCaptor = ArgumentCaptor.forClass(RaidCompletedEvent.class);
+            verify(eventPublisher).publish(outboxCaptor.capture());
+            assertThat(outboxCaptor.getValue().raidId()).isEqualTo(RAID_ID);
+            assertThat(outboxCaptor.getValue().participantUserIds()).containsExactly(participantId);
+
+            final ArgumentCaptor<RaidCompletedEvent> springCaptor = ArgumentCaptor.forClass(RaidCompletedEvent.class);
+            verify(applicationEventPublisher).publishEvent(springCaptor.capture());
+            assertThat(springCaptor.getValue().raidId()).isEqualTo(RAID_ID);
+
+            verify(counter).increment();
+        }
+
+        @Test
+        @DisplayName("SCHEDULED 상태 (ACTIVE 아님) → no-op, false 반환, 어떤 이벤트도 발행 안 됨")
+        void notActive_returnsFalse() {
+            final Raid raid = buildScheduledRaid(EXPIRED_END_AT);
+            when(raidRepository.findByIdForActiveUpdate(RAID_ID)).thenReturn(Optional.of(raid));
+
+            final boolean result = service.completeExpiredActiveRaid(RAID_ID);
+
+            assertThat(result).isFalse();
+            assertThat(raid.getStatus()).isEqualTo(RaidStatus.SCHEDULED);
+            verify(eventPublisher, never()).publish(any(RaidCompletedEvent.class));
+            verify(applicationEventPublisher, never()).publishEvent(any(RaidCompletedEvent.class));
+        }
+
+        @Test
+        @DisplayName("ACTIVE + 미만료 (endAt > now) → no-op, false 반환")
+        void notExpired_returnsFalse() {
+            final OffsetDateTime futureEndAt = OffsetDateTime.ofInstant(NOW_INSTANT, ZoneOffset.UTC).plusHours(1);
+            final Raid raid = buildRaidWithStatus(RaidStatus.ACTIVE, futureEndAt);
+            when(raidRepository.findByIdForActiveUpdate(RAID_ID)).thenReturn(Optional.of(raid));
+
+            final boolean result = service.completeExpiredActiveRaid(RAID_ID);
+
+            assertThat(result).isFalse();
+            verify(eventPublisher, never()).publish(any(RaidCompletedEvent.class));
+            verify(applicationEventPublisher, never()).publishEvent(any(RaidCompletedEvent.class));
+        }
+
+        @Test
+        @DisplayName("null raidId → 조기 반환 false, repository 미호출")
+        void nullId_returnsFalse() {
+            final boolean result = service.completeExpiredActiveRaid(null);
+
+            assertThat(result).isFalse();
+            verify(raidRepository, never()).findByIdForActiveUpdate(any());
+        }
+
+        @Test
+        @DisplayName("raid not found → false 반환")
+        void notFound_returnsFalse() {
+            when(raidRepository.findByIdForActiveUpdate(RAID_ID)).thenReturn(Optional.empty());
+
+            final boolean result = service.completeExpiredActiveRaid(RAID_ID);
+
+            assertThat(result).isFalse();
+            verify(eventPublisher, never()).publish(any(RaidCompletedEvent.class));
+            verify(applicationEventPublisher, never()).publishEvent(any(RaidCompletedEvent.class));
         }
     }
 

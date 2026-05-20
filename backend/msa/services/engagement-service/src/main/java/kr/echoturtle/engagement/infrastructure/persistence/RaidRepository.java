@@ -248,4 +248,20 @@ public interface RaidRepository extends JpaRepository<Raid, UUID> {
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
     @Query("select r from Raid r where r.id = :id")
     Optional<Raid> findByIdForScheduledUpdate(@Param("id") UUID id);
+
+    /**
+     * 스케줄러 자동 완료용 Pessimistic Write Lock 으로 단건 조회한다.
+     *
+     * <p>{@link #findByIdForScheduledUpdate} 와 lock 패턴은 동일하지만
+     * ACTIVE → COMPLETED 전이의 호출 지점 의도를 분리하기 위해 별도 메서드로 둔다.
+     * Lock 획득 순서를 ID 오름차순으로 통일하여 Deadlock 을 방지한다.</p>
+     *
+     * @param id 레이드 ID
+     * @return 잠금 획득된 레이드 Optional
+     * @since 2026-05-20
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000"))
+    @Query("select r from Raid r where r.id = :id")
+    Optional<Raid> findByIdForActiveUpdate(@Param("id") UUID id);
 }

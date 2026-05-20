@@ -68,10 +68,33 @@ public class RaidAutoCompletionScheduler {
     )
     @Scheduled(cron = "0 * * * * *", zone = "Asia/Seoul")
     public void cancelExpiredScheduledRaids() {
-        this.runCappedChunks();
+        this.runCappedCancelChunks();
     }
 
-    private void runCappedChunks() {
+    /**
+     * 만료된 ACTIVE 레이드를 자동 완료 처리한다 — 매 분 0초.
+     *
+     * <p>endAt 이 현재 시각보다 이전인 ACTIVE 레이드를 chunk 단위로 조회하여
+     * {@link RaidAutoCompletionService#completeExpiredActiveRaid} 를 호출한다.
+     * 완료 처리 자체는 raid 트랜잭션 안에서 끝나며, 후속 주최자 보너스 정산은
+     * {@code RewardSettlementService} 가 AFTER_COMMIT Spring listener 로 수신한다.</p>
+     *
+     * <p>{@link #cancelExpiredScheduledRaids} 와 별도 lock 이름을 사용하여 두 cron 이
+     * 같은 분에 병렬로 동작할 수 있게 한다 (각 cron 의 처리 대상 status 가 서로 겹치지 않음).</p>
+     *
+     * @since 2026-05-20
+     */
+    @SchedulerLock(
+            name = "engagement.raid-auto-completion",
+            lockAtMostFor = "PT50S",
+            lockAtLeastFor = "PT5S"
+    )
+    @Scheduled(cron = "0 * * * * *", zone = "Asia/Seoul")
+    public void completeExpiredActiveRaids() {
+        this.runCappedCompletionChunks();
+    }
+
+    private void runCappedCancelChunks() {
         long totalCancelled = 0L;
         int attempted = 0;
         final Set<UUID> attemptedRaidIds = new HashSet<>();
@@ -108,5 +131,44 @@ public class RaidAutoCompletionScheduler {
 
         log.warn("expired SCHEDULED raid auto cancellation run cap reached: attempted={}, cancelled={}",
                 attempted, totalCancelled);
+    }
+
+    private void runCappedCompletionChunks() {
+        long totalCompleted = 0L;
+        int attempted = 0;
+        final Set<UUID> attemptedRaidIds = new HashSet<>();
+
+        while (attempted < MAX_RAIDS_PER_RUN) {
+            final int pageSize = Math.min(CHUNK_SIZE, MAX_RAIDS_PER_RUN - attempted);
+            final List<UUID> expiredRaidIds = this.raidRepository.findExpiredRaidIdsByStatus(
+                    RaidStatus.ACTIVE,
+                    OffsetDateTime.now(this.systemClock),
+                    PageRequest.of(0, pageSize)
+            ).stream()
+                    .filter(raidId -> !attemptedRaidIds.contains(raidId))
+                    .toList();
+
+            if (expiredRaidIds.isEmpty()) {
+                if (totalCompleted > 0) {
+                    log.info("expired ACTIVE raid auto completion completed: completed={}", totalCompleted);
+                }
+                return;
+            }
+
+            for (final UUID raidId : expiredRaidIds) {
+                attempted++;
+                attemptedRaidIds.add(raidId);
+                try {
+                    if (this.raidAutoCompletionService.completeExpiredActiveRaid(raidId)) {
+                        totalCompleted++;
+                    }
+                } catch (final RuntimeException e) {
+                    log.warn("expired ACTIVE raid auto completion failed: raidId={}", raidId, e);
+                }
+            }
+        }
+
+        log.warn("expired ACTIVE raid auto completion run cap reached: attempted={}, completed={}",
+                attempted, totalCompleted);
     }
 }

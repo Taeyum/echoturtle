@@ -7,6 +7,8 @@ import kr.echoturtle.engagement.application.policy.BadgeProgressSnapshot;
 import kr.echoturtle.engagement.domain.ActivityLog;
 import kr.echoturtle.engagement.domain.ActivityType;
 import kr.echoturtle.engagement.domain.Badge;
+import kr.echoturtle.engagement.domain.Raid;
+import kr.echoturtle.engagement.domain.RaidType;
 import kr.echoturtle.engagement.domain.TurtleStats;
 import kr.echoturtle.engagement.domain.UserBadge;
 import kr.echoturtle.engagement.infrastructure.persistence.ActivityLogRepository;
@@ -35,6 +37,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -76,6 +79,9 @@ class TurtleStatsServiceTest {
 
     @Mock
     ActivityLogService activityLogService;
+
+    @Mock
+    kr.echoturtle.engagement.application.policy.PointPolicy pointPolicy;
 
     @InjectMocks
     TurtleStatsService turtleStatsService;
@@ -626,6 +632,132 @@ class TurtleStatsServiceTest {
         void awardEligibleBadges_nullUserId_throwsNpe() {
             assertThatThrownBy(() -> turtleStatsService.awardEligibleBadges(null, 100, null))
                     .isInstanceOf(NullPointerException.class);
+        }
+    }
+
+    // ─── 시민 클린업 주최자 보너스 정산 ─────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("awardCitizenHostBonus — 종료 시점 호스트 보너스 정산")
+    class AwardCitizenHostBonusTests {
+
+        private Raid citizenRaid(final UUID creatorId) {
+            return Raid.builder()
+                    .id(RAID_ID)
+                    .raidType(RaidType.CITIZEN)
+                    .creatorId(creatorId)
+                    .title("시민 raid")
+                    .capacity(30)
+                    .scheduledAt(OffsetDateTime.now(ZoneOffset.UTC).minusHours(1))
+                    .endAt(OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(5))
+                    .build();
+        }
+
+        private Raid officialRaid() {
+            return Raid.builder()
+                    .id(RAID_ID)
+                    .raidType(RaidType.OFFICIAL)
+                    .creatorId(UUID.randomUUID())
+                    .title("공식 raid")
+                    .capacity(30)
+                    .scheduledAt(OffsetDateTime.now(ZoneOffset.UTC).minusHours(1))
+                    .endAt(OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(5))
+                    .build();
+        }
+
+        @Test
+        @DisplayName("non-CITIZEN raid 면 정책 호출 자체를 skip 한다")
+        void officialRaid_skip() {
+            final Raid raid = officialRaid();
+
+            turtleStatsService.awardCitizenHostBonus(raid, 30);
+
+            verify(pointPolicy, never()).calculateCitizenHostBonus(anyInt());
+            verify(activityLogService, never()).record(
+                    any(UUID.class), any(ActivityType.class), any(UUID.class),
+                    any(String.class), any(String.class), anyInt(), any(OffsetDateTime.class));
+        }
+
+        @Test
+        @DisplayName("creatorId 가 null 이면 정책 호출 자체를 skip 한다")
+        void nullCreator_skip() {
+            final Raid raid = citizenRaid(null);
+
+            turtleStatsService.awardCitizenHostBonus(raid, 30);
+
+            verify(pointPolicy, never()).calculateCitizenHostBonus(anyInt());
+            verify(activityLogService, never()).record(
+                    any(UUID.class), any(ActivityType.class), any(UUID.class),
+                    any(String.class), any(String.class), anyInt(), any(OffsetDateTime.class));
+        }
+
+        @Test
+        @DisplayName("verifiedCount<10 이라 reward=0 이면 ActivityLog 적재를 skip 한다")
+        void rewardZero_skipRecord() {
+            final UUID hostId = UUID.randomUUID();
+            final Raid raid = citizenRaid(hostId);
+            when(pointPolicy.calculateCitizenHostBonus(5)).thenReturn(0);
+            // reward=0 path 는 OffsetDateTime.now(systemClock) 호출 자체가 일어나지 않으므로
+            // setupClock 은 의도적으로 호출하지 않는다 (UnnecessaryStubbing 회피).
+
+            turtleStatsService.awardCitizenHostBonus(raid, 5);
+
+            verify(activityLogService, never()).record(
+                    any(UUID.class), any(ActivityType.class), any(UUID.class),
+                    any(String.class), any(String.class), anyInt(), any(OffsetDateTime.class));
+            verify(turtleStatsRepository, never()).findByIdForUpdate(any(UUID.class));
+        }
+
+        @Test
+        @DisplayName("record() 가 false (중복) 면 addPoints 와 뱃지 평가가 실행되지 않는다")
+        void recordFalse_skipAddPointsAndBadges() {
+            final UUID hostId = UUID.randomUUID();
+            final Raid raid = citizenRaid(hostId);
+            when(pointPolicy.calculateCitizenHostBonus(10)).thenReturn(30);
+            when(activityLogService.record(
+                    eq(hostId),
+                    eq(ActivityType.HOST_BONUS_AWARDED),
+                    eq(RAID_ID),
+                    eq("시민 클린업 주최 보너스"),
+                    eq("HOST_BONUS:" + RAID_ID),
+                    eq(30),
+                    any(OffsetDateTime.class)))
+                    .thenReturn(false);
+            setupClock();
+
+            turtleStatsService.awardCitizenHostBonus(raid, 10);
+
+            // record 는 1회 호출되었지만 false 반환 → 이후 적립/평가 path 가 끊긴다
+            verify(turtleStatsRepository, never()).findByIdForUpdate(any(UUID.class));
+            verify(badgePolicy, never()).evaluateBadgesToAward(any(BadgeProgressSnapshot.class));
+        }
+
+        @Test
+        @DisplayName("정상 시 reward 가 적립되고 뱃지 평가 chain 이 trigger 된다")
+        void happyPath_addPointsAndAwardBadges() {
+            final UUID hostId = UUID.randomUUID();
+            final Raid raid = citizenRaid(hostId);
+            when(pointPolicy.calculateCitizenHostBonus(10)).thenReturn(30);
+            when(activityLogService.record(
+                    eq(hostId),
+                    eq(ActivityType.HOST_BONUS_AWARDED),
+                    eq(RAID_ID),
+                    eq("시민 클린업 주최 보너스"),
+                    eq("HOST_BONUS:" + RAID_ID),
+                    eq(30),
+                    any(OffsetDateTime.class)))
+                    .thenReturn(true);
+
+            final TurtleStats hostStats = TurtleStats.builder().userId(hostId).build();
+            when(turtleStatsRepository.findByIdForUpdate(hostId)).thenReturn(Optional.of(hostStats));
+            when(badgePolicy.evaluateBadgesToAward(any(BadgeProgressSnapshot.class))).thenReturn(List.of());
+            setupClock();
+
+            turtleStatsService.awardCitizenHostBonus(raid, 10);
+
+            verify(turtleStatsRepository).findByIdForUpdate(hostId);
+            assertThat(hostStats.getTotalPoints()).isEqualTo(30);
+            verify(badgePolicy).evaluateBadgesToAward(any(BadgeProgressSnapshot.class));
         }
     }
 }

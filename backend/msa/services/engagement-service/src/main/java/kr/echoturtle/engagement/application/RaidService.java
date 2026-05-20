@@ -20,6 +20,7 @@ import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipati
 import kr.echoturtle.engagement.infrastructure.persistence.RaidRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -60,6 +61,7 @@ public class RaidService {
     private final UuidV7Generator uuidV7Generator;
     private final Clock systemClock;
     private final EngagementEventPublisher eventPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final HostQrTokenGenerator hostQrTokenGenerator;
     private final ParticipationService participationService;
 
@@ -493,8 +495,15 @@ public class RaidService {
                 .stream()
                 .map(EngagementParticipation::getUserId)
                 .toList();
-        this.eventPublisher.publish(new RaidCompletedEvent(
-                raid.getId(), raid.getRaidType(), now, participantUserIds));
+        final RaidCompletedEvent event = new RaidCompletedEvent(
+                raid.getId(), raid.getRaidType(), now, participantUserIds);
+        // Outbox 발행 — cross-service fan-out (user-service 알림 등)
+        this.eventPublisher.publish(event);
+        // Spring event 발행 — same-service 내부 정산 trigger
+        //   (RewardSettlementService 가 AFTER_COMMIT 으로 수신하여 주최자 보너스 정산).
+        //   common-archunit-rules 의 NoSelfConsume 정책상 same-service 내부 후속 처리는
+        //   Kafka self-consume 대신 Spring event 채널을 사용한다.
+        this.applicationEventPublisher.publishEvent(event);
         log.info("레이드 완료 처리(신규 경로) — raidId={}, requesterId={}, participantCount={}",
                 raidId, requesterId, participantUserIds.size());
     }
@@ -652,8 +661,10 @@ public class RaidService {
                 .stream()
                 .map(EngagementParticipation::getUserId)
                 .toList();
-        this.eventPublisher.publish(new RaidCompletedEvent(
-                raid.getId(), raid.getRaidType(), now, participantUserIds));
+        final RaidCompletedEvent event = new RaidCompletedEvent(
+                raid.getId(), raid.getRaidType(), now, participantUserIds);
+        this.eventPublisher.publish(event);
+        this.applicationEventPublisher.publishEvent(event);
         log.info("레이드 완료 처리 — raidId={}, requesterId={}, participantCount={}",
                 raidId, requesterId, participantUserIds.size());
     }
