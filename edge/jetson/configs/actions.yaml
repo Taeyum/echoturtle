@@ -1,0 +1,264 @@
+actions:
+  discovery:
+    label: 발견
+    sound:
+      action: discovery
+      warmup: true
+    motion:
+      stop_swim: true
+      home_on_exit: false
+      update_hz: 60
+      frames:
+        - duration_s: 0.16
+          hold_s: 0.06
+          angles:
+            head_x: 90
+            head_y: 88
+            front_left_x: 130
+            front_left_y: 82
+            front_right_x: 50
+            front_right_y: 78
+            rear_left_x: 118
+            rear_right_x: 62
+        - duration_s: 0.18
+          hold_s: 0.08
+          angles:
+            head_x: 100
+            head_y: 86
+            front_left_x: 124
+            front_left_y: 84
+            front_right_x: 56
+            front_right_y: 80
+            rear_left_x: 124
+            rear_right_x: 56
+        - duration_s: 0.24
+          hold_s: 0.08
+          angles:
+            head_x: 80
+            head_y: 86
+            front_left_x: 122
+            front_left_y: 84
+            front_right_x: 58
+            front_right_y: 80
+            rear_left_x: 96
+            rear_right_x: 84
+        - duration_s: 0.22
+          hold_s: 0.22
+          angles:
+            head_x: 90
+            head_y: 88
+            front_left_x: 112.5
+            front_left_y: 92.5
+            front_right_x: 67.5
+            front_right_y: 87.5
+            rear_left_x: 110
+            rear_right_x: 70
+
+  greeting:
+    label: 인사
+    sound:
+      action: greeting
+      warmup: true
+    motion:
+      stop_swim: true
+      home_on_exit: false
+      update_hz: 60
+      frames:
+        - duration_s: 0.18
+          hold_s: 0.08
+          angles:
+            head_x: 80
+            head_y: 90
+            front_left_x: 122
+            front_left_y: 84
+            front_right_x: 58
+            front_right_y: 80
+        - duration_s: 0.18
+          hold_s: 0.08
+          angles:
+            head_x: 100
+            head_y: 90
+            front_left_x: 105
+            front_left_y: 100
+            front_right_x: 75
+            front_right_y: 95
+        - duration_s: 0.22
+          hold_s: 0.18
+          angles:
+            head_x: 90
+            head_y: 90
+            front_left_x: 112.5
+            front_left_y: 92.5
+            front_right_x: 67.5
+            front_right_y: 87.5
+
+  help:
+    label: 도움 요청
+    sound:
+      action: help
+      warmup: true
+    motion:
+      stop_swim: true
+      home_on_exit: false
+      update_hz: 60
+      frames:
+        - duration_s: 0.18
+          hold_s: 0.1
+          angles:
+            head_x: 105
+            head_y: 86
+            front_left_x: 128
+            front_left_y: 82
+            front_right_x: 52
+            front_right_y: 78
+        - duration_s: 0.18
+          hold_s: 0.1
+          angles:
+            head_x: 75
+            head_y: 86
+            front_left_x: 128
+            front_left_y: 82
+            front_right_x: 52
+            front_right_y: 78
+        - duration_s: 0.22
+          hold_s: 0.2
+          angles:
+            head_x: 90
+            head_y: 88
+            front_left_x: 112.5
+            front_left_y: 92.5
+            front_right_x: 67.5
+            front_right_y: 87.5
+
+  success:
+    label: 수거 완료
+    sound:
+      action: success
+      warmup: true
+    motion:
+      stop_swim: true
+      home_on_exit: false
+      update_hz: 60
+      frames:
+        - duration_s: 0.16
+          hold_s: 0.06
+          angles:
+            head_x: 90
+            head_y: 84
+            front_left_x: 128
+            front_left_y: 82
+            front_right_x: 52
+            front_right_y: 78
+            rear_left_x: 124
+            rear_right_x: 56
+        - duration_s: 0.18
+          hold_s: 0.08
+          angles:
+            head_x: 92
+            head_y: 88
+            front_left_x: 98
+            front_left_y: 100
+            front_right_x: 82
+            front_right_y: 95
+            rear_left_x: 96
+            rear_right_x: 84
+        - duration_s: 0.2
+          hold_s: 0.18
+          angles:
+            head_x: 90
+            head_y: 88
+            front_left_x: 112.5
+            front_left_y: 92.5
+            front_right_x: 67.5
+            front_right_y: 87.5
+            rear_left_x: 110
+            rear_right_x: 70
+
+  scold:
+    label: 꾸짖기
+    sound:
+      action: scold
+      warmup: true
+    motion:
+      stop_swim: true
+      home_on_exit: false
+      update_hz: 60
+      frames:
+        - duration_s: 0.1
+          hold_s: 0.05
+          angles:
+            head_x: 75
+            head_y: 84
+            front_left_x: 130
+            front_left_y: 96
+            front_right_x: 50
+            front_right_y: 92
+        - duration_s: 0.1
+          hold_s: 0.05
+          angles:
+            head_x: 105
+            head_y: 84
+            front_left_x: 98
+            front_left_y: 86
+            front_right_x: 82
+            front_right_y: 82
+        - duration_s: 0.18
+          hold_s: 0.24
+          angles:
+            head_x: 90
+            head_y: 84
+            front_left_x: 125
+            front_left_y: 88
+            front_right_x: 55
+            front_right_y: 84
+
+  sad:
+    label: 슬픔
+    sound:
+      action: sad
+      warmup: true
+    motion:
+      stop_swim: true
+      home_on_exit: false
+      update_hz: 60
+      frames:
+        - duration_s: 0.35
+          hold_s: 0.35
+          angles:
+            head_x: 90
+            head_y: 100
+            front_left_x: 108
+            front_left_y: 100
+            front_right_x: 72
+            front_right_y: 95
+            rear_left_x: 106
+            rear_right_x: 74
+
+  prompt:
+    label: 관심 유도
+    sound:
+      action: prompt
+      warmup: true
+    motion:
+      stop_swim: true
+      home_on_exit: false
+      update_hz: 60
+      frames:
+        - duration_s: 0.16
+          hold_s: 0.06
+          angles:
+            head_x: 100
+            head_y: 88
+            front_left_x: 124
+            front_left_y: 84
+            front_right_x: 56
+            front_right_y: 80
+        - duration_s: 0.16
+          hold_s: 0.06
+          angles:
+            head_x: 90
+            head_y: 88
+            front_left_x: 112.5
+            front_left_y: 92.5
+            front_right_x: 67.5
+            front_right_y: 87.5

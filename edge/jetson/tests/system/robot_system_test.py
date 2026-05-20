@@ -46,3 +46,42 @@ def test_sound_catalog_normalizes_sounds_prefix(tmp_path: Path):
     )
     catalog = SoundCatalog.from_yaml(yaml_path=yaml_path, sounds_root=sounds_root)
     assert catalog.pick_wav("hello") == "a.wav"
+
+
+def test_sound_catalog_discovers_folder_actions(tmp_path: Path):
+    yaml_path = tmp_path / "sounds.yaml"
+    sounds_root = tmp_path / "sounds"
+    action_dir = sounds_root / "discovery"
+    action_dir.mkdir(parents=True)
+    (action_dir / "found_a.wav").write_bytes(b"RIFF0000WAVE")
+    (action_dir / "found_b.wav").write_bytes(b"RIFF0000WAVE")
+    yaml_path.write_text("actions: {}\n", encoding="utf-8")
+
+    catalog = SoundCatalog.from_yaml(yaml_path=yaml_path, sounds_root=sounds_root)
+
+    assert "discovery" in catalog.list_actions()
+    assert catalog.pick_wav("discovery") in {
+        "discovery/found_a.wav",
+        "discovery/found_b.wav",
+    }
+
+
+def test_sound_catalog_yaml_overrides_folder_action(tmp_path: Path):
+    yaml_path = tmp_path / "sounds.yaml"
+    sounds_root = tmp_path / "sounds"
+    action_dir = sounds_root / "discovery"
+    action_dir.mkdir(parents=True)
+    (action_dir / "auto.wav").write_bytes(b"RIFF0000WAVE")
+    (sounds_root / "manual.wav").write_bytes(b"RIFF0000WAVE")
+    yaml_path.write_text(
+        "actions:\n"
+        "  discovery:\n"
+        "    mode: first\n"
+        "    files:\n"
+        "      - manual.wav\n",
+        encoding="utf-8",
+    )
+
+    catalog = SoundCatalog.from_yaml(yaml_path=yaml_path, sounds_root=sounds_root)
+
+    assert catalog.pick_wav("discovery") == "manual.wav"

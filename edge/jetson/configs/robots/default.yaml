@@ -35,11 +35,61 @@ telemetry:
     queue_size: 8
     join_timeout_s: 1.0
 control:
+  motors:
+    left:
+      min: -1.0
+      max: 1.0
+      invert: false
+    right:
+      min: -1.0
+      max: 1.0
+      invert: false
   servo:
     invert_fields:
     - front_left_y
     normalized_min_angle: 0.0
     normalized_max_angle: 180.0
+    fields:
+      head_x:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
+      head_y:
+        min: 45.0
+        max: 115.0
+        home: 90.0
+        invert: false
+      front_left_x:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
+      front_left_y:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: true
+      front_right_x:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
+      front_right_y:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
+      rear_left_x:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
+      rear_right_x:
+        min: 45.0
+        max: 135.0
+        home: 90.0
+        invert: false
   web:
     limits:
       mirrorMode: true
@@ -49,37 +99,37 @@ control:
         maxTurn: 0.5
       servos:
         head_x:
-          min: 45.0
-          max: 135.0
+          min: 80.0
+          max: 100.0
           home: 90.0
         head_y:
-          min: 45.0
-          max: 115.0
+          min: 80.0
+          max: 100.0
           home: 90.0
         front_left_x:
-          min: 45.0
+          min: 80.0
           max: 135.0
-          home: 90.0
+          home: 135.0
         front_left_y:
-          min: 45.0
-          max: 135.0
+          min: 80.0
+          max: 105.0
           home: 90.0
         front_right_x:
           min: 45.0
-          max: 135.0
-          home: 90.0
+          max: 100.0
+          home: 45.0
         front_right_y:
-          min: 45.0
-          max: 135.0
+          min: 75.0
+          max: 100.0
           home: 90.0
         rear_left_x:
-          min: 45.0
-          max: 135.0
-          home: 90.0
+          min: 90.0
+          max: 130.0
+          home: 110.0
         rear_right_x:
-          min: 45.0
-          max: 135.0
-          home: 90.0
+          min: 50.0
+          max: 90.0
+          home: 70.0
 relay:
   enabled: true
 speaker:
