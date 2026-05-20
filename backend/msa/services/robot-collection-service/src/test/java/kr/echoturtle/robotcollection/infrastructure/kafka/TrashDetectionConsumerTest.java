@@ -98,10 +98,10 @@ class TrashDetectionConsumerTest {
             final String envelope = validEnvelope();
 
             // when
-            consumer.onTrashDetected(envelope, EXPECTED_SOURCE, EXPECTED_TYPE);
+            consumer.onTrashDetected(envelope, EXPECTED_SOURCE, EXPECTED_TYPE, "TURTLE-001");
 
             // then
-            verify(recorderService).record(any(TrashDetectionDetectedEvent.class));
+            verify(recorderService).record(any(TrashDetectionDetectedEvent.class), any(String.class));
         }
 
         @Test
@@ -111,10 +111,10 @@ class TrashDetectionConsumerTest {
             final String envelope = validEnvelope();
 
             // when
-            consumer.onTrashDetected(envelope, EXPECTED_SOURCE, EXPECTED_TYPE);
+            consumer.onTrashDetected(envelope, EXPECTED_SOURCE, EXPECTED_TYPE, "TURTLE-001");
 
             // then
-            verify(recorderService).record(any(TrashDetectionDetectedEvent.class));
+            verify(recorderService).record(any(TrashDetectionDetectedEvent.class), any(String.class));
         }
     }
 
@@ -128,30 +128,30 @@ class TrashDetectionConsumerTest {
         @DisplayName("ce_source 헤더 부재 시 skip — recorderService 미호출")
         void ceSource_부재_skip() {
             // when
-            consumer.onTrashDetected("{}", null, EXPECTED_TYPE);
+            consumer.onTrashDetected("{}", null, EXPECTED_TYPE, "TURTLE-001");
 
             // then
-            verify(recorderService, never()).record(any());
+            verify(recorderService, never()).record(any(), any());
         }
 
         @Test
         @DisplayName("ce_type 헤더 부재 시 skip — recorderService 미호출")
         void ceType_부재_skip() {
             // when
-            consumer.onTrashDetected("{}", EXPECTED_SOURCE, null);
+            consumer.onTrashDetected("{}", EXPECTED_SOURCE, null, "TURTLE-001");
 
             // then
-            verify(recorderService, never()).record(any());
+            verify(recorderService, never()).record(any(), any());
         }
 
         @Test
         @DisplayName("foreign ce_source 일 때 skip — recorderService 미호출")
         void foreign_ceSource_skip() {
             // when
-            consumer.onTrashDetected("{}", "/turtle/other-service", EXPECTED_TYPE);
+            consumer.onTrashDetected("{}", "/turtle/other-service", EXPECTED_TYPE, "TURTLE-001");
 
             // then
-            verify(recorderService, never()).record(any());
+            verify(recorderService, never()).record(any(), any());
         }
 
         @Test
@@ -168,10 +168,10 @@ class TrashDetectionConsumerTest {
             final String json = objectMapper.writeValueAsString(envelope);
 
             // when
-            consumer.onTrashDetected(json, EXPECTED_SOURCE, "turtle.trash.unknown.v1");
+            consumer.onTrashDetected(json, EXPECTED_SOURCE, "turtle.trash.unknown.v1", "TURTLE-001");
 
             // then
-            verify(recorderService, never()).record(any());
+            verify(recorderService, never()).record(any(), any());
         }
     }
 
@@ -189,10 +189,10 @@ class TrashDetectionConsumerTest {
 
             // when & then
             assertThatThrownBy(() ->
-                    consumer.onTrashDetected(malformedJson, EXPECTED_SOURCE, EXPECTED_TYPE))
+                    consumer.onTrashDetected(malformedJson, EXPECTED_SOURCE, EXPECTED_TYPE, "TURTLE-001"))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("envelope parse 실패");
-            verify(recorderService, never()).record(any());
+            verify(recorderService, never()).record(any(), any());
         }
 
         @Test
@@ -210,10 +210,10 @@ class TrashDetectionConsumerTest {
 
             // when & then
             assertThatThrownBy(() ->
-                    consumer.onTrashDetected(json, EXPECTED_SOURCE, EXPECTED_TYPE))
+                    consumer.onTrashDetected(json, EXPECTED_SOURCE, EXPECTED_TYPE, "TURTLE-001"))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("data deserialize 실패");
-            verify(recorderService, never()).record(any());
+            verify(recorderService, never()).record(any(), any());
         }
 
         @Test
@@ -222,11 +222,11 @@ class TrashDetectionConsumerTest {
             // given
             final String envelope = validEnvelope();
             org.mockito.BDDMockito.willThrow(new org.springframework.dao.DataAccessResourceFailureException("db down"))
-                    .given(recorderService).record(any());
+                    .given(recorderService).record(any(), any());
 
             // when & then
             assertThatThrownBy(() ->
-                    consumer.onTrashDetected(envelope, EXPECTED_SOURCE, EXPECTED_TYPE))
+                    consumer.onTrashDetected(envelope, EXPECTED_SOURCE, EXPECTED_TYPE, "TURTLE-001"))
                     .isInstanceOf(org.springframework.dao.DataAccessException.class)
                     .hasMessageContaining("db down");
         }
