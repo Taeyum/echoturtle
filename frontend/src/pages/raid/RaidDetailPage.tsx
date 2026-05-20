@@ -1133,9 +1133,9 @@ function LiveTrashStatsCard({
         <div>
           <p className="flex items-center gap-2 text-[15px] font-black tracking-[-0.03em] text-slate-900">
             <Recycle size={17} className="text-emerald-600" />
-            실시간 수거 현황
+            실시간 발견 현황
           </p>
-          <p className="mt-1 text-[11px] font-bold text-slate-400">누적 종류별 수거량</p>
+          <p className="mt-1 text-[11px] font-bold text-slate-400">누적 종류별 발견량</p>
         </div>
         <div className="flex min-w-[72px] flex-col items-center rounded-[18px] bg-emerald-50 px-3 py-2 text-center">
           <p className="text-[20px] font-black leading-none text-emerald-700">{stats.totalCount}</p>
