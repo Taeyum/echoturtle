@@ -2,15 +2,20 @@ package kr.echoturtle.engagement.application;
 
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse;
+import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.CollectionByType;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.Heatmap;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.Location;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.Summary;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.UncollectedMetric;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.UncollectedStatus;
+import kr.echoturtle.engagement.application.port.RobotCollectionLiveTrashPort;
+import kr.echoturtle.engagement.application.port.RobotCollectionLiveTrashPort.LiveStatsResult;
+import kr.echoturtle.engagement.application.port.RobotCollectionLiveTrashPort.TrashTypeCountView;
 import kr.echoturtle.engagement.domain.ParticipationStatus;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
+import kr.echoturtle.engagement.domain.TrashReportType;
 import kr.echoturtle.engagement.error.EngagementErrorCode;
 import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
 import kr.echoturtle.engagement.infrastructure.persistence.RaidRepository;
@@ -20,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -48,6 +54,7 @@ public class OfficialRecordQueryService {
 
     private final RaidRepository raidRepository;
     private final EngagementParticipationRepository participationRepository;
+    private final RobotCollectionLiveTrashPort robotCollectionLiveTrashPort;
 
     /**
      * 완료된 official 레이드의 상세 응답을 조회한다.
@@ -73,9 +80,21 @@ public class OfficialRecordQueryService {
                 .countByRaidIdAndStatusIn(raidId, ACTIVE_PARTICIPATION_STATUSES);
 
         final Location location = buildLocation(raid);
+
+        final LiveStatsResult liveStats = this.robotCollectionLiveTrashPort.fetchLiveStats(raidId);
+        final long collectedCount;
+        final List<CollectionByType> collectionByType;
+        if (liveStats instanceof LiveStatsResult.Ok ok) {
+            collectedCount = ok.totalCount();
+            collectionByType = toCollectionByType(ok.collectionByType(), ok.totalCount());
+        } else {
+            collectedCount = 0L;
+            collectionByType = List.of();
+        }
+
         final Summary summary = new Summary(
                 participantCount,
-                0L,
+                collectedCount,
                 new UncollectedMetric(UncollectedStatus.NOT_AVAILABLE, null)
         );
 
@@ -91,8 +110,47 @@ public class OfficialRecordQueryService {
                 raid.getEndAt() != null ? raid.getEndAt().toInstant() : null,
                 summary,
                 new Heatmap(List.of()),
-                List.of()
+                collectionByType
         );
+    }
+
+    private static List<CollectionByType> toCollectionByType(
+            final List<TrashTypeCountView> views, final long totalCount) {
+        return views.stream()
+                .map(v -> toCollectionByType(v, totalCount))
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    private static CollectionByType toCollectionByType(
+            final TrashTypeCountView view, final long totalCount) {
+        final TrashReportType reportType = resolveReportType(view.className());
+        if (reportType == null) {
+            return null;
+        }
+        final double percent = totalCount > 0
+                ? Math.round(view.count() * 1000.0 / totalCount) / 10.0
+                : 0.0;
+        return new CollectionByType(
+                reportType,
+                reportType.label(),
+                view.count(),
+                percent,
+                0L,
+                null
+        );
+    }
+
+    private static TrashReportType resolveReportType(final String className) {
+        if (className == null) {
+            return null;
+        }
+        try {
+            return TrashReportType.valueOf(className.toUpperCase(Locale.ROOT));
+        } catch (final IllegalArgumentException e) {
+            log.warn("알 수 없는 className → TrashReportType 매핑 실패 — skip: className={}", className);
+            return null;
+        }
     }
 
     private static Location buildLocation(final Raid raid) {
