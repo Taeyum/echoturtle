@@ -119,7 +119,7 @@ class RaidControllerCrudPathSliceTest {
                     .thenReturn(unified);
 
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "테스트 레이드", "설명", 37.5665, 126.9780, 30,
+                    "테스트 레이드", "설명", null, 37.5665, 126.9780, 30,
                     OffsetDateTime.now().plusDays(1),
                     OffsetDateTime.now().plusDays(2)
             );
@@ -147,7 +147,7 @@ class RaidControllerCrudPathSliceTest {
                     .thenReturn(unified);
 
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "관리자 레이드", null, null, null, null,
+                    "관리자 레이드", null, null, null, null, null,
                     OffsetDateTime.now().plusDays(1), null
             );
 
@@ -179,7 +179,7 @@ class RaidControllerCrudPathSliceTest {
                     .thenReturn(unified);
 
             final UpdateRaidRequest req = new UpdateRaidRequest(
-                    "수정된 제목", null, null, null, null, null, null
+                    "수정된 제목", null, null, null, null, null, null, null
             );
 
             mockMvc.perform(patch("/api/v1/raids/{raidId}", raidId)
@@ -282,7 +282,7 @@ class RaidControllerCrudPathSliceTest {
         @DisplayName("POST /api/v1/raids — 미인증 요청 401 반환")
         void createRaid_unauthenticated_returns401() throws Exception {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, null,
+                    "제목", null, null, null, null, null,
                     OffsetDateTime.now().plusDays(1), null
             );
 
@@ -297,7 +297,7 @@ class RaidControllerCrudPathSliceTest {
         @DisplayName("POST /api/v1/raids — title 누락 시 400 + errors 배열")
         void createRaid_missingTitle_returns400WithErrors() throws Exception {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    null, null, null, null, null,
+                    null, null, null, null, null, null,
                     OffsetDateTime.now().plusDays(1), null
             );
 
@@ -315,7 +315,7 @@ class RaidControllerCrudPathSliceTest {
         @DisplayName("POST /api/v1/raids — scheduledAt 누락 시 400")
         void createRaid_missingScheduledAt_returns400() throws Exception {
             final CreateRaidRequest req = new CreateRaidRequest(
-                    "제목", null, null, null, null, null, null
+                    "제목", null, null, null, null, null, null, null
             );
 
             mockMvc.perform(post("/api/v1/raids")
@@ -334,7 +334,7 @@ class RaidControllerCrudPathSliceTest {
                     .thenThrow(new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
 
             final UpdateRaidRequest req = new UpdateRaidRequest(
-                    "제목", null, null, null, null, null, null
+                    "제목", null, null, null, null, null, null, null
             );
 
             mockMvc.perform(patch("/api/v1/raids/{raidId}", raidId)
@@ -354,7 +354,7 @@ class RaidControllerCrudPathSliceTest {
                     .thenThrow(new BusinessException(EngagementErrorCode.FORBIDDEN));
 
             final UpdateRaidRequest req = new UpdateRaidRequest(
-                    "수정", null, null, null, null, null, null
+                    "수정", null, null, null, null, null, null, null
             );
 
             mockMvc.perform(patch("/api/v1/raids/{raidId}", raidId)
