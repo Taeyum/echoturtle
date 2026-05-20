@@ -77,6 +77,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/chat/raids/*/photos").permitAll()
                         // 사진 binary 스트림: PUBLIC 사진은 비인증 허용. RAID_ONLY 권한 검증은 서비스 레이어 책임.
                         .requestMatchers(HttpMethod.GET, "/api/v1/chat/raids/*/photos/*/binary").permitAll()
+                        // 채팅 메시지 목록은 비로그인 사용자도 read 허용 (사진 목록 정책과 동일).
+                        // 전송(POST) 은 ChatMessageController 의 UserPrincipal 캐스트로 인증을 강제한다.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/chat/raids/*/messages").permitAll()
                         // 그 외 모든 endpoint 는 인증 필요
                         .anyRequest().authenticated()
                 );
