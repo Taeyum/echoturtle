@@ -245,9 +245,9 @@ class OAuthLoginUseCaseTest {
     class EdgeCase {
 
         @Test
-        @DisplayName("user-service 가 GUEST 상태를 반환하면 accountState 가 그대로 사용된다")
-        void login_userServiceReturnsGuest_sessionReflectsGuestState() {
-            // Given
+        @DisplayName("DB nickname null (GUEST 컨텍스트) → signupStatus=PROFILE_SETUP_REQUIRED")
+        void login_nullDbNickname_profileSetupRequired() {
+            // Given — guest fixture 의 nickname=null
             final UserContext guestCtx = guestContext(UUID.randomUUID(), false);
             givenOAuthExchangeSuccess();
             givenUserServiceReturns(guestCtx);
@@ -256,19 +256,31 @@ class OAuthLoginUseCaseTest {
             // When
             final OAuthLoginResult result = useCase.login("google", "auth-code", "https://redirect", null);
 
-            // Then
-            // nickname 이 있으므로 accountState = userContext.accountState() = "GUEST"
-            assertThat(result.response().signupStatus()).isEqualTo("GUEST");
+            // Then — DB nickname 이 null 이므로 PROFILE_SETUP_REQUIRED
+            assertThat(result.response().signupStatus()).isEqualTo("PROFILE_SETUP_REQUIRED");
+            assertThat(result.response().requiredActions()).contains("SET_NICKNAME");
         }
 
         @Test
-        @DisplayName("OAuth nickname 이 blank 이면 signupStatus=PROFILE_SETUP_REQUIRED 가 된다")
-        void login_blankNickname_profileSetupRequired() {
-            // Given
-            final OAuthUserInfo noNicknameUser = new OAuthUserInfo("google", "ext-456", "test@example.com", "", null);
-            when(registry.resolve("google")).thenReturn(oauthClient);
-            when(oauthClient.exchange(any(), any())).thenReturn(noNicknameUser);
-            givenUserServiceReturns(REGISTERED_USER);
+        @DisplayName("DB nickname blank → signupStatus=PROFILE_SETUP_REQUIRED")
+        void login_blankDbNickname_profileSetupRequired() {
+            // Given — REGISTERED 이지만 DB nickname 이 비어 있는 신규 promote 직후 fixture
+            final UserContext noDbNicknameCtx = new UserContext(
+                    UUID.randomUUID(),
+                    "USER",
+                    "REGISTERED",
+                    "test@example.com",
+                    "",
+                    null,
+                    null,
+                    Instant.parse("2026-05-20T00:00:00Z"),
+                    null,
+                    Instant.parse("2026-05-20T01:00:00Z"),
+                    OffsetDateTime.parse("2026-05-20T00:00:00Z"),
+                    true
+            );
+            givenOAuthExchangeSuccess();
+            givenUserServiceReturns(noDbNicknameCtx);
             givenJwtIssuerReturns();
 
             // When
@@ -277,6 +289,26 @@ class OAuthLoginUseCaseTest {
             // Then
             assertThat(result.response().signupStatus()).isEqualTo("PROFILE_SETUP_REQUIRED");
             assertThat(result.response().requiredActions()).contains("SET_NICKNAME");
+        }
+
+        @Test
+        @DisplayName("기존 user 재로그인 — DB nickname 존재 + OAuth provider nickname blank → signupStatus=ACTIVE (monolithic parity 회귀방지)")
+        void login_existingUserDbNicknameSet_oauthBlank_active() {
+            // Given — 카카오 profile_nickname scope 미동의 시 OAuth response nickname 이 blank.
+            //         DB nickname 은 이미 설정된 기존 user 재로그인 시나리오.
+            final OAuthUserInfo kakaoNoNicknameInfo =
+                    new OAuthUserInfo("kakao", "kakao-789", "user@kakao.com", "", null);
+            when(registry.resolve("kakao")).thenReturn(oauthClient);
+            when(oauthClient.exchange(any(), any())).thenReturn(kakaoNoNicknameInfo);
+            givenUserServiceReturns(REGISTERED_USER);
+            givenJwtIssuerReturns();
+
+            // When
+            final OAuthLoginResult result = useCase.login("kakao", "auth-code", "https://redirect", null);
+
+            // Then — OAuth response 의 빈 nickname 은 무시되고 DB nickname(REGISTERED_USER) 으로 판단
+            assertThat(result.response().signupStatus()).isEqualTo("ACTIVE");
+            assertThat(result.response().requiredActions()).isEmpty();
         }
 
         @Test

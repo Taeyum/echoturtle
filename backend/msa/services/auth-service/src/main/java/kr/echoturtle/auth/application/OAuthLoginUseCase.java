@@ -112,8 +112,11 @@ public class OAuthLoginUseCase {
         // 4. auth.login.v1 이벤트 발행 (트랜잭션 밖 — Outbox 패턴)
         this.eventPublisher.publishLoginEvent(userContext.userId(), info.provider(), info.externalId());
 
-        final String signupStatus = (info.nickname() == null || info.nickname().isBlank())
-                ? "PROFILE_SETUP_REQUIRED" : userContext.accountState();
+        // 앱 nickname 의 SoT 는 user-service DB(userContext.nickname()).
+        // OAuth provider 응답의 info.nickname() 은 provider 프로필 표시 이름이며 scope
+        // 미동의 시 blank/null 이 될 수 있어 PROFILE_SETUP_REQUIRED 판단 근거로 부적합.
+        final String signupStatus = (userContext.nickname() == null || userContext.nickname().isBlank())
+                ? "PROFILE_SETUP_REQUIRED" : "ACTIVE";
         final List<String> requiredActions = "PROFILE_SETUP_REQUIRED".equals(signupStatus)
                 ? List.of("SET_NICKNAME") : List.of();
 
