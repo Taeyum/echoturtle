@@ -13,7 +13,9 @@ import kr.echoturtle.engagement.domain.ParticipationStatus;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
+import kr.echoturtle.engagement.domain.TurtleStats;
 import kr.echoturtle.engagement.error.EngagementErrorCode;
+import kr.echoturtle.engagement.infrastructure.persistence.ActivityLogRepository;
 import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
 import kr.echoturtle.engagement.infrastructure.persistence.RaidRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -71,6 +73,9 @@ class ParticipationServiceTest {
 
     @Mock
     ActivityLogService activityLogService;
+
+    @Mock
+    ActivityLogRepository activityLogRepository;
 
     @Mock
     PointPolicy pointPolicy;
@@ -223,10 +228,12 @@ class ParticipationServiceTest {
         }
 
         @Test
-        @DisplayName("apply — REGISTERED 신규 신청 시 ActivityLog 에 earnedPoints=5 로 적재된다")
+        @DisplayName("apply — REGISTERED 신규 신청 시 ActivityLog 에 earnedPoints=5 로 적재되고 awardEligibleBadges 가 호출된다")
         void apply_registered_recordsActivityLogWithReward() {
             // given
             final Raid raid = scheduledRaid(30);
+            final TurtleStats stats = TurtleStats.builder().userId(USER_ID).build();
+            stats.addPoints(5);
             when(raidRepository.findByIdForUpdate(RAID_ID)).thenReturn(Optional.of(raid));
             when(participationRepository.findByRaidIdAndUserId(RAID_ID, USER_ID)).thenReturn(Optional.empty());
             when(participationRepository.countByRaidIdAndStatusIn(eq(RAID_ID), any())).thenReturn(0L);
@@ -235,6 +242,7 @@ class ParticipationServiceTest {
             when(systemClock.instant()).thenReturn(Instant.now());
             when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
             when(pointPolicy.participationApplyReward()).thenReturn(5);
+            when(turtleStatsService.addPoints(USER_ID, 5)).thenReturn(stats);
 
             // when
             participationService.apply(RAID_ID, USER_ID, ActorState.REGISTERED);
@@ -244,6 +252,7 @@ class ParticipationServiceTest {
                     eq(USER_ID), eq(ActivityType.PARTICIPATION_APPLIED),
                     eq(RAID_ID), any(), any(), eq(5), any());
             verify(turtleStatsService).addPoints(USER_ID, 5);
+            verify(turtleStatsService).awardEligibleBadges(USER_ID, stats.getTotalPoints(), RAID_ID);
         }
 
         @Test
@@ -269,14 +278,17 @@ class ParticipationServiceTest {
         }
 
         @Test
-        @DisplayName("verify — REGISTERED 인증 시 ActivityLog 에 earnedPoints=20 으로 적재된다")
+        @DisplayName("verify — REGISTERED 인증 시 ActivityLog 에 earnedPoints=20 으로 적재되고 awardEligibleBadges 가 호출된다")
         void verify_registered_recordsActivityLogWithReward() {
             // given
             final EngagementParticipation part = appliedParticipation();
+            final TurtleStats stats = TurtleStats.builder().userId(USER_ID).build();
+            stats.addPoints(20);
             when(participationRepository.findByIdForUpdate(PART_ID)).thenReturn(Optional.of(part));
             when(systemClock.instant()).thenReturn(Instant.now());
             when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
             when(pointPolicy.participationVerifyReward()).thenReturn(20);
+            when(turtleStatsService.addPoints(USER_ID, 20)).thenReturn(stats);
 
             // when
             participationService.verify(PART_ID, "hash-abc");
@@ -286,6 +298,7 @@ class ParticipationServiceTest {
                     eq(USER_ID), eq(ActivityType.PARTICIPATION_VERIFIED),
                     eq(RAID_ID), any(), any(), eq(20), any());
             verify(turtleStatsService).addPoints(USER_ID, 20);
+            verify(turtleStatsService).awardEligibleBadges(USER_ID, stats.getTotalPoints(), RAID_ID);
         }
 
         @Test
