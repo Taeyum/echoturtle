@@ -61,6 +61,12 @@ export function useNotificationSocket(enabled: boolean) {
       reconnectDelay: 5000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
+      beforeConnect: () => {
+        const latestToken = useAuthStore.getState().accessToken
+        if (latestToken) {
+          client.connectHeaders = { Authorization: `Bearer ${latestToken}` }
+        }
+      },
       onConnect: () => {
         subscriptionRef.current?.unsubscribe()
         subscriptionRef.current = client.subscribe('/user/queue/notifications', (frame) => {
