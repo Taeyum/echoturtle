@@ -8,7 +8,6 @@ import kr.echoturtle.robotcollection.api.dto.LiveTrashStatsInternalResponse.Tras
 import kr.echoturtle.robotcollection.error.RobotCollectionErrorCode;
 import kr.echoturtle.robotcollection.infrastructure.persistence.RaidViewRepository;
 import kr.echoturtle.robotcollection.infrastructure.persistence.TrashDetectionLiveQuery;
-import kr.echoturtle.robotcollection.infrastructure.persistence.enums.LifecycleStatus;
 import kr.echoturtle.robotcollection.infrastructure.persistence.enums.RaidType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,7 +55,6 @@ public class LiveTrashStatsService {
     public LiveTrashStatsInternalResponse findLiveStats(final UUID raidId) {
         this.raidViewRepository.findById(raidId)
                 .filter(rv -> rv.getRaidType() == RaidType.OFFICIAL)
-                .filter(rv -> rv.getLifecycleStatus() == LifecycleStatus.ACTIVE)
                 .orElseThrow(() -> new BusinessException(RobotCollectionErrorCode.RCL_001));
 
         final List<Object[]> aggregates = this.liveQuery.aggregateByClass(raidId);
@@ -95,7 +93,6 @@ public class LiveTrashStatsService {
     public LiveTrashPhotosInternalResponse findLivePhotos(final UUID raidId, final int classId, final int size) {
         this.raidViewRepository.findById(raidId)
                 .filter(rv -> rv.getRaidType() == RaidType.OFFICIAL)
-                .filter(rv -> rv.getLifecycleStatus() == LifecycleStatus.ACTIVE)
                 .orElseThrow(() -> new BusinessException(RobotCollectionErrorCode.RCL_001));
 
         final List<LiveTrashPhotoItem> photos = this.liveQuery.findPhotosByClass(raidId, classId, size);
