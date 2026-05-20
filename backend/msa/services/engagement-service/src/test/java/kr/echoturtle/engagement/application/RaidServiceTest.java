@@ -61,6 +61,9 @@ class RaidServiceTest {
     EngagementEventPublisher eventPublisher;
 
     @Mock
+    org.springframework.context.ApplicationEventPublisher applicationEventPublisher;
+
+    @Mock
     ParticipationService participationService;
 
     @InjectMocks
@@ -286,6 +289,12 @@ class RaidServiceTest {
             assertThat(published.raidType()).isEqualTo(RaidType.CITIZEN);
             assertThat(published.participantUserIds())
                     .containsExactlyInAnyOrder(participantA, participantB);
+
+            // Spring event 채널 — same-service 내부 정산 trigger 용으로 함께 발행되어야 한다
+            final ArgumentCaptor<RaidCompletedEvent> springCaptor =
+                    ArgumentCaptor.forClass(RaidCompletedEvent.class);
+            verify(applicationEventPublisher).publishEvent(springCaptor.capture());
+            assertThat(springCaptor.getValue().raidId()).isEqualTo(raidId);
         }
     }
 

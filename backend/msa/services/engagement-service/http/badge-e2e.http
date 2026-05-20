@@ -1,0 +1,194 @@
+### 뱃지 자동 수여 흐름 — Gateway 경유 live e2e 시나리오
+###
+### 검증 대상: BadgePolicy 17 룰 中 monolithic parity 가 복원된 4 축 14 종
+###   - participationAppliedCount  : FIRST_PARTICIPATION
+###   - participationVerifiedCount : FIRST_VERIFICATION / STEADY_HANDS / FIELD_MASTER / CLEANUP_EXPERT
+###   - maxVerifiedStreakDays      : FIRST_RUNNER / POWER_OF_CONSISTENCY / SEA_GUARDIAN / HABIT_COMPLETE
+###   - totalPoints                : GROWTH_START / CLEAN_WAVE / BLUE_TIDE / SEA_PROTECTOR / LEGENDARY_TURTLE
+###
+### host bonus 축 3 종 (FIRST_HOST / MEETUP_LEADER / COMMUNITY_MAKER) 은
+### RewardSettlementService AFTER_COMMIT listener 가 raid 종료 시 자연 발급한다 —
+### CITIZEN raid 가 endAt 경과 후 ACTIVE → COMPLETED 로 자동 완료되고
+### verifiedCount ≥ 10 이면 HOST_BONUS_AWARDED (20 + verifiedCount 점) 적립 후
+### awardEligibleBadges 가 hostBonusAwardedCount 축을 평가하여 발급한다.
+### (MEETUP_LEADER ≥ 3 / COMMUNITY_MAKER ≥ 10 은 host 운영 누적 후 자연 발급)
+###
+### 사전 조건:
+###   1. docker compose 9 service + 인프라 부팅, /actuator/health UP
+###   2. badges 마스터 17건 + SEED_FIRST_PICKUP 1건 시드 완료 (Flyway V011~V014)
+###   3. 회원 1명 (예: im.hero.mann@gmail.com / 019e3e88-4e97-7e67-a112-17744aa79016) REGISTERED
+###   4. AUTH_SESSION 쿠키 값 확보 — OAuth 콜백 후 Set-Cookie 또는 .env.local PEM 으로 직접 RS256 sign
+###
+### 1차 시나리오 (필수): FIRST_PARTICIPATION + FIRST_VERIFICATION
+###   - 새 CITIZEN raid 생성 → host 자동 apply 로 FIRST_PARTICIPATION 발급 (Issue #497 자동 apply)
+###   - activation (SCHEDULED → ACTIVE, raw QR token 1회 반환)
+###   - 동일 사용자 verify → FIRST_VERIFICATION 발급
+###   - DB user_badges + activity_log BADGE_AWARDED + outbox_events turtle.badge.awarded.v1 확인
+###   - 중복 수여 방지: 두 번째 raid host 자동 apply 후 user_badges row 1건 유지
+
+@gateway          = http://localhost:8080
+@contentType      = application/json; charset=utf-8
+@auth_session     = REPLACE_WITH_VALID_USER_AUTH_SESSION
+@user_id          = REPLACE_WITH_USER_UUID
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 0. 시작 baseline — 검증 대상 뱃지 owned 여부 사전 조회
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 0-1. 시작 baseline GET /api/v1/turtles/me/badges
+# expected: 200 OK / 응답 18건 (17 룰 + SEED_FIRST_PICKUP)
+#           검증 대상 (FIRST_PARTICIPATION / FIRST_VERIFICATION) 의 owned 값 기록
+GET {{gateway}}/api/v1/turtles/me/badges
+Accept: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. 신규 CITIZEN raid 생성 → host 자동 apply (Issue #497)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 1-1. POST /api/v1/raids — 신규 CITIZEN raid 생성
+# expected: 201 Created / { raidId, currentParticipants=1, creatorId={{user_id}} }
+# 부수 효과:
+#   - raids row 1건 INSERT (status=SCHEDULED)
+#   - engagement_participation row 1건 INSERT (host 자동 apply, status=APPLIED, earnedPoints=5)
+#   - activity_log PARTICIPATION_APPLIED row + earnedPoints=5
+#   - awardEligibleBadges 호출 → FIRST_PARTICIPATION 평가 → 미보유면 user_badges row INSERT
+#   - activity_log BADGE_AWARDED row (description="뱃지 수여: FIRST_PARTICIPATION", earnedPoints=0)
+#   - outbox_events turtle.badge.awarded.v1 CloudEvent INSERT (이후 published_at SET)
+# raidId 를 1-2 / 2-1 시나리오 변수 @raid_id 로 복사.
+POST {{gateway}}/api/v1/raids
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+{
+  "title": "뱃지 e2e 검증",
+  "description": "FIRST_PARTICIPATION + FIRST_VERIFICATION 발급 검증용",
+  "locationName": "테스트 장소",
+  "locationLat": 36.355,
+  "locationLng": 127.298,
+  "capacity": 10,
+  "scheduledAt": "2026-05-20T11:30:00Z",
+  "endAt": "2026-05-20T12:30:00Z"
+}
+
+###
+
+### 1-2. GET /api/v1/turtles/me/badges — FIRST_PARTICIPATION 발급 확인
+# expected: 200 OK / 응답 中 FIRST_PARTICIPATION owned=true, awardedAt = raid 생성 직후 timestamp
+GET {{gateway}}/api/v1/turtles/me/badges
+Accept: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+@raid_id = REPLACE_WITH_RAID_ID_FROM_1_1
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. activation (SCHEDULED → ACTIVE, raw QR token 1회 반환) → verify
+# ─────────────────────────────────────────────────────────────────────────────
+# NOTE: scheduledAt 30분 전부터 활성화 가능 (ENG_013). 즉시 검증이 필요하면
+#       사전에 DB 에서 scheduled_at 을 5분 전으로 당겨도 된다 (e2e 용):
+#         UPDATE engagement.raids SET scheduled_at = now() - interval '5 minutes',
+#                                     end_at = now() + interval '50 minutes'
+#         WHERE id = '{{raid_id}}';
+
+### 2-1. POST /api/v1/raids/{raidId}/activation
+# expected: 201 Created / { qrToken (raw, 1회 노출), hostQrUrl, expiresAt (10분 후) }
+#           qrToken 을 2-2 verify 시나리오의 SHA-256 hex 해시 source 로 사용.
+POST {{gateway}}/api/v1/raids/{{raid_id}}/activation
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+@qr_token_hash = REPLACE_WITH_SHA256_HEX_OF_QR_TOKEN_FROM_2_1
+
+### 2-2. POST /api/v1/raids/{raidId}/participations/verify — 본인 verify
+# expected: 200 OK / { status=VERIFIED, verifiedAt }
+# 부수 효과:
+#   - engagement_participation status APPLIED → VERIFIED
+#   - activity_log PARTICIPATION_VERIFIED row + earnedPoints=20
+#   - awardEligibleBadges 호출 → FIRST_VERIFICATION 평가 → 미보유면 user_badges INSERT
+#   - activity_log BADGE_AWARDED row (FIRST_VERIFICATION)
+#   - outbox_events turtle.badge.awarded.v1 두 번째 INSERT
+POST {{gateway}}/api/v1/raids/{{raid_id}}/participations/verify
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+{
+  "qrTokenHash": "{{qr_token_hash}}"
+}
+
+###
+
+### 2-3. GET /api/v1/turtles/me/badges — FIRST_VERIFICATION 발급 확인
+# expected: 200 OK / 응답 中 FIRST_VERIFICATION owned=true, awardedAt = verify 직후 timestamp
+GET {{gateway}}/api/v1/turtles/me/badges
+Accept: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. 중복 수여 방지 — 두 번째 raid host 자동 apply 후 user_badges 1건 유지
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 3-1. POST /api/v1/raids — 두 번째 CITIZEN raid 생성 (host 재apply)
+# expected: 201 Created / currentParticipants=1
+# 부수 효과:
+#   - engagement_participation row 추가 (다른 raid)
+#   - activity_log PARTICIPATION_APPLIED 추가 (+5 point)
+#   - awardEligibleBadges 호출 → FIRST_PARTICIPATION 이미 보유 → 사전 보유 조회로 skip
+#   - user_badges 추가 row 없음 (FIRST_PARTICIPATION 1건만 유지)
+#   - activity_log BADGE_AWARDED 추가 row 없음
+#   - outbox_events turtle.badge.awarded.v1 추가 row 없음
+POST {{gateway}}/api/v1/raids
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+{
+  "title": "뱃지 중복 수여 방지 검증",
+  "description": "FIRST_PARTICIPATION 재발급 시도 시 user_badges 1건 유지 확인",
+  "locationName": "테스트 장소 2",
+  "locationLat": 36.355,
+  "locationLng": 127.298,
+  "capacity": 10,
+  "scheduledAt": "2026-05-20T12:00:00Z",
+  "endAt": "2026-05-20T13:00:00Z"
+}
+
+###
+
+### 3-2. GET /api/v1/turtles/me/badges — 중복 발급 안 됨 확인
+# expected: 200 OK / FIRST_PARTICIPATION.awardedAt 가 1-2 시점과 동일 (변경 없음)
+GET {{gateway}}/api/v1/turtles/me/badges
+Accept: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. DB / Outbox 직접 검증 (psql / kcat 등 별도 도구로 수행)
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# psql:
+#   SELECT b.code, ub.awarded_at, ub.raid_id
+#     FROM engagement.user_badges ub JOIN engagement.badges b ON b.id = ub.badge_id
+#     WHERE ub.user_id = '{{user_id}}';
+#
+#   SELECT activity_type, ref_id, description, earned_points, occurred_at
+#     FROM engagement.activity_log
+#     WHERE user_id = '{{user_id}}'
+#     ORDER BY occurred_at;
+#
+#   SELECT event_type, topic, partition_key, published_at, LEFT(payload, 300)
+#     FROM engagement.outbox_events
+#     WHERE event_type = 'turtle.badge.awarded.v1'
+#     ORDER BY created_at DESC;
+#
+# 기대값:
+#   - user_badges: FIRST_PARTICIPATION 1건, FIRST_VERIFICATION 1건 (2 raid 만들어도 1건씩)
+#   - activity_log: PARTICIPATION_APPLIED 2건, PARTICIPATION_VERIFIED 1건, BADGE_AWARDED 2건
+#   - outbox_events: turtle.badge.awarded.v1 2건, published_at NOT NULL (Kafka 발행 완료)
