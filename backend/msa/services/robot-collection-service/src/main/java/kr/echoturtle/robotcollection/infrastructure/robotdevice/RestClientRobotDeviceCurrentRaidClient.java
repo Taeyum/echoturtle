@@ -13,8 +13,10 @@ import java.util.UUID;
 /**
  * RestClient 기반 {@link RobotDeviceCurrentRaidClient} 구현체.
  *
- * <p>robot-device-service {@code GET /internal/devices/by-serial/{serial}/current-raid}
- * 를 동기 호출하여 기기의 현재 활성 레이드 ID 를 조회한다.</p>
+ * <p>robot-device-service {@code GET /internal/devices/by-code/{robotCode}/current-raid}
+ * 를 동기 호출하여 기기의 현재 활성 레이드 ID 를 조회한다.
+ * 잿슨 envelope 의 {@code robot_id} (예: {@code TURTLE-001}) 는 RobotDevice 의
+ * {@code robotCode} 와 매칭되므로 {@code deviceId} 변수 명에도 robotCode 가 담긴다.</p>
  *
  * <p>Resilience4j {@code @CircuitBreaker} 로 장애를 격리한다.
  * timeout / 5xx / 서킷 오픈 발생 시 {@link #fallback(String, Throwable)} 가 호출되어
@@ -45,7 +47,7 @@ public class RestClientRobotDeviceCurrentRaidClient implements RobotDeviceCurren
     @Retry(name = "robot-device-current-raid")
     public Optional<UUID> findCurrentRaidId(final String deviceSerial) {
         final CurrentRaidResponse response = this.robotDeviceRestClient.get()
-                .uri("/internal/devices/by-serial/{serial}/current-raid", deviceSerial)
+                .uri("/internal/devices/by-code/{robotCode}/current-raid", deviceSerial)
                 .retrieve()
                 .body(CurrentRaidResponse.class);
         if (response == null || response.raidId() == null) {

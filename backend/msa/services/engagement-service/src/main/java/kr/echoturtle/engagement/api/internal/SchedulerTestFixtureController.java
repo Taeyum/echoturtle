@@ -1,5 +1,6 @@
 package kr.echoturtle.engagement.api.internal;
 
+import kr.echoturtle.engagement.application.CumulativeRankingService;
 import kr.echoturtle.engagement.scheduler.RaidAutoCompletionScheduler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -9,6 +10,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 /**
  * 스케줄러 수동 트리거 테스트 픽스처 컨트롤러.
@@ -38,7 +42,10 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnProperty(name = "engagement.test-fixture.enabled", havingValue = "true")
 public class SchedulerTestFixtureController {
 
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+
     private final RaidAutoCompletionScheduler raidAutoCompletionScheduler;
+    private final CumulativeRankingService cumulativeRankingService;
 
     /**
      * 만료 레이드 자동 취소 스케줄러를 즉시 실행한다.
@@ -57,6 +64,24 @@ public class SchedulerTestFixtureController {
     public ResponseEntity<Void> triggerCancelExpired() {
         log.info("test-fixture: 만료 SCHEDULED 레이드 자동 취소 스케줄러 수동 트리거");
         this.raidAutoCompletionScheduler.cancelExpiredScheduledRaids();
+        return ResponseEntity.ok().build();
+    }
+
+    /**
+     * 오늘(KST) 누적 랭킹 스냅샷을 즉시 재산정한다.
+     *
+     * <p>{@link CumulativeRankingService#refreshDailyCumulativeSnapshot} 를 직접 호출하여
+     * 10 분 주기 catch-up scheduler 대기 없이 즉시 snapshot 을 생성한다.
+     * E2E 시나리오에서 turtle_stats 가 채워진 직후 ranking endpoint 응답 검증에 사용한다.</p>
+     *
+     * @return 200 OK — 재산정 완료 (실제 생성 건수와 무관하게 200 반환)
+     * @since 2026-05-20
+     */
+    @PostMapping("/trigger-cumulative-ranking-snapshot")
+    public ResponseEntity<Void> triggerCumulativeRankingSnapshot() {
+        final LocalDate today = LocalDate.now(KST);
+        log.info("test-fixture: 누적 랭킹 스냅샷 수동 트리거 — snapshotDate={}", today);
+        this.cumulativeRankingService.refreshDailyCumulativeSnapshot(today);
         return ResponseEntity.ok().build();
     }
 }

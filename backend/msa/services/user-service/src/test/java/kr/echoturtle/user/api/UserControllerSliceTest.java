@@ -68,6 +68,86 @@ class UserControllerSliceTest {
     private UserProfileService userProfileService;
 
     @Nested
+    @DisplayName("GET /api/v1/users/me")
+    class GetMe {
+
+        @Test
+        @DisplayName("Happy: REGISTERED 사용자 nickname=\"dfd\" 응답에 그대로 노출")
+        void happy_registered_nickname_그대로() throws Exception {
+            UUID userId = UUID.randomUUID();
+            User user = User.newRegistered(userId, "im.hero.mann@gmail.com", "dfd");
+            when(userQueryService.findById(userId)).thenReturn(user);
+
+            mockMvc.perform(get("/api/v1/users/me")
+                    .header("X-User-Id", userId.toString())
+                    .header("X-User-Role", "USER")
+                    .header("X-Account-State", "REGISTERED")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(userId.toString()))
+                .andExpect(jsonPath("$.email").value("im.hero.mann@gmail.com"))
+                .andExpect(jsonPath("$.nickname").value("dfd"))
+                .andExpect(jsonPath("$.accountState").value("REGISTERED"))
+                .andExpect(jsonPath("$.role").value("USER"));
+        }
+
+        @Test
+        @DisplayName("Happy: 한글 닉네임 응답에 그대로 노출")
+        void happy_한글_nickname_그대로() throws Exception {
+            UUID userId = UUID.randomUUID();
+            User user = User.newRegistered(userId, "turtle@example.com", "거북이");
+            when(userQueryService.findById(userId)).thenReturn(user);
+
+            mockMvc.perform(get("/api/v1/users/me")
+                    .header("X-User-Id", userId.toString())
+                    .header("X-User-Role", "USER")
+                    .header("X-Account-State", "REGISTERED")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("거북이"));
+        }
+
+        @Test
+        @DisplayName("Edge: nickname null (미설정) 응답 nickname=null 그대로")
+        void edge_nickname_null_그대로() throws Exception {
+            UUID userId = UUID.randomUUID();
+            User user = User.newRegistered(userId, "x@example.com", null);
+            when(userQueryService.findById(userId)).thenReturn(user);
+
+            mockMvc.perform(get("/api/v1/users/me")
+                    .header("X-User-Id", userId.toString())
+                    .header("X-User-Role", "USER")
+                    .header("X-Account-State", "REGISTERED")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("Negative: 사용자 미존재 → 404 ProblemDetail")
+        void negative_user_not_found_404() throws Exception {
+            UUID userId = UUID.randomUUID();
+            when(userQueryService.findById(userId))
+                .thenThrow(new BusinessException(UserErrorCode.USER_NOT_FOUND));
+
+            mockMvc.perform(get("/api/v1/users/me")
+                    .header("X-User-Id", userId.toString())
+                    .header("X-User-Role", "USER")
+                    .header("X-Account-State", "REGISTERED")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("Negative: 인증 헤더 없음 → 401")
+        void negative_미인증_401() throws Exception {
+            mockMvc.perform(get("/api/v1/users/me")
+                    .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Nested
     @DisplayName("GET /api/v1/users/nickname/check")
     class CheckNicknameAvailability {
 

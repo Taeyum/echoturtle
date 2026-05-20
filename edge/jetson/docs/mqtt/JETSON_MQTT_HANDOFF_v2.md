@@ -210,10 +210,18 @@ trash_detected = {
     "data": {
         "trash_id": "trash_0001",
         "plogging_id": "plogging_20260515_001",
-        "trash_type": "CIGARETTE_BUTT",
+        "class_id": 0,
+        "class_name": "cigarette",
         "cleaning_method": "SUCTION",
         "confidence": 0.92,
-        "position": {"x": 1.8, "y": 3.9, "z": 0},
+        "position": {
+            "frame_id": "map",
+            "x": 1.8,
+            "y": 3.9,
+            "z": 0,
+            "unit": "m",
+        },
+        "observedAt": now_iso(),
     },
 }
 client.publish(
@@ -348,6 +356,42 @@ Mattermost 에 한 줄:
 - `timestamp`: ISO 8601 + timezone (`+09:00` KST 권장)
 - `data`: type 마다 다름 → **`messages/message_schema.md` 참고** (그쪽에서 만든 명세)
 
+### `trash_detected.data` 필수 필드 보강
+
+백엔드 MSA validation 기준으로 `trash_detected`는 `trash_type` 대신 `class_id`, `class_name`을 보냅니다.
+
+```json
+{
+  "trash_id": "trash_0001",
+  "class_id": 4,
+  "class_name": "plastic_bottle",
+  "confidence": 0.41,
+  "position": {
+    "frame_id": "map",
+    "x": 1.2,
+    "y": 3.4,
+    "z": 0.0,
+    "unit": "m"
+  },
+  "observedAt": "2026-05-20T15:10:32+09:00",
+  "image_url": "https://echoturtle.kr/api/v1/iot/media/binary?key=..."
+}
+```
+
+TrashClass enum 매핑:
+
+| class_id | class_name |
+|---:|---|
+| 0 | `cigarette` |
+| 1 | `bottle_cap` |
+| 2 | `plastic_bag` |
+| 3 | `paper` |
+| 4 | `plastic_bottle` |
+| 5 | `can` |
+| 6 | `plastic_container` |
+| 7 | `styrofoam` |
+| 8 | `glass_bottle` |
+
 ---
 
 ## 7단계 — 운영 권장 (실수 방지)
@@ -468,7 +512,11 @@ envelope = {
     "timestamp":  "2026-05-18T15:00:00+09:00",
     "data": {
         "trash_id":      "trash_0001",
-        "trash_type":    "CIGARETTE_BUTT",
+        "class_id":      0,
+        "class_name":    "cigarette",
+        "confidence":    0.92,
+        "position":      {"frame_id": "map", "x": 1.8, "y": 3.9, "z": 0, "unit": "m"},
+        "observedAt":    "2026-05-18T15:00:00+09:00",
         "image_url":     upload_trash_photo(robot_id, jpeg_bytes),  # ← 백엔드 relay URL
         # ... 나머지 필드
     }

@@ -75,6 +75,9 @@ class ParticipationServiceTest {
     @Mock
     PointPolicy pointPolicy;
 
+    @Mock
+    TurtleStatsService turtleStatsService;
+
     @InjectMocks
     ParticipationService participationService;
 
@@ -240,6 +243,7 @@ class ParticipationServiceTest {
             verify(activityLogService).record(
                     eq(USER_ID), eq(ActivityType.PARTICIPATION_APPLIED),
                     eq(RAID_ID), any(), any(), eq(5), any());
+            verify(turtleStatsService).addPoints(USER_ID, 5);
         }
 
         @Test
@@ -261,6 +265,7 @@ class ParticipationServiceTest {
             // then
             org.mockito.Mockito.verifyNoInteractions(activityLogService);
             org.mockito.Mockito.verifyNoInteractions(pointPolicy);
+            org.mockito.Mockito.verifyNoInteractions(turtleStatsService);
         }
 
         @Test
@@ -280,6 +285,7 @@ class ParticipationServiceTest {
             verify(activityLogService).record(
                     eq(USER_ID), eq(ActivityType.PARTICIPATION_VERIFIED),
                     eq(RAID_ID), any(), any(), eq(20), any());
+            verify(turtleStatsService).addPoints(USER_ID, 20);
         }
 
         @Test
@@ -302,6 +308,51 @@ class ParticipationServiceTest {
             // then
             org.mockito.Mockito.verifyNoInteractions(activityLogService);
             org.mockito.Mockito.verifyNoInteractions(pointPolicy);
+            org.mockito.Mockito.verifyNoInteractions(turtleStatsService);
+        }
+
+        @Test
+        @DisplayName("apply — REGISTERED 신규 신청 시 reward=0 이면 turtle_stats 증분이 skip 된다 (가드)")
+        void apply_registered_zeroReward_skipsTurtleStatsAddPoints() {
+            // given
+            final Raid raid = scheduledRaid(30);
+            when(raidRepository.findByIdForUpdate(RAID_ID)).thenReturn(Optional.of(raid));
+            when(participationRepository.findByRaidIdAndUserId(RAID_ID, USER_ID)).thenReturn(Optional.empty());
+            when(participationRepository.countByRaidIdAndStatusIn(eq(RAID_ID), any())).thenReturn(0L);
+            when(uuidV7Generator.next()).thenReturn(PART_ID);
+            when(participationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
+            when(pointPolicy.participationApplyReward()).thenReturn(0);
+
+            // when
+            participationService.apply(RAID_ID, USER_ID, ActorState.REGISTERED);
+
+            // then
+            verify(activityLogService).record(
+                    eq(USER_ID), eq(ActivityType.PARTICIPATION_APPLIED),
+                    eq(RAID_ID), any(), any(), eq(0), any());
+            org.mockito.Mockito.verifyNoInteractions(turtleStatsService);
+        }
+
+        @Test
+        @DisplayName("verify — REGISTERED 인증 시 reward=0 이면 turtle_stats 증분이 skip 된다 (가드)")
+        void verify_registered_zeroReward_skipsTurtleStatsAddPoints() {
+            // given
+            final EngagementParticipation part = appliedParticipation();
+            when(participationRepository.findByIdForUpdate(PART_ID)).thenReturn(Optional.of(part));
+            when(systemClock.instant()).thenReturn(Instant.now());
+            when(systemClock.getZone()).thenReturn(ZoneOffset.UTC);
+            when(pointPolicy.participationVerifyReward()).thenReturn(0);
+
+            // when
+            participationService.verify(PART_ID, "hash-abc");
+
+            // then
+            verify(activityLogService).record(
+                    eq(USER_ID), eq(ActivityType.PARTICIPATION_VERIFIED),
+                    eq(RAID_ID), any(), any(), eq(0), any());
+            org.mockito.Mockito.verifyNoInteractions(turtleStatsService);
         }
     }
 

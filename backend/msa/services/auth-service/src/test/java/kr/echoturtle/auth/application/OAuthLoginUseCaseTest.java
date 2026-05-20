@@ -1,6 +1,7 @@
 package kr.echoturtle.auth.application;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import kr.echoturtle.auth.application.dto.OAuthLoginResult;
 import kr.echoturtle.auth.domain.AuthErrorCode;
@@ -61,7 +62,47 @@ class OAuthLoginUseCaseTest {
 
     private static final OAuthUserInfo GOOGLE_USER_INFO =
             new OAuthUserInfo("google", "external-123", "test@example.com", "테스트유저", null);
-    private static final UserContext REGISTERED_USER = new UserContext(UUID.randomUUID(), "USER", "REGISTERED", false);
+    private static final UserContext REGISTERED_USER = registeredContext(UUID.randomUUID(), false);
+
+    /**
+     * REGISTERED 사용자 컨텍스트 fixture — monolithic parity user 필드 포함.
+     */
+    private static UserContext registeredContext(final UUID userId, final boolean newlyCreated) {
+        return new UserContext(
+                userId,
+                "USER",
+                "REGISTERED",
+                "test@example.com",
+                "테스트유저",
+                null,
+                null,
+                Instant.parse("2026-05-20T00:00:00Z"),
+                null,
+                Instant.parse("2026-05-20T01:00:00Z"),
+                OffsetDateTime.parse("2026-05-20T00:00:00Z"),
+                newlyCreated
+        );
+    }
+
+    /**
+     * GUEST 사용자 컨텍스트 fixture — monolithic parity 필드는 null/guestId 만 설정.
+     */
+    private static UserContext guestContext(final UUID userId, final boolean newlyCreated) {
+        return new UserContext(
+                userId,
+                "USER",
+                "GUEST",
+                null,
+                null,
+                null,
+                UUID.randomUUID(),
+                null,
+                null,
+                Instant.parse("2026-05-20T01:00:00Z"),
+                OffsetDateTime.parse("2026-05-20T00:00:00Z"),
+                newlyCreated
+        );
+    }
     private static final IssuedRefresh ISSUED_REFRESH = new IssuedRefresh(
             "refresh-jwt", UUID.randomUUID(), UUID.randomUUID(), Instant.now().plusSeconds(1209600)
     );
@@ -91,6 +132,29 @@ class OAuthLoginUseCaseTest {
         }
 
         @Test
+        @DisplayName("응답 user 필드가 user-service nickname/email 로 채워진다 (monolithic parity)")
+        void login_responseUserMirrorsUserContext() {
+            // Given
+            givenOAuthExchangeSuccess();
+            givenUserServiceReturns(REGISTERED_USER);
+            givenJwtIssuerReturns();
+
+            // When
+            final OAuthLoginResult result = useCase.login("google", "auth-code", "https://redirect", null);
+
+            // Then — user 필드가 응답에 포함되고 nickname / email 이 user-service 값으로 채워짐
+            assertThat(result.response().user()).isNotNull();
+            assertThat(result.response().user().id()).isEqualTo(REGISTERED_USER.userId());
+            assertThat(result.response().user().nickname()).isEqualTo("테스트유저");
+            assertThat(result.response().user().email()).isEqualTo("test@example.com");
+            assertThat(result.response().user().role()).isEqualTo("USER");
+            assertThat(result.response().user().accountState()).isEqualTo("REGISTERED");
+            assertThat(result.response().user().promotedAt()).isNotNull();
+            assertThat(result.response().user().lastActiveAt()).isNotNull();
+            assertThat(result.response().user().createdAt()).isNotNull();
+        }
+
+        @Test
         @DisplayName("게스트 있을 때 OAuth 로그인 성공 — invalidateGuestSession=true")
         void login_withGuest_invalidatesGuestSession() {
             // Given
@@ -112,7 +176,7 @@ class OAuthLoginUseCaseTest {
         void login_jwtSubjectEqualsUserServiceUserId() {
             // Given
             final UUID expectedUserId = UUID.randomUUID();
-            final UserContext userCtx = new UserContext(expectedUserId, "USER", "REGISTERED", false);
+            final UserContext userCtx = registeredContext(expectedUserId, false);
             givenOAuthExchangeSuccess();
             givenUserServiceReturns(userCtx);
             when(jwtKeyProperties.accessTtlSeconds()).thenReturn(3600L);
@@ -146,7 +210,7 @@ class OAuthLoginUseCaseTest {
         @DisplayName("user-service 가 wasNewlyCreated=true 를 반환하면 응답 isNewUser=true 로 전달된다")
         void login_newlyCreatedUser_isNewUserTrue() {
             // Given
-            final UserContext newlyCreated = new UserContext(UUID.randomUUID(), "USER", "REGISTERED", true);
+            final UserContext newlyCreated = registeredContext(UUID.randomUUID(), true);
             givenOAuthExchangeSuccess();
             givenUserServiceReturns(newlyCreated);
             givenJwtIssuerReturns();
@@ -184,7 +248,7 @@ class OAuthLoginUseCaseTest {
         @DisplayName("user-service 가 GUEST 상태를 반환하면 accountState 가 그대로 사용된다")
         void login_userServiceReturnsGuest_sessionReflectsGuestState() {
             // Given
-            final UserContext guestCtx = new UserContext(UUID.randomUUID(), "USER", "GUEST", false);
+            final UserContext guestCtx = guestContext(UUID.randomUUID(), false);
             givenOAuthExchangeSuccess();
             givenUserServiceReturns(guestCtx);
             givenJwtIssuerReturns();
@@ -285,7 +349,7 @@ class OAuthLoginUseCaseTest {
         void login_concurrentPromote_idempotentUserService_succeeds() {
             // Given: user-service 가 이미 promote 된 기존 userId 를 반환 (idempotent)
             final UUID existingUserId = UUID.randomUUID();
-            final UserContext idempotentCtx = new UserContext(existingUserId, "USER", "REGISTERED", false);
+            final UserContext idempotentCtx = registeredContext(existingUserId, false);
             givenOAuthExchangeSuccess();
             givenUserServiceReturns(idempotentCtx);
             when(jwtKeyProperties.accessTtlSeconds()).thenReturn(3600L);

@@ -24,8 +24,8 @@ jetson/configs/
 ## 프로파일
 
 - `default.yaml`: 개발 기준 설정. 릴레이와 스피커가 모두 켜져 있다.
-- `robot_a.yaml`: 릴레이만 있는 로봇 설정.
-- `robot_b.yaml`: 스피커만 있는 로봇 설정.
+- `robot_a.yaml`: 릴레이만 있는 로봇 설정. MSA 등록 ID는 `TURTLE-001`이다.
+- `robot_b.yaml`: 스피커만 있는 로봇 설정. MSA 등록 ID는 `TURTLE-002`이다.
 
 로봇을 바꿀 때는 `jetson/configs/robot.yaml`의 `selected_profile`만 바꾼다.
 

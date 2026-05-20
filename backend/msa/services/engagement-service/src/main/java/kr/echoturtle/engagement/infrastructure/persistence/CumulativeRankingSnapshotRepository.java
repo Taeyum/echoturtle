@@ -51,4 +51,13 @@ public interface CumulativeRankingSnapshotRepository
     @Modifying
     @Query("DELETE FROM CumulativeRankingSnapshot r WHERE r.snapshotDate = :snapshotDate")
     int deleteBySnapshotDate(@Param("snapshotDate") LocalDate snapshotDate);
+
+    /**
+     * 특정 스냅샷 기준일의 row 수를 반환한다 — catch-up 조건 평가용.
+     *
+     * @param snapshotDate 스냅샷 기준일
+     * @return 해당 일자의 스냅샷 row 수
+     * @since 2026-05-20
+     */
+    long countBySnapshotDate(LocalDate snapshotDate);
 }
