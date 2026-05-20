@@ -133,6 +133,7 @@ export function useRaidLiveTrashStats(raidId: string, enabled: boolean) {
 
     let eventSource: EventSource | null = null
     let mockTimer: number | null = null
+    let retryTimer: number | null = null
     let cancelled = false
     setStreamConnected(false)
 
@@ -147,54 +148,72 @@ export function useRaidLiveTrashStats(raidId: string, enabled: boolean) {
       setLastDetected(payload)
     }
 
-    raidApi.issueSseTicket(raidId)
-      .then((response) => {
-        if (cancelled) return
-        if (response.data.ticket === MOCK_SSE_TICKET) {
-          setStreamConnected(true)
-          mockTimer = window.setInterval(() => {
-            const event = MOCK_TRASH_EVENTS[Math.floor(Math.random() * MOCK_TRASH_EVENTS.length)]
-            const now = new Date().toISOString()
-            const payload: TrashDetectedPayload = {
-              raidId,
-              detectionId: crypto.randomUUID(),
-              classId: event.classId,
-              className: event.className,
-              confidence: 0.95,
-              detectionStatus: 'DETECTED',
-              observedAt: now,
-              receivedAt: now,
+    // SSE ticket 은 1회 소비라 reconnect 시 매번 새 ticket 발급 필요.
+    // EventSource 의 자동 reconnect 는 같은 URL(같은 ticket) 을 재사용해 BE 403 을 유발하므로
+    // onerror 에서 명시적으로 close → 새 ticket 발급 → 새 EventSource 생성 패턴으로 처리한다.
+    const connect = () => {
+      if (cancelled) return
+      raidApi.issueSseTicket(raidId)
+        .then((response) => {
+          if (cancelled) return
+          if (response.data.ticket === MOCK_SSE_TICKET) {
+            setStreamConnected(true)
+            mockTimer = window.setInterval(() => {
+              const event = MOCK_TRASH_EVENTS[Math.floor(Math.random() * MOCK_TRASH_EVENTS.length)]
+              const now = new Date().toISOString()
+              const payload: TrashDetectedPayload = {
+                raidId,
+                detectionId: crypto.randomUUID(),
+                classId: event.classId,
+                className: event.className,
+                confidence: 0.95,
+                detectionStatus: 'DETECTED',
+                observedAt: now,
+                receivedAt: now,
+              }
+              applyRealtimePayload(payload)
+            }, 1800)
+            return
+          }
+          const params = new URLSearchParams({ ticket: response.data.ticket })
+          if (lastEventIdRef.current) params.set('lastEventId', lastEventIdRef.current)
+          eventSource = new EventSource(resolveApiUrl(`/raids/${raidId}/trash-stream?${params.toString()}`), {
+            withCredentials: true,
+          })
+          eventSource.onopen = () => setStreamConnected(true)
+          eventSource.onerror = () => {
+            setStreamConnected(false)
+            eventSource?.close()
+            eventSource = null
+            if (!cancelled) {
+              retryTimer = window.setTimeout(connect, 3000)
             }
-            applyRealtimePayload(payload)
-          }, 1800)
-          return
-        }
-        const params = new URLSearchParams({ ticket: response.data.ticket })
-        if (lastEventIdRef.current) params.set('lastEventId', lastEventIdRef.current)
-        eventSource = new EventSource(resolveApiUrl(`/raids/${raidId}/trash-stream?${params.toString()}`), {
-          withCredentials: true,
-        })
-        eventSource.onopen = () => setStreamConnected(true)
-        eventSource.onerror = () => setStreamConnected(false)
-        eventSource.addEventListener('trash-detected', (event) => {
-          const message = event as MessageEvent<string>
-          const payload = JSON.parse(message.data) as TrashDetectedPayload
-          if (payload.raidId !== raidId) return
-          applyRealtimePayload({
-            ...payload,
-            detectionId: message.lastEventId || payload.detectionId,
+          }
+          eventSource.addEventListener('trash-detected', (event) => {
+            const message = event as MessageEvent<string>
+            const payload = JSON.parse(message.data) as TrashDetectedPayload
+            if (payload.raidId !== raidId) return
+            applyRealtimePayload({
+              ...payload,
+              detectionId: message.lastEventId || payload.detectionId,
+            })
           })
         })
-      })
-      .catch(() => {
-        setStreamConnected(false)
-        // Initial REST stats still render when the realtime stream is unavailable.
-      })
+        .catch(() => {
+          setStreamConnected(false)
+          // ticket 발급 자체 실패 시 일정 시간 후 재시도 — REST stats 는 그대로 렌더된다.
+          if (!cancelled) {
+            retryTimer = window.setTimeout(connect, 5000)
+          }
+        })
+    }
+    connect()
 
     return () => {
       cancelled = true
       setStreamConnected(false)
       if (mockTimer) window.clearInterval(mockTimer)
+      if (retryTimer) window.clearTimeout(retryTimer)
       eventSource?.close()
     }
   }, [enabled, isLoggedIn, queryClient, raidId])

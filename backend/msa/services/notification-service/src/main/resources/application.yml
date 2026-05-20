@@ -67,7 +67,12 @@ echoturtle:
       enabled: false
   notification:
     web-push:
-      enabled: false  # Story 05 이전 후 true. dev/test 는 항상 false
+      # monolithic 정합: dev/test 기본 false, prod 는 ConfigMap env (NOTIFICATION_WEB_PUSH_ENABLED=true) override
+      enabled: ${NOTIFICATION_WEB_PUSH_ENABLED:false}
+      vapid:
+        public-key:  ${VAPID_PUBLIC_KEY:}
+        private-key: ${VAPID_PRIVATE_KEY:}
+        subject:     ${VAPID_SUBJECT:mailto:ops@echoturtle.kr}
 
 ---
 spring:
