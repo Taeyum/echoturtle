@@ -84,7 +84,7 @@ public class ParticipationService {
 
         final Raid raid = this.raidRepository.findByIdForUpdate(raidId)
                 .orElseThrow(() -> new BusinessException(EngagementErrorCode.RAID_NOT_FOUND));
-        if (raid.getStatus() != RaidStatus.SCHEDULED) {
+        if (raid.getStatus() != RaidStatus.SCHEDULED && raid.getStatus() != RaidStatus.ACTIVE) {
             throw new BusinessException(EngagementErrorCode.RAID_NOT_OPEN);
         }
 
