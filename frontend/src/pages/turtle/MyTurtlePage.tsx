@@ -366,7 +366,7 @@ function RankingSection({
         <h3 className="text-[15px] font-extrabold tracking-[-0.02em] text-slate-950">
           누적 랭킹
         </h3>
-        <span className="text-[11px] font-bold text-slate-500">매일 00시에 갱신돼요</span>
+        <span className="text-[11px] font-bold text-slate-500">1분마다 갱신돼요</span>
       </div>
       <div className="rounded-[26px] border border-white/70 bg-white/82 p-4 shadow-[0_12px_30px_rgba(15,118,110,0.07)] backdrop-blur-xl">
         {isLoading && <p className="py-6 text-center text-[12px] font-medium text-slate-300">랭킹을 불러오는 중이에요.</p>}
