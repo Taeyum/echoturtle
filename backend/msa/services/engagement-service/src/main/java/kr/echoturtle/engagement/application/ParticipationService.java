@@ -154,55 +154,6 @@ public class ParticipationService {
     }
 
     /**
-     * QR 코드를 검증하여 참여를 인증 처리한다 — raidId + userId 기반.
-     *
-     * <p>레이드 ID 와 사용자 ID 로 참여를 조회한 후 QR 토큰 해시를 검증한다.
-     * APPLIED → VERIFIED 전이를 수행한다.</p>
-     *
-     * @param raidId      레이드 ID
-     * @param userId      참여 사용자 ID
-     * @param qrTokenHash 사용된 QR 토큰 해시
-     * @param now         현재 시각
-     * @return 인증된 참여 엔티티
-     * @throws BusinessException 참여 미존재 (ENG_006), QR 토큰 재사용 (ENG_007)
-     * @since 2026-05-11
-     */
-    @Transactional
-    public EngagementParticipation markVerified(
-            final UUID raidId, final UUID userId, final String qrTokenHash, final OffsetDateTime now) {
-        Objects.requireNonNull(raidId, "raidId must not be null");
-        Objects.requireNonNull(userId, "userId must not be null");
-        Objects.requireNonNull(qrTokenHash, "qrTokenHash must not be null");
-
-        final EngagementParticipation participation = this.participationRepository.findByRaidIdAndUserId(raidId, userId)
-                .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
-        try {
-            participation.markVerified(qrTokenHash, now);
-        } catch (final IllegalStateException e) {
-            throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED, e);
-        }
-        this.eventPublisher.publish(new ParticipationVerifiedEvent(
-                participation.getId(), raidId, userId, now));
-        if (participation.getActorStateAtCreation() == ActorState.REGISTERED) {
-            final int reward = this.pointPolicy.participationVerifyReward();
-            this.activityLogService.record(
-                    userId,
-                    ActivityType.PARTICIPATION_VERIFIED,
-                    raidId,
-                    "QR 인증 완료",
-                    "VERIFY:" + raidId + ":" + userId,
-                    reward,
-                    now);
-            if (reward > 0) {
-                final TurtleStats stats = this.turtleStatsService.addPoints(userId, reward);
-                this.turtleStatsService.awardEligibleBadges(userId, stats.getTotalPoints(), raidId);
-            }
-        }
-        log.info("참여 인증 완료 — raidId={}, userId={}", raidId, userId);
-        return participation;
-    }
-
-    /**
      * QR 코드를 검증하여 참여를 인증 처리한다 — APPLIED → VERIFIED 전이.
      *
      * @param participationId 참여 ID
@@ -226,22 +177,8 @@ public class ParticipationService {
         }
         this.eventPublisher.publish(new ParticipationVerifiedEvent(
                 participation.getId(), participation.getRaidId(), participation.getUserId(), verifiedAt));
-        if (participation.getActorStateAtCreation() == ActorState.REGISTERED) {
-            final int reward = this.pointPolicy.participationVerifyReward();
-            this.activityLogService.record(
-                    participation.getUserId(),
-                    ActivityType.PARTICIPATION_VERIFIED,
-                    participation.getRaidId(),
-                    "QR 인증 완료",
-                    "VERIFY:" + participation.getRaidId() + ":" + participation.getUserId(),
-                    reward,
-                    verifiedAt);
-            if (reward > 0) {
-                final TurtleStats stats = this.turtleStatsService.addPoints(participation.getUserId(), reward);
-                this.turtleStatsService.awardEligibleBadges(
-                        participation.getUserId(), stats.getTotalPoints(), participation.getRaidId());
-            }
-        }
+        this.rewardVerifiedParticipation(
+                participation.getUserId(), participation.getRaidId(), participation, verifiedAt);
         log.info("참여 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());
         return participation;
     }
@@ -373,8 +310,52 @@ public class ParticipationService {
 
         this.eventPublisher.publish(new ParticipationVerifiedEvent(
                 participation.getId(), participation.getRaidId(), participation.getUserId(), verifiedAt));
+        this.rewardVerifiedParticipation(
+                participation.getUserId(), participation.getRaidId(), participation, verifiedAt);
         log.info("외부 path 참여 인증 완료 — participationId={}, raidId={}", participationId, participation.getRaidId());
         return participation;
+    }
+
+    /**
+     * QR 인증 완료 시점의 공통 보상 정산 흐름.
+     *
+     * <p>{@link #verify} 와 {@link #verifyByRawToken} 두 경로가
+     * 공통으로 호출한다. monolithic 의 {@code ParticipationVerifiedNotifier} listener
+     * 가 동등하게 수행하던 보상 chain (활동 로그 적재 → 포인트 적립 → 뱃지 평가) 를
+     * inline 으로 통합한다.</p>
+     *
+     * <p>{@link ActorState#GUEST} 참여자는 BR-RAID-007 에 따라 활동 로그 적재 자체를
+     * skip 한다. dedupKey {@code VERIFY:{raidId}:{userId}} UNIQUE 위반 시
+     * {@link ActivityLogService#record} 가 false 를 반환하여 {@link #addPoints} 와
+     * {@link #awardEligibleBadges} 재실행을 차단한다 (재시도 시 포인트 재지급 방지).</p>
+     *
+     * @param userId        보상 수령 사용자 ID
+     * @param raidId        연관 레이드 ID
+     * @param participation 인증 처리된 참여 엔티티 (actorStateAtCreation 평가용)
+     * @param now           정산 기준 시각 (record / awarded_at 동기화용)
+     * @since 2026-05-20
+     */
+    private void rewardVerifiedParticipation(
+            final UUID userId,
+            final UUID raidId,
+            final EngagementParticipation participation,
+            final OffsetDateTime now) {
+        if (participation.getActorStateAtCreation() != ActorState.REGISTERED) {
+            return;
+        }
+        final int reward = this.pointPolicy.participationVerifyReward();
+        this.activityLogService.record(
+                userId,
+                ActivityType.PARTICIPATION_VERIFIED,
+                raidId,
+                "QR 인증 완료",
+                "VERIFY:" + raidId + ":" + userId,
+                reward,
+                now);
+        if (reward > 0) {
+            final TurtleStats stats = this.turtleStatsService.addPoints(userId, reward);
+            this.turtleStatsService.awardEligibleBadges(userId, stats.getTotalPoints(), raidId);
+        }
     }
 
     private void checkCapacity(final UUID raidId, final int capacity) {

@@ -1,8 +1,6 @@
 package kr.echoturtle.engagement.api;
 
-import jakarta.validation.Valid;
 import kr.echoturtle.common.security.UserPrincipal;
-import kr.echoturtle.engagement.api.dto.ParticipationRequest;
 import kr.echoturtle.engagement.api.dto.ParticipationResponse;
 import kr.echoturtle.engagement.application.ParticipationService;
 import kr.echoturtle.engagement.domain.ActorState;
@@ -14,12 +12,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
-import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
@@ -59,30 +55,6 @@ public class ParticipationController {
         return ResponseEntity
                 .created(URI.create("/api/v1/raids/" + raidId + "/participations/" + participation.getId()))
                 .body(ParticipationResponse.Detail.from(participation));
-    }
-
-    /**
-     * QR 코드를 검증하여 참여를 인증 처리한다 — APPLIED → VERIFIED 전이.
-     *
-     * @param raidId    레이드 ID
-     * @param principal 인증된 사용자 principal
-     * @param request   QR 토큰 해시를 담은 요청 DTO
-     * @return 인증된 참여 응답
-     * @since 2026-05-11
-     */
-    @PostMapping("/verify")
-    @PreAuthorize("hasAnyRole('USER','ADMIN','SUPER_ADMIN')")
-    public ResponseEntity<ParticipationResponse.Detail> verifyParticipation(
-            @PathVariable final UUID raidId,
-            @AuthenticationPrincipal final UserPrincipal principal,
-            @Valid @RequestBody final ParticipationRequest.Verify request) {
-        final EngagementParticipation participation = this.participationService.markVerified(
-                raidId,
-                principal.userId(),
-                request.qrTokenHash(),
-                OffsetDateTime.now()
-        );
-        return ResponseEntity.ok(ParticipationResponse.Detail.from(participation));
     }
 
     /**
