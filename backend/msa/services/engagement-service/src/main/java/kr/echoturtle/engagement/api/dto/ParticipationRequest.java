@@ -1,7 +1,5 @@
 package kr.echoturtle.engagement.api.dto;
 
-import jakarta.validation.constraints.NotBlank;
-
 /**
  * 참여 관련 요청 DTO 컨테이너.
  *
@@ -19,14 +17,4 @@ public final class ParticipationRequest {
      * @since 2026-05-11
      */
     public record Apply() {}
-
-    /**
-     * QR 코드 인증 요청 DTO.
-     *
-     * @param qrTokenHash QR 토큰 해시 (필수)
-     * @since 2026-05-11
-     */
-    public record Verify(
-            @NotBlank String qrTokenHash
-    ) {}
 }

@@ -250,14 +250,16 @@ Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
-### 7-2. QR 코드 참여 인증 (USER JWT)
-# expected: 200 OK + ParticipationResponse.Detail body (status: VERIFIED)
-POST {{gateway}}/api/v1/raids/{{raid_id}}/participations/verify
+### 7-2. QR 코드 참여 인증 (USER JWT) — PATCH path (raw token contract)
+# expected: 200 OK + UnifiedParticipationResponse body (status: VERIFIED)
+# 변경 이력: 2026-05-21 부 POST raid-context endpoint 제거, PATCH 단일 path 로 통합.
+#   - 입력 contract: { qrToken: <raw> } — server 가 SHA-256 hashing 후 raid.activeQrTokenHash 비교
+PATCH {{gateway}}/api/v1/participations/{{participation_id}}/verify
 Content-Type: {{contentType}}
 Cookie: AUTH_SESSION={{auth_session}}
 
 {
-  "qrTokenHash": "sha256-hash-of-qr-token"
+  "qrToken": "raw-qr-token-from-activation-response"
 }
 
 ###

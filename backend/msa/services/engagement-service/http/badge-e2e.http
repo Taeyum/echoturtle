@@ -103,22 +103,25 @@ Cookie: AUTH_SESSION={{auth_session}}
 
 ###
 
-@qr_token_hash = REPLACE_WITH_SHA256_HEX_OF_QR_TOKEN_FROM_2_1
+@raw_qr_token = REPLACE_WITH_RAW_QR_TOKEN_FROM_2_1
+@participation_id = REPLACE_WITH_PARTICIPATION_ID_FROM_APPLY
 
-### 2-2. POST /api/v1/raids/{raidId}/participations/verify — 본인 verify
+### 2-2. PATCH /api/v1/participations/{participationId}/verify — 본인 verify (raw token)
 # expected: 200 OK / { status=VERIFIED, verifiedAt }
+# 변경 이력: 2026-05-21 부 POST raid-context endpoint 제거, PATCH 단일 path 로 통합.
+#   - 입력 contract: { qrToken: <raw> } — server 가 SHA-256 hashing 후 raid.activeQrTokenHash 비교
 # 부수 효과:
 #   - engagement_participation status APPLIED → VERIFIED
 #   - activity_log PARTICIPATION_VERIFIED row + earnedPoints=20
 #   - awardEligibleBadges 호출 → FIRST_VERIFICATION 평가 → 미보유면 user_badges INSERT
 #   - activity_log BADGE_AWARDED row (FIRST_VERIFICATION)
 #   - outbox_events turtle.badge.awarded.v1 두 번째 INSERT
-POST {{gateway}}/api/v1/raids/{{raid_id}}/participations/verify
+PATCH {{gateway}}/api/v1/participations/{{participation_id}}/verify
 Content-Type: {{contentType}}
 Cookie: AUTH_SESSION={{auth_session}}
 
 {
-  "qrTokenHash": "{{qr_token_hash}}"
+  "qrToken": "{{raw_qr_token}}"
 }
 
 ###
