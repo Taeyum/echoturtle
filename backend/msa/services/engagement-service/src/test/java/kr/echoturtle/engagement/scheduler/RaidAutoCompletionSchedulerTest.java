@@ -179,4 +179,113 @@ class RaidAutoCompletionSchedulerTest {
             verify(raidAutoCompletionService, times(1)).cancelExpiredScheduledRaid(successRaidId);
         }
     }
+
+    // ─── ACTIVE Completion Path ────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("ACTIVE 자동 완료: completeExpiredActiveRaids 시나리오")
+    class ActiveCompletion {
+
+        @Test
+        @DisplayName("Happy: 빈 결과 즉시 종료 — no infinite loop")
+        void completeExpiredActiveRaids_emptyResponse_returnsImmediately() {
+            // Given
+            when(raidRepository.findExpiredRaidIdsByStatus(
+                    eq(RaidStatus.ACTIVE), any(), any(PageRequest.class)))
+                    .thenReturn(List.of());
+
+            // When
+            scheduler.completeExpiredActiveRaids();
+
+            // Then
+            verify(raidRepository, times(1))
+                    .findExpiredRaidIdsByStatus(eq(RaidStatus.ACTIVE), any(), any());
+            verify(raidAutoCompletionService, never()).completeExpiredActiveRaid(any());
+        }
+
+        @Test
+        @DisplayName("Happy: 단일 레이드 처리 후 다음 조회에서 빈 결과 → 정상 종료")
+        void completeExpiredActiveRaids_singleRaid_processedAndStops() {
+            // Given
+            final UUID raidId = UUID.randomUUID();
+            when(raidRepository.findExpiredRaidIdsByStatus(
+                    eq(RaidStatus.ACTIVE), any(), any(PageRequest.class)))
+                    .thenReturn(List.of(raidId))
+                    .thenReturn(List.of());
+            when(raidAutoCompletionService.completeExpiredActiveRaid(raidId)).thenReturn(true);
+
+            // When
+            scheduler.completeExpiredActiveRaids();
+
+            // Then
+            verify(raidAutoCompletionService, times(1)).completeExpiredActiveRaid(raidId);
+        }
+
+        @Test
+        @DisplayName("Edge: run cap MAX_RAIDS_PER_RUN 도달 시 처리 중단")
+        void completeExpiredActiveRaids_runCapReached_stopsProcessing() {
+            // Given — 매번 새로운 고유 ID 100건 반환하여 run cap(500)에 도달하도록 설정
+            when(raidRepository.findExpiredRaidIdsByStatus(
+                    eq(RaidStatus.ACTIVE), any(), any(PageRequest.class)))
+                    .thenAnswer(inv -> {
+                        final List<UUID> ids = new ArrayList<>();
+                        for (int i = 0; i < 100; i++) {
+                            ids.add(UUID.randomUUID());
+                        }
+                        return ids;
+                    });
+            when(raidAutoCompletionService.completeExpiredActiveRaid(any())).thenReturn(true);
+
+            // When
+            scheduler.completeExpiredActiveRaids();
+
+            // Then — 최대 5번 chunk 조회(100 * 5 = 500 = MAX_RAIDS_PER_RUN)
+            verify(raidRepository, atMost(6))
+                    .findExpiredRaidIdsByStatus(eq(RaidStatus.ACTIVE), any(), any());
+            verify(raidAutoCompletionService, atMost(500)).completeExpiredActiveRaid(any());
+        }
+
+        @Test
+        @DisplayName("Edge: attemptedRaidIds dedup — 같은 id 가 두 chunk 에 포함되어도 한 번만 처리")
+        void completeExpiredActiveRaids_dedup_sameIdProcessedOnce() {
+            // Given
+            final UUID raidId = UUID.randomUUID();
+            when(raidRepository.findExpiredRaidIdsByStatus(
+                    eq(RaidStatus.ACTIVE), any(), any(PageRequest.class)))
+                    .thenReturn(List.of(raidId))
+                    .thenReturn(List.of(raidId))
+                    .thenReturn(List.of());
+            when(raidAutoCompletionService.completeExpiredActiveRaid(raidId)).thenReturn(true);
+
+            // When
+            scheduler.completeExpiredActiveRaids();
+
+            // Then — 서비스는 dedup 으로 한 번만 호출됨
+            verify(raidAutoCompletionService, times(1)).completeExpiredActiveRaid(raidId);
+        }
+
+        @Test
+        @DisplayName("Negative: 개별 레이드 처리 중 RuntimeException 발생 시 WARN 로그 + 다음 레이드 계속 처리")
+        void completeExpiredActiveRaids_individualFailure_continuesProcessing() {
+            // Given
+            final UUID failRaidId = UUID.randomUUID();
+            final UUID successRaidId = UUID.randomUUID();
+
+            when(raidRepository.findExpiredRaidIdsByStatus(
+                    eq(RaidStatus.ACTIVE), any(), any(PageRequest.class)))
+                    .thenReturn(List.of(failRaidId, successRaidId))
+                    .thenReturn(List.of());
+            when(raidAutoCompletionService.completeExpiredActiveRaid(failRaidId))
+                    .thenThrow(new RuntimeException("DB error"));
+            when(raidAutoCompletionService.completeExpiredActiveRaid(successRaidId))
+                    .thenReturn(true);
+
+            // When — RuntimeException 이 전파되지 않고 정상 종료되어야 함
+            scheduler.completeExpiredActiveRaids();
+
+            // Then — 실패 후에도 성공 레이드 처리됨
+            verify(raidAutoCompletionService, times(1)).completeExpiredActiveRaid(failRaidId);
+            verify(raidAutoCompletionService, times(1)).completeExpiredActiveRaid(successRaidId);
+        }
+    }
 }

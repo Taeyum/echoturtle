@@ -40,4 +40,22 @@ public class PointPolicy {
     public int participationVerifyReward() {
         return 20;
     }
+
+    /**
+     * 시민 클린업 주최자 보너스를 계산한다.
+     *
+     * <p>레이드 종료 시점 VERIFIED 인원이 10 명 미만이면 0 점을 반환하여
+     * 보상 자체를 skip 시킨다. 10 명 이상이면 고정 보너스 20 점에
+     * VERIFIED 인원 수를 가산한 값을 지급한다.</p>
+     *
+     * @param verifiedCount 종료 시점 VERIFIED 참여자 수 (0 이상)
+     * @return 주최자 보너스 포인트 (음수 아님)
+     * @since 2026-05-20
+     */
+    public int calculateCitizenHostBonus(final int verifiedCount) {
+        if (verifiedCount < 10) {
+            return 0;
+        }
+        return 20 + verifiedCount;
+    }
 }
