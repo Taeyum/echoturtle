@@ -1,3 +1,3 @@
 kustomize:
   images:
-  - 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-frontend:74c7db40
+  - 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-frontend:f389d0a6
