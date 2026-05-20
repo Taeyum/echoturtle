@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState, useEffect } from 'react'
 import type { InternalAxiosRequestConfig } from 'axios'
 import { authApi } from '@/api/auth'
+import { userApi } from '@/api/user'
 import { ROUTES } from '@/constants/routes'
 import { useAuthStore } from '@/stores/useAuthStore'
 
@@ -53,6 +54,32 @@ async function runBootstrap() {
         _isBootstrap: true,
       } as InternalAxiosRequestConfig)
       useAuthStore.getState().setAccessToken(data.accessToken)
+      // backend DB 최신 user 로 store hydrate — zustand persist localStorage 의 stale
+      // user.nickname 을 자동 교체. /users/me 가 일시적 실패해도 access token 은 유효하므로
+      // session 자체는 유지. 다음 navigation 의 useQuery 가 다시 갱신을 시도한다.
+      try {
+        const meRes = await userApi.getMe()
+        const u = meRes.data
+        const current = useAuthStore.getState().user
+        useAuthStore.getState().setUser({
+          userId: u.id,
+          nickname: u.nickname ?? '',
+          profileImage: u.profileImageUrl ?? null,
+          socialProvider: current?.socialProvider,
+          socialEmail: u.email ?? current?.socialEmail ?? '',
+          createdAt: u.createdAt,
+          id: u.id,
+          accountState: u.accountState,
+          role: u.role ?? null,
+          guestId: u.guestId ?? null,
+          email: u.email ?? null,
+          promotedAt: u.promotedAt ?? null,
+          anonymizedAt: u.anonymizedAt ?? null,
+          lastActiveAt: u.lastActiveAt ?? null,
+        })
+      } catch {
+        // /users/me 실패는 fatal 이 아님 — access token 만 유효하면 SPA 동작 유지
+      }
     } catch {
       useAuthStore.getState().clearSession()
     } finally {
