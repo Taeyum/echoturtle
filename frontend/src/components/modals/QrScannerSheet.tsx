@@ -17,6 +17,15 @@ const ERROR_MESSAGES: Record<string, string> = {
 }
 
 function extractQrToken(payload: string): string {
+  // 1) URL payload (backend hostQrUrl: /api/v1/participations/verify?token=<raw>)
+  try {
+    const url = new URL(payload, window.location.origin)
+    const t = url.searchParams.get('token')
+    if (t && t.length > 0) return t
+  } catch {
+    // not a URL — fall through to JSON
+  }
+  // 2) JSON wrap ({"token":"..."}) — 구버전 호환
   try {
     const parsed = JSON.parse(payload)
     if (typeof parsed === 'object' && parsed !== null && 'token' in parsed) {
@@ -24,8 +33,9 @@ function extractQrToken(payload: string): string {
       if (typeof token === 'string' && token.length > 0) return token
     }
   } catch {
-    // ignore and use raw payload
+    // ignore
   }
+  // 3) raw token 자체
   return payload
 }
 

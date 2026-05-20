@@ -61,11 +61,14 @@ export interface ChatPhotoListResponse {
 }
 
 export interface RawHostQrSessionResponse {
-  raidId: string
-  status: Raid['status']
-  qrToken?: string | null
-  issuedAt: string
-  expiresAt?: string | null
+  qrToken: string
+  hostQrUrl: string
+  expiresAt: string
+}
+
+export interface RawHostQrSessionMetaResponse {
+  hostQrUrl: string
+  expiresAt: string
 }
 
 export type CitizenRaidExploreSort = 'LATEST' | 'DISTANCE' | 'PARTICIPANTS'
@@ -85,13 +88,31 @@ export interface SseTicketResponse {
   ttlSeconds: number
 }
 
-function toHostQrSession(raw: RawHostQrSessionResponse): HostQrSession {
+function toHostQrSessionFromActivation(
+  raw: RawHostQrSessionResponse,
+  raidId: string,
+): HostQrSession {
   return {
-    raidId: raw.raidId,
-    status: raw.status,
-    qrToken: raw.qrToken ?? null,
-    issuedAt: raw.issuedAt,
-    expiresAt: raw.expiresAt ?? null,
+    raidId,
+    status: 'ACTIVE',
+    qrToken: raw.qrToken,
+    hostQrUrl: raw.hostQrUrl,
+    issuedAt: new Date().toISOString(),
+    expiresAt: raw.expiresAt,
+  }
+}
+
+function toHostQrSessionFromMeta(
+  raw: RawHostQrSessionMetaResponse,
+  raidId: string,
+): HostQrSession {
+  return {
+    raidId,
+    status: null,
+    qrToken: null,
+    hostQrUrl: raw.hostQrUrl,
+    issuedAt: null,
+    expiresAt: raw.expiresAt,
   }
 }
 
@@ -156,13 +177,19 @@ export const raidApi = {
     apiClient.post<SseTicketResponse>('/sse/tickets', { raidId }),
 
   getHostQrSession: (raidId: string) =>
-    apiClient.get<RawHostQrSessionResponse>(`/raids/${raidId}/host-qr`).then((r) => ({ ...r, data: toHostQrSession(r.data) })),
+    apiClient
+      .get<RawHostQrSessionMetaResponse>(`/raids/${raidId}/host-qr`)
+      .then((r) => ({ ...r, data: toHostQrSessionFromMeta(r.data, raidId) })),
 
   activateRaid: (raidId: string) =>
-    apiClient.post<RawHostQrSessionResponse>(`/raids/${raidId}/activation`).then((r) => ({ ...r, data: toHostQrSession(r.data) })),
+    apiClient
+      .post<RawHostQrSessionResponse>(`/raids/${raidId}/activation`)
+      .then((r) => ({ ...r, data: toHostQrSessionFromActivation(r.data, raidId) })),
 
   reissueHostQr: (raidId: string) =>
-    apiClient.post<RawHostQrSessionResponse>(`/raids/${raidId}/host-qr/reissue`).then((r) => ({ ...r, data: toHostQrSession(r.data) })),
+    apiClient
+      .post<RawHostQrSessionResponse>(`/raids/${raidId}/host-qr/reissue`)
+      .then((r) => ({ ...r, data: toHostQrSessionFromActivation(r.data, raidId) })),
 
   completeRaid: (raidId: string) => apiClient.post<void>(`/raids/${raidId}/completion`),
 
