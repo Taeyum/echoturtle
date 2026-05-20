@@ -18,6 +18,7 @@ import RaidExplorePage      from '@/pages/raid/RaidExplorePage'
 import RaidDetailPage       from '@/pages/raid/RaidDetailPage'
 import RobotControlPage     from '@/pages/raid/RobotControlPage'
 import RaidCreatePage       from '@/pages/raid/RaidCreatePage'
+import QrVerifyDeepLinkPage from '@/pages/raid/QrVerifyDeepLinkPage'
 import MyTurtlePage         from '@/pages/turtle/MyTurtlePage'
 import QrSharePage          from '@/pages/share/QrSharePage'
 import LoginPage            from '@/pages/auth/LoginPage'
@@ -171,6 +172,7 @@ function Layout() {
             <PrivateRoute><RobotControlPage /></PrivateRoute>
           } />
           <Route path={ROUTES.SHARE}         element={<QrSharePage />} />
+          <Route path={ROUTES.QR_VERIFY}     element={<QrVerifyDeepLinkPage />} />
           <Route path={ROUTES.LOGIN}         element={<LoginPage />} />
           <Route path={ROUTES.SIGNUP}        element={<SignupPage />} />
 
