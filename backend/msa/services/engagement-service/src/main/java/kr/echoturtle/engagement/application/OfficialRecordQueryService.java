@@ -86,7 +86,7 @@ public class OfficialRecordQueryService {
         final List<CollectionByType> collectionByType;
         if (liveStats instanceof LiveStatsResult.Ok ok) {
             collectedCount = ok.totalCount();
-            collectionByType = toCollectionByType(ok.collectionByType(), ok.totalCount());
+            collectionByType = toCollectionByType(raidId, ok.collectionByType(), ok.totalCount());
         } else {
             collectedCount = 0L;
             collectionByType = List.of();
@@ -115,15 +115,15 @@ public class OfficialRecordQueryService {
     }
 
     private static List<CollectionByType> toCollectionByType(
-            final List<TrashTypeCountView> views, final long totalCount) {
+            final UUID raidId, final List<TrashTypeCountView> views, final long totalCount) {
         return views.stream()
-                .map(v -> toCollectionByType(v, totalCount))
+                .map(v -> toCollectionByType(raidId, v, totalCount))
                 .filter(Objects::nonNull)
                 .toList();
     }
 
     private static CollectionByType toCollectionByType(
-            final TrashTypeCountView view, final long totalCount) {
+            final UUID raidId, final TrashTypeCountView view, final long totalCount) {
         final TrashReportType reportType = resolveReportType(view.className());
         if (reportType == null) {
             return null;
@@ -131,13 +131,16 @@ public class OfficialRecordQueryService {
         final double percent = totalCount > 0
                 ? Math.round(view.count() * 1000.0 / totalCount) / 10.0
                 : 0.0;
+        final String photosEndpoint = String.format(
+                "/api/v1/raid-records/official/%s/trash-photos?trashType=%s",
+                raidId, reportType.name());
         return new CollectionByType(
                 reportType,
                 reportType.label(),
                 view.count(),
                 percent,
-                0L,
-                null
+                view.count(),
+                photosEndpoint
         );
     }
 
