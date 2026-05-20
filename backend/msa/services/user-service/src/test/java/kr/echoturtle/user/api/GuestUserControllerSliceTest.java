@@ -134,6 +134,9 @@ class GuestUserControllerSliceTest {
                 .andExpect(jsonPath("$.userId").value(guestId.toString()))
                 .andExpect(jsonPath("$.role").value("USER"))
                 .andExpect(jsonPath("$.accountState").value("REGISTERED"))
+                .andExpect(jsonPath("$.email").value("test@example.com"))
+                .andExpect(jsonPath("$.nickname").value("테스트유저"))
+                .andExpect(jsonPath("$.lastActiveAt").exists())
                 .andExpect(jsonPath("$.wasNewlyCreated").value(false));
         }
 
