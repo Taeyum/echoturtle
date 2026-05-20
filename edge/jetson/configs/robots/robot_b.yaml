@@ -1,4 +1,4 @@
-robot_id: robot_b
+robot_id: TURTLE-002
 
 physical:
   wheel_diameter_m: 0.10
