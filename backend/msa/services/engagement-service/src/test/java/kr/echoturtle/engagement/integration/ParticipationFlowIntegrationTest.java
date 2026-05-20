@@ -5,6 +5,7 @@ import kr.echoturtle.common.event.OutboxRepository;
 import kr.echoturtle.common.event.TurtleTopics;
 import kr.echoturtle.engagement.application.ParticipationService;
 import kr.echoturtle.engagement.application.RaidService;
+import kr.echoturtle.engagement.application.dto.HostQrSessionResponse;
 import kr.echoturtle.engagement.domain.ActorState;
 import kr.echoturtle.engagement.domain.EngagementParticipation;
 import kr.echoturtle.engagement.domain.Raid;
@@ -62,12 +63,11 @@ class ParticipationFlowIntegrationTest extends EngagementIntegrationTestBase {
         final EngagementParticipation participation =
                 this.participationService.apply(raid.getId(), userId, ActorState.REGISTERED);
 
-        // when — 레이드 활성화
-        this.raidService.activateRaid(raid.getId(), creatorId);
+        // when — 레이드 활성화 (raw QR 토큰 발급)
+        final HostQrSessionResponse qrSession = this.raidService.activate(raid.getId(), creatorId);
 
-        // when — QR 인증
-        final OffsetDateTime now = OffsetDateTime.now();
-        this.participationService.markVerified(raid.getId(), userId, "qr-token-hash-test", now);
+        // when — raw QR 토큰으로 인증 (외부 path 와 동일한 흐름)
+        this.participationService.verifyByRawToken(participation.getId(), userId, qrSession.qrToken());
 
         // then — Outbox 이벤트 확인
         final long afterCount = this.outboxRepository.count();
@@ -101,9 +101,8 @@ class ParticipationFlowIntegrationTest extends EngagementIntegrationTestBase {
                 null, null, 5, scheduledAt, endAt);
         final EngagementParticipation participation =
                 this.participationService.apply(raid.getId(), userId, ActorState.REGISTERED);
-        this.raidService.activateRaid(raid.getId(), creatorId);
-        this.participationService.markVerified(
-                raid.getId(), userId, "qr-token-complete-test", OffsetDateTime.now());
+        final HostQrSessionResponse qrSession = this.raidService.activate(raid.getId(), creatorId);
+        this.participationService.verifyByRawToken(participation.getId(), userId, qrSession.qrToken());
 
         final long beforeCount = this.outboxRepository.count();
 

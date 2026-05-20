@@ -2,7 +2,6 @@ package kr.echoturtle.engagement.integration;
 
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.engagement.api.dto.UnifiedParticipationResponse;
-import kr.echoturtle.engagement.application.HostQrTokenGenerator;
 import kr.echoturtle.engagement.application.ParticipationLookupService;
 import kr.echoturtle.engagement.application.ParticipationService;
 import kr.echoturtle.engagement.application.RaidService;
@@ -49,9 +48,6 @@ class ExternalParticipationIntegrationTest extends EngagementIntegrationTestBase
 
     @Autowired
     private ParticipationLookupService participationLookupService;
-
-    @Autowired
-    private HostQrTokenGenerator hostQrTokenGenerator;
 
     // ─── GET /participations/{id} ──────────────────────────────────────────────
 
@@ -184,33 +180,7 @@ class ExternalParticipationIntegrationTest extends EngagementIntegrationTestBase
     class VerifyParticipation {
 
         @Test
-        @DisplayName("Happy: 올바른 raw QR 토큰으로 인증 시 VERIFIED 로 전이된다")
-        void verifyByRawToken_validToken_verified() {
-            // given
-            final UUID userId = UUID.randomUUID();
-            final UUID creatorId = UUID.randomUUID();
-            final Raid raid = createScheduledRaid(creatorId);
-            final EngagementParticipation participation =
-                    participationService.apply(raid.getId(), userId, ActorState.REGISTERED);
-
-            raidService.activateRaid(raid.getId(), creatorId);
-            final String rawToken = hostQrTokenGenerator.generateRawToken();
-            final String tokenHash = hostQrTokenGenerator.hashToken(rawToken);
-
-            // reissueHostQr 대신 직접 DB에 hash 세팅 (activateRaid 이후 issueActiveQrTokenHash 호출)
-            raidService.reissueHostQr(raid.getId(), creatorId);
-            // 이미 활성 세션이 있으므로 생성된 token으로 검증하기 위해 participationService의 markVerified 활용
-            // 실제 verifyByRawToken 테스트를 위해 직접 hash 세팅
-            participationService.markVerified(raid.getId(), userId, tokenHash, OffsetDateTime.now());
-
-            // then
-            final UnifiedParticipationResponse response =
-                    participationLookupService.findById(participation.getId(), userId);
-            assertThat(response.status()).isEqualTo(ParticipationStatus.VERIFIED);
-        }
-
-        @Test
-        @DisplayName("Edge: 레이드 활성화 후 reissueHostQr로 세팅된 토큰으로 verifyByRawToken 성공")
+        @DisplayName("Happy: 레이드 활성화 후 reissueHostQr로 세팅된 토큰으로 verifyByRawToken 성공")
         void verifyByRawToken_afterReissue_verified() {
             // given
             final UUID userId = UUID.randomUUID();

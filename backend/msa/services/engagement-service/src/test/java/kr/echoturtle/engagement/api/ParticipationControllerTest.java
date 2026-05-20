@@ -1,11 +1,9 @@
 package kr.echoturtle.engagement.api;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import kr.echoturtle.common.security.UserAuthentication;
 import kr.echoturtle.common.security.UserPrincipal;
 import kr.echoturtle.common.web.BusinessException;
 import kr.echoturtle.common.web.ProblemDetailFactory;
-import kr.echoturtle.engagement.api.dto.ParticipationRequest;
 import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
 import kr.echoturtle.engagement.application.ParticipationService;
 import kr.echoturtle.engagement.config.SecurityConfig;
@@ -61,9 +59,6 @@ class ParticipationControllerTest {
     @Autowired
     MockMvc mockMvc;
 
-    @Autowired
-    ObjectMapper objectMapper;
-
     @MockitoBean
     ParticipationService participationService;
 
@@ -110,25 +105,6 @@ class ParticipationControllerTest {
                             .with(csrf())
                             .with(authentication(userAuth())))
                     .andExpect(status().isNoContent());
-        }
-
-        @Test
-        @DisplayName("POST /verify — 유효 QR 토큰으로 참여 인증 시 200 반환")
-        void verify_validToken_returns200() throws Exception {
-            final UUID raidId = UUID.randomUUID();
-            final EngagementParticipation participation = buildParticipation(UUID.randomUUID(), raidId);
-            when(participationService.markVerified(eq(raidId), any(), eq("valid-token-hash"), any()))
-                    .thenReturn(participation);
-
-            final ParticipationRequest.Verify request = new ParticipationRequest.Verify("valid-token-hash");
-
-            mockMvc.perform(post("/api/v1/raids/{raidId}/participations/verify", raidId)
-                            .with(csrf())
-                            .with(authentication(userAuth()))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.raidId").value(raidId.toString()));
         }
 
         @Test
@@ -213,19 +189,6 @@ class ParticipationControllerTest {
                             .content("{}"))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("ENG_PART_001"));
-        }
-
-        @Test
-        @DisplayName("POST /verify — qrTokenHash 누락 시 400 반환")
-        void verify_missingTokenHash_returns400() throws Exception {
-            final UUID raidId = UUID.randomUUID();
-
-            mockMvc.perform(post("/api/v1/raids/{raidId}/participations/verify", raidId)
-                            .with(csrf())
-                            .with(authentication(userAuth()))
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"qrTokenHash\": \"\"}"))
-                    .andExpect(status().isBadRequest());
         }
 
         @Test

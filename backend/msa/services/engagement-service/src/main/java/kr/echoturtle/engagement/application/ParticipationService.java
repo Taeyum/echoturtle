@@ -154,41 +154,6 @@ public class ParticipationService {
     }
 
     /**
-     * QR 코드를 검증하여 참여를 인증 처리한다 — raidId + userId 기반.
-     *
-     * <p>레이드 ID 와 사용자 ID 로 참여를 조회한 후 QR 토큰 해시를 검증한다.
-     * APPLIED → VERIFIED 전이를 수행한다.</p>
-     *
-     * @param raidId      레이드 ID
-     * @param userId      참여 사용자 ID
-     * @param qrTokenHash 사용된 QR 토큰 해시
-     * @param now         현재 시각
-     * @return 인증된 참여 엔티티
-     * @throws BusinessException 참여 미존재 (ENG_006), QR 토큰 재사용 (ENG_007)
-     * @since 2026-05-11
-     */
-    @Transactional
-    public EngagementParticipation markVerified(
-            final UUID raidId, final UUID userId, final String qrTokenHash, final OffsetDateTime now) {
-        Objects.requireNonNull(raidId, "raidId must not be null");
-        Objects.requireNonNull(userId, "userId must not be null");
-        Objects.requireNonNull(qrTokenHash, "qrTokenHash must not be null");
-
-        final EngagementParticipation participation = this.participationRepository.findByRaidIdAndUserId(raidId, userId)
-                .orElseThrow(() -> new BusinessException(EngagementErrorCode.PARTICIPATION_NOT_FOUND));
-        try {
-            participation.markVerified(qrTokenHash, now);
-        } catch (final IllegalStateException e) {
-            throw new BusinessException(EngagementErrorCode.QR_TOKEN_REUSED, e);
-        }
-        this.eventPublisher.publish(new ParticipationVerifiedEvent(
-                participation.getId(), raidId, userId, now));
-        this.rewardVerifiedParticipation(userId, raidId, participation, now);
-        log.info("참여 인증 완료 — raidId={}, userId={}", raidId, userId);
-        return participation;
-    }
-
-    /**
      * QR 코드를 검증하여 참여를 인증 처리한다 — APPLIED → VERIFIED 전이.
      *
      * @param participationId 참여 ID
@@ -354,7 +319,7 @@ public class ParticipationService {
     /**
      * QR 인증 완료 시점의 공통 보상 정산 흐름.
      *
-     * <p>{@link #markVerified}, {@link #verify}, {@link #verifyByRawToken} 세 경로가
+     * <p>{@link #verify} 와 {@link #verifyByRawToken} 두 경로가
      * 공통으로 호출한다. monolithic 의 {@code ParticipationVerifiedNotifier} listener
      * 가 동등하게 수행하던 보상 chain (활동 로그 적재 → 포인트 적립 → 뱃지 평가) 를
      * inline 으로 통합한다.</p>
