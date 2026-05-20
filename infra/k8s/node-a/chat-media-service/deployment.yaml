@@ -40,7 +40,8 @@ spec:
               path: /actuator/health
               port: http
             periodSeconds: 10
-            failureThreshold: 12
+            # 120s → 360s. Spring context init + RestClient/JWKS warmup 안전 마진 (#527).
+            failureThreshold: 36
           livenessProbe:
             httpGet:
               path: /actuator/health
