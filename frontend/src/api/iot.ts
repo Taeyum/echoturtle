@@ -35,4 +35,10 @@ export const iotApi = {
 
   issueManualControl: (robotId: string, body: ManualControlRequest) =>
     apiClient.post<RobotCommandResponse>(`/iot/robots/${robotId}/manual-control`, body),
+
+  // robot 의 currentRaidId 를 갱신. 이후 잿슨이 publish 한 trash_detected 사진이
+  // robot-collection consumer 의 raid_id lookup 으로 자동 해당 raid 에 grouping 된다.
+  // 슈퍼어드민 RobotControlPage 에서 시연 raid 활성화 직후 한 번 호출하는 흐름.
+  assignRobotToRaid: (robotId: string, raidId: string) =>
+    apiClient.post<void>(`/admin/robots/${robotId}/assign-raid/${raidId}`),
 }

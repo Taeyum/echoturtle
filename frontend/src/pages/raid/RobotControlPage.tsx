@@ -170,6 +170,24 @@ export default function RobotControlPage() {
     })
   }
 
+  async function handleAssignRaid() {
+    if (!id) {
+      showToast('error', '레이드 ID 가 없습니다 (URL 경로 확인)')
+      return
+    }
+    if (!robotId.trim() || isBusy) return
+    setPendingAction('ASSIGN_RAID')
+    try {
+      await iotApi.assignRobotToRaid(robotId.trim(), id)
+      showToast('success', `${robotId} 을(를) 이 레이드에 할당했습니다`)
+      pushLog({ action: 'ASSIGN_RAID', status: 'success', message: `raidId=${id}` })
+    } catch (error) {
+      handleFailure('ASSIGN_RAID', error)
+    } finally {
+      setPendingAction(null)
+    }
+  }
+
   async function sendCommand(action: RobotCommandAction, data?: Record<string, unknown>) {
     if (!robotId.trim() || isBusy) return
     if (action === 'EMERGENCY_STOP' && !window.confirm('비상정지 명령을 전송할까요?')) return
@@ -289,6 +307,27 @@ export default function RobotControlPage() {
             <p className="text-[11px] font-bold text-slate-400">관리자 전용 AIOT 명령 콘솔</p>
           </div>
         </header>
+
+        {id && (
+          <section className="mb-4 rounded-[20px] border border-emerald-200/60 bg-white/72 p-4 shadow-[0_12px_28px_rgba(15,23,42,0.06)]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[13px] font-extrabold text-slate-900">레이드 사진 표시 활성화</p>
+                <p className="mt-1 text-[11px] font-medium text-slate-500">
+                  로봇이 인식한 사진을 이 레이드 라이브 통계에 자동으로 묶어줍니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleAssignRaid}
+                disabled={isBusy}
+                className="flex-shrink-0 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 px-3 py-2 text-[12px] font-bold text-white shadow-[0_10px_24px_rgba(16,185,129,0.25)] disabled:opacity-50"
+              >
+                {pendingAction === 'ASSIGN_RAID' ? '할당 중...' : '이 레이드에 할당'}
+              </button>
+            </div>
+          </section>
+        )}
 
         <section className="mb-4 rounded-[28px] border border-white/45 bg-white/58 p-4 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-xl">
           <div className="mb-3 flex items-center gap-2">

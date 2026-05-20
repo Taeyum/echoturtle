@@ -88,6 +88,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/robot-devices/{deviceId}/status").permitAll()
                         // admin command API — ADMIN/SUPER_ADMIN 역할 필요
                         .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        // 내부 서비스 전용 lookup endpoint — cluster 내부만 접근 (gateway 가 외부 노출 X).
+                        // k3s NetworkPolicy + gateway 의 routing 정의 없음으로 외부 차단을 보장한다.
+                        .requestMatchers("/internal/devices/**").permitAll()
                         // 그 외 모든 endpoint 는 인증 필요
                         .anyRequest().authenticated()
                 );
