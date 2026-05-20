@@ -20,6 +20,7 @@ import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipati
 import kr.echoturtle.engagement.infrastructure.persistence.RaidRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -64,6 +65,15 @@ public class RaidService {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final HostQrTokenGenerator hostQrTokenGenerator;
     private final ParticipationService participationService;
+
+    /**
+     * 호스트 QR 코드가 가리킬 프론트엔드 딥링크 base URL.
+     *
+     * <p>외부 카메라 앱(OS 카메라·Google Lens·카카오톡 QR)이 QR 코드를 스캔했을 때
+     * 절대 URL 로 인식할 수 있도록, path-only 대신 이 base URL 을 접두어로 붙인다.</p>
+     */
+    @Value("${app.qr.frontend-base-url}")
+    private String frontendBaseUrl;
 
     /**
      * 레이드 ID 로 단건을 조회한다.
@@ -426,7 +436,7 @@ public class RaidService {
         final String rawToken = this.hostQrTokenGenerator.generateRawToken();
         final String tokenHash = this.hostQrTokenGenerator.hashToken(rawToken);
         final OffsetDateTime expiresAt = now.plusMinutes(10);
-        final String hostQrUrl = "/api/v1/participations/verify?token=" + rawToken;
+        final String hostQrUrl = this.frontendBaseUrl + "/r/" + raidId + "/verify?token=" + rawToken;
         raid.issueActiveQrTokenHash(tokenHash, hostQrUrl, now, expiresAt);
 
         this.eventPublisher.publish(new RaidActivatedEvent(raid.getId(), raid.getRaidType(), now));
@@ -559,7 +569,7 @@ public class RaidService {
         final String rawToken = this.hostQrTokenGenerator.generateRawToken();
         final String tokenHash = this.hostQrTokenGenerator.hashToken(rawToken);
         final OffsetDateTime expiresAt = now.plusMinutes(10);
-        final String hostQrUrl = "/api/v1/participations/verify?token=" + rawToken;
+        final String hostQrUrl = this.frontendBaseUrl + "/r/" + raidId + "/verify?token=" + rawToken;
         raid.issueActiveQrTokenHash(tokenHash, hostQrUrl, now, expiresAt);
 
         log.info("호스트 QR 재발급 — raidId={}, requesterId={}", raidId, requesterId);
