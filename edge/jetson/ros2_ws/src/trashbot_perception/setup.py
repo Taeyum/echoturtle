@@ -34,6 +34,7 @@ setup(
             'detection_transformer = trashbot_perception.detection_transformer:main',
             'detection_visualizer = trashbot_perception.detection_visualizer:main',
             'trash_aggregator = trashbot_perception.trash_aggregator:main',
+            'trash_snapshot_recorder = trashbot_perception.trash_snapshot_recorder:main',
             'mock_detection_publisher = trashbot_perception.mock_detection_publisher:main',
         ],
     },
