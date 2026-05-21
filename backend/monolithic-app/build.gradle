@@ -1,0 +1,132 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.5.13'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'kr.echoturtle'
+version = '0.0.1-SNAPSHOT'
+description = 'monolithic-app'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+ext {
+    awsSdkVersion = '2.30.16'
+    nimbusJoseJwtVersion = '9.40'
+    javaUuidGeneratorVersion = '5.1.0'
+    testcontainersVersion = '1.20.4'
+    archunitVersion = '1.3.0'
+    // Web Push (VAPID + RFC 8291) — OPS: 운영 반영 전 Maven Central 최신 버전 재확인 필요
+    webPushJavaVersion = '5.1.1'
+    bouncyCastleVersion = '1.78.1'
+}
+
+dependencyManagement {
+    imports {
+        mavenBom "software.amazon.awssdk:bom:${awsSdkVersion}"
+        mavenBom "org.testcontainers:testcontainers-bom:${testcontainersVersion}"
+    }
+}
+
+dependencies {
+    // ===== Web / Core =====
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
+
+    // ===== Security / OAuth / JWT =====
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
+    implementation "com.nimbusds:nimbus-jose-jwt:${nimbusJoseJwtVersion}"
+
+    // ===== Persistence — RDB (PostgreSQL + JPA + Flyway) =====
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    runtimeOnly   'org.postgresql:postgresql'
+    implementation 'org.flywaydb:flyway-core'
+    implementation 'org.flywaydb:flyway-database-postgresql'
+
+    // ===== Persistence — Redis / MongoDB =====
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'org.springframework.boot:spring-boot-starter-data-mongodb'
+
+    // ===== Object Storage (S3 / MinIO presigned upload) =====
+    implementation 'software.amazon.awssdk:s3'
+    implementation 'software.amazon.awssdk:s3-transfer-manager'
+
+    // ===== Distributed Lock (ShedLock) =====
+    // k3s 멀티 파드 환경에서 @Scheduled cron 중복 실행 방지 (M-4)
+    implementation "net.javacrumbs.shedlock:shedlock-spring:5.16.0"
+    implementation "net.javacrumbs.shedlock:shedlock-provider-jdbc-template:5.16.0"
+
+    // ===== IoT / MQTT =====
+    implementation 'org.springframework.integration:spring-integration-mqtt'
+    // Paho MQTTv5 클라이언트 (EMQX 5.6.x MQTT 5.0 연동)
+    // spring-integration-mqtt 6.5.x 는 내부적으로 Paho v3/v5 모두 지원하므로 아래 명시 추가
+    implementation 'org.eclipse.paho:org.eclipse.paho.mqttv5.client:1.2.5'
+
+    // ===== Web Push (VAPID + RFC 8030/8291/8292) =====
+    // OPS: 운영 배포 전 아래 두 라이브러리의 최신 안정 버전을 Maven Central 에서 재확인한다.
+    // nl.martijndwars:web-push → https://central.sonatype.com/artifact/nl.martijndwars/web-push
+    // org.bouncycastle:bcprov-jdk18on → https://central.sonatype.com/artifact/org.bouncycastle/bcprov-jdk18on
+    implementation "nl.martijndwars:web-push:${webPushJavaVersion}"
+    implementation "org.bouncycastle:bcprov-jdk18on:${bouncyCastleVersion}"
+    implementation "org.bouncycastle:bcpkix-jdk18on:${bouncyCastleVersion}"
+
+    // ===== Null Safety (JSpecify) =====
+    // 표준 nullness annotation (`@Nullable` 등) — Spring `org.springframework.lang.Nullable` 은 deprecated
+    implementation 'org.jspecify:jspecify:1.0.0'
+
+    // ===== Util =====
+    implementation "com.fasterxml.uuid:java-uuid-generator:${javaUuidGeneratorVersion}"  // UUIDv7
+    runtimeOnly   'io.micrometer:micrometer-registry-prometheus'
+
+    // ===== Observability — Micrometer Tracing bridge (MDC traceId/spanId 주입 용) =====
+    // exporter (opentelemetry-exporter-otlp) 는 Phase 4 Collector 도입 시점에 추가
+    implementation 'io.micrometer:micrometer-tracing-bridge-otel'
+
+    // ===== Lombok =====
+    compileOnly        'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    // ===== Test — Slice (default, Q6=B) =====
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.security:spring-security-test'
+    testRuntimeOnly    'com.h2database:h2'
+    testRuntimeOnly    'org.junit.platform:junit-platform-launcher'
+    testCompileOnly        'org.projectlombok:lombok'
+    testAnnotationProcessor 'org.projectlombok:lombok'
+
+    // ===== Test — Integration (Testcontainers, 보강) =====
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:junit-jupiter'
+    testImplementation 'org.testcontainers:postgresql'
+    testImplementation 'org.testcontainers:mongodb'
+    testImplementation 'com.redis:testcontainers-redis:2.2.2'
+    testImplementation 'org.testcontainers:hivemq'
+
+    // ===== Test — RestAssured (End-to-End contract) =====
+    testImplementation "io.rest-assured:rest-assured:5.5.0"
+    testImplementation "io.rest-assured:json-path:5.5.0"
+    testImplementation "io.rest-assured:json-schema-validator:5.5.0"
+
+    // ===== Test — ArchUnit (도메인 의존 규칙 강제) =====
+    testImplementation "com.tngtech.archunit:archunit-junit5:${archunitVersion}"
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+tasks.named('compileJava') {
+    options.compilerArgs += ['-parameters']
+}

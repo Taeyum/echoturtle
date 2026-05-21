@@ -1,0 +1,41 @@
+replicaCount: 1
+
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClassName: local-path
+
+resources:
+  requests:
+    memory: "512Mi"
+  limits:
+    memory: "1Gi"
+
+# SSAFY EC2 SG 의 8883 open 활용 (1883 closed). k3s klipper-lb 가 hostPort 8883 점유,
+# Traefik 80/443 과 충돌 없음. 잿슨 → echoturtle.kr:8883 TLS 진입.
+service:
+  type: LoadBalancer
+  externalTrafficPolicy: "Cluster"
+
+nodeSelector:
+  role: app
+
+# TLS listener (SSL_LISTENER) 활성화 — emqx ns 의 echoturtle-tls Secret 마운트.
+# Certificate 는 infra/k8s/infra/cert-manager/certificates.yaml 에 별도 정의 (LE HTTP-01).
+# chart 가 /tmp/ssl 에 tls.crt / tls.key 자동 마운트.
+ssl:
+  enabled: true
+  useExisting: true
+  existingName: echoturtle-tls
+
+# emqx-env ConfigMap 으로 합쳐짐. SSL listener 의 cert 경로를 chart mount path 와 일치시킨다.
+# verify_none + fail_if_no_peer_cert=false : 클라이언트 cert 검증 안 함 (잿슨은 server cert 만 검증).
+# 클라이언트 인증/ACL 은 후속 INFRA-C 에서 username/password + topic ACL 로 처리.
+emqxConfig:
+  EMQX_CLUSTER__DISCOVERY_STRATEGY: "dns"
+  EMQX_DASHBOARD__DEFAULT_USERNAME: "admin"
+  EMQX_DASHBOARD__DEFAULT_PASSWORD: "public"
+  EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CERTFILE: "/tmp/ssl/tls.crt"
+  EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__KEYFILE: "/tmp/ssl/tls.key"
+  EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__VERIFY: "verify_none"
+  EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__FAIL_IF_NO_PEER_CERT: "false"

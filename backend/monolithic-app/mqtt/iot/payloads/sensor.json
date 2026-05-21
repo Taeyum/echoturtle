@@ -1,0 +1,21 @@
+{
+  "trash_id": "trash_20260508_0001",
+  "class_id": 5,
+  "position": {
+    "frame_id": "map",
+    "x": 1.50,
+    "y": 2.30,
+    "z": 0.00,
+    "unit": "m"
+  },
+  "size": {
+    "dx": 0.08,
+    "dy": 0.08,
+    "dz": 0.12,
+    "unit": "m"
+  },
+  "status": "detected",
+  "assigned_robot": null,
+  "observed_at": "2026-05-08T12:00:00.000Z",
+  "confidence": 0.91
+}

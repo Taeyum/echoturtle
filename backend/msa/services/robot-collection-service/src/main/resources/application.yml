@@ -1,0 +1,248 @@
+spring:
+  application:
+    name: robot-collection-service
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    resources:
+      add-mappings: false
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration
+  cloud:
+    discovery:
+      enabled: false
+    compatibility-verifier:
+      enabled: false
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 50
+          order_inserts: true
+          order_updates: true
+
+server:
+  port: 8089
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+
+logging:
+  level:
+    kr.echoturtle: INFO
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: false
+    outbox:
+      enabled: false
+  security:
+    trusted-header-stripping:
+      enabled: false
+
+robot-collection:
+  test-fixture:
+    enabled: false
+  trash-detection:
+    consumer-enabled: false
+
+engagement-service:
+  base-url: http://engagement-service:8080
+
+robot-device-service:
+  base-url: http://robot-device-service:8080
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      engagement-active-count:
+        failureRateThreshold: 50
+        slidingWindowSize: 10
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+      robot-device-current-raid:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+  retry:
+    instances:
+      engagement-active-count:
+        maxAttempts: 2
+        waitDuration: 500ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - java.net.ConnectException
+          - java.net.SocketTimeoutException
+      robot-device-current-raid:
+        maxAttempts: 2
+        waitDuration: 100ms
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - java.net.ConnectException
+          - java.net.SocketTimeoutException
+  timelimiter:
+    instances:
+      robot-device-current-raid:
+        timeoutDuration: 800ms
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+
+  datasource:
+    url: jdbc:postgresql://localhost:${MSA_POSTGRES_PORT:15432}/turtle?currentSchema=robot_collection&reWriteBatchedInserts=true
+    username: robot_collection_user
+    password: ${DB_PASSWORD:local}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 5000
+      leak-detection-threshold: 30000
+      max-lifetime: 600000
+
+  jpa:
+    properties:
+      hibernate:
+        default_schema: robot_collection
+
+  flyway:
+    schemas: robot_collection
+    default-schema: robot_collection
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: robot-collection-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+  cloud:
+    discovery:
+      enabled: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+    outbox:
+      enabled: true
+  security:
+    trusted-header-stripping:
+      # downstream service 는 Gateway 가 stripping 을 전담한다. 재차 strip 하면
+      # Gateway 재주입 신뢰 헤더까지 제거되므로 false 로 유지한다.
+      enabled: false
+  common:
+    infra:
+      scheduling:
+        enabled: true
+
+robot-collection:
+  test-fixture:
+    enabled: true
+  trash-detection:
+    consumer-enabled: true
+
+engagement-service:
+  base-url: http://localhost:8087
+
+robot-device-service:
+  base-url: http://localhost:8091
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/turtle?currentSchema=robot_collection&reWriteBatchedInserts=true
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
+      connection-timeout: 5000
+      leak-detection-threshold: 60000
+      max-lifetime: 600000
+
+  jpa:
+    properties:
+      hibernate:
+        default_schema: robot_collection
+
+  flyway:
+    schemas: robot_collection
+    default-schema: robot_collection
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    consumer:
+      group-id: robot-collection-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: true
+
+eureka:
+  client:
+    enabled: false
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+    outbox:
+      enabled: true
+  security:
+    trusted-header-stripping:
+      # prod 도 downstream service 이므로 false 가 정답. Gateway 가 stripping 을 전담한다.
+      enabled: false
+  common:
+    infra:
+      scheduling:
+        enabled: true
+
+robot-collection:
+  trash-detection:
+    consumer-enabled: true
+
+robot-device-service:
+  base-url: http://robot-device-service:8080

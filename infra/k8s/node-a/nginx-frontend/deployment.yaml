@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-frontend
+  namespace: app
+  labels:
+    app: nginx-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nginx-frontend
+  template:
+    metadata:
+      labels:
+        app: nginx-frontend
+    spec:
+      imagePullSecrets:
+        - name: ecr-credentials
+      containers:
+        - name: nginx-frontend
+          # tag 는 ArgoCD Image Updater 가 ECR 최신값으로 kustomization.yaml.images 를 patch.
+          # placeholder 는 BE 와 동일하게 b4920b81 (의미 없는 값, 첫 CI run 후 자동 갱신).
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-frontend:b4920b81
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+              name: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 30
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 96Mi

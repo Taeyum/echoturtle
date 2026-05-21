@@ -1,0 +1,26 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: debezium-connector-init
+  namespace: data
+spec:
+  backoffLimit: 5
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: debezium-connector-init
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: connector-init
+          image: curlimages/curl:8.10.1
+          command: ["/bin/sh", "/scripts/register-connector.sh"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: debezium-connector-config
+            defaultMode: 0755

@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-media-service
+  namespace: app
+  labels:
+    app: chat-media-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: chat-media-service
+  template:
+    metadata:
+      labels:
+        app: chat-media-service
+    spec:
+      imagePullSecrets:
+        - name: ecr-credentials
+      containers:
+        - name: chat-media-service
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-chat-media-service:b4920b81
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: chat-media-config
+            - secretRef:
+                name: chat-media-secret
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "150m"
+            limits:
+              memory: "768Mi"
+              cpu: "600m"
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            # 120s → 360s. Spring context init + RestClient/JWKS warmup 안전 마진 (#527).
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3

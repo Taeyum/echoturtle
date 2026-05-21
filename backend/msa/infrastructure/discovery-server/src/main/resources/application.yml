@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: discovery-server
+  profiles:
+    # discovery-server 는 local profile 전용이다.
+    # profile 미지정 시 DiscoveryServerApplication 의 ApplicationListener 가 기동을 중단한다.
+    group:
+      local: local

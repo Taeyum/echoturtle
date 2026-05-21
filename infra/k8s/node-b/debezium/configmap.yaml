@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: debezium-connector-config
+  namespace: data
+data:
+  # Kafka Connect의 PUT /connectors/{name}/config 는 connector가 없으면 생성, 있으면 업데이트.
+  # 멱등성을 위해 PUT만 사용. 그래서 이 파일은 .config 객체만 담고 name은 URL path에 들어감.
+  postgres-outbox-connector-config.json: |
+    {
+      "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+      "tasks.max": "1",
+      "database.hostname": "postgresql-svc.data.svc.cluster.local",
+      "database.port": "5432",
+      "database.user": "${env:PG_USER}",
+      "database.password": "${env:PG_PASSWORD}",
+      "database.dbname": "turtledb",
+      "topic.prefix": "turtle.cdc",
+      "schema.include.list": "auth,user_core,engagement,robot_device,robot_collection,vision_report",
+      "table.include.list": "auth.outbox_events,user_core.outbox_events,engagement.outbox_events,robot_device.outbox_events,robot_collection.outbox_events,vision_report.outbox_events",
+      "plugin.name": "pgoutput",
+      "slot.name": "turtle_outbox_slot",
+      "publication.name": "turtle_outbox_pub",
+      "publication.autocreate.mode": "filtered",
+      "transforms": "outbox",
+      "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
+      "transforms.outbox.table.field.event.id": "id",
+      "transforms.outbox.table.field.event.key": "aggregate_id",
+      "transforms.outbox.table.field.event.type": "event_type",
+      "transforms.outbox.table.field.event.payload": "payload",
+      "transforms.outbox.table.field.event.timestamp": "created_at",
+      "transforms.outbox.route.by.field": "aggregate_type",
+      "transforms.outbox.route.topic.replacement": "${routedByValue}",
+      "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+      "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+      "key.converter.schemas.enable": "false",
+      "value.converter.schemas.enable": "false"
+    }
+
+  register-connector.sh: |
+    #!/bin/sh
+    set -e
+
+    CONNECT_URL="http://debezium-svc.data.svc.cluster.local:8083"
+    CONNECTOR_NAME="postgres-outbox-connector"
+    CONFIG_FILE="/scripts/postgres-outbox-connector-config.json"
+
+    echo "Waiting for Debezium Connect at $CONNECT_URL..."
+    until curl -sf -o /dev/null "$CONNECT_URL/connectors"; do
+      sleep 5
+    done
+    echo "Debezium Connect is ready."
+
+    echo "Registering/updating connector: $CONNECTOR_NAME (PUT)"
+    curl -X PUT \
+      -H "Content-Type: application/json" \
+      --data @"$CONFIG_FILE" \
+      "$CONNECT_URL/connectors/$CONNECTOR_NAME/config"
+
+    echo ""
+    echo "Final connector status:"
+    curl -s "$CONNECT_URL/connectors/$CONNECTOR_NAME/status"
+    echo ""

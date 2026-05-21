@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-topic-init
+  namespace: data
+data:
+  create-topics.sh: |
+    #!/bin/bash
+    set -e
+
+    BOOTSTRAP="kafka-0.kafka-svc.data.svc.cluster.local:9092"
+    PARTITIONS=1
+    REPLICATION_FACTOR=1
+
+    TOPICS=(
+      "com.turtle.user.created.v1"
+      "com.turtle.user.updated.v1"
+      "com.turtle.raid.started.v1"
+      "com.turtle.raid.joined.v1"
+      "com.turtle.raid.completed.v1"
+      "com.turtle.photo.uploaded.v1"
+      "com.turtle.robot.status.v1"
+      "com.turtle.trash.detected.v1"
+      "com.turtle.trash.collected.v1"
+      "com.turtle.robot.image.uploaded.v1"
+      "com.turtle.participation.verified.v1"
+      "com.turtle.content.diary.requested.v1"
+    )
+
+    echo "Waiting for Kafka broker..."
+    until /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --list >/dev/null 2>&1; do
+      sleep 5
+    done
+    echo "Kafka is ready."
+
+    for topic in "${TOPICS[@]}"; do
+      /opt/kafka/bin/kafka-topics.sh \
+        --bootstrap-server "$BOOTSTRAP" \
+        --create --if-not-exists \
+        --topic "$topic" \
+        --partitions $PARTITIONS \
+        --replication-factor $REPLICATION_FACTOR
+    done
+
+    echo ""
+    echo "Final topic list:"
+    /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --list

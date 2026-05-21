@@ -1,0 +1,46 @@
+package kr.echoturtle.monolithicapp.robotdevice.infrastructure.persistence;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import kr.echoturtle.monolithicapp.robotdevice.domain.RobotDevice;
+import kr.echoturtle.monolithicapp.robotdevice.domain.RobotDeviceStatus;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+/**
+ * 로봇 디바이스 JPA 리포지토리.
+ *
+ * <p>Spring Data JPA가 런타임에 구현체를 자동 생성한다.</p>
+ *
+ * @since 2026-04-23
+ */
+public interface RobotDeviceRepository extends JpaRepository<RobotDevice, UUID> {
+
+    /**
+     * 특정 상태의 모든 로봇 디바이스를 조회한다.
+     *
+     * @param status 조회할 운영 상태
+     * @return 해당 상태의 로봇 디바이스 목록 (없으면 빈 리스트)
+     */
+    List<RobotDevice> findByStatus(RobotDeviceStatus status);
+
+    /**
+     * 특정 레이드에 속하고 지정 상태인 로봇 디바이스를 조회한다.
+     *
+     * @param currentRaidId 레이드 ID
+     * @param status 조회할 운영 상태
+     * @return 조건을 만족하는 로봇 디바이스 목록 (없으면 빈 리스트)
+     */
+    List<RobotDevice> findByCurrentRaidIdAndStatus(UUID currentRaidId, RobotDeviceStatus status);
+
+    /**
+     * 하드웨어 시리얼 번호로 로봇 디바이스를 조회한다.
+     *
+     * <p>IoT MQTT 흐름의 {@code device_id} 를 robotdevice 도메인의 {@code serial_number} 와 매칭한다.
+     *
+     * @param serialNumber 제조사 부여 고유 시리얼 번호
+     * @return 매칭 로봇 디바이스. 없으면 빈 Optional
+     * @since 2026-05-08
+     */
+    Optional<RobotDevice> findBySerialNumber(String serialNumber);
+}

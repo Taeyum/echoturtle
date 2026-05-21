@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: robot-collection-service
+  namespace: app
+spec:
+  selector:
+    app: robot-collection-service
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+  type: ClusterIP

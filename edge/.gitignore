@@ -1,0 +1,42 @@
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+.ipynb_checkpoints/
+*.log
+jetson/ros2_ws/build/
+jetson/ros2_ws/install/
+jetson/ros2_ws/log/
+.DS_Store
+.vscode/
+.idea/
+
+# Robot-local sound assets
+jetson/configs/sounds/**/*.mp3
+jetson/configs/sounds/**/*.wav
+jetson/configs/sounds/**/*.ogg
+
+# RTAB-Map local databases are large runtime artifacts.
+jetson/assets/**/*.db
+
+# Captured test images
+jetson/ai/captures/
+
+# YOLO 모델 가중치 및 변환 파일
+jetson/ai/models/*.pt
+jetson/ai/models/*.onnx
+jetson/ai/models/*.engine

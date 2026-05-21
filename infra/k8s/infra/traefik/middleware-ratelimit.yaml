@@ -1,0 +1,17 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  # 호스트 nginx default.conf:29 (`limit_req_zone ... rate=30r/s`) + line 63 (`burst=60 nodelay`) 이관.
+  # app-ingress 에만 부착 (argocd / grafana 는 자체 인증으로 보호되므로 부담 적음).
+  name: ratelimit
+  namespace: kube-system
+spec:
+  rateLimit:
+    average: 30        # req/sec (nginx rate=30r/s)
+    burst: 60          # burst 허용
+    # period 생략 → 기본 1s. Source 도 기본 IP based (X-Forwarded-For 사용).
+    sourceCriterion:
+      ipStrategy:
+        # Traefik 가 EC2 ALB 뒤 X-Forwarded-For 마지막 IP 를 client IP 로 인정.
+        # 본 환경엔 ALB 없이 호스트 nginx → Traefik (이번 cutover 후엔 직결) 이라 depth 0 OK.
+        depth: 0

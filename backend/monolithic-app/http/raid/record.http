@@ -1,0 +1,259 @@
+### =====================================================
+### Raid - Record smoke
+###
+### Creates, activates, and completes a citizen raid before reading the
+### completed citizen record detail.
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@testAuthKey = local-test-auth-key
+@creatorUserId = 00000000-0000-7000-8000-000000000105
+
+### Issue creator USER token
+POST {{host}}/test/auth/token
+Content-Type: application/json
+X-Test-Auth-Key: {{testAuthKey}}
+
+{
+  "userId": "{{creatorUserId}}",
+  "role": "USER",
+  "accountState": "REGISTERED"
+}
+
+> {%
+    client.test("creator token issued", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.accessToken !== undefined, "accessToken is required");
+    });
+
+    client.global.set("recordCreatorAccessToken", response.body.accessToken);
+%}
+
+### Create citizen raid that can be activated immediately
+< {%
+    const now = Date.now();
+    request.variables.set("recordRaidScheduledAt", new Date(now + 60 * 1000).toISOString());
+    request.variables.set("recordRaidEndAt", new Date(now + 2 * 60 * 60 * 1000).toISOString());
+%}
+POST {{host}}/api/v1/raids
+Origin: {{origin}}
+Authorization: Bearer {{recordCreatorAccessToken}}
+Content-Type: application/json
+
+{
+  "title": "http raid record smoke",
+  "description": "Completed raid for HTTP record smoke.",
+  "locationName": "Gwangju Station",
+  "locationLat": 35.1490,
+  "locationLng": 126.9202,
+  "scheduledAt": "{{recordRaidScheduledAt}}",
+  "endAt": "{{recordRaidEndAt}}",
+  "capacity": 30
+}
+
+> {%
+    client.test("record raid created", function () {
+        client.assert(response.status === 201, "Expected status 201");
+        client.assert(response.body.raidId !== undefined, "raidId is required");
+    });
+
+    client.global.set("recordRaidId", response.body.raidId);
+%}
+
+### Activate raid
+POST {{host}}/api/v1/raids/{{recordRaidId}}/activation
+Origin: {{origin}}
+Authorization: Bearer {{recordCreatorAccessToken}}
+Accept: application/json
+
+> {%
+    client.test("record raid activated", function () {
+        client.assert(response.status === 200, "Expected status 200");
+    });
+%}
+
+### Complete raid
+POST {{host}}/api/v1/raids/{{recordRaidId}}/completion
+Origin: {{origin}}
+Authorization: Bearer {{recordCreatorAccessToken}}
+Accept: application/json
+
+> {%
+    client.test("record raid completed", function () {
+        client.assert(response.status === 204, "Expected status 204");
+    });
+%}
+
+### Official raid records - public
+GET {{host}}/api/v1/raid-records/official?page=0&size=20
+Accept: application/json
+
+> {%
+    client.test("official record list can be read", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(Array.isArray(response.body.content), "content must be an array");
+    });
+%}
+
+### Citizen raid records - public
+GET {{host}}/api/v1/raid-records/citizen?page=0&size=20
+Accept: application/json
+
+> {%
+    client.test("citizen record list can be read", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(Array.isArray(response.body.content), "content must be an array");
+    });
+%}
+
+### Citizen raid record detail - public
+GET {{host}}/api/v1/raid-records/citizen/{{recordRaidId}}
+Accept: application/json
+
+> {%
+    client.test("completed citizen record detail can be read", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.raidId === client.global.get("recordRaidId"), "raidId must match");
+        client.assert(response.body.status === "COMPLETED", "status must be COMPLETED");
+        client.assert(Array.isArray(response.body.participants), "participants must be an array");
+    });
+%}
+
+### =====================================================
+### Official record detail (Phase 1)
+###
+### `recordRaidId` 가 OFFICIAL+COMPLETED 가 아닌 CITIZEN raid 라
+### 본 endpoint 는 ENG_001 (RAID_NOT_FOUND) 을 ProblemDetail 로 반환해야 한다 (negative path).
+###
+### Happy path 는 미리 admin 흐름으로 만든 OFFICIAL+COMPLETED raidId 가 있을 때만 동작한다.
+### `officialCompletedRaidId` 변수에 dev 환경의 OFFICIAL raidId 를 set 한 뒤 실행한다.
+### =====================================================
+
+### Official record detail - CITIZEN raid 로 호출 시 404 ProblemDetail
+GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}
+Accept: application/json
+
+> {%
+    client.test("CITIZEN raid 로 official detail 호출 시 ENG_001 을 반환한다", function () {
+        client.assert(response.status === 404, "Expected status 404, got " + response.status);
+        client.assert(response.body.code === "ENG_001", "code must be ENG_001");
+    });
+%}
+
+### Official record detail - happy path (officialCompletedRaidId 가 set 된 경우만)
+### 사용 전 IntelliJ HTTP Client 변수에 officialCompletedRaidId 를 직접 입력한다.
+### 미설정 시 본 request 는 의도된 stub (non-uuid) 으로 400/404 가 반환된다.
+GET {{host}}/api/v1/raid-records/official/{{officialCompletedRaidId}}
+Accept: application/json
+
+> {%
+    if (response.status === 200) {
+        client.test("OFFICIAL+COMPLETED record detail 응답 schema 검증", function () {
+            client.assert(response.body.raidId !== undefined, "raidId is required");
+            client.assert(response.body.type === "OFFICIAL", "type must be OFFICIAL");
+            client.assert(response.body.status === "COMPLETED", "status must be COMPLETED");
+            client.assert(response.body.summary !== undefined, "summary is required");
+            client.assert(Array.isArray(response.body.heatmap.tiles), "heatmap.tiles must be array");
+            client.assert(Array.isArray(response.body.collectionByType), "collectionByType must be array");
+
+            // density 필드 비노출 검증
+            response.body.heatmap.tiles.forEach(function (tile) {
+                client.assert(tile.density === undefined, "heatmap tile density 필드는 응답에 없어야 한다");
+            });
+
+            // collectionByType 의 photoCount / photosEndpoint Phase 2 활성화 검증
+            response.body.collectionByType.forEach(function (entry) {
+                client.assert(typeof entry.photoCount === "number",
+                    "Phase 2 photoCount 는 number 여야 한다");
+                client.assert(typeof entry.photosEndpoint === "string"
+                    && entry.photosEndpoint.indexOf("/api/v1/raid-records/official/") === 0
+                    && entry.photosEndpoint.indexOf("/trash-photos?trashType=" + entry.type) > 0,
+                    "Phase 2 photosEndpoint 는 절대 path 여야 한다 (got: " + entry.photosEndpoint + ")");
+            });
+        });
+    } else {
+        client.log("officialCompletedRaidId 미설정 — happy path skip");
+    }
+%}
+
+### =====================================================
+### Official trash-photos cursor pagination (Phase 2)
+###
+### `recordRaidId` 가 CITIZEN raid 라 ENG_001 (404) 반환.
+### `officialCompletedRaidId` 가 set 되어 있고 trash_photos 가 적재되어 있으면 happy path 검증.
+### =====================================================
+
+### Official trash-photos - CITIZEN raid → 404 ENG_001
+GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}/trash-photos?trashType=CIGARETTE
+Accept: application/json
+
+> {%
+    client.test("CITIZEN raid 로 trash-photos 호출 시 ENG_001 을 반환한다", function () {
+        client.assert(response.status === 404, "Expected status 404, got " + response.status);
+        client.assert(response.body.code === "ENG_001", "code must be ENG_001");
+    });
+%}
+
+### Official trash-photos - happy path (officialCompletedRaidId 가 set 된 경우만)
+### 비참여자 또는 anonymous 호출 시 RAID_ONLY 항목은 응답 list 에서 제거된다 — V1 enforcement.
+GET {{host}}/api/v1/raid-records/official/{{officialCompletedRaidId}}/trash-photos?trashType=CIGARETTE&size=20
+Accept: application/json
+
+> {%
+    if (response.status === 200) {
+        client.test("OFFICIAL trash-photos cursor pagination 응답 schema 검증", function () {
+            client.assert(response.body.raidId !== undefined, "raidId is required");
+            client.assert(response.body.trashType === "CIGARETTE", "trashType must echo CIGARETTE");
+            client.assert(Array.isArray(response.body.photos), "photos must be array");
+            client.assert(typeof response.body.hasNext === "boolean", "hasNext must be boolean");
+            client.assert(response.body.hasNext === false || typeof response.body.nextCursor === "string",
+                "hasNext=true 이면 nextCursor 가 string 이어야 한다");
+
+            response.body.photos.forEach(function (item) {
+                client.assert(typeof item.photoId === "string", "photoId is required");
+                client.assert(typeof item.objectKey === "string", "objectKey is required");
+                client.assert(typeof item.visibility === "string", "visibility is required");
+            });
+        });
+
+        client.test("V1 — 비참여자/anonymous 호출 시 RAID_ONLY 항목은 응답에서 제거된다", function () {
+            response.body.photos.forEach(function (item) {
+                client.assert(item.visibility !== "RAID_ONLY",
+                    "비참여자 호출 응답에 RAID_ONLY 항목이 포함되면 안 된다 — photoId=" + item.photoId);
+            });
+        });
+    } else {
+        client.log("officialCompletedRaidId 미설정 또는 trash_photos 미적재 — happy path skip (status=" + response.status + ")");
+    }
+%}
+
+### Official trash-photos - 미지원 trashType → 400
+GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}/trash-photos?trashType=INVALID_TYPE
+Accept: application/json
+
+> {%
+    client.test("미지원 trashType 은 400 을 반환한다", function () {
+        client.assert(response.status === 400, "Expected status 400, got " + response.status);
+    });
+%}
+
+### Official trash-photos - size=0 → 400
+GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}/trash-photos?trashType=CIGARETTE&size=0
+Accept: application/json
+
+> {%
+    client.test("size=0 은 400 을 반환한다", function () {
+        client.assert(response.status === 400, "Expected status 400, got " + response.status);
+    });
+%}
+
+### Official trash-photos - size=51 → 400
+GET {{host}}/api/v1/raid-records/official/{{recordRaidId}}/trash-photos?trashType=CIGARETTE&size=51
+Accept: application/json
+
+> {%
+    client.test("size=51 은 400 을 반환한다", function () {
+        client.assert(response.status === 400, "Expected status 400, got " + response.status);
+    });
+%}

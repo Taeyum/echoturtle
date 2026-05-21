@@ -1,0 +1,26 @@
+### =====================================================
+### MyPage - 프로필 수정
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+
+### 본인 프로필 수정 - canonical
+PATCH {{host}}/api/v1/users/me
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "nickname": "eco-keeper"
+}
+
+### 본인 프로필 수정 - legacy alias
+PATCH {{host}}/users/me
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "nickname": "eco-keeper"
+}

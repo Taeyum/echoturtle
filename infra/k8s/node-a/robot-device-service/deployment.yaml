@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robot-device-service
+  namespace: app
+  labels:
+    app: robot-device-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: robot-device-service
+  template:
+    metadata:
+      labels:
+        app: robot-device-service
+    spec:
+      imagePullSecrets:
+        - name: ecr-credentials
+      containers:
+        - name: robot-device-service
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-robot-device-service:b4920b81
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: robot-device-config
+            - secretRef:
+                name: robot-device-secret
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3

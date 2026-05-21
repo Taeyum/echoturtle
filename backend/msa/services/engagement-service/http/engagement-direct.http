@@ -1,0 +1,516 @@
+### engagement-service 직접 호출 Smoke 시나리오
+### 사전 조건: ./gradlew :services:engagement-service:bootRun --args='--spring.profiles.active=local'
+### local profile 기동 후 실행 (port 8087)
+###
+### 인증 방식: Gateway를 우회한 직접 호출 — Gateway가 주입하는 trusted header를 수동으로 구성한다.
+###   X-User-Id      : Gateway가 JWT 검증 후 주입하는 사용자 ID (UUIDv7)
+###   X-User-Role    : USER | ADMIN | SUPER_ADMIN
+###   X-Account-State: REGISTERED | GUEST
+###
+### 주의: SecurityConfig에서 TrustedHeaderStrippingFilter가 local profile에서
+###   echoturtle.security.trusted-header-stripping.enabled=true 이므로
+###   직접 호출 시에도 X-User-Id/X-User-Role/X-Account-State 헤더 위조가 차단된다.
+###   실제 직접 호출 테스트는 application.yml에서 해당 옵션을 false로 설정하거나
+###   security 필터를 비활성화한 상태에서 수행한다.
+
+@host = http://localhost:8087
+@contentType = application/json
+@userId = 01966000-0000-7000-8000-000000000001
+@adminUserId = 01966000-0000-7000-8000-000000000099
+@raid_id = 01966000-0000-7000-8000-000000000010
+@participation_id = 01966000-0000-7000-8000-000000000020
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. 헬스 체크
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 1-1. Actuator health (전체)
+# expected: 200 OK { "status": "UP" }
+GET {{host}}/actuator/health
+Accept: {{contentType}}
+
+###
+
+### 1-2. Liveness probe
+# expected: 200 OK { "status": "UP" }
+GET {{host}}/actuator/health/liveness
+Accept: {{contentType}}
+
+###
+
+### 1-3. Readiness probe
+# expected: 200 OK { "status": "UP" }
+GET {{host}}/actuator/health/readiness
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. Raid — 목록 조회 (공개 GET)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 2-1. 공식 레이드 목록 (비인증 가능)
+# expected: 200 OK { "content": [...], "totalElements": N }
+GET {{host}}/api/v1/raids/official?page=0&size=10
+Accept: {{contentType}}
+
+###
+
+### 2-2. 시민 레이드 목록 (비인증 가능)
+# expected: 200 OK { "content": [...], "totalElements": N }
+GET {{host}}/api/v1/raids/citizen?page=0&size=20
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. Raid — 시민 레이드 생성 (인증 필수)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 3-1. 시민 레이드 생성 (happy — USER 역할)
+# expected: 201 Created + Location 헤더 + RaidResponse.Detail body
+# @name createCitizenRaid
+POST {{host}}/api/v1/raids/citizen
+Content-Type: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+{
+  "title": "스모크 테스트 시민 레이드",
+  "description": "engagement-service 직접 호출 smoke 시나리오",
+  "locationName": "광주광역시 서구 금호동",
+  "locationLat": 35.1490,
+  "locationLng": 126.9202,
+  "capacity": 20,
+  "scheduledAt": "2026-06-01T10:00:00+09:00",
+  "endAt": "2026-06-01T12:00:00+09:00"
+}
+
+###
+
+### 3-2. 시민 레이드 생성 (edge — description/locationName 생략, 선택 필드)
+# expected: 201 Created (선택 필드 생략 허용)
+POST {{host}}/api/v1/raids/citizen
+Content-Type: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+{
+  "title": "필수 필드만 시민 레이드",
+  "scheduledAt": "2026-07-01T09:00:00+09:00"
+}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. Raid — 공식 레이드 생성 (ADMIN 필수)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 4-1. 공식 레이드 생성 (happy — ADMIN 역할)
+# expected: 201 Created + RaidResponse.Detail body
+POST {{host}}/api/v1/raids/official
+Content-Type: {{contentType}}
+X-User-Id: {{adminUserId}}
+X-User-Role: ADMIN
+X-Account-State: REGISTERED
+
+{
+  "title": "스모크 테스트 공식 레이드",
+  "description": "ADMIN이 생성한 공식 레이드",
+  "locationName": "광주광역시 동구 조선대학교",
+  "locationLat": 35.1395,
+  "locationLng": 126.9269,
+  "capacity": 100,
+  "scheduledAt": "2026-06-15T14:00:00+09:00",
+  "endAt": "2026-06-15T17:00:00+09:00"
+}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5. Raid — 단건 조회
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 5-1. 레이드 단건 조회 (happy — 생성 후 얻은 ID 사용)
+# expected: 200 OK + RaidResponse.Detail body
+GET {{host}}/api/v1/raids/{{raid_id}}
+Accept: {{contentType}}
+
+###
+
+### 5-2. 내 레이드 목록 조회 (인증 필수)
+# expected: 200 OK { "content": [...] }
+GET {{host}}/api/v1/raids/my?page=0&size=10
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. Raid — 시민 레이드 부분 수정 (소유자 필수)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 6-1. 시민 레이드 수정 (happy — null 필드는 변경 없음)
+# expected: 200 OK + RaidResponse.Detail body (수정된 필드만 반영)
+PATCH {{host}}/api/v1/raids/citizen/{{raid_id}}
+Content-Type: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+{
+  "title": "수정된 시민 레이드 제목",
+  "capacity": 30
+}
+
+###
+
+### 6-2. 시민 레이드 수정 (edge — 모든 필드 생략, partial update)
+# expected: 200 OK (변경 없음이 허용되어야 함)
+PATCH {{host}}/api/v1/raids/citizen/{{raid_id}}
+Content-Type: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+{}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7. Raid — 상태 전이: 시작 / 완료 / 취소
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 7-1. 레이드 시작 — SCHEDULED → ACTIVE
+# expected: 200 OK + RaidResponse.Detail body (status: ACTIVE)
+POST {{host}}/api/v1/raids/{{raid_id}}/start
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 7-2. 레이드 완료 처리 — ACTIVE → COMPLETED
+# expected: 204 No Content
+POST {{host}}/api/v1/raids/{{raid_id}}/complete
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 7-3. 레이드 취소 — DELETE (소유자 또는 ADMIN)
+# expected: 204 No Content
+DELETE {{host}}/api/v1/raids/{{raid_id}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 8. Participation — 참여 신청 / 인증 / 완료 / 취소
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 8-1. 레이드 참여 신청 (happy — REGISTERED 사용자)
+# expected: 201 Created + ParticipationResponse.Detail body
+# @name applyParticipation
+POST {{host}}/api/v1/raids/{{raid_id}}/participations
+Content-Type: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+{}
+
+###
+
+### 8-2. 참여 신청 (edge — GUEST 사용자)
+# expected: 201 Created (GUEST ActorState 으로 참여 생성)
+POST {{host}}/api/v1/raids/{{raid_id}}/participations
+Content-Type: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: GUEST
+
+{}
+
+###
+
+### 8-3. QR 코드 참여 인증 (USER 역할) — PATCH path (raw token contract)
+# expected: 200 OK + UnifiedParticipationResponse body (status: VERIFIED)
+# 변경 이력: 2026-05-21 부 POST raid-context endpoint 제거, PATCH 단일 path 로 통합.
+#   - 입력 contract: { qrToken: <raw> } — server 가 SHA-256 hashing 후 raid.activeQrTokenHash 비교
+PATCH {{host}}/api/v1/participations/{{participation_id}}/verify
+Content-Type: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+{
+  "qrToken": "raw-qr-token-from-activation-response"
+}
+
+###
+
+### 8-4. 전체 VERIFIED 참여 완료 처리 (ADMIN 역할)
+# expected: 204 No Content
+POST {{host}}/api/v1/raids/{{raid_id}}/participations/complete-all
+X-User-Id: {{adminUserId}}
+X-User-Role: ADMIN
+X-Account-State: REGISTERED
+
+###
+
+### 8-5. 내 참여 이력 목록 조회 (레이드 컨텍스트 독립 경로)
+# expected: 200 OK { "content": [...] }
+GET {{host}}/api/v1/participations/my?page=0&size=10
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 8-6. 참여 취소
+# expected: 204 No Content
+DELETE {{host}}/api/v1/raids/{{raid_id}}/participations/{{participation_id}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 9. TurtleStats — 거북이 통계 / 랭킹
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 9-1. 내 거북이 통계 조회 (인증 필수)
+# expected: 200 OK + TurtleStatsResponse.Detail body
+GET {{host}}/api/v1/turtle-stats/me
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 9-2. 포인트 상위 10명 랭킹 조회 (공개)
+# expected: 200 OK + TurtleStatsResponse.Ranking body
+GET {{host}}/api/v1/turtle-stats/ranking?limit=10
+Accept: {{contentType}}
+
+###
+
+### 9-3. 랭킹 limit 경계값 (최대 100)
+# expected: 200 OK
+GET {{host}}/api/v1/turtle-stats/ranking?limit=100
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 10. Badge — 뱃지 조회
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 10-1. 전체 뱃지 목록 (비인증 — owned=null)
+# expected: 200 OK [ { "id": ..., "owned": null }, ... ]
+GET {{host}}/api/v1/badges
+Accept: {{contentType}}
+
+###
+
+### 10-2. 전체 뱃지 목록 (인증 — owned 필드 포함)
+# expected: 200 OK [ { "id": ..., "owned": true|false }, ... ]
+GET {{host}}/api/v1/badges
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+### 10-3. 내가 보유한 뱃지만 조회 (인증 필수)
+# expected: 200 OK (보유 뱃지 목록, owned=true인 항목만)
+GET {{host}}/api/v1/badges/me
+Accept: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 11. RaidRecord — 완료 레이드 기록 (공개 GET)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 11-1. 공식 레이드 기록 조회 (비인증 가능)
+# expected: 200 OK + RaidRecordResponse body
+GET {{host}}/api/v1/raid-records/official/{{raid_id}}
+Accept: {{contentType}}
+
+###
+
+### 11-2. 시민 레이드 기록 조회 (비인증 가능)
+# expected: 200 OK + RaidRecordResponse body
+GET {{host}}/api/v1/raid-records/citizen/{{raid_id}}
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 12. 에러 시나리오
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 12-1. 미인증 요청 (인증 필수 endpoint) — 403 expected
+# expected: 403 Forbidden (TurtleStats/me는 인증 필수)
+GET {{host}}/api/v1/turtle-stats/me
+Accept: {{contentType}}
+
+###
+
+### 12-2. 권한 부족 — USER 토큰으로 공식 레이드 생성 (403 expected)
+# expected: 403 Forbidden (@PreAuthorize ADMIN/SUPER_ADMIN만 허용)
+POST {{host}}/api/v1/raids/official
+Content-Type: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+{
+  "title": "권한 없는 공식 레이드 시도",
+  "scheduledAt": "2026-06-01T10:00:00+09:00"
+}
+
+###
+
+### 12-3. 잘못된 UUID 형식 — 400 ProblemDetail expected
+# expected: 400 Bad Request (UUID parse 실패 → MethodArgumentTypeMismatchException → ProblemDetail)
+GET {{host}}/api/v1/raids/not-a-valid-uuid
+Accept: {{contentType}}
+
+###
+
+### 12-4. 존재하지 않는 raid — 404 ProblemDetail expected
+# expected: 404 Not Found (ENG_001 — RaidNotFoundException)
+GET {{host}}/api/v1/raids/00000000-0000-0000-0000-000000000000
+Accept: {{contentType}}
+
+###
+
+### 12-5. 필수 필드 누락 — 400 ProblemDetail with violations expected
+# expected: 400 Bad Request (title @NotBlank, scheduledAt @NotNull 위반 → ProblemDetail violations)
+POST {{host}}/api/v1/raids/citizen
+Content-Type: {{contentType}}
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+{
+  "description": "title과 scheduledAt 없이 생성 시도"
+}
+
+###
+
+### 12-6. 랭킹 limit 범위 초과 — 422 expected
+# expected: 422 Unprocessable Entity (limit=101 → ENG_004)
+GET {{host}}/api/v1/turtle-stats/ranking?limit=101
+Accept: {{contentType}}
+
+###
+
+### 12-7. 내 뱃지 조회 (미인증) — 403 expected
+# expected: 403 Forbidden (@PreAuthorize 인증 필수)
+GET {{host}}/api/v1/badges/me
+Accept: {{contentType}}
+
+###
+
+### 12-8. complete-all — USER 역할 권한 부족 (403 expected)
+# expected: 403 Forbidden (ADMIN/SUPER_ADMIN만 허용)
+POST {{host}}/api/v1/raids/{{raid_id}}/participations/complete-all
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 13. 누적 랭킹 (Rankings)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 13-1. 누적 랭킹 조회 — 비인증 (공개 endpoint)
+# expected: 200 OK { snapshotDate, entries: [], myEntry: null }
+GET {{host}}/api/v1/rankings/cumulative
+Accept: application/json
+
+###
+
+### 13-2. 누적 랭킹 조회 — size=5 파라미터
+# expected: 200 OK entries.length <= 5
+GET {{host}}/api/v1/rankings/cumulative?size=5
+Accept: application/json
+
+###
+
+### 13-3. 누적 랭킹 조회 — snapshotDate 지정
+# expected: 200 OK snapshotDate 응답 확인
+GET {{host}}/api/v1/rankings/cumulative?snapshotDate=2026-05-18&size=10
+Accept: application/json
+
+###
+
+### 13-4. 누적 랭킹 조회 — 인증 사용자 (myEntry 포함 가능)
+# expected: 200 OK, myEntry 필드 포함 (스냅샷에 데이터가 있으면 채워짐, 없으면 null)
+GET {{host}}/api/v1/rankings/cumulative?size=20
+X-User-Id: {{userId}}
+X-User-Role: USER
+X-Account-State: REGISTERED
+Accept: application/json
+
+###
+
+### 13-5. 누적 랭킹 조회 — size=0 음수값 (422 expected)
+# expected: 422 Unprocessable Entity
+GET {{host}}/api/v1/rankings/cumulative?size=0
+Accept: application/json
+
+###
+
+### 13-6. 누적 랭킹 조회 — size=101 초과 (422 expected)
+# expected: 422 Unprocessable Entity
+GET {{host}}/api/v1/rankings/cumulative?size=101
+Accept: application/json
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 14. 지도 공유 이미지 Proxy (Share Map Image)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 14-1. Kakao 지도 이미지 proxy — 허용 호스트 (공개 endpoint)
+# expected: 200 OK image/png or image/jpeg
+# 주의: 실제 Kakao map static URL 로 교체 필요 (아래는 예시 URL)
+GET {{host}}/api/v1/share/map-image?source=https://map.daum.net/map/staticmap.png%3Fcenter%3D37.5665%2C126.9780%26level%3D3%26size%3D300x200
+Accept: */*
+
+###
+
+### 14-2. Kakao 지도 이미지 proxy — 허용되지 않은 호스트 (400 expected)
+# expected: 400 Bad Request (SSRF 방어)
+GET {{host}}/api/v1/share/map-image?source=https://evil.example.com/image.png
+Accept: */*
+
+###
+
+### 14-3. Kakao 지도 이미지 proxy — source 파라미터 누락 (400 expected)
+# expected: 400 Bad Request
+GET {{host}}/api/v1/share/map-image
+Accept: */*
+
+###

@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+  namespace: app
+data:
+  SPRING_PROFILES_ACTIVE: "prod"
+  SERVER_PORT: "8080"
+
+  # BE gateway prod profile 은 routes 안에 hardcoded http://<service>:8080 사용.
+  # 따라서 별도 *_SERVICE_URL 환경변수 불필요 (BE 가 route 정의에서 직접 명시).
+  # 단 application.yml 의 USER_SERVICE_URL default 는 prod 에서 http://user-service:8080 라 OK.
+
+  # JWT 검증 (auth-service JWKS 공개키만 — public)
+  JWT_ISSUER: "http://auth-service:8080"
+  JWT_AUDIENCE: "turtle-api"
+  JWT_JWKS_URI: "http://auth-service:8080/.well-known/jwks.json"
+
+  # CORS — msa.echoturtle.kr 만 외부 진입. echoturtle.kr 은 모놀리식 도메인이라 cutover 시점에 추가.
+  GATEWAY_CORS_ALLOWED: "https://msa.echoturtle.kr"

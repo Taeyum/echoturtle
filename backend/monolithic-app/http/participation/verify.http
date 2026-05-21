@@ -1,0 +1,18 @@
+### =====================================================
+### Participation - QR 검증
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@participationId = 11111111-2222-3333-4444-555555555555
+@qrToken = REPLACE_WITH_HOST_QR_TOKEN
+
+### QR 검증 - host QR token 사용
+PATCH {{host}}/api/v1/participations/{{participationId}}/verify
+Origin: {{origin}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "qrToken": "{{qrToken}}"
+}

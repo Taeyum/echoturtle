@@ -1,0 +1,20 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    # Let's Encrypt 운영 API. Staging 으로 시작하고 싶으면 acme-staging-v02 로 임시 변경 후
+    # rate-limit 풀고 본 issuer 로 갈아끼우는 패턴 (이번엔 호스트 nginx 가 받던 인증서 그대로
+    # 재발급하는 거라 staging 우회 불필요).
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: im.hero.youtub@gmail.com
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      # HTTP-01 challenge — Traefik ingress class 통과. cert-manager 가 임시 Ingress + Pod
+      # 띄워서 .well-known/acme-challenge/<token> 응답을 80 포트로 회신.
+      # 호스트 nginx 가 80 점유 중이면 발급 실패 → cutover (Step 6) 직후 자동 재시도 (backoff).
+      - http01:
+          ingress:
+            class: traefik

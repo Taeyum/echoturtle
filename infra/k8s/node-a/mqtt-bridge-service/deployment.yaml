@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mqtt-bridge-service
+  namespace: app
+  labels:
+    app: mqtt-bridge-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mqtt-bridge-service
+  template:
+    metadata:
+      labels:
+        app: mqtt-bridge-service
+    spec:
+      imagePullSecrets:
+        - name: ecr-credentials
+      containers:
+        - name: mqtt-bridge-service
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-mqtt-bridge-service:b4920b81
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: mqtt-bridge-config
+            - secretRef:
+                name: mqtt-bridge-secret
+          resources:
+            requests:
+              memory: "384Mi"
+              cpu: "150m"
+            limits:
+              memory: "512Mi"
+              cpu: "600m"
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3

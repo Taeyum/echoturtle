@@ -1,0 +1,291 @@
+### MSA Gateway Smoke — curl 자율 사이클 재현
+### 11 service 부팅 (discovery 8761 + gateway 8080 + auth/user/engagement/chat-media/robot-device/robot-collection/home/notification/mqtt-bridge)
+### auth-service `auth.test-fixture.enabled: true` (local profile default) 필수
+###
+### Phase A: fixture login (HOST/PARTICIPANT)
+### Phase B: user-service public + internal
+### Phase C: engagement (raid CRUD + alias)
+### Phase D: chat-media (photos/messages)
+### Phase E: robot-collection / robot-device / notification spot check
+
+@host = http://localhost:8080
+@authHost = http://localhost:8081
+@userHost = http://localhost:8082
+
+#####################################################################
+### Phase A — 인증 fixture
+#####################################################################
+
+### A-1. test-fixture login — HOST (ADMIN role)
+POST {{authHost}}/internal/test-fixture/auth/login
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000001",
+  "role": "HOST"
+}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200, "status=" + response.status); });
+  const setCookie = response.headers.valuesOf("Set-Cookie").find(c => c.startsWith("AUTH_SESSION="));
+  client.assert(setCookie, "AUTH_SESSION Set-Cookie required");
+  client.global.set("hostAuthSession", setCookie.split(";")[0].split("=")[1]);
+  client.global.set("hostUserId", response.body?.userId);
+%}
+
+### A-2. test-fixture login — PARTICIPANT (USER role)
+POST {{authHost}}/internal/test-fixture/auth/login
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000002",
+  "role": "PARTICIPANT"
+}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  const setCookie = response.headers.valuesOf("Set-Cookie").find(c => c.startsWith("AUTH_SESSION="));
+  client.assert(setCookie, "AUTH_SESSION Set-Cookie required");
+  client.global.set("participantAuthSession", setCookie.split(";")[0].split("=")[1]);
+%}
+
+#####################################################################
+### Phase B — user-service public + internal
+#####################################################################
+
+### B-1. 게스트 사용자 생성 (POST /internal/users/guest)
+###   internal endpoint 는 gateway 미경유 (host 직접 호출)
+POST {{userHost}}/internal/users/guest
+Content-Type: application/json
+X-Turtle-Internal-Service: smoke-curl-replay
+
+> {%
+  client.test("status 201", () => { client.assert(response.status === 201); });
+  client.global.set("guestUserId", response.body?.id);
+%}
+
+### B-2. 사용자 승격 (PromoteRequest 정합: guestId/externalId/email/nickname)
+POST {{userHost}}/internal/users/promote
+Content-Type: application/json
+X-Turtle-Internal-Service: smoke-curl-replay
+
+{
+  "guestId": "{{guestUserId}}",
+  "provider": "GOOGLE",
+  "externalId": "smoke_sub_001",
+  "email": "smoke@echoturtle.kr",
+  "nickname": "smoke-nick-001"
+}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("wasNewlyCreated false (이미 guest 생성 후 promote)",
+              () => { client.assert(response.body?.wasNewlyCreated === false); });
+%}
+
+### B-3. 내 정보 조회 (gateway 경유, trusted-headers 검증)
+GET {{host}}/api/v1/users/me
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200 or 404 (HOST userId 가 user_core 에 없으면 404 USER_001)",
+              () => { client.assert(response.status === 200 || response.status === 404); });
+%}
+
+### B-4. 닉네임 중복 확인
+GET {{host}}/api/v1/users/nickname/check?nickname=test123
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("body.available boolean", () => { client.assert(typeof response.body?.available === "boolean"); });
+%}
+
+#####################################################################
+### Phase C — engagement (raid CRUD + alias)
+#####################################################################
+
+### C-1. raid 생성 (POST /api/v1/raids) — HOST/ADMIN
+POST {{host}}/api/v1/raids
+Cookie: AUTH_SESSION={{hostAuthSession}}
+Content-Type: application/json
+
+{
+  "title": "smoke raid",
+  "scheduledAt": "2026-05-25T09:00:00Z",
+  "endAt": "2026-05-25T11:00:00Z",
+  "location": {"latitude": 37.5, "longitude": 127.0},
+  "description": "smoke replay"
+}
+
+> {%
+  client.test("status 201", () => { client.assert(response.status === 201); });
+  client.global.set("createdRaidId", response.body?.raidId);
+%}
+
+### C-2. raid 상세 조회
+GET {{host}}/api/v1/raids/{{createdRaidId}}
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+%}
+
+### C-3. citizen raid 목록
+GET {{host}}/api/v1/raids/citizen?page=0&size=10
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("Page 구조", () => { client.assert("content" in response.body); });
+%}
+
+### C-4. 내 raid 목록
+GET {{host}}/api/v1/raids/me?page=0&size=10
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+%}
+
+### C-5. home/active raid (engagement 보유 endpoint)
+GET {{host}}/api/v1/raids/home/active
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 200", () => { client.assert(response.status === 200); }); %}
+
+### C-6. raid trash-summary (실제 raid 종속 path)
+GET {{host}}/api/v1/raids/{{createdRaidId}}/trash-summary
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 200", () => { client.assert(response.status === 200); }); %}
+
+### C-7. turtle stats — 내 통계 (인증 필수)
+GET {{host}}/api/v1/turtle-stats/me
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 200", () => { client.assert(response.status === 200); }); %}
+
+### C-8. turtle stats ranking (인증 미필요)
+GET {{host}}/api/v1/turtle-stats/ranking?limit=5
+
+> {% client.test("status 200", () => { client.assert(response.status === 200); }); %}
+
+### C-9. /api/v1/turtles/me (복수 alias — !443 fix 후 정합)
+GET {{host}}/api/v1/turtles/me
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 200", () => { client.assert(response.status === 200); }); %}
+
+### C-10. /api/v1/users/me/participations (alias — !443 fix 후 정합)
+GET {{host}}/api/v1/users/me/participations?page=0&size=10
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("UnifiedParticipation Page 구조", () => { client.assert("content" in response.body); });
+%}
+
+### C-11. /api/v1/badges
+GET {{host}}/api/v1/badges
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("list 응답", () => { client.assert(Array.isArray(response.body)); });
+%}
+
+#####################################################################
+### Phase D — chat-media (photos / messages)
+#####################################################################
+
+### D-1. raid photos (empty)
+GET {{host}}/api/v1/chat/raids/{{createdRaidId}}/photos?page=0&size=10
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("photos 응답", () => { client.assert("photos" in response.body); });
+%}
+
+### D-2. raid messages (empty)
+GET {{host}}/api/v1/chat/raids/{{createdRaidId}}/messages?page=0&size=10
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("messages 응답", () => { client.assert("messages" in response.body); });
+%}
+
+#####################################################################
+### Phase E — robot-collection / robot-device / notification
+#####################################################################
+
+### E-1. /api/v1/robot-collections/today-stats (alias — !443 fix 후 정합)
+GET {{host}}/api/v1/robot-collections/today-stats
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 200", () => { client.assert(response.status === 200); }); %}
+
+### E-2. /api/v1/collections/today-stats (alias 별칭)
+GET {{host}}/api/v1/collections/today-stats
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 200", () => { client.assert(response.status === 200); }); %}
+
+### E-3. /api/v1/heatmaps/{raidId} (복수 — !446 fix 후 정합)
+GET {{host}}/api/v1/heatmaps/{{createdRaidId}}?date=2026-05-25
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200 or 404 (raid projection 없으면 404 RCL_001)",
+              () => { client.assert(response.status === 200 || response.status === 404); });
+%}
+
+### E-4. /api/v1/robot-devices 목록
+GET {{host}}/api/v1/robot-devices?page=0&size=10
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 200", () => { client.assert(response.status === 200); }); %}
+
+### E-5. /api/v1/notifications 목록
+GET {{host}}/api/v1/notifications?page=0&size=10
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {% client.test("status 200", () => { client.assert(response.status === 200); }); %}
+
+### E-6. /api/v1/notifications/unread-count
+GET {{host}}/api/v1/notifications/unread-count
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("count number", () => { client.assert(typeof response.body?.count === "number"); });
+%}
+
+### E-7. /api/v1/users/me/notification-preferences (GET) — canonical
+###   user-service UserNotificationPreferenceController (gateway user route: /api/v1/users/**)
+GET {{host}}/api/v1/users/me/notification-preferences
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("raidNotificationEnabled boolean", () => { client.assert(typeof response.body?.raidNotificationEnabled === "boolean"); });
+%}
+
+### E-8. /api/v1/users/me/notification-preferences (PATCH) — canonical
+###   body: { "fields": { "<key>": <bool> } } — 포함된 필드만 변경 (partial update)
+PATCH {{host}}/api/v1/users/me/notification-preferences
+Cookie: AUTH_SESSION={{hostAuthSession}}
+Content-Type: application/json
+
+{
+  "fields": {
+    "raidNotificationEnabled": true
+  }
+}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("raidNotificationEnabled 반영", () => { client.assert(response.body?.raidNotificationEnabled === true); });
+%}

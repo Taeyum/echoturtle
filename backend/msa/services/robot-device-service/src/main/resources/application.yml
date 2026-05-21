@@ -1,0 +1,165 @@
+spring:
+  application:
+    name: robot-device-service
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration
+  cloud:
+    discovery:
+      enabled: false
+    compatibility-verifier:
+      enabled: false
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 50
+          order_inserts: true
+          order_updates: true
+
+server:
+  port: 8085
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: false
+    outbox:
+      enabled: false
+  security:
+    trusted-header-stripping:
+      enabled: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+
+  datasource:
+    url: jdbc:postgresql://localhost:${MSA_POSTGRES_PORT:15432}/turtle?currentSchema=robot_device&reWriteBatchedInserts=true
+    username: robot_device_user
+    password: ${DB_PASSWORD:local}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 5000
+      leak-detection-threshold: 30000
+      max-lifetime: 600000
+
+  jpa:
+    properties:
+      hibernate:
+        default_schema: robot_device
+
+  flyway:
+    schemas: robot_device
+    default-schema: robot_device
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: robot-device-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+  cloud:
+    discovery:
+      enabled: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+    outbox:
+      enabled: true
+      fixed-delay: 5000
+  security:
+    trusted-header-stripping:
+      # downstream service 는 Gateway 가 stripping 을 전담한다. 재차 strip 하면
+      # Gateway 재주입 신뢰 헤더까지 제거되므로 false 로 유지한다.
+      enabled: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/turtle?currentSchema=robot_device&reWriteBatchedInserts=true
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
+      connection-timeout: 5000
+      leak-detection-threshold: 60000
+      max-lifetime: 600000
+
+  jpa:
+    properties:
+      hibernate:
+        default_schema: robot_device
+
+  flyway:
+    schemas: robot_device
+    default-schema: robot_device
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    consumer:
+      group-id: robot-device-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: true
+
+eureka:
+  client:
+    enabled: false
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+    outbox:
+      enabled: true
+      fixed-delay: ${OUTBOX_FIXED_DELAY:5000}
+  security:
+    trusted-header-stripping:
+      enabled: false

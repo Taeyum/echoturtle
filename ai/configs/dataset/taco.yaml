@@ -1,0 +1,23 @@
+# TACO 기반 8 클래스 데이터셋 (Phase 1)
+#
+# 사용:
+#   yolo detect train data=ai/configs/dataset/taco.yaml model=yolo26n.pt epochs=100 imgsz=640
+#
+# path 는 이 yaml 파일로부터의 상대 경로가 아닌 프로젝트 루트(ai/) 기준.
+# ultralytics 는 CWD 를 기준으로 해석하므로 실행은 ai/ 디렉토리에서.
+
+path: data/processed
+train: images/train
+val: images/val
+test: images/test
+
+nc: 8
+names:
+  0: cigarette
+  1: bottle_cap
+  2: plastic_bag_wrapper
+  3: paper
+  4: bottle
+  5: can
+  6: cup
+  7: plastic_container

@@ -1,0 +1,115 @@
+# GitLab Runner Kubernetes executor values (Phase 6 #301)
+# chart: gitlab/gitlab-runner (https://charts.gitlab.io)
+# Token은 k8s Secret으로 cluster에 직접 박음 (git 평문 X, #60 정책)
+
+imagePullPolicy: IfNotPresent
+
+gitlabUrl: https://lab.ssafy.com/
+
+# Chart 16+ 표준: runners.secret으로 Secret 참조
+# Secret(gitlab-runner-token)은 Node-A에서 수동 생성 (token 박기)
+runners:
+  secret: gitlab-runner-token
+
+  # 각 job Pod의 executor 설정
+  # privileged: true → 미래 docker stage(dind) 대비. 현재는 build/test만이라 안 써도 OK
+  config: |
+    [[runners]]
+      name = "node-a-k8s-runner"
+      url = "https://lab.ssafy.com/"
+      executor = "kubernetes"
+      [runners.kubernetes]
+        namespace = "gitlab-runner"
+        image = "alpine:latest"
+        privileged = true
+        cpu_request = "100m"
+        memory_request = "256Mi"
+        cpu_limit = "1500m"
+        memory_limit = "3Gi"
+        helper_cpu_request = "50m"
+        helper_memory_request = "64Mi"
+        helper_cpu_limit = "200m"
+        helper_memory_limit = "256Mi"
+        service_cpu_request = "50m"
+        service_memory_request = "64Mi"
+        service_cpu_limit = "500m"
+        service_memory_limit = "512Mi"
+        [runners.kubernetes.pod_labels]
+          managed-by = "gitlab-runner"
+        [[runners.kubernetes.host_aliases]]
+          ip = "172.17.0.1"
+          hostnames = ["host.docker.internal"]
+        # Gradle 의존성 cache hostPath 공유 (Node-A, #304)
+        # 매 Pod 격리로 인한 의존성 매번 다운로드(3분) 회피
+        # nodeSelector role:app으로 Pod이 Node-A에만 schedule되므로 hostPath 일관성 보장
+        # Node-A: sudo mkdir -p /var/cache/gitlab-runner/gradle && sudo chmod 777 ...
+        [[runners.kubernetes.volumes.host_path]]
+          name = "gradle-cache"
+          mount_path = "/cache/gradle"
+          host_path = "/var/cache/gitlab-runner/gradle"
+        # npm 의존성 cache hostPath 공유 (Node-A, FE auto-deploy)
+        # build-frontend-dev job이 매번 npm ci하는 비용 회피, slot별 격리는 yml NPM_CACHE 변수가 담당
+        # Node-A: sudo mkdir -p /var/cache/gitlab-runner/npm && sudo chmod 777 ...
+        [[runners.kubernetes.volumes.host_path]]
+          name = "npm-cache"
+          mount_path = "/cache/npm"
+          host_path = "/var/cache/gitlab-runner/npm"
+
+# 동시 job 수 제한 (Node-A 자원 보호)
+# 8 서비스가 fan-out으로 동시 빌드 가능 — concurrent=4면 wave 2번에 처리
+concurrent: 4
+
+# 1분에 폴링 횟수
+checkInterval: 30
+
+# Runner controller Pod 자원 (controller 자체는 가벼움 — 폴링만)
+resources:
+  requests:
+    memory: 128Mi
+    cpu: 100m
+  limits:
+    memory: 256Mi
+    cpu: 500m
+
+# Node-A에 controller 박음 (role=app 노드)
+nodeSelector:
+  role: app
+
+# RBAC: 같은 namespace 안에서 Pod/Secret/ConfigMap 관리 권한
+rbac:
+  create: true
+  rules:
+    - apiGroups: [""]
+      resources: ["pods"]
+      verbs: ["list", "get", "watch", "create", "delete", "update"]
+    - apiGroups: [""]
+      resources: ["pods/exec", "pods/attach"]
+      verbs: ["create", "patch", "delete"]
+    - apiGroups: [""]
+      resources: ["pods/log"]
+      verbs: ["get", "list"]
+    - apiGroups: [""]
+      resources: ["secrets"]
+      verbs: ["list", "get", "create", "delete", "update"]
+    - apiGroups: [""]
+      resources: ["configmaps"]
+      verbs: ["list", "get", "create", "delete", "update"]
+    - apiGroups: [""]
+      resources: ["services"]
+      verbs: ["list", "get", "create", "delete"]
+    - apiGroups: [""]
+      resources: ["events"]
+      verbs: ["list", "watch"]
+  clusterWideAccess: false
+
+serviceAccount:
+  create: true
+  name: gitlab-runner
+
+# Metrics endpoint (Prometheus scrape 가능) — Phase 5 monitoring 스택과 통합용
+metrics:
+  enabled: true
+  portName: metrics
+  port: 9252
+  serviceMonitor:
+    enabled: false   # 일단 ServiceMonitor는 별도 작업으로 — monitoring 안정화 후 추가

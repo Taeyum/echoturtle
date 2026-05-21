@@ -1,0 +1,57 @@
+# 개발 노트북 전용 conda 환경
+#
+# 생성/업데이트:
+#   conda env create -f ai/env/environment.yml
+#   conda env update -f ai/env/environment.yml --prune
+#
+# 활성화:
+#   conda activate turtle-ai
+#
+# 주의: Jetson Orin Nano는 이 파일을 사용하지 않음 (requirements-jetson.txt 참조)
+
+name: turtle-ai
+
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+
+dependencies:
+  - python=3.11
+
+  # PyTorch (RTX 4050 호환 — CUDA 12.1)
+  - pytorch
+  - torchvision
+  - pytorch-cuda=12.1
+
+  # 과학 계산 / 이미지 처리
+  - numpy
+  - pillow
+  - pyyaml
+  - tqdm
+
+  # Jupyter (notebooks/)
+  - jupyter
+  - matplotlib
+  - pandas
+  - seaborn
+
+  # pip 전용 패키지
+  - pip
+  - pip:
+      # YOLO
+      - ultralytics>=8.4
+
+      # OpenCV (conda 버전은 OpenGL 이슈 있어 pip 권장)
+      - opencv-python
+
+      # RealSense SDK (Intel D435/D435i)
+      - pyrealsense2
+
+      # ONNX (TensorRT 변환 전 단계)
+      - onnx
+      - onnxruntime-gpu
+
+      # 개발 도구
+      - ruff
+      - pytest

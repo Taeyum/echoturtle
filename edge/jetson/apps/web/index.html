@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Jetson Robot Control</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <div>
+          <h1>Jetson Robot Control</h1>
+          <p>로컬 WebSocket 조작 패널</p>
+        </div>
+        <div class="top-actions">
+          <div class="status" data-state="offline">
+            <span class="status-dot"></span>
+            <span id="statusText">Disconnected</span>
+          </div>
+        </div>
+      </header>
+
+      <section class="connection">
+        <label for="endpoint">WebSocket</label>
+        <input id="endpoint" type="text" autocomplete="off" />
+        <button id="connectButton" type="button">Connect</button>
+      </section>
+
+      <section class="limits-panel panel">
+        <div class="panel-title">
+          <h2>Limits</h2>
+          <div class="limit-actions">
+            <span id="limitsStatus">local</span>
+            <button id="loadLimitsButton" type="button">Load</button>
+            <button id="saveLimitsButton" type="button">Save</button>
+            <label class="mirror-toggle">
+              <input id="mirrorMode" type="checkbox" checked />
+              <span>Mirror L/R</span>
+            </label>
+          </div>
+        </div>
+        <div class="limits-grid">
+          <fieldset>
+            <legend>DC Motor</legend>
+            <label>
+              <span>Forward Max</span>
+              <input id="maxForwardSpeed" type="number" min="0.1" max="1" step="0.05" value="0.5" />
+            </label>
+            <label>
+              <span>Reverse Max</span>
+              <input id="maxReverseSpeed" type="number" min="0.1" max="1" step="0.05" value="0.5" />
+            </label>
+            <label>
+              <span>Turn Max</span>
+              <input id="maxTurnSpeed" type="number" min="0.1" max="1" step="0.05" value="0.5" />
+            </label>
+          </fieldset>
+          <fieldset class="servo-limits-fieldset">
+            <legend>Servo Angle</legend>
+            <div id="servoLimitRows" class="servo-limit-rows"></div>
+          </fieldset>
+        </div>
+      </section>
+
+      <section class="dashboard">
+        <div class="panel drive-panel">
+          <div class="panel-title">
+            <h2>Drive</h2>
+            <span id="driveReadout">L 0.00 / R 0.00</span>
+          </div>
+          <div id="joystick" class="joystick" tabindex="0" aria-label="drive joystick">
+            <div class="joystick-grid"></div>
+            <div id="stick" class="stick"></div>
+          </div>
+          <div class="drive-buttons" aria-label="drive buttons">
+            <button class="pad up" type="button" data-drive="forward">↑</button>
+            <button class="pad left" type="button" data-drive="left">←</button>
+            <button class="pad stop" type="button" data-drive="stop">Stop</button>
+            <button class="pad right" type="button" data-drive="right">→</button>
+            <button class="pad down" type="button" data-drive="backward">↓</button>
+          </div>
+          <button id="panicButton" class="panic" type="button">Emergency Stop</button>
+        </div>
+
+        <div class="panel servo-panel">
+          <div class="panel-title">
+            <h2>Head</h2>
+            <span id="headReadout">X 0.00 / Y 0.00</span>
+          </div>
+          <div class="servo-joystick" data-x-servo="head_x" data-y-servo="head_y" tabindex="0" aria-label="head joystick">
+            <div class="servo-joystick-grid"></div>
+            <div class="servo-joystick-stick"></div>
+          </div>
+          <button id="centerHeadButton" type="button">Center Head</button>
+        </div>
+
+        <div class="panel legs-panel servo-panel">
+          <div class="panel-title">
+            <h2>Leg Servos</h2>
+            <span id="legReadout">centered</span>
+          </div>
+          <div class="front-servo-grid">
+            <div>
+              <span>Front Left</span>
+              <div class="servo-joystick" data-x-servo="front_left_x" data-y-servo="front_left_y" tabindex="0" aria-label="front left joystick">
+                <div class="servo-joystick-grid"></div>
+                <div class="servo-joystick-stick"></div>
+              </div>
+            </div>
+            <div>
+              <span>Front Right</span>
+              <div class="servo-joystick" data-x-servo="front_right_x" data-y-servo="front_right_y" tabindex="0" aria-label="front right joystick">
+                <div class="servo-joystick-grid"></div>
+                <div class="servo-joystick-stick"></div>
+              </div>
+            </div>
+          </div>
+          <div class="rear-servo-grid">
+            <label>
+              <span>Rear Left X</span>
+              <input id="rearLeftX" type="range" min="-1" max="1" step="0.01" value="0" />
+            </label>
+            <label>
+              <span>Rear Right X</span>
+              <input id="rearRightX" type="range" min="-1" max="1" step="0.01" value="0" />
+            </label>
+          </div>
+          <button id="centerLegsButton" type="button">Center Legs</button>
+          <div class="motion-actions">
+            <label class="swim-toggle">
+              <input id="swimModeToggle" type="checkbox" />
+              <span>Swim Mode</span>
+            </label>
+            <div class="motion-status">
+              <span>Swim</span>
+              <strong id="swimStatus">idle</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel actuator-panel">
+          <div class="panel-title">
+            <h2>Actuators</h2>
+            <span id="actuatorStatus">local</span>
+          </div>
+          <div id="motorCurrentValues" class="motor-current-grid"></div>
+          <div id="servoAngleGrid" class="servo-angle-grid"></div>
+        </div>
+
+        <div class="panel action-panel">
+          <div class="panel-title">
+            <h2>Actions</h2>
+            <span id="actionStatus">idle</span>
+          </div>
+          <div id="actionButtons" class="action-buttons"></div>
+        </div>
+
+        <div class="panel telemetry-panel">
+          <div class="panel-title">
+            <h2>Telemetry</h2>
+            <span id="telemetryAge">waiting</span>
+          </div>
+          <div class="telemetry-grid">
+            <div>
+              <strong>IMU</strong>
+              <span id="imuStatus">unknown</span>
+              <pre id="imuValues" class="sensor-json">-</pre>
+            </div>
+            <div>
+              <strong>GPS</strong>
+              <span id="gpsStatus">unknown</span>
+              <pre id="gpsValues" class="sensor-json">-</pre>
+            </div>
+            <div>
+              <strong>Encoder</strong>
+              <span id="encoderStatus">unknown</span>
+              <pre id="encoderValues" class="sensor-json">-</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel speaker-panel">
+          <div class="panel-title">
+            <h2>Speaker</h2>
+            <span id="speakerStatus">unknown</span>
+          </div>
+          <pre id="speakerValues" class="sensor-json">-</pre>
+          <div class="speaker-actions">
+            <button id="speakerRefreshButton" type="button">Refresh</button>
+            <button id="speakerConnectButton" type="button">Connect</button>
+          </div>
+          <label>
+            <span>WAV (configs/sounds)</span>
+            <select id="speakerWavSelect"></select>
+          </label>
+          <button id="speakerPlayButton" type="button">Play WAV</button>
+        </div>
+
+        <div class="panel monitor">
+          <div class="panel-title">
+            <h2>Payload</h2>
+            <span id="sendRate">event + 2s fallback</span>
+          </div>
+          <pre id="payloadPreview"></pre>
+        </div>
+      </section>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>
