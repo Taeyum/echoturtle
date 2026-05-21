@@ -1,0 +1,122 @@
+### robot-device-service Smoke Test
+### 사전 조건: ./gradlew :services:robot-device-service:bootRun --args='--spring.profiles.active=local'
+### local profile 기동 후 실행
+
+@host = http://localhost:8085
+@contentType = application/json
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. 헬스 체크
+# ─────────────────────────────────────────────────────────────────────────────
+### 1-1. Actuator health
+GET {{host}}/actuator/health
+Accept: application/json
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. 디바이스 등록 (POST /api/v1/robot-devices)
+# ─────────────────────────────────────────────────────────────────────────────
+### 2-1. 정상 등록
+# @name registerDevice
+POST {{host}}/api/v1/robot-devices
+Content-Type: {{contentType}}
+
+{
+  "robotCode": "TURTLE-001",
+  "serialNumber": "SN-SMOKE-001",
+  "name": "연기테스트로봇1호"
+}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. 전체 목록 조회 (GET /api/v1/robot-devices)
+# ─────────────────────────────────────────────────────────────────────────────
+### 3-1. 전체 목록
+GET {{host}}/api/v1/robot-devices
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. 단건 조회 (GET /api/v1/robot-devices/{deviceId})
+# ─────────────────────────────────────────────────────────────────────────────
+### 4-1. 등록 후 반환된 ID로 단건 조회 (ID는 수동 복사)
+@deviceId = 00000000-0000-0000-0000-000000000000
+
+GET {{host}}/api/v1/robot-devices/{{deviceId}}
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5. 활성 위치 조회 (GET /api/v1/robot-devices/active-positions)
+# ─────────────────────────────────────────────────────────────────────────────
+### 5-1. 전체 활성 로봇 조회
+GET {{host}}/api/v1/robot-devices/active-positions
+Accept: {{contentType}}
+
+###
+
+### 5-2. 특정 레이드 필터링
+GET {{host}}/api/v1/robot-devices/active-positions?raidId={{deviceId}}
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. 상태 변경 (PATCH /api/v1/robot-devices/{deviceId}/status)
+# ─────────────────────────────────────────────────────────────────────────────
+### 6-1. COLLECTING 상태로 변경
+PATCH {{host}}/api/v1/robot-devices/{{deviceId}}/status
+Content-Type: {{contentType}}
+
+{
+  "status": "COLLECTING"
+}
+
+###
+
+### 6-2. IDLE 상태로 변경
+PATCH {{host}}/api/v1/robot-devices/{{deviceId}}/status
+Content-Type: {{contentType}}
+
+{
+  "status": "IDLE"
+}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7. 에러 시나리오
+# ─────────────────────────────────────────────────────────────────────────────
+### 7-1. 존재하지 않는 디바이스 조회 → 404 Not Found 기대
+GET {{host}}/api/v1/robot-devices/ffffffff-ffff-ffff-ffff-ffffffffffff
+Accept: {{contentType}}
+
+###
+
+### 7-2. 중복 robotCode 등록 → 409 Conflict 기대
+POST {{host}}/api/v1/robot-devices
+Content-Type: {{contentType}}
+
+{
+  "robotCode": "TURTLE-001",
+  "serialNumber": "SN-SMOKE-002",
+  "name": "중복코드로봇"
+}
+
+###
+
+### 7-3. 잘못된 robotCode 형식 → 400 Bad Request 기대
+POST {{host}}/api/v1/robot-devices
+Content-Type: {{contentType}}
+
+{
+  "robotCode": "INVALID-CODE",
+  "serialNumber": "SN-SMOKE-003",
+  "name": "잘못된코드로봇"
+}
+
+###

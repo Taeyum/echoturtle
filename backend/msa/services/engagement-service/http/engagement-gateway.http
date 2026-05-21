@@ -1,0 +1,416 @@
+### engagement-service api-gateway 경유 Smoke 시나리오
+### 사전 조건:
+###   1. Eureka (localhost:8761) 기동
+###   2. Gateway (localhost:8080) 기동
+###   3. engagement-service (localhost:8087) 기동 + Eureka 등록 완료 (최대 30초 대기)
+###
+### 인증 방식: AUTH_SESSION 쿠키를 Gateway에 전달 → Gateway 의 JwtAuthGlobalFilter 가 JWT 검증 후
+###   downstream 에 X-User-Id/X-User-Role/X-Account-State trusted header 주입.
+###   Gateway 는 Authorization 헤더를 읽지 않으므로 (JwtAuthGlobalFilter#extractToken 는 AUTH_SESSION cookie 만 source),
+###   반드시 Cookie: AUTH_SESSION=... 형식으로 토큰을 전달한다.
+###   engagement-service 의 TrustedHeaderStrippingFilter 는 외부 위조 trusted header 를 제거한다.
+###
+### Gateway 라우팅 (application.yml id=eng):
+###   /api/v1/raids/**         → lb://engagement-service
+###   /api/v1/raid-records/**  → lb://engagement-service
+###   /api/v1/participations/**→ lb://engagement-service
+###   /api/v1/turtle-stats/**  → lb://engagement-service
+###   /api/v1/badges/**        → lb://engagement-service
+
+@gateway = http://localhost:8080
+@contentType = application/json
+# 아래 변수는 OAuth 콜백 후 응답 Set-Cookie 의 AUTH_SESSION 값으로 교체한다 (Bearer 가 아니라 cookie 값 자체).
+@auth_session = REPLACE_WITH_VALID_USER_AUTH_SESSION
+@admin_auth_session = REPLACE_WITH_VALID_ADMIN_AUTH_SESSION
+@raid_id = 01966000-0000-7000-8000-000000000010
+@participation_id = 01966000-0000-7000-8000-000000000020
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. Gateway 자체 헬스 / 라우팅 경로 매칭 검증
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 1-1. Gateway actuator health
+# expected: 200 OK { "status": "UP" }
+GET {{gateway}}/actuator/health
+Accept: {{contentType}}
+
+###
+
+### 1-2. Gateway routing: /api/v1/raids/** 경로 매칭 확인
+# expected: engagement-service가 응답 (200 OK 또는 404 ProblemDetail — 라우팅 성공 여부 확인)
+GET {{gateway}}/api/v1/raids/{{raid_id}}
+Accept: {{contentType}}
+
+###
+
+### 1-3. Gateway routing: /api/v1/raid-records/** 경로 매칭
+# expected: engagement-service가 응답 (200 OK 또는 404 ProblemDetail)
+GET {{gateway}}/api/v1/raid-records/official/{{raid_id}}
+Accept: {{contentType}}
+
+###
+
+### 1-4. Gateway routing: /api/v1/turtle-stats/** 경로 매칭
+# expected: engagement-service가 응답 (403 — 인증 필요한 endpoint)
+GET {{gateway}}/api/v1/turtle-stats/me
+Accept: {{contentType}}
+
+###
+
+### 1-5. Gateway routing: /api/v1/badges/** 경로 매칭
+# expected: engagement-service가 응답 (200 OK — 공개 endpoint)
+GET {{gateway}}/api/v1/badges
+Accept: {{contentType}}
+
+###
+
+### 1-6. Gateway routing: /api/v1/participations/** 경로 매칭
+# expected: engagement-service가 응답 (403 — 인증 필요)
+GET {{gateway}}/api/v1/participations/my
+Accept: {{contentType}}
+
+###
+
+### 1-7. Gateway routing: 미등록 경로 — 404 from gateway
+# expected: 404 Not Found (Gateway 자체가 라우트 없음으로 응답)
+GET {{gateway}}/api/v1/non-existent-path
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. JWT 인증 propagation 검증
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 2-1. JWT로 인증 후 내 거북이 통계 조회 (JWT propagation 검증)
+# expected: 200 OK — Gateway가 JWT 검증 + X-User-Id/X-User-Role 주입 → engagement-service가 principal 구성
+GET {{gateway}}/api/v1/turtle-stats/me
+Accept: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+### 2-2. JWT로 인증 후 내 뱃지 조회 (인증 required endpoint)
+# expected: 200 OK
+GET {{gateway}}/api/v1/badges/me
+Accept: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+### 2-3. JWT로 인증 후 내 레이드 목록 조회
+# expected: 200 OK
+GET {{gateway}}/api/v1/raids/my?page=0&size=10
+Accept: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+### 2-4. JWT로 인증 후 내 참여 이력 조회 (신규 분리 경로)
+# expected: 200 OK { "content": [...] }
+GET {{gateway}}/api/v1/participations/my?page=0&size=10
+Accept: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. Raid — 공개 목록 조회 (인증 불필요)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 3-1. 공식 레이드 목록 조회 (비인증)
+# expected: 200 OK
+GET {{gateway}}/api/v1/raids/official?page=0&size=10
+Accept: {{contentType}}
+
+###
+
+### 3-2. 시민 레이드 목록 조회 (비인증)
+# expected: 200 OK
+GET {{gateway}}/api/v1/raids/citizen?page=0&size=20
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. Raid — 시민 레이드 생성 (JWT 인증 필수)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 4-1. 시민 레이드 생성 (happy — USER JWT)
+# expected: 201 Created + Location 헤더 + RaidResponse.Detail body
+POST {{gateway}}/api/v1/raids/citizen
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+{
+  "title": "Gateway 경유 시민 레이드",
+  "description": "api-gateway를 통한 engagement-service smoke 시나리오",
+  "locationName": "광주광역시 서구 금호동",
+  "locationLat": 35.1490,
+  "locationLng": 126.9202,
+  "capacity": 20,
+  "scheduledAt": "2026-06-01T10:00:00+09:00",
+  "endAt": "2026-06-01T12:00:00+09:00"
+}
+
+###
+
+### 4-2. 시민 레이드 생성 (edge — 선택 필드 최소 구성)
+# expected: 201 Created
+POST {{gateway}}/api/v1/raids/citizen
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+{
+  "title": "Gateway 최소 시민 레이드",
+  "scheduledAt": "2026-07-01T09:00:00+09:00"
+}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5. Raid — 공식 레이드 생성 (ADMIN JWT 필수)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 5-1. 공식 레이드 생성 (happy — ADMIN JWT)
+# expected: 201 Created + RaidResponse.Detail body
+POST {{gateway}}/api/v1/raids/official
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{admin_auth_session}}
+
+{
+  "title": "Gateway 경유 공식 레이드",
+  "description": "ADMIN이 생성한 공식 레이드",
+  "locationName": "광주광역시 동구 조선대학교",
+  "locationLat": 35.1395,
+  "locationLng": 126.9269,
+  "capacity": 100,
+  "scheduledAt": "2026-06-15T14:00:00+09:00",
+  "endAt": "2026-06-15T17:00:00+09:00"
+}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. Raid — 단건 조회 / 수정 / 상태 전이 / 취소
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 6-1. 레이드 단건 조회 (비인증 가능)
+# expected: 200 OK + RaidResponse.Detail body
+GET {{gateway}}/api/v1/raids/{{raid_id}}
+Accept: {{contentType}}
+
+###
+
+### 6-2. 시민 레이드 수정 (소유자 JWT 필수)
+# expected: 200 OK + RaidResponse.Detail body
+PATCH {{gateway}}/api/v1/raids/citizen/{{raid_id}}
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+{
+  "title": "Gateway 경유 수정된 레이드 제목",
+  "capacity": 30
+}
+
+###
+
+### 6-3. 레이드 시작 — SCHEDULED → ACTIVE
+# expected: 200 OK + RaidResponse.Detail body (status: ACTIVE)
+POST {{gateway}}/api/v1/raids/{{raid_id}}/start
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+### 6-4. 레이드 완료 처리 — ACTIVE → COMPLETED
+# expected: 204 No Content
+POST {{gateway}}/api/v1/raids/{{raid_id}}/complete
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+### 6-5. 레이드 취소 (소유자 또는 ADMIN)
+# expected: 204 No Content
+DELETE {{gateway}}/api/v1/raids/{{raid_id}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7. Participation — 참여 신청 / 인증 / 완료 / 취소
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 7-1. 참여 신청 (happy — USER JWT)
+# expected: 201 Created + ParticipationResponse.Detail body
+POST {{gateway}}/api/v1/raids/{{raid_id}}/participations
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+{}
+
+###
+
+### 7-2. QR 코드 참여 인증 (USER JWT) — PATCH path (raw token contract)
+# expected: 200 OK + UnifiedParticipationResponse body (status: VERIFIED)
+# 변경 이력: 2026-05-21 부 POST raid-context endpoint 제거, PATCH 단일 path 로 통합.
+#   - 입력 contract: { qrToken: <raw> } — server 가 SHA-256 hashing 후 raid.activeQrTokenHash 비교
+PATCH {{gateway}}/api/v1/participations/{{participation_id}}/verify
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+{
+  "qrToken": "raw-qr-token-from-activation-response"
+}
+
+###
+
+### 7-3. 전체 VERIFIED 참여 완료 처리 (ADMIN JWT)
+# expected: 204 No Content
+POST {{gateway}}/api/v1/raids/{{raid_id}}/participations/complete-all
+Cookie: AUTH_SESSION={{admin_auth_session}}
+
+###
+
+### 7-4. 내 참여 이력 조회 (신규 분리 경로)
+# expected: 200 OK { "content": [...] }
+GET {{gateway}}/api/v1/participations/my?page=0&size=10
+Accept: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+### 7-5. 참여 취소
+# expected: 204 No Content
+DELETE {{gateway}}/api/v1/raids/{{raid_id}}/participations/{{participation_id}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 8. TurtleStats — 랭킹 (공개 GET)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 8-1. 포인트 상위 랭킹 조회 (비인증 가능)
+# expected: 200 OK + TurtleStatsResponse.Ranking body
+GET {{gateway}}/api/v1/turtle-stats/ranking?limit=10
+Accept: {{contentType}}
+
+###
+
+### 8-2. 랭킹 limit 상한 경계값 (100)
+# expected: 200 OK
+GET {{gateway}}/api/v1/turtle-stats/ranking?limit=100
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 9. Badge — 뱃지 목록 조회
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 9-1. 전체 뱃지 목록 (비인증 — owned=null)
+# expected: 200 OK
+GET {{gateway}}/api/v1/badges
+Accept: {{contentType}}
+
+###
+
+### 9-2. 전체 뱃지 목록 (JWT 인증 — owned 필드 포함)
+# expected: 200 OK (owned=true|false 포함)
+GET {{gateway}}/api/v1/badges
+Accept: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 10. RaidRecord — 완료 레이드 기록 조회 (공개 GET)
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 10-1. 공식 레이드 기록 조회 (비인증)
+# expected: 200 OK + RaidRecordResponse body
+GET {{gateway}}/api/v1/raid-records/official/{{raid_id}}
+Accept: {{contentType}}
+
+###
+
+### 10-2. 시민 레이드 기록 조회 (비인증)
+# expected: 200 OK
+GET {{gateway}}/api/v1/raid-records/citizen/{{raid_id}}
+Accept: {{contentType}}
+
+###
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 11. 에러 시나리오
+# ─────────────────────────────────────────────────────────────────────────────
+
+### 11-1. 미인증 요청 (인증 필수 endpoint) — 403 expected
+# expected: 403 Forbidden (Gateway 또는 engagement-service가 응답)
+GET {{gateway}}/api/v1/turtle-stats/me
+Accept: {{contentType}}
+
+###
+
+### 11-2. 권한 부족 — USER JWT로 공식 레이드 생성 (403 expected)
+# expected: 403 Forbidden (@PreAuthorize ADMIN/SUPER_ADMIN만 허용)
+POST {{gateway}}/api/v1/raids/official
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+{
+  "title": "권한 없는 공식 레이드 시도",
+  "scheduledAt": "2026-06-01T10:00:00+09:00"
+}
+
+###
+
+### 11-3. 잘못된 UUID 형식 — 400 ProblemDetail expected
+# expected: 400 Bad Request (UUID parse 실패 → ProblemDetail)
+GET {{gateway}}/api/v1/raids/not-a-valid-uuid
+Accept: {{contentType}}
+
+###
+
+### 11-4. 존재하지 않는 raid — 404 ProblemDetail expected
+# expected: 404 Not Found (ENG_001 — engagement-service에서 반환)
+GET {{gateway}}/api/v1/raids/00000000-0000-0000-0000-000000000000
+Accept: {{contentType}}
+
+###
+
+### 11-5. 필수 필드 누락 — 400 ProblemDetail with violations expected
+# expected: 400 Bad Request (title @NotBlank, scheduledAt @NotNull 위반 → ProblemDetail violations)
+POST {{gateway}}/api/v1/raids/citizen
+Content-Type: {{contentType}}
+Cookie: AUTH_SESSION={{auth_session}}
+
+{
+  "description": "title과 scheduledAt 없이 생성 시도"
+}
+
+###
+
+### 11-6. TrustedHeader 위조 차단 확인
+# expected: 인증 없이 X-User-Id를 직접 주입해도 Gateway가 제거 후 전달 → 403
+# (Gateway TrustedHeaderStrippingFilter 동작 검증)
+GET {{gateway}}/api/v1/turtle-stats/me
+Accept: {{contentType}}
+X-User-Id: attacker-injection
+X-User-Role: ADMIN
+
+###
+
+### 11-7. 랭킹 limit 범위 초과 — 422 expected
+# expected: 422 Unprocessable Entity (limit=101 → ENG_004 ProblemDetail)
+GET {{gateway}}/api/v1/turtle-stats/ranking?limit=101
+Accept: {{contentType}}
+
+###
+
+### 11-8. complete-all — USER 역할 권한 부족 (403 expected)
+# expected: 403 Forbidden (ADMIN/SUPER_ADMIN만 허용)
+POST {{gateway}}/api/v1/raids/{{raid_id}}/participations/complete-all
+Cookie: AUTH_SESSION={{auth_session}}
+
+###

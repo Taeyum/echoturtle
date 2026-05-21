@@ -1,0 +1,25 @@
+# 10 클래스 통합 데이터셋 (aihub + roboflow + taco)
+#
+# 실행 위치: ai/ 디렉토리
+#   yolo detect train data=ai/configs/dataset/unified_10cls.yaml model=yolov8n.pt epochs=100 imgsz=640
+#
+# GPU 서버: tar.gz 압축 해제 후 path 를 절대 경로로 수정
+#   path: /data/turtle/dataset_gpu/
+
+path: data/processed
+train: train.txt
+val: val.txt
+test: test.txt
+
+nc: 10
+names:
+  0: cigarette
+  1: bottle_cap
+  2: plastic_bag
+  3: paper
+  4: plastic_bottle
+  5: can
+  6: plastic_container
+  7: styrofoam
+  8: glass_bottle
+  9: straw

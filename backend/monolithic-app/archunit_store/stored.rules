@@ -1,0 +1,4 @@
+#
+#Thu May 07 01:47:42 KST 2026
+Layered\ architecture\ considering\ all\ dependencies,\ consisting\ of\nlayer\ 'api'\ ('..api..')\nlayer\ 'application'\ ('..application..')\nlayer\ 'domain'\ ('..domain..')\nlayer\ 'infrastructure'\ ('..infrastructure..')\nwhere\ layer\ 'api'\ may\ not\ be\ accessed\ by\ any\ layer\nwhere\ layer\ 'application'\ may\ only\ be\ accessed\ by\ layers\ ['api']\nwhere\ layer\ 'domain'\ may\ only\ be\ accessed\ by\ layers\ ['application',\ 'infrastructure']\nwhere\ layer\ 'infrastructure'\ may\ only\ be\ accessed\ by\ layers\ ['application']=b6bfeaa3-2ac6-406c-82c5-4a2fec73cce5
+slices\ matching\ 'kr.echoturtle.monolithicapp.(*)..'\ should\ be\ free\ of\ cycles=67c3467f-3384-4149-933f-f0d098370841

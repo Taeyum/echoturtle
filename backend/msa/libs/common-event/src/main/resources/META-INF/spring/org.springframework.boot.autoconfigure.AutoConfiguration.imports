@@ -1,0 +1,3 @@
+kr.echoturtle.common.event.CommonEventKafkaProducerAutoConfiguration
+kr.echoturtle.common.event.CommonEventKafkaConsumerAutoConfiguration
+kr.echoturtle.common.event.CommonEventOutboxAutoConfiguration

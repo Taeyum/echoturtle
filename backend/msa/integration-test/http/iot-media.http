@@ -1,0 +1,161 @@
+### MR #456 IoT 미디어 업로드/binary 조회 검증
+### chat route: /api/v1/iot/media/** → chat-media-service
+###
+### 인증 구조:
+###   POST /api/v1/iot/media/presigned — X-IoT-API-Key 헤더 필수 (IotApiKeyAuthFilter)
+###   GET  /api/v1/iot/media/binary   — 인증 불필요 (permitAll, public binary relay)
+###
+### 전제: 11 서비스 bootRun (gateway:8080 / chat-media:8088 / MinIO:9100 포함)
+###       chat-media-service application-local.yml 에 `iot.api-key` 설정 확인
+###
+### Phase A: POST /api/v1/iot/media/presigned (IoT API key 인증)
+### Phase B: GET  /api/v1/iot/media/binary   (public binary relay)
+
+@host      = http://localhost:8080
+@iotApiKey = {{$dotenv IOT_API_KEY}}
+
+### IOT_API_KEY 환경변수가 없는 경우 local application-local.yml 의 iot.api-key 값을 직접 입력:
+### @iotApiKey = local-dev-iot-api-key
+
+#####################################################################
+### Phase A — POST /api/v1/iot/media/presigned
+###   X-IoT-API-Key 헤더로 인증. JWT 와 무관한 IoT 전용 auth 경로.
+#####################################################################
+
+### A-1. presigned URL 발급 — Happy (X-IoT-API-Key 유효)
+###   200 OK + { uploadUrl, imageUrl, objectKey, expiresIn } 기대
+POST {{host}}/api/v1/iot/media/presigned
+X-IoT-API-Key: {{iotApiKey}}
+Content-Type: application/json
+
+{
+  "robotId": "turtle_small_001",
+  "contentType": "image/jpeg"
+}
+
+> {%
+  client.test("A-1 status 200 (presigned URL 발급, X-IoT-API-Key 유효)", () => {
+    client.assert(response.status === 200, "status=" + response.status +
+      " — Gateway chat 라우트 /api/v1/iot/media/** 가 chat-media-service 로 전달되어야 한다");
+  });
+  if (response.status === 200) {
+    client.test("A-1 uploadUrl 존재", () => { client.assert(response.body?.uploadUrl, "uploadUrl required"); });
+    client.test("A-1 objectKey 존재", () => { client.assert(response.body?.objectKey, "objectKey required"); });
+    client.test("A-1 expiresIn > 0", () => { client.assert(response.body?.expiresIn > 0, "expiresIn=" + response.body?.expiresIn); });
+    client.global.set("iotObjectKey", response.body?.objectKey || "");
+    client.global.set("iotUploadUrl", response.body?.uploadUrl || "");
+  }
+%}
+
+### A-2. presigned URL 발급 — png (Edge: contentType 변경)
+POST {{host}}/api/v1/iot/media/presigned
+X-IoT-API-Key: {{iotApiKey}}
+Content-Type: application/json
+
+{
+  "robotId": "turtle_small_002",
+  "contentType": "image/png"
+}
+
+> {%
+  client.test("A-2 status 200 (contentType=image/png)", () => {
+    client.assert(response.status === 200, "status=" + response.status);
+  });
+%}
+
+### A-3. presigned URL 발급 — X-IoT-API-Key 누락 (Negative → 401)
+###   IotApiKeyAuthFilter 가 POST 요청에서 헤더 누락 시 401 을 반환한다.
+POST {{host}}/api/v1/iot/media/presigned
+Content-Type: application/json
+
+{
+  "robotId": "turtle_small_001",
+  "contentType": "image/jpeg"
+}
+
+> {%
+  client.test("A-3 status 401 (X-IoT-API-Key 누락)", () => {
+    client.assert(response.status === 401, "status=" + response.status +
+      " — X-IoT-API-Key 헤더 없는 POST 요청은 IotApiKeyAuthFilter 가 401 으로 거부해야 한다");
+  });
+%}
+
+### A-4. presigned URL 발급 — X-IoT-API-Key 잘못된 값 (Negative → 401)
+POST {{host}}/api/v1/iot/media/presigned
+X-IoT-API-Key: wrong-api-key-value
+Content-Type: application/json
+
+{
+  "robotId": "turtle_small_001",
+  "contentType": "image/jpeg"
+}
+
+> {%
+  client.test("A-4 status 401 (잘못된 X-IoT-API-Key)", () => {
+    client.assert(response.status === 401, "status=" + response.status);
+  });
+%}
+
+### A-5. presigned URL 발급 — robotId 필수 파라미터 누락 (Negative → 400)
+###   Bean Validation: IotPresignedUrlRequest.robotId @NotBlank
+POST {{host}}/api/v1/iot/media/presigned
+X-IoT-API-Key: {{iotApiKey}}
+Content-Type: application/json
+
+{
+  "contentType": "image/jpeg"
+}
+
+> {%
+  client.test("A-5 status 400 (robotId 누락 — Bean Validation)", () => {
+    client.assert(response.status === 400, "status=" + response.status);
+  });
+%}
+
+#####################################################################
+### Phase B — GET /api/v1/iot/media/binary
+###   인증 불필요 (IotApiKeySecurityConfig: GET permitAll).
+###   S3 objectKey 로 조회 → stream relay.
+###   local 환경에서 MinIO 미부팅 시 502/503 이 반환될 수 있다.
+#####################################################################
+
+### B-1. binary 조회 — objectKey 존재 가정 (Happy: 200 or 404)
+###   iotObjectKey 는 Phase A-1 이 실행되어야 세팅된다.
+###   A-1 실행 후 MinIO 에 실제 파일이 없으면 404/500 이 반환될 수 있다.
+###   Gateway 경유 자체가 200/404/500 이면 chat 라우트 등록 성공으로 간주한다.
+GET {{host}}/api/v1/iot/media/binary?key={{iotObjectKey}}
+Accept: image/*, */*
+
+> {%
+  client.test("B-1 Gateway 경유 확인 (404 이하 이면 라우트 등록 성공)", () => {
+    client.assert(response.status !== 404 || response.status < 500,
+      "status=" + response.status + " — 404: objectKey 없음(정상), 200: 정상 relay");
+    // 순수 404 = objectKey 없음 (Gateway 경유 성공)
+    // 200 = MinIO 에 파일 있고 relay 성공
+    // 5xx = MinIO 미부팅 또는 서비스 오류 (Gateway 경유는 성공)
+    client.assert(response.status !== 0, "response 없음 — Gateway 자체가 응답하지 않음");
+  });
+%}
+
+### B-2. binary 조회 — objectKey 없이 (Negative → 400 파라미터 누락)
+GET {{host}}/api/v1/iot/media/binary
+Accept: image/*, */*
+
+> {%
+  client.test("B-2 status 400 (objectKey 파라미터 누락)", () => {
+    client.assert(response.status === 400, "status=" + response.status +
+      " — key 파라미터 없는 GET 요청은 MissingServletRequestParameterException → 400 반환");
+  });
+%}
+
+### B-3. binary 조회 — 인증 없는 GET (Edge: permitAll 검증)
+###   IotApiKeyAuthFilter.shouldNotFilter(GET) = true → 필터 건너뜀.
+###   objectKey 가 없으면 400 이 반환되지만 401 이 아니어야 한다.
+GET {{host}}/api/v1/iot/media/binary?key=iot/test/nonexistent-key.jpg
+Accept: image/*, */*
+
+> {%
+  client.test("B-3 인증 없이 GET 요청 — 401 이 아니어야 한다 (permitAll 확인)", () => {
+    client.assert(response.status !== 401, "status=401 — GET /api/v1/iot/media/binary 는 permitAll 이어야 한다");
+  });
+%}

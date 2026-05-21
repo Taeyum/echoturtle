@@ -4,7 +4,12 @@ import sys
 
 
 ALLOWED_BRANCH_PATTERN = re.compile(
-    r"^(main|develop|(?:feature|bugfix|hotfix|release|support)/[a-z0-9._-]+)$"
+    r"^("
+    r"main"
+    r"|dev"
+    r"|release/[a-z0-9.\-]+"
+    r"|\d+-(feat|fix|refactor|hotfix)-[a-z0-9\-]+"
+    r")$"
 )
 
 
@@ -38,12 +43,11 @@ def main() -> int:
         "Invalid branch name.\n"
         "Allowed formats:\n"
         "  - main\n"
-        "  - develop\n"
-        "  - feature/<name>\n"
-        "  - bugfix/<name>\n"
-        "  - hotfix/<name>\n"
-        "  - release/<name>\n"
-        "  - support/<name>\n"
+        "  - dev\n"
+        "  - release/<version>                (e.g. release/v1.0.0)\n"
+        "  - <issue>-<type>-<slug>            (e.g. 42-feat-trash-detection-model)\n"
+        "      type: feat | fix | refactor | hotfix\n"
+        "      slug: lowercase letters, digits, hyphens\n"
         f"Current branch: {branch}",
         file=sys.stderr,
     )

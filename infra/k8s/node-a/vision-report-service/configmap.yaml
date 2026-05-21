@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vision-report-config
+  namespace: app
+data:
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgresql-svc.data:5432/turtledb"
+  SPRING_DATASOURCE_SCHEMA: "vision_report"
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
+  REDIS_HOST: "redis-svc.cache"
+  REDIS_PORT: "6379"
+  VISION_MODEL_URL: "http://vision-model-svc.app:8080"
+  SERVER_PORT: "8080"

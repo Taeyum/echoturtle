@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgresql-init
+  namespace: data
+data:
+  00-create-extensions.sql: |
+    -- gen_random_uuid() 함수용
+    CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+  01-create-schemas.sql: |
+    -- 서비스별 스키마 생성
+    CREATE SCHEMA IF NOT EXISTS auth;
+    CREATE SCHEMA IF NOT EXISTS user_core;
+    CREATE SCHEMA IF NOT EXISTS engagement;
+    CREATE SCHEMA IF NOT EXISTS robot_device;
+    CREATE SCHEMA IF NOT EXISTS robot_collection;
+    CREATE SCHEMA IF NOT EXISTS vision_report;
+
+  02-create-outbox-tables.sql: |
+    -- auth outbox
+    CREATE TABLE auth.outbox_events (
+                                        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                                        aggregate_type VARCHAR(255) NOT NULL,
+                                        aggregate_id VARCHAR(255) NOT NULL,
+                                        event_type VARCHAR(255) NOT NULL,
+                                        payload JSONB NOT NULL,
+                                        created_at TIMESTAMP DEFAULT NOW()
+    );
+
+    -- user_core outbox: Flyway (user-service V001) SoT — k8s init 에서 생성하지 않는다.
+
+    -- engagement outbox
+    CREATE TABLE engagement.outbox_events (
+                                              id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                                              aggregate_type VARCHAR(255) NOT NULL,
+                                              aggregate_id VARCHAR(255) NOT NULL,
+                                              event_type VARCHAR(255) NOT NULL,
+                                              payload JSONB NOT NULL,
+                                              created_at TIMESTAMP DEFAULT NOW()
+    );
+
+    -- robot_device outbox
+    CREATE TABLE robot_device.outbox_events (
+                                                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                                                aggregate_type VARCHAR(255) NOT NULL,
+                                                aggregate_id VARCHAR(255) NOT NULL,
+                                                event_type VARCHAR(255) NOT NULL,
+                                                payload JSONB NOT NULL,
+                                                created_at TIMESTAMP DEFAULT NOW()
+    );
+
+    -- robot_collection outbox
+    CREATE TABLE robot_collection.outbox_events (
+                                                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                                                    aggregate_type VARCHAR(255) NOT NULL,
+                                                    aggregate_id VARCHAR(255) NOT NULL,
+                                                    event_type VARCHAR(255) NOT NULL,
+                                                    payload JSONB NOT NULL,
+                                                    created_at TIMESTAMP DEFAULT NOW()
+    );
+
+    -- vision_report outbox
+    CREATE TABLE vision_report.outbox_events (
+                                                 id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                                                 aggregate_type VARCHAR(255) NOT NULL,
+                                                 aggregate_id VARCHAR(255) NOT NULL,
+                                                 event_type VARCHAR(255) NOT NULL,
+                                                 payload JSONB NOT NULL,
+                                                 created_at TIMESTAMP DEFAULT NOW()
+    );

@@ -1,0 +1,149 @@
+### MR #453 게스트 자격 흡수 API 검증
+### POST /api/v1/auth/guest/claim
+### Gateway auth 라우트: /api/v1/auth/** → auth-service (AuthClaimController)
+###
+### 인증 구조:
+###   USER JWT + GUEST_SESSION 쿠키 동시 보유 → 게스트 자격 흡수
+###   Gateway 가 JWT 검증 후 X-User-Id 헤더를 auth-service 에 주입한다.
+###   AUTH_SESSION 쿠키가 없으면 Gateway 가 401 으로 차단한다.
+###
+### 전제: 11 서비스 bootRun (gateway:8080 / auth:8081 / user:8082 포함)
+###       auth-service `auth.test-fixture.enabled: true` (local profile)
+###
+### Phase A: fixture login (USER role) + GUEST_SESSION 발급
+### Phase B: POST /api/v1/auth/guest/claim — Happy 및 Edge
+### Phase C: POST /api/v1/auth/guest/claim — Negative
+
+@host     = http://localhost:8080
+@authHost = http://localhost:8081
+
+#####################################################################
+### Phase A — fixture login
+###   USER role 로그인 후 AUTH_SESSION 획득.
+###   GUEST_SESSION 쿠키는 local 환경에서 GuestSessionIssueGlobalFilter 가
+###   `X-Guest-Created: true` + `X-Guest-Id` 응답 헤더를 감지해 발급하는데,
+###   local fixture 시나리오에서는 수동으로 임의값을 사용한다.
+#####################################################################
+
+### A-1. test-fixture login — USER (PARTICIPANT role)
+POST {{authHost}}/internal/test-fixture/auth/login
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000004",
+  "role": "PARTICIPANT"
+}
+
+> {%
+  client.test("A-1 status 200 (USER fixture login)", () => {
+    client.assert(response.status === 200, "status=" + response.status);
+  });
+  const setCookie = response.headers.valuesOf("Set-Cookie").find(c => c.startsWith("AUTH_SESSION="));
+  client.assert(setCookie, "AUTH_SESSION Set-Cookie required");
+  client.global.set("userAuthSession", setCookie.split(";")[0].split("=")[1]);
+%}
+
+#####################################################################
+### Phase B — POST /api/v1/auth/guest/claim
+###   Happy: USER AUTH_SESSION + GUEST_SESSION 쿠키 존재
+###   Edge: 이미 claim 된 GUEST_SESSION (stale cookie) → 응답 claimedGuestId=null
+#####################################################################
+
+### B-1. 게스트 자격 흡수 — Happy (USER JWT + 유효 GUEST_SESSION)
+###   200 OK + { userId, claimedGuestId, invalidateGuestSession:true } 기대.
+###   응답 Set-Cookie 에 GUEST_SESSION=; Max-Age=0 (만료) 가 포함되어야 한다.
+###
+###   주의: GUEST_SESSION 값은 local 환경에서는 임의값이며,
+###   DB 에 해당 guest 레코드가 없으면 claimedGuestId=null 로 응답한다.
+###   DB 에 guest 레코드가 있는 경우에만 실제 흡수가 발생한다.
+POST {{host}}/api/v1/auth/guest/claim
+Cookie: AUTH_SESSION={{userAuthSession}}; GUEST_SESSION=test-guest-session-value-001
+Content-Type: application/json
+
+{}
+
+> {%
+  client.test("B-1 status 200 (게스트 claim 응답)", () => {
+    client.assert(response.status === 200, "status=" + response.status +
+      " — Gateway auth 라우트 /api/v1/auth/** 가 auth-service 로 전달되어야 한다");
+  });
+  if (response.status === 200) {
+    client.test("B-1 userId 필드 존재", () => {
+      client.assert(response.body?.userId !== undefined, "userId required in ClaimResponse");
+    });
+    client.test("B-1 invalidateGuestSession 필드 존재", () => {
+      client.assert(response.body?.invalidateGuestSession !== undefined,
+        "invalidateGuestSession required in ClaimResponse");
+    });
+    // claimedGuestId 는 guest DB 레코드 없으면 null 일 수 있다 (stale cookie 시나리오와 동일 응답)
+    const invalidate = response.body?.invalidateGuestSession;
+    if (invalidate === true) {
+      // GUEST_SESSION Set-Cookie 만료 헤더가 응답에 포함되어야 한다
+      const setCookies = response.headers.valuesOf("Set-Cookie");
+      const guestExpired = setCookies.some(c => c.startsWith("GUEST_SESSION=") && c.includes("Max-Age=0"));
+      client.test("B-1 GUEST_SESSION Set-Cookie Max-Age=0 포함", () => {
+        client.assert(guestExpired, "invalidateGuestSession=true 이면 GUEST_SESSION 만료 쿠키가 응답에 있어야 한다");
+      });
+    }
+  }
+%}
+
+### B-2. 게스트 자격 흡수 — GUEST_SESSION 없음 (Edge: stale 시나리오)
+###   GUEST_SESSION 쿠키 없이 호출 → claimedGuestId=null, invalidateGuestSession=false 응답.
+###   AuthClaimService 가 guestCookieValue=null 로 claim 을 위임하고
+###   DB 에서 guest 레코드를 찾지 못해 claimedGuestId=null 을 반환한다.
+POST {{host}}/api/v1/auth/guest/claim
+Cookie: AUTH_SESSION={{userAuthSession}}
+Content-Type: application/json
+
+{}
+
+> {%
+  client.test("B-2 status 200 (GUEST_SESSION 없음 — stale 시나리오)", () => {
+    client.assert(response.status === 200, "status=" + response.status +
+      " — GUEST_SESSION 없으면 claimedGuestId=null 로 응답해야 한다 (에러 아님)");
+  });
+  if (response.status === 200) {
+    client.test("B-2 claimedGuestId=null (미발견)", () => {
+      client.assert(response.body?.claimedGuestId === null || response.body?.claimedGuestId === undefined,
+        "claimedGuestId=" + response.body?.claimedGuestId +
+        " — GUEST_SESSION 없으면 claimedGuestId 가 null 이어야 한다");
+    });
+  }
+%}
+
+#####################################################################
+### Phase C — Negative 시나리오
+#####################################################################
+
+### C-1. AUTH_SESSION 없는 호출 — Negative (401)
+###   Gateway 가 JWT 없는 요청을 auth 라우트에서 차단한다.
+###   또는 auth-service SecurityConfig 가 /api/v1/auth/guest/claim 을 인증 필수로 설정한 경우.
+POST {{host}}/api/v1/auth/guest/claim
+Cookie: GUEST_SESSION=test-guest-session-value-001
+Content-Type: application/json
+
+{}
+
+> {%
+  client.test("C-1 status 401 (AUTH_SESSION 없음)", () => {
+    client.assert(response.status === 401, "status=" + response.status +
+      " — AUTH_SESSION 없는 요청은 Gateway 또는 auth-service 가 401 로 거부해야 한다");
+  });
+%}
+
+### C-2. 빈 AUTH_SESSION 쿠키 값 — Negative (401)
+###   AUTH_SESSION=empty 로 JWT 검증 실패 → 401.
+POST {{host}}/api/v1/auth/guest/claim
+Cookie: AUTH_SESSION=
+Content-Type: application/json
+
+{}
+
+> {%
+  client.test("C-2 status 401 (빈 AUTH_SESSION 쿠키 값)", () => {
+    client.assert(response.status === 401 || response.status === 400,
+      "status=" + response.status +
+      " — 빈/무효 AUTH_SESSION 은 인증 실패 4xx 를 반환해야 한다");
+  });
+%}

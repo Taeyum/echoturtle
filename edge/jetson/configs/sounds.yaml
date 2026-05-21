@@ -1,0 +1,8 @@
+actions:
+  # Folders under `configs/sounds/` are automatically exposed as random sound
+  # actions. Keep YAML entries only for curated subsets, fixed ordering, or
+  # compatibility aliases.
+  correct:
+    mode: random
+    files:
+      - sounds/correct/correct.wav

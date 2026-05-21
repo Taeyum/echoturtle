@@ -1,0 +1,77 @@
+### Gateway Smoke Test
+### 사전 조건: Eureka (8761), Gateway (8080), 각 downstream 서비스 기동 후 검증
+### 비고: bootRun 직후 서비스 등록까지 최대 30초 대기 필요
+
+@host = http://localhost:8080
+
+### [1] Gateway actuator health
+GET {{host}}/actuator/health
+Accept: application/json
+
+###
+
+### [2] auth-service 라우팅 확인 (lb://auth-service → /api/v1/auth/**)
+GET {{host}}/api/v1/auth/health
+Accept: application/json
+
+###
+
+### [3] user-service 라우팅 확인 (lb://user-service → /api/v1/users/**)
+GET {{host}}/api/v1/users/health
+Accept: application/json
+
+###
+
+### [4] notification 라우팅 확인 (lb://user-service → /api/v1/notifications/**)
+### Phase 1 MODULE_WITH_RT5_TRIGGER: notification은 user-service에 통합
+GET {{host}}/api/v1/notifications/health
+Accept: application/json
+
+###
+
+### [5] engagement-service 라우팅 확인 (lb://engagement-service → /api/v1/raids/**)
+GET {{host}}/api/v1/raids/health
+Accept: application/json
+
+###
+
+### [6] robot-collection-service 라우팅 확인 (lb://robot-collection-service → /api/v1/heatmap/**)
+GET {{host}}/api/v1/heatmap/health
+Accept: application/json
+
+###
+
+### [7] chat-media-service 라우팅 확인 (lb://chat-media-service → /api/v1/chat/**)
+GET {{host}}/api/v1/chat/health
+Accept: application/json
+
+###
+
+### [8] robot-device-service 라우팅 확인 (lb://robot-device-service → /api/v1/robots/**)
+GET {{host}}/api/v1/robots/health
+Accept: application/json
+
+###
+
+### [9] JWT 인증 헤더 주입 확인 (유효 토큰으로 X-User-Id 주입 검증)
+### AUTH_SESSION에 유효한 JWT를 직접 입력하여 사용
+# @name jwtTest
+GET {{host}}/api/v1/users/me
+Accept: application/json
+Cookie: AUTH_SESSION=<유효한_JWT_토큰>
+
+###
+
+### [10] TrustedHeader 위조 차단 확인 (외부에서 주입한 X-User-Id가 제거되는지)
+### X-User-Id 헤더를 직접 보내도 Gateway가 제거해야 함
+GET {{host}}/api/v1/users/me
+Accept: application/json
+X-User-Id: attacker-injection
+X-Role: ADMIN
+
+###
+
+### [11] 내부 경로 접근 불가 확인 (/internal/** 라우트 미등록)
+### 404 응답이 와야 정상
+GET {{host}}/internal/some-internal-api
+Accept: application/json

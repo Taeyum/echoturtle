@@ -1,0 +1,47 @@
+# IDE (저장소 전역)
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Claude Code 로컬 설정 (팀 공유 금지)
+.claude/settings.local.json
+
+# k8s secrets (평문 비밀번호 git 노출 방지 — infra/k8s/SECRETS.md 참조)
+infra/k8s/**/secret.yaml
+
+# 환경변수 파일 (API 키, 시크릿 포함 — .env.example만 공유)
+.env
+.env.local
+.env.development
+.env.production
+.env.staging
+.env*.local
+frontend/.env*
+backend/**/.env
+!**/.env.example
+
+# 로컬 문서 및 기획 파일 (git 공유 불필요)
+CleanTurtle_*.md
+EchoTurtle_*.html
+api-spec/
+04_phase2_fe_p0_alignment/
+
+# AI 학습 결과 (대용량 모델 파일)
+ai/runs/
+
+# Jetson AI — 대용량 모델 파일 (pt/engine/onnx)
+edge/jetson/ai/models/
+
+# Jetson AI — 개인 학습 문서 (팀 공유 불필요)
+edge/jetson/ai/docs/
+
+# ROS2 TF 시각화 임시 출력물
+frames_*.gv
+frames_*.pdf

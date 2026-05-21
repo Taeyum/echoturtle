@@ -1,0 +1,40 @@
+# IDE 수동 디버깅용 docker-compose.
+# Testcontainers 가 자동 기동하므로 ./gradlew test 시에는 이 파일을 직접 사용하지 않는다.
+# 로컬 브로커 / DB / Mongo 를 수동으로 올리고 싶을 때 사용한다.
+#   docker compose -f src/test/resources/docker-compose.iot-test.yml up -d
+
+version: "3.9"
+
+services:
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf
+    networks:
+      - iot-test
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: turtle_test
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+    ports:
+      - "5432:5432"
+    networks:
+      - iot-test
+
+  mongodb:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    networks:
+      - iot-test
+
+networks:
+  iot-test:
+    driver: bridge

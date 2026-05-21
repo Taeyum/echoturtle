@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vision-report-service
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    # Phase 2 reserved — BE Epic 09 미착수 (BE 코드 부재). Phase 2 진입 결정 시 syncPolicy.automated 복원 (#318)
+    backend.echoturtle.kr/phase: "2-reserved"
+    argocd-image-updater.argoproj.io/image-list: app=600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-vision-report-service
+    argocd-image-updater.argoproj.io/app.update-strategy: latest
+    argocd-image-updater.argoproj.io/write-back-method: git
+    argocd-image-updater.argoproj.io/git-branch: release
+spec:
+  project: default
+  source:
+    repoURL: https://lab.ssafy.com/s14-final/S14P31C205.git
+    targetRevision: release
+    path: infra/k8s/node-a/vision-report-service
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: app
+  # Phase 2 진입까지 자동 sync 비활성. 옛 syncPolicy.automated(prune+selfHeal) 백업:
+  #   automated:
+  #     prune: true
+  #     selfHeal: true
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,40 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitlab-runner
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitlab-runner
+  # Multi-source: 외부 helm chart + 우리 repo의 values.yaml 결합 (monitoring과 동일 패턴)
+  sources:
+    - repoURL: https://charts.gitlab.io
+      chart: gitlab-runner
+      targetRevision: 0.66.0
+      helm:
+        releaseName: gitlab-runner
+        valueFiles:
+          - $values/infra/k8s/infra/gitlab-runner/values.yaml
+    - repoURL: https://lab.ssafy.com/s14-final/S14P31C205.git
+      targetRevision: release
+      ref: values
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+  # Secret(gitlab-runner-token)은 Node-A에서 수동 생성 — ArgoCD가 prune하지 않도록 제외
+  # chart의 random generated 값들도 diff 비교 대상에서 제외
+  ignoreDifferences:
+    - group: ""
+      kind: Secret
+      name: gitlab-runner-token
+      namespace: gitlab-runner
+      jsonPointers:
+        - /data

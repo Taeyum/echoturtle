@@ -1,0 +1,151 @@
+spring:
+  application:
+    name: echoturtle-monolithic
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+    group:
+      test: dev
+  mvc:
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      add-mappings: false
+  jackson:
+    property-naming-strategy: LOWER_CAMEL_CASE
+    default-property-inclusion: NON_NULL
+    serialization:
+      write-dates-as-timestamps: false
+      indent-output: false
+    deserialization:
+      fail-on-unknown-properties: false
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: always
+    include-binding-errors: always
+    include-stacktrace: never
+  forward-headers-strategy: framework
+  compression:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,loggers,threaddump,httpexchanges
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+    httpexchanges:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}  # bridge 만 활성화, exporter 미설정 (후속 MSA 분리 단계에서 OTLP Collector 도입 시 추가)
+
+# ===== 공통 도메인별 설정 =====
+
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
+auth:
+  csrf:
+    allowed-origins:
+      - ${CSRF_ALLOWED_ORIGIN_PRIMARY:https://echoturtle.kr}
+
+cookie:
+  domain: ${COOKIE_DOMAIN:localhost}
+  secure: ${COOKIE_SECURE:false}
+  guest-session-ttl-seconds: ${GUEST_SESSION_TTL_SECONDS:2592000}
+
+qr:
+  session:
+    ttl-minutes: ${QR_SESSION_TTL_MINUTES:30}
+    host-qr-meta-response-enabled: ${QR_HOST_QR_META_RESPONSE_ENABLED:false}
+
+# -----------------------------------------------------------------
+# app.security.* — JwtKeyProperties / KakaoOAuthProperties / GoogleOAuthProperties prefix 일치
+# (기존 최상위 `jwt.*`, `oauth.*` 구조에서 2026-04-24 Issue #28에서 정규화)
+# -----------------------------------------------------------------
+app:
+  test:
+    auth:
+      enabled: ${APP_TEST_AUTH_ENABLED:false}
+      key: ${APP_TEST_AUTH_KEY:}
+      allowed-roles: ${APP_TEST_AUTH_ALLOWED_ROLES:USER,ADMIN,SUPER_ADMIN}
+
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:http://localhost:8080/auth}
+      kid: ${JWT_KEY_ID:kid-default}
+      access-ttl-seconds: ${JWT_ACCESS_TOKEN_TTL_SECONDS:3600}
+      refresh-ttl-seconds: ${JWT_REFRESH_TOKEN_TTL_SECONDS:1209600}
+      # PEM 미설정 시 JwtKeyConfig가 dev용 ephemeral RSA 키 자동 생성 (dev 편의). 운영은 반드시 주입
+      private-key-pem: ${JWT_RSA_PRIVATE_KEY:}
+      public-key-pem: ${JWT_RSA_PUBLIC_KEY:}
+    oauth:
+      kakao:
+        # @NotBlank 검증 통과용 dev placeholder — 실제 Kakao 로그인은 .env-dev로 override 필요
+        client-id: ${OAUTH_KAKAO_CLIENT_ID:dev-kakao-client-id-placeholder}
+        client-secret: ${OAUTH_KAKAO_CLIENT_SECRET:dev-kakao-secret-placeholder}
+        token-uri: ${OAUTH_KAKAO_TOKEN_URI:https://kauth.kakao.com/oauth/token}
+        user-info-uri: ${OAUTH_KAKAO_USER_INFO_URI:https://kapi.kakao.com/v2/user/me}
+      google:
+        client-id: ${OAUTH_GOOGLE_CLIENT_ID:dev-google-client-id-placeholder}
+        client-secret: ${OAUTH_GOOGLE_CLIENT_SECRET:dev-google-secret-placeholder}
+        token-uri: ${OAUTH_GOOGLE_TOKEN_URI:https://oauth2.googleapis.com/token}
+        user-info-uri: ${OAUTH_GOOGLE_USER_INFO_URI:https://openidconnect.googleapis.com/v1/userinfo}
+
+  photo:
+    # 사진 binary 릴레이 엔드포인트 base URL — 운영 환경은 APP_PHOTO_BASE_URL 환경변수로 주입
+    base-url: ${APP_PHOTO_BASE_URL:http://localhost:8080}
+
+# ===== Web Push (VAPID + RFC 8030/8291/8292) =====
+# dev/test profile 기본값: enabled=false → VAPID key 없이 기동 가능
+# staging/prod: 환경변수로 enabled=true + VAPID key 주입
+notification:
+  web-push:
+    enabled: ${NOTIFICATION_WEB_PUSH_ENABLED:false}
+    vapid:
+      public-key:  ${VAPID_PUBLIC_KEY:}
+      private-key: ${VAPID_PRIVATE_KEY:}
+      subject:     ${VAPID_SUBJECT:mailto:ops@echoturtle.kr}
+    sender:
+      ttl-seconds:       86400
+      retry:
+        max-attempts:    3
+        initial-backoff: 500ms
+        max-backoff:     5s
+      failure-threshold: 5
+      cleanup:
+        cron:          "0 30 3 * * *"
+        lock-at-most:  30m
+
+# ===== IoT / MQTT (EMQX 5.6.x, Spring Integration MQTT) =====
+iot:
+  mqtt:
+    # 단일 노드 구성. 운영은 ssl://emqx-svc:8883 으로 교체
+    broker-uri: ${IOT_MQTT_BROKER_URI:tcp://localhost:1883}
+    username: ${IOT_MQTT_USERNAME:iot-server}
+    password: ${IOT_MQTT_PASSWORD:iot-server-secret}
+    # 재기동 시 동일 clientId 로 persistent session 재사용
+    client-id-prefix: ${IOT_MQTT_CLIENT_ID_PREFIX:monolithic-app}
+    # k3s 환경에서는 HOSTNAME(pod name) 자동 주입. 미설정 시 로컬 hostname 으로 fallback
+    client-instance-id: ${IOT_MQTT_CLIENT_INSTANCE_ID:}
+    # MQTT 5 sessionExpiryInterval (초). cleanStart=false 와 함께 사용
+    session-expiry-interval-seconds: ${IOT_MQTT_SESSION_EXPIRY:86400}
+    # 기본 QoS 1 (per-topic 재정의는 MqttConfig 에서 직접 설정)
+    default-qos: 1
+    keep-alive-interval-seconds: 30
+    # persistent session — cleanStart=false 로 QoS 1 pending 메시지 재수신
+    clean-start: false
+    automatic-reconnect: true
+    connection-timeout-seconds: 30
+
+# ===== S3 / 기타 도메인별 설정은 application-{dev,prod}.yml에서 프로파일별 override =====

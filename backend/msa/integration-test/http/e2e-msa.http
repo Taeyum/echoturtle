@@ -1,0 +1,307 @@
+### MSA E2E — Phase 1 통합 검증 골든 시나리오
+### Gateway 경유 (http://localhost:8080)
+### IntelliJ HTTP Client / REST Client 호환
+###
+### 사용 전 사전 준비:
+###   1. docker-compose -f infra/docker/docker-compose.local.yml up (PG, Redis, Mongo, Kafka, MinIO)
+###   2. MSA 8 서비스 bootRun (discovery / gateway / auth / user / robot-device / engagement / chat-media / robot-collection)
+###   3. auth-service application-local.yml 에 `auth.test-fixture.enabled: true`
+###   4. robot-collection-service application-local.yml 에 `robot-collection.test-fixture.enabled: true`
+###   5. AUTH_SESSION cookie 는 시나리오 진행 중 회수 → client.global 에 저장
+###   6. Phase B verify 는 active QR token hash fixture 가 필요
+###
+### 본 .http 는 MSA 전용 골든 시나리오 + missing param negative 만 다룬다.
+### Edge case (동시 삭제 / projection lag / scheduler retry 등) 는 service 별 integration test 로 위임.
+### monolithic-app 응답 정합 비교 / visibility matrix 검증 / GuestPrincipal 시나리오는 별 MR (이슈 #316 후속) 로 분리.
+
+@host = http://localhost:8080
+@authHost = http://localhost:8081
+@rcollHost = http://localhost:8089
+
+### Phase B-3 (participant verify) 전에 실행자가 직접 교체해야 하는 placeholder.
+### 실 fixture 발급 절차: engagement-service local 부팅 후 PostgreSQL `engagement.raid_qr_token`
+### 테이블에서 본 시나리오의 raidId 에 해당하는 `token_hash` 값을 조회 (또는 RaidQrTokenFixture
+### seed 가 발급한 active hash 1건). 교체하지 않으면 B-3 assert "VERIFIED 전이" 가 400 으로 실패한다.
+@qrTokenHash = REPLACE_WITH_ACTIVE_QR_TOKEN_HASH
+
+#####################################################################
+### Phase A — 인증 / 회원가입 (HOST = ADMIN role)
+#####################################################################
+
+### A-1. test-fixture login — HOST (ADMIN)
+###   auth-service `/internal/test-fixture/auth/login` 직접 호출 (Gateway routes 외부)
+###   `auth.test-fixture.enabled=true` + `@Profile("local")` 활성 시에만 200 응답.
+###   userId 는 UUID 형식 필수 — fixture 의 parseOrGenerate 가 비-UUID 입력을 무작위 UUID 로 대체하여
+###   .http 재실행 시 user projection / notification / DB 검증이 비결정적이 된다.
+###   동시에 Phase B-1 에서 사용할 raid 일정 (`raidScheduledAt`, `raidEndAt`) 도 동적으로 발급한다.
+###   현재 시각 기준 +7 일 / +7 일 +2 시간으로 설정하여 .http 의 reissue 마감 정합 (`@Future`) 을
+###   장기 보존한다 (고정 timestamp 사용 시 미래 시각 가정이 일정 시점 이후 부패하는 문제 회피).
+POST {{authHost}}/internal/test-fixture/auth/login
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000001",
+  "role": "HOST"
+}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200, "status=" + response.status); });
+  client.global.set("hostUserId", response.body?.userId || "");
+  const cookies = response.headers.valuesOf("Set-Cookie");
+  const authCookie = cookies.find(c => c.startsWith("AUTH_SESSION="));
+  client.assert(authCookie, "AUTH_SESSION Set-Cookie is required for HOST");
+  client.global.set("hostAuthSession", authCookie.split(";")[0].split("=")[1]);
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+  const twoHoursMs  = 2 * 60 * 60 * 1000;
+  const start = new Date(Date.now() + sevenDaysMs);
+  const end   = new Date(start.getTime() + twoHoursMs);
+  client.global.set("raidScheduledAt", start.toISOString());
+  client.global.set("raidEndAt", end.toISOString());
+%}
+
+### A-2. test-fixture login — PARTICIPANT
+POST {{authHost}}/internal/test-fixture/auth/login
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000002",
+  "role": "PARTICIPANT"
+}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.global.set("participantUserId", response.body?.userId || "");
+  const setCookie = response.headers.valuesOf("Set-Cookie").find(c => c.startsWith("AUTH_SESSION="));
+  client.assert(setCookie, "AUTH_SESSION Set-Cookie is required for PARTICIPANT");
+  client.global.set("participantAuthSession", setCookie.split(";")[0].split("=")[1]);
+%}
+
+### A-3. test-fixture login — OUTSIDER
+POST {{authHost}}/internal/test-fixture/auth/login
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000003",
+  "role": "OUTSIDER"
+}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  const setCookie = response.headers.valuesOf("Set-Cookie").find(c => c.startsWith("AUTH_SESSION="));
+  client.assert(setCookie, "AUTH_SESSION Set-Cookie is required for OUTSIDER");
+  client.global.set("outsiderAuthSession", setCookie.split(";")[0].split("=")[1]);
+%}
+
+### A-4. GUEST_SESSION 회수는 본 MR scope 외 — Gateway 의 GuestSessionIssueGlobalFilter 는
+###   downstream 응답 헤더 `X-Guest-Created: true` + `X-Guest-Id` 2 헤더 signal 을 받아야 발급하며,
+###   현재 어떤 downstream service 도 해당 signal 을 발행하지 않는다 (검색 결과 gateway-service 외 0 건).
+###   GuestPrincipal visibility 검증은 raid completion endpoint 검증과 함께 별 MR (이슈 #316 후속) 로 분리.
+
+#####################################################################
+### Phase B — Official raid 생성 + 참여
+#####################################################################
+
+### B-1. official raid 생성 (HOST = ADMIN, official 전용 endpoint)
+POST {{host}}/api/v1/raids/official
+Content-Type: application/json
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+{
+  "title": "e2e MSA — official raid",
+  "scheduledAt": "{{raidScheduledAt}}",
+  "endAt": "{{raidEndAt}}"
+}
+
+> {%
+  client.test("status 201", () => { client.assert(response.status === 201); });
+  const raidId = response.body?.raidId || response.body?.id;
+  client.assert(raidId, "raidId is required in create official raid response");
+  client.global.set("raidId", raidId);
+%}
+
+### B-2. participant 가 raid 신청
+POST {{host}}/api/v1/raids/{{raidId}}/participations
+Cookie: AUTH_SESSION={{participantAuthSession}}
+
+> {%
+  client.test("APPLIED 전이", () => { client.assert([200, 201].includes(response.status)); });
+%}
+
+### B-3. participant verify (e2e profile QR 우회)
+###   `qrTokenHash` 는 상단 `@qrTokenHash` placeholder 를 실행 전에 active token hash 로 교체해야 한다.
+POST {{host}}/api/v1/raids/{{raidId}}/participations/verify
+Content-Type: application/json
+Cookie: AUTH_SESSION={{participantAuthSession}}
+
+{
+  "qrTokenHash": "{{qrTokenHash}}"
+}
+
+> {%
+  client.test("VERIFIED 전이 (@qrTokenHash placeholder 교체 필수 — 400 시 상단 변수 확인)", () => {
+    client.assert(response.status === 200, "status=" + response.status +
+      ". qrTokenHash placeholder 가 그대로면 engagement validator 가 hash mismatch 로 400 을 반환한다.");
+  });
+%}
+
+#####################################################################
+### Phase C — Robot collection publish-helper → Collection auto-record
+###   robot-collection-service publish-helper 직접 호출 (Gateway routes 외부)
+###   `robot-collection.test-fixture.enabled=true` + `@Profile("local")` 활성 시에만 200.
+#####################################################################
+
+### C-1. turtle.collection.recorded.v1 이벤트 발행
+###   `deviceId` 는 UUID 형식 필수, `trashType` 은 robot-collection 도메인의 TrashType
+###   (PLASTIC | METAL | PAPER | GLASS | ...) 이며 engagement / chat-media 의 TrashReportType
+###   (PLASTIC_BOTTLE / CAN / ...) 9 종 과 별개 enum 이다. 본 .http 의 다른 Phase 들이 사용하는
+###   trashType 값과 의도적으로 다르며, 두 enum 간 mapping 은 engagement consumer 가 수행한다.
+POST {{rcollHost}}/internal/test-fixture/collections/publish-recorded
+Content-Type: application/json
+
+{
+  "raidId": "{{raidId}}",
+  "deviceId": "019e261c-0000-0000-0000-000000000001",
+  "x": 127.001,
+  "y": 37.501,
+  "trashType": "PLASTIC",
+  "recordedAt": "2026-06-01T10:30:00Z"
+}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("CloudEvents envelope + data.trashType=PLASTIC", () => {
+    const data = response.body?.data || response.body;
+    client.assert((data?.trashType || response.body?.trashType) === "PLASTIC",
+      "trashType=" + (data?.trashType || response.body?.trashType));
+  });
+%}
+
+#####################################################################
+### Phase D — Trash-summary 집계 (MSA)
+###   Phase C 발행 후 Kafka consumer 가 이벤트를 반영한 시점에 실행 (publish 후 ~1s 대기 권장).
+#####################################################################
+
+### D-1. MSA trash-summary — endpoint reachability + shape smoke
+###   본 Phase 는 trash-summary endpoint 가 200 + items 배열 형식의 응답을 반환하는지 까지만 검증한다 (shape smoke).
+###   Phase C 발행 → engagement consumer 가 projection 반영 → PLASTIC count >= 1 의 종단 정합 검증은
+###   IntelliJ HTTP Client 의 polling/retry 미지원으로 .http 단독 자동화가 어려워 본 시나리오 범위 외이며,
+###   service 별 integration test (Kafka consumer + projection write) 와 별 MR (httpyac / script 기반 retry
+###   harness 도입) 에서 다룬다.
+###   1회 호출에서 items=[] 가 정상일 수 있으며, 그 경우 publish 후 ~2 초 대기 후 수동 재호출하면 count 반영을 관찰할 수 있다.
+GET {{host}}/api/v1/raids/{{raidId}}/trash-summary
+Accept: application/json
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("items 배열 형식 (shape smoke — projection lag 시 빈 배열 허용)", () => {
+    client.assert(Array.isArray(response.body?.items), "items=" + JSON.stringify(response.body?.items));
+  });
+%}
+
+#####################################################################
+### Phase E — Chat photo presign → binary PUT → confirm with required trashType
+#####################################################################
+
+### E-1. photo presign
+POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/presigned
+Content-Type: application/json
+Cookie: AUTH_SESSION={{participantAuthSession}}
+
+{
+  "contentType": "image/jpeg",
+  "visibility": "PUBLIC"
+}
+
+> {%
+  client.test("status 201", () => { client.assert(response.status === 201); });
+  client.assert(response.body?.photoId, "photoId is required");
+  client.assert(response.body?.objectKey, "objectKey is required");
+  client.global.set("presignUrl", response.body?.presignedUrl || response.body?.uploadUrl || "");
+  client.global.set("photoId", response.body.photoId);
+  client.global.set("objectKey", response.body.objectKey);
+%}
+
+### E-2. binary PUT (MinIO presigned direct upload)
+###   `presignUrl` 은 chat-media-service S3PresignerConfig 가 발급한 MinIO 9100 endpoint URL.
+###   X-Amz-Signature query string 포함. fixture binary 가 ./fixtures/sample-plastic.jpg 에 있어야 함.
+PUT {{presignUrl}}
+Content-Type: image/jpeg
+
+< ./fixtures/sample-plastic.jpg
+
+> {%
+  client.test("status 200 또는 204", () => { client.assert([200, 204].includes(response.status), "status=" + response.status); });
+%}
+
+### E-3. photo confirm with required trashType
+POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/confirm
+Content-Type: application/json
+Cookie: AUTH_SESSION={{participantAuthSession}}
+
+{
+  "objectKey": "{{objectKey}}",
+  "trashType": "PLASTIC_BOTTLE"
+}
+
+> {%
+  client.test("status 200", () => { client.assert(response.status === 200); });
+  client.test("uploaderNickname fallback smoke (projection seed 없으면 '알 수 없음' 허용)", () => {
+    const nickname = response.body?.uploaderNickname || "";
+    // user-service projection seed 가 없는 local 에서는 UploaderProfileResolver 가 "알 수 없음" 반환.
+    // 실 닉네임 정합 검증은 user fixture + projection seed 가 갖춰진 별 시나리오 (issue #316 후속) 에서 수행.
+    client.assert(nickname.length > 0, "uploaderNickname=" + nickname);
+  });
+%}
+
+### E-3-N. confirm 시 trashType 누락 → 400 COMMON_003 (필수 파라미터 위반)
+POST {{host}}/api/v1/chat/raids/{{raidId}}/photos/{{photoId}}/confirm
+Content-Type: application/json
+Cookie: AUTH_SESSION={{participantAuthSession}}
+
+{
+  "objectKey": "{{objectKey}}"
+}
+
+> {%
+  client.test("status 400", () => { client.assert(response.status === 400); });
+  client.test("error code COMMON_003", () => {
+    const code = response.body?.code || response.body?.errorCode || (response.body?.title || "");
+    client.assert(code.includes("COMMON_003"), "got code=" + code);
+  });
+%}
+
+#####################################################################
+### Phase F — /trash-photos negative case (missing trashType)
+###   engagement-service GET /api/v1/raid-records/official/{raidId}/trash-photos
+###
+###   본 MR scope 외 — visibility matrix (HOST / PARTICIPANT / OUTSIDER / GUEST / anonymous 5 종) 는
+###   raid completion (POST /raids/{raidId}/participations/complete-all + POST /raids/{raidId}/complete +
+###   record 정산 대기) 단계가 .http 에 없어 official record 가 생성되지 않은 상태에서는 검증 불가능.
+###   visibility matrix 는 raid completion endpoint 검증 시나리오와 묶어 별 MR (이슈 #316 후속) 로 분리.
+###
+###   본 Phase 는 raid 존재 여부와 무관하게 trigger 되는 422/400 negative case 만 유지한다.
+#####################################################################
+
+### F-N. missing trashType → 400 COMMON_003
+GET {{host}}/api/v1/raid-records/official/{{raidId}}/trash-photos
+Accept: application/json
+Cookie: AUTH_SESSION={{hostAuthSession}}
+
+> {%
+  client.test("missing trashType: 400 COMMON_003", () => {
+    client.assert(response.status === 400);
+    const code = response.body?.code || response.body?.errorCode || (response.body?.title || "");
+    client.assert(code.includes("COMMON_003"), "got code=" + code);
+  });
+%}
+
+#####################################################################
+### Phase G (notification) — 본 MR scope 외
+###   notification 골든 시나리오는 다음 두 결함이 선결돼야 검증 가능하므로 별 MR (이슈 #316 후속) 로 분리:
+###     1. user-service `NotificationType` enum 에 RAID 참여 보상 종류가 없다. 현재 RAID_COMPLETED / RAID_CANCELLED /
+###        PHOTO_CONFIRMED / SYSTEM 4 종만 정의돼 있다.
+###     2. engagement publisher 의 ce_type (`turtle.raid.completed.v1`) 와 user-service consumer 의 switch case
+###        (`engagement.raid.completed.v1`) 사이에 prefix mismatch 가 있어 lifecycle 알림이 생성되지 않는다.
+###   두 결함은 raid completion endpoint (별 MR 분리 항목) 시나리오와 함께 처리한다.
+#####################################################################

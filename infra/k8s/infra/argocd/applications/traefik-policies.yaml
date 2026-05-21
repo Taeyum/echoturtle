@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik-policies
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://lab.ssafy.com/s14-final/S14P31C205.git
+    targetRevision: release
+    path: infra/k8s/infra/traefik
+    directory:
+      recurse: false
+      # k3s-traefik-helmchartconfig.yaml 은 호스트 manifests 디렉의 mirror (k3s addon 가 본판 적용).
+      # ArgoCD 가 같이 적용하면 conflict (objectset.rio.cattle.io owner 충돌). 따라서 exclude.
+      exclude: 'k3s-traefik-helmchartconfig.yaml'
+  destination:
+    server: https://kubernetes.default.svc
+    # 본 Application 의 destination.namespace 는 placeholder.
+    # 실 리소스는 각자 metadata.namespace (kube-system / app) 으로 분기.
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+      - ServerSideApply=true

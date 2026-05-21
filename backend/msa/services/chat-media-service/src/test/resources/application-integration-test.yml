@@ -1,0 +1,59 @@
+spring:
+  main:
+    allow-bean-definition-overriding: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: chat
+  flyway:
+    schemas: chat
+    default-schema: chat
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${spring.embedded.kafka.brokers:localhost:9092}
+    consumer:
+      group-id: chat-media-service-test
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+  cloud:
+    discovery:
+      enabled: false
+    compatibility-verifier:
+      enabled: false
+
+echoturtle:
+  security:
+    trusted-header-stripping:
+      enabled: false
+  common:
+    infra:
+      mongo:
+        enabled: true
+  event:
+    kafka:
+      producer:
+        enabled: false
+    outbox:
+      enabled: false
+
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+# S3/MinIO — 통합 테스트에서 @DynamicPropertySource 로 endpoint/bucket 동적 주입
+chat-media:
+  s3:
+    endpoint: http://localhost:9100
+    region: us-east-1
+    bucket: chat-media-test
+    expiration-seconds: 600
+    access-key: test
+    secret-key: test

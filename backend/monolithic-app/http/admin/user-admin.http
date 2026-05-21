@@ -1,0 +1,134 @@
+### =====================================================
+### Admin - User management API smoke
+### Base: /api/v1/admin/users
+###
+### This file is repeatable against the local dev profile when
+### test-auth is enabled and the local mock users exist.
+### =====================================================
+
+@host = http://localhost:8080
+@origin = http://localhost:5173
+@testAuthKey = local-test-auth-key
+@mockUserId = 00000000-0000-7000-8000-000000000105
+@mockSuperAdminId = 00000000-0000-7000-8000-000000000104
+@targetUserId = 00000000-0000-7000-8000-000000000107
+@targetEmail = test.target@example.com
+
+### Issue USER token for forbidden-path verification
+POST {{host}}/test/auth/token
+Content-Type: application/json
+X-Test-Auth-Key: {{testAuthKey}}
+
+{
+  "userId": "{{mockUserId}}",
+  "role": "USER",
+  "accountState": "REGISTERED"
+}
+
+> {%
+    client.test("USER token issued", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.accessToken !== undefined, "accessToken is required");
+    });
+
+    client.global.set("userAccessToken", response.body.accessToken);
+%}
+
+### Issue SUPER_ADMIN token
+POST {{host}}/test/auth/token
+Content-Type: application/json
+X-Test-Auth-Key: {{testAuthKey}}
+
+{
+  "userId": "{{mockSuperAdminId}}",
+  "role": "SUPER_ADMIN",
+  "accountState": "REGISTERED"
+}
+
+> {%
+    client.test("SUPER_ADMIN token issued", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.accessToken !== undefined, "accessToken is required");
+    });
+
+    client.global.set("superAdminAccessToken", response.body.accessToken);
+%}
+
+### Search user - SUPER_ADMIN success
+GET {{host}}/api/v1/admin/users/search?email={{targetEmail}}
+Authorization: Bearer {{superAdminAccessToken}}
+Accept: application/json
+
+> {%
+    client.test("SUPER_ADMIN can search user by email", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.id === request.variables.get("targetUserId"), "target user id must match");
+        client.assert(response.body.email === request.variables.get("targetEmail"), "target email must match");
+        client.assert(response.body.currentRole !== undefined, "currentRole is required");
+        client.assert(Array.isArray(response.body.availableRoles), "availableRoles must be an array");
+    });
+
+    const originalRole = response.body.currentRole;
+    const nextRole = originalRole === "USER" ? "ADMIN" : "USER";
+    client.global.set("adminOriginalRole", originalRole);
+    client.global.set("adminNextRole", nextRole);
+%}
+
+### Search user - USER forbidden
+GET {{host}}/api/v1/admin/users/search?email={{targetEmail}}
+Authorization: Bearer {{userAccessToken}}
+Accept: application/json
+
+> {%
+    client.test("USER cannot search admin user API", function () {
+        client.assert(response.status === 403, "Expected status 403");
+    });
+%}
+
+### Search user - missing token
+GET {{host}}/api/v1/admin/users/search?email={{targetEmail}}
+Accept: application/json
+
+> {%
+    client.test("Missing token cannot search admin user API", function () {
+        client.assert(response.status === 401, "Expected status 401");
+    });
+%}
+
+### Change user role - SUPER_ADMIN only
+PATCH {{host}}/api/v1/admin/users/{{targetUserId}}/role
+Origin: {{origin}}
+Authorization: Bearer {{superAdminAccessToken}}
+Content-Type: application/json
+
+{
+  "newRole": "{{adminNextRole}}"
+}
+
+> {%
+    client.test("SUPER_ADMIN can change user role", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.id === request.variables.get("targetUserId"), "target user id must match");
+        client.assert(response.body.previousRole === client.global.get("adminOriginalRole"), "previousRole must match");
+        client.assert(response.body.newRole === client.global.get("adminNextRole"), "newRole must match");
+    });
+%}
+
+### Restore original role - SUPER_ADMIN only
+PATCH {{host}}/api/v1/admin/users/{{targetUserId}}/role
+Origin: {{origin}}
+Authorization: Bearer {{superAdminAccessToken}}
+Content-Type: application/json
+
+{
+  "newRole": "{{adminOriginalRole}}"
+}
+
+> {%
+    client.test("SUPER_ADMIN can restore original role", function () {
+        client.assert(response.status === 200, "Expected status 200");
+        client.assert(response.body.id === request.variables.get("targetUserId"), "target user id must match");
+        client.assert(response.body.previousRole === client.global.get("adminNextRole"), "previousRole must match");
+        client.assert(response.body.newRole === client.global.get("adminOriginalRole"), "newRole must match");
+    });
+%}

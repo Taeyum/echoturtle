@@ -1,0 +1,58 @@
+package kr.echoturtle.monolithicapp.user.api;
+
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.FetchMetadataCsrfFilter;
+import kr.echoturtle.monolithicapp.common.security.ExpireRefreshCookieProvider;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.GuestSessionFilter;
+import kr.echoturtle.monolithicapp.auth.infrastructure.security.JwtAuthFilter;
+import kr.echoturtle.monolithicapp.common.api.GlobalExceptionHandler;
+import kr.echoturtle.monolithicapp.common.api.ProblemDetailFactory;
+import kr.echoturtle.monolithicapp.common.config.ClockConfig;
+import kr.echoturtle.monolithicapp.user.application.UserService;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * {@link UserController} Web 레이어 Slice 테스트 뼈대.
+ *
+ * <p>GuestSessionFilter·JwtAuthFilter를 excludeFilters로 제외하고
+ * 컨트롤러 의존 Bean을 {@link MockitoBean}으로 제공하여
+ * Web 레이어 슬라이스 컨텍스트 로딩을 검증한다.</p>
+ *
+ * <p>각 엔드포인트 별 assertion은 후속 Story 에서 추가한다.</p>
+ *
+ * @since 2026-04-25
+ */
+@WebMvcTest(
+        controllers = UserController.class,
+        excludeFilters = {
+                @ComponentScan.Filter(
+                        type = FilterType.ASSIGNABLE_TYPE,
+                        classes = {GuestSessionFilter.class, JwtAuthFilter.class, FetchMetadataCsrfFilter.class}
+                )
+        }
+)
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, ClockConfig.class, ProblemDetailFactory.class, ClockConfig.class})
+class UserControllerSliceTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private UserService userService;
+
+    @MockitoBean
+    private ExpireRefreshCookieProvider expireRefreshCookieProvider;
+
+    @Test
+    @DisplayName("Slice context 로딩 검증 — 후속 Story에서 엔드포인트 assertion 추가")
+    void sliceLoads() {
+        // 후속 Story 에서 실제 endpoint 별 assertion 추가
+    }
+}

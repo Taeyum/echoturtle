@@ -1,0 +1,241 @@
+# kube-prometheus-stack 실 서버 values (#180)
+# - Prometheus + Grafana + Alertmanager + kube-state-metrics를 Node-C(role: cache)에 배치
+# - node-exporter는 DaemonSet (모든 노드 1개씩) — nodeSelector 안 박음
+# - Grafana adminPassword는 chart 자동 생성 (#60 secret 정책 준수)
+
+prometheus:
+  prometheusSpec:
+    nodeSelector:
+      role: cache
+    retention: 7d
+    # kube-prometheus-stack 기본 Grafana 대시보드는 PromQL 필터에 cluster="$cluster" 사용 →
+    # externalLabels 미설정이면 모든 메트릭에 cluster 라벨 부재 → Grafana 대시보드 "No data" 표시.
+    # 모든 시계열에 cluster=echoturtle 라벨 자동 부착 (#230).
+    externalLabels:
+      cluster: echoturtle
+    resources:
+      requests:
+        memory: "256Mi"
+      limits:
+        memory: "512Mi"
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+
+grafana:
+  nodeSelector:
+    role: cache
+  # PVC ReadWriteOnce + 같은 노드 두 pod 공존 회피 — 옛 pod 먼저 모두 종료 후 새 pod 시작
+  # type: Recreate는 chart의 rollingUpdate default와 충돌해서 RollingUpdate + 100% 패턴으로 우회
+  deploymentStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 100%
+  # init-chown-data 비활성화 + fsGroup으로 PVC mount 시 자동 group 변경
+  # (Grafana 사용자 uid/gid 472 — chart 표준)
+  initChownData:
+    enabled: false
+  securityContext:
+    runAsUser: 472
+    runAsGroup: 472
+    fsGroup: 472
+  service:
+    type: NodePort
+    nodePort: 30090
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClassName: local-path
+  # 30개 default 대시보드 + plugin + sidecar(dashboard·datasource) 로딩 시 ~350Mi 사용 → limit 512Mi
+  resources:
+    requests:
+      memory: "256Mi"
+    limits:
+      memory: "512Mi"
+
+alertmanager:
+  alertmanagerSpec:
+    nodeSelector:
+      role: cache
+    resources:
+      requests:
+        memory: "64Mi"
+      limits:
+        memory: "128Mi"
+    # Mattermost webhook URL은 cluster Secret(monitoring/mattermost-webhook, key: url)에서
+    # 마운트 → /etc/alertmanager/secrets/mattermost-webhook/url. git에 평문 노출 0 (#220, #60 정책)
+    secrets:
+      - mattermost-webhook
+  # Alertmanager routing/receivers — chart 기본은 'null' receiver라 모든 알림 사일런스됨.
+  # mattermost receiver로 기본 라우팅 + Watchdog(heartbeat)만 'null'로 흘려 스팸 방지.
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      group_by: ['alertname', 'namespace']
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      receiver: mattermost
+      routes:
+        - receiver: 'null'
+          matchers:
+            - alertname = "Watchdog"
+        # InfoInhibitor는 메타 alert (severity=info inhibit helper) — 자기 자신은 알림 의미 X.
+        # CI build trigger 시 ephemeral Pod이 일시 info alert(KubePodNotReady 등) 발생 → InfoInhibitor도 fire → Mattermost noise.
+        # null receiver로 라우팅하여 Mattermost 알림 차단 (#317).
+        - receiver: 'null'
+          matchers:
+            - alertname = "InfoInhibitor"
+    receivers:
+      - name: 'null'
+      - name: mattermost
+        # Mattermost는 Slack 호환 incoming webhook 지원 → slack_configs로 attachment + 색상 렌더 가능.
+        # api_url_file: 위 secrets 마운트 경로 참조 → cluster Secret 갱신 시 즉시 반영, 재시작 불필요.
+        slack_configs:
+          - api_url_file: /etc/alertmanager/secrets/mattermost-webhook/url
+            send_resolved: true
+            title: '{{ .CommonAnnotations.summary }}{{ if not .CommonAnnotations.summary }}{{ .CommonLabels.alertname }}{{ end }}'
+            text: |
+              {{ range .Alerts }}*{{ .Status | toUpper }}* {{ .Labels.alertname }}
+              {{ if .Annotations.description }}{{ .Annotations.description }}{{ end }}
+              {{ if .Labels.namespace }}namespace: `{{ .Labels.namespace }}`{{ end }}
+              {{ if .Labels.pod }}pod: `{{ .Labels.pod }}`{{ end }}
+              {{ end }}
+
+# k3s는 controller-manager / scheduler / proxy를 별도 binary로 안 띄우고 `k3s server` 단일
+# 프로세스에 통합. chart 기본 ServiceMonitor가 표준 k8s 가정으로 별도 endpoint 기대 →
+# 영원히 down으로 잡혀 알림 false positive 발화. 비활성화 (#223).
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+# Node-A는 SSAFY VPC(`172.26.x.x` 사설망)라 개인 VPC Prometheus가 InternalIP로 라우팅 불가.
+# k3s가 `--node-external-ip 3.36.131.103`으로 시작돼 kubelet serving cert SAN에 ExternalIP가
+# 이미 포함됨 → ExternalIP로 scrape하면 TLS 검증 정상 통과. SG 10250 Node-C 퍼블릭 화이트리스트 동반 (#223).
+# 다른 노드(node-b, node-c)는 chart 기본 동작(InternalIP) 그대로 유지.
+kubelet:
+  serviceMonitor:
+    https: true
+    # 1. __metrics_path__ → metrics_path 라벨 매핑 (chart 기본 relabel 명시 복원, #231).
+    #    recording rule(예: node_namespace_pod_container:container_cpu_usage_seconds_total:sum_rate5m)이
+    #    `metrics_path="/metrics/cadvisor"` 필터로 cAdvisor scrape 데이터를 식별. #223에서
+    #    cAdvisor/probesRelabelings를 통째 덮어쓰면서 chart 기본 metrics_path relabel이 사라져
+    #    Grafana Pod 대시보드 모든 노드 No data였음.
+    # 2. Node-A endpoint의 __address__를 ExternalIP(3.36.131.103:10250)로 치환 (#223).
+    #    3 endpoint(/metrics, /metrics/cadvisor, /metrics/probes) 모두 동일 ServiceMonitor를 공유.
+    relabelings: &kubelet-nodea-relabel
+      # action: replace 명시 (k8s default 채움으로 인한 cosmetic OutOfSync 정리, #284)
+      - sourceLabels: [__metrics_path__]
+        action: replace
+        targetLabel: metrics_path
+      - sourceLabels: [__meta_kubernetes_endpoint_node_name]
+        regex: node-a
+        action: replace
+        targetLabel: __address__
+        replacement: 3.36.131.103:10250
+    cAdvisorRelabelings: *kubelet-nodea-relabel
+    probesRelabelings: *kubelet-nodea-relabel
+
+kubeStateMetrics:
+  nodeSelector:
+    role: cache
+
+kube-state-metrics:
+  nodeSelector:
+    role: cache
+  resources:
+    requests:
+      memory: "32Mi"
+    limits:
+      memory: "64Mi"
+
+# nodeExporter는 DaemonSet — nodeSelector 안 박음 (모든 노드 1개씩 필요)
+# hostNetwork: false → pod IP(10.42.x.x overlay)로 scrape.
+# Cross-VPC(Node-A SSAFY ↔ Node-B/C 개인) flannel VXLAN은 퍼블릭 IP로 outer-encap →
+# 각 EC2 SG에 상호 퍼블릭 IP UDP 8472 인바운드 규칙이 있어야 동작.
+# (regional 메모: final_infra/sg-vxlan-rules.md)
+nodeExporter:
+  hostNetwork: false
+  resources:
+    requests:
+      memory: "32Mi"
+    limits:
+      memory: "64Mi"
+
+prometheus-node-exporter:
+  hostNetwork: false
+  service:
+    portName: http-metrics
+
+# chart 기본 NodeMemoryHighUtilization은 90% 임계 — 운영 조기 경고로는 늦음.
+# 동명 커스텀 룰을 80% 임계로 교체하기 위해 비활성 (#267).
+defaultRules:
+  disabled:
+    NodeMemoryHighUtilization: true
+
+# 기본 룰(KubePodCrashLooping, NodeFilesystemAlmostOutOfSpace 등)에
+# 우리 환경에 필요하지만 누락된 룰만 추가. Phase 5 운영 가시성용.
+additionalPrometheusRulesMap:
+  custom-pod-rules:
+    groups:
+      - name: custom.pod.alerts
+        rules:
+          # 컨테이너 OOMKill 즉시 알림. 기본 KubePodCrashLooping은 빈도 기반이라 단발 OOM은 못 잡음. (#220)
+          # 두 메트릭 OR — last_terminated_reason은 재시작된 pod의 직전 종료 사유,
+          # terminated_reason은 현재 종료 상태(restartPolicy: Never처럼 재시작 안 하는 pod). 둘 다 잡아야 누락 없음. (#270)
+          - alert: PodOOMKilled
+            expr: |
+              kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
+              or kube_pod_container_status_terminated_reason{reason="OOMKilled"} == 1
+            for: 0m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} OOMKilled"
+              description: "컨테이너 {{ $labels.container }}가 메모리 한도 초과로 종료됨"
+          # 1시간 누적 재시작 >3회. 빈번한 재시작은 메모리/설정/의존성 문제 신호. (#220)
+          - alert: PodHighRestartCount
+            expr: increase(kube_pod_container_status_restarts_total[1h]) > 3
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} 재시작 빈발"
+              description: "1시간에 {{ $value }}회 재시작 (>3 임계 초과)"
+  custom-node-rules:
+    groups:
+      - name: custom.node.alerts
+        rules:
+          # 노드 메모리 사용률 80% 임계 (chart 기본 90% 대체). 15분 지속 시 발화. (#267)
+          - alert: NodeMemoryHighUtilization
+            expr: 100 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes * 100) > 80
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              summary: "노드 {{ $labels.instance }} 메모리 사용률 높음"
+              description: "메모리 사용률 80% 초과 (15분 지속). 현재 {{ $value | printf \"%.1f\" }}%"
+  custom-kafka-rules:
+    groups:
+      - name: custom.kafka.alerts
+        rules:
+          # Kafka consumer group lag > 1000 (5분 지속). kafka-exporter(별도 App, #267)가 노출하는
+          # kafka_consumergroup_lag 메트릭 사용. 토픽/파티션/컨슈머그룹 조합별로 평가됨.
+          - alert: KafkaConsumerLagHigh
+            expr: kafka_consumergroup_lag > 1000
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Kafka consumer {{ $labels.consumergroup }} lag {{ $value }} (>1000)"
+              description: "topic {{ $labels.topic }} partition {{ $labels.partition }} consumer group {{ $labels.consumergroup }}이 1000건 이상 뒤처짐 (5분 지속)"

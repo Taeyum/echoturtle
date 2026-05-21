@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mqtt-bridge-config
+  namespace: app
+data:
+  SPRING_PROFILES_ACTIVE: "prod"
+  SERVER_PORT: "8080"
+
+  # MQTT Broker (EMQX cluster 내부 service, no TLS for internal)
+  # BE 는 IOT_MQTT_BROKER_URL 형식
+  IOT_MQTT_BROKER_URL: "tcp://emqx.emqx:1883"
+
+  # Kafka (consumer of MQTT events, producer to com.turtle.* topics)
+  KAFKA_BOOTSTRAP_SERVERS: "kafka-svc.data:9092"
+
+  # trash_detected MQTT → Kafka 발행 활성화 (#482)
+  # UplinkBridgeService.publishTrashDetection 의 가드를 통과시켜
+  # 잿슨 → mqtt-bridge → turtle.trash.detected.v1 Kafka 발행 루트를 연다.
+  ECHOTURTLE_MQTTBRIDGE_TRASHDETECTION_KAFKAPUBLISHENABLED: "true"

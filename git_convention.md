@@ -3,7 +3,7 @@
 커밋 시 아래 규칙을 자동 검사한다.
 
 - 커밋 메시지 형식: Conventional Commits
-- 브랜치 이름 형식: Gitflow 스타일
+- 브랜치 이름 형식: `{이슈번호}-{type}-{간단설명}` (노션 Git 브랜치 전략 기준)
 
 ---
 
@@ -57,16 +57,11 @@ message_template = "{{change_type}}({{scope}}): {{message}}"
 schema_pattern = "(?s)(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\\(\\S+\\))?!?:( [^\\n\\r]+)+((?:\\n(?:[ \\t]*\\n)*|\\n)+(?:[ \\t]*\\n)*[a-zA-Z\\s]+)*$"
 
 scopes = [
-  "frontend",
-  "backend",
-  "infra",
+  "fe",
+  "be",
+  "em",
   "ai",
-  "edge",
-  "common",
-  "config",
-  "docs",
-  "test",
-  "deps"
+  "infra"
 ]
 
 types = [
@@ -91,24 +86,26 @@ types = [
 허용 패턴:
 
 ```
-feature/<name>
-bugfix/<name>
-hotfix/<name>
-release/<name>
-support/<name>
-
 main
-develop
+dev
+release/<version>
+<이슈번호>-<type>-<간단설명>
 ```
+
+- `type` ∈ `feat`, `fix`, `refactor`, `hotfix`
+- 간단설명은 kebab-case(소문자 + 숫자 + 하이픈)
+- 이슈 번호가 앞에 오면 GitLab 이슈 ↔ 브랜치 자동 연결 + 번호순 정렬로 추적이 쉬움
 
 예시:
 
 ```
-feature/login-api
-feature/dashboard-ui
-bugfix/token-error
-hotfix/auth-critical
+main
+dev
 release/v1.0.0
+42-feat-trash-detection-model
+58-fix-motor-calibration
+71-refactor-api-response-structure
+99-hotfix-sensor-timeout
 ```
 
 ---
@@ -121,27 +118,29 @@ release/v1.0.0
 <type>(<scope>): <subject>
 ```
 
+scope 목록:
+
+| scope | 영역 |
+| --- | --- |
+| `fe` | 프론트엔드 |
+| `be` | 백엔드 |
+| `em` | 임베디드 |
+| `ai` | AI/ML |
+| `infra` | 인프라 (CI/CD, Docker, 배포, 서버 설정) |
+
 예시:
 
 ```
-feat(frontend): add dashboard page
-feat(backend): add login API
+feat(fe): add dashboard page
+feat(be): add login API
 feat(ai): add prediction logic
-feat(edge): add device interface
+feat(em): add device interface
 
-fix(frontend): resolve layout issue
-fix(backend): handle token expiration
+fix(fe): resolve layout issue
+fix(be): handle token expiration
 
 chore(infra): add github actions
-docs(docs): update README
-test(backend): add integration test
-chore(deps): update axios version
 ```
-
-추가 기준:
-
-- `scope`는 작업 영역(`frontend`, `backend`, `edge`) 또는 작업 성격(`deps`, `docs`, `test`) 중 하나만 사용한다.
-- 의존성 업데이트는 기본적으로 `chore(deps): ...` 형식을 사용한다.
 
 ---
 
@@ -153,9 +152,6 @@ chore(deps): update axios version
 py -m pip install --upgrade pip
 py -m pip install pre-commit commitizen
 
-git branch -m master main
-git push -u origin main
-
 py -m pre_commit install
 py -m pre_commit install --hook-type commit-msg
 ```
@@ -164,9 +160,6 @@ py -m pre_commit install --hook-type commit-msg
 
 ```
 pip3 install pre-commit commitizen
-
-git branch -m master main
-git push -u origin main
 
 pre-commit install
 pre-commit install --hook-type commit-msg
@@ -178,7 +171,7 @@ pre-commit install --hook-type commit-msg
 
 ```
 pre-commit run --all-files
-echo "feat(backend): add login endpoint" > .git/COMMIT_EDITMSG
+echo "feat(be): add login endpoint" > .git/COMMIT_EDITMSG
 pre-commit run --hook-stage commit-msg commitizen --commit-msg-filename .git/COMMIT_EDITMSG
 ```
 
@@ -193,12 +186,13 @@ pre-commit run --hook-stage commit-msg commitizen --commit-msg-filename .git/COM
 ## 8. 권장 워크플로우
 
 ```
-git checkout -b feature/login-api
+# 이슈 번호를 포함한 브랜치로 체크아웃
+git checkout -b 42-feat-login-api
 
 git add .
-git commit -m "feat(backend): add login endpoint"
+git commit -m "feat(be): add login endpoint"
 
-git push origin feature/login-api
+git push origin 42-feat-login-api
 ```
 
-PR 생성 후 develop 또는 main에 merge.
+MR 생성 후 `dev` 또는 `main`에 merge.

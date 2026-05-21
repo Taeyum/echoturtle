@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: 'NanumSquareRoundLocal';
+  src: url('/fonts/nanum-square-round/NanumSquareRoundEB.ttf') format('truetype');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@layer base {
+  html, body {
+    @apply h-full bg-gray-50 text-gray-900 antialiased;
+    font-family: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    overflow-x: hidden;
+  }
+
+  #root {
+    @apply h-full max-w-[430px] mx-auto relative overflow-visible bg-white;
+  }
+}
+
+@layer utilities {
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .safe-top {
+    padding-top: env(safe-area-inset-top);
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+.font-hero-title {
+  font-family: 'NanumSquareRoundLocal', 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* Blink dot animation */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+.animate-blink {
+  animation: blink 1.2s ease-in-out infinite;
+}
+
+.animate-status-label::after {
+  content: attr(data-label) ' .';
+  display: inline-block;
+  min-width: 70px;
+  text-align: left;
+  animation: status-label 1.2s steps(3, end) infinite;
+}
+
+@keyframes status-label {
+  0% { content: attr(data-label) ' .'; }
+  33% { content: attr(data-label) ' . .'; }
+  66%, 100% { content: attr(data-label) ' . . .'; }
+}
+
+/* Float animation for idle turtle */
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+.animate-float {
+  animation: float 3s ease-in-out infinite;
+}
+
+/* Count up shimmer */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}

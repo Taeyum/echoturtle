@@ -1,0 +1,145 @@
+spring:
+  application:
+    name: mqtt-bridge-service
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    resources:
+      add-mappings: false
+  cloud:
+    compatibility-verifier:
+      enabled: false
+
+server:
+  port: 8086
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+
+logging:
+  level:
+    kr.echoturtle: INFO
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: mqtt-bridge-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    registry-fetch-interval-seconds: 10
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+mqtt:
+  broker:
+    url: ${IOT_MQTT_BROKER_URL:tcp://localhost:1883}
+    client-id: mqtt-bridge-service-local
+    username: ${IOT_MQTT_USERNAME:turtle}
+    password: ${IOT_MQTT_PASSWORD:turtle}
+  topics:
+    uplink:
+      - "eco-turtle/robots/+/status"
+      - "eco-turtle/robots/+/events"
+      - "eco-turtle/robots/+/errors"
+      - "eco-turtle/bins/+/status"
+      - "eco-turtle/bins/+/events"
+    downlink:
+      - "eco-turtle/robots/+/command"
+
+echoturtle:
+  security:
+    trusted-header-stripping:
+      enabled: false
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: true
+  mqtt-bridge:
+    trash-detection:
+      # 운영 cut-over 전 의도된 기본값 false — Jetson → MQTT → Kafka 정합 검증 시 아래 중 하나로 override:
+      #   (a) JVM arg:  -Dechoturtle.mqtt-bridge.trash-detection.kafka-publish-enabled=true
+      #   (b) ENV:      ECHOTURTLE_MQTTBRIDGE_TRASHDETECTION_KAFKAPUBLISHENABLED=true
+      #   (c) application-local.yml: echoturtle.mqtt-bridge.trash-detection.kafka-publish-enabled: true
+      kafka-publish-enabled: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    consumer:
+      group-id: mqtt-bridge-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+
+eureka:
+  client:
+    enabled: false
+
+mqtt:
+  broker:
+    url: ${IOT_MQTT_BROKER_URL:tcp://mosquitto:1883}
+    client-id: mqtt-bridge-service-${HOSTNAME:prod}
+    username: ${IOT_MQTT_USERNAME}
+    password: ${IOT_MQTT_PASSWORD}
+  topics:
+    uplink:
+      - "eco-turtle/robots/+/status"
+      - "eco-turtle/robots/+/events"
+      - "eco-turtle/robots/+/errors"
+      - "eco-turtle/bins/+/status"
+      - "eco-turtle/bins/+/events"
+    downlink:
+      - "eco-turtle/robots/+/command"
+
+echoturtle:
+  security:
+    trusted-header-stripping:
+      enabled: false
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: true
+  mqtt-bridge:
+    trash-detection:
+      # 운영 cut-over 전 의도된 기본값 false — 전환 시 ENV ECHOTURTLE_MQTTBRIDGE_TRASHDETECTION_KAFKAPUBLISHENABLED=true 로 override
+      kafka-publish-enabled: false

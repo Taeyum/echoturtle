@@ -1,0 +1,247 @@
+spring:
+  application:
+    name: chat-media-service
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    resources:
+      add-mappings: false
+  cloud:
+    discovery:
+      enabled: false
+    compatibility-verifier:
+      enabled: false
+  data:
+    mongodb:
+      uuid-representation: standard
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 50
+          order_inserts: true
+          order_updates: true
+
+server:
+  port: 8088
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+
+logging:
+  level:
+    kr.echoturtle: INFO
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: false
+    outbox:
+      enabled: true
+  security:
+    trusted-header-stripping:
+      enabled: false
+  common:
+    infra:
+      mongo:
+        enabled: true
+      scheduling:
+        enabled: true
+
+# chat-media 도메인 설정
+# - security.jwt: WebSocket STOMP CONNECT 시 auth-service JWKS 로 RS256 서명을 직접 검증
+# - user-service: senderNickname 조회용 internal API base URL
+chat-media:
+  security:
+    jwt:
+      issuer: ${JWT_ISSUER:http://auth-service:8080}
+      audience: ${JWT_AUDIENCE:turtle-api}
+      jwks-uri: ${CHAT_MEDIA_JWKS_URI:http://auth-service:8080/.well-known/jwks.json}
+      cache-ttl-seconds: ${CHAT_MEDIA_JWKS_CACHE_TTL:600}
+  user-service:
+    base-url: ${USER_SERVICE_URL:http://user-service:8080}
+    enabled: true
+  engagement-service:
+    base-url: ${ENGAGEMENT_SERVICE_URL:http://engagement-service:8080}
+    enabled: true
+
+# IoT 미디어 업로드 API key — 환경변수 IOT_API_KEY 로 주입 (k3s Secret)
+iot:
+  api:
+    key: ${IOT_API_KEY:}
+
+# IoT binary relay URL 조합용 base URL — 환경변수 APP_PHOTO_BASE_URL 로 주입
+app:
+  photo:
+    base-url: ${APP_PHOTO_BASE_URL:http://localhost:8080}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+
+  datasource:
+    url: jdbc:postgresql://localhost:${MSA_POSTGRES_PORT:15432}/turtle?currentSchema=chat&reWriteBatchedInserts=true
+    username: chat_media_user
+    password: ${DB_PASSWORD:local}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 5000
+      leak-detection-threshold: 30000
+      max-lifetime: 600000
+
+  data:
+    mongodb:
+      uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:${MSA_MONGO_PORT:27018}/echoturtle_chat}
+      uuid-representation: standard
+
+  jpa:
+    properties:
+      hibernate:
+        default_schema: chat
+
+  flyway:
+    schemas: chat
+    default-schema: chat
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: chat-media-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+  cloud:
+    discovery:
+      enabled: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: true
+    outbox:
+      enabled: true
+      fixed-delay: 5000
+  security:
+    trusted-header-stripping:
+      enabled: false
+
+# chat-media 도메인 설정 (local override)
+# - user-service.base-url: local 개발환경 직접 라우팅
+# - s3: MinIO endpoint + access/secret env var 우선
+chat-media:
+  user-service:
+    base-url: ${USER_SERVICE_URL:http://localhost:8082}
+  s3:
+    endpoint: http://localhost:9100
+    public-endpoint: ${CHAT_MEDIA_S3_PUBLIC_ENDPOINT:http://localhost:9100}
+    region: ap-northeast-2
+    bucket: chat-media
+    expiration-seconds: 3600
+    access-key: ${MINIO_ACCESS_KEY:turtle}
+    secret-key: ${MINIO_SECRET_KEY:turtle-local}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/turtle?currentSchema=chat&reWriteBatchedInserts=true
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
+      connection-timeout: 5000
+      leak-detection-threshold: 60000
+      max-lifetime: 600000
+
+  data:
+    mongodb:
+      uri: ${SPRING_DATA_MONGODB_URI}
+      uuid-representation: standard
+
+  jpa:
+    properties:
+      hibernate:
+        default_schema: chat
+
+  flyway:
+    schemas: chat
+    default-schema: chat
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    consumer:
+      group-id: chat-media-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: true
+
+eureka:
+  client:
+    enabled: false
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: true
+      consumer:
+        enabled: true
+    outbox:
+      enabled: true
+      fixed-delay: ${OUTBOX_FIXED_DELAY:5000}
+  security:
+    trusted-header-stripping:
+      enabled: false
+
+# prod: AWS S3 기본 credential chain (IAM role 또는 환경 변수)
+chat-media:
+  s3:
+    endpoint: ${CHAT_MEDIA_S3_ENDPOINT:}
+    public-endpoint: ${CHAT_MEDIA_S3_PUBLIC_ENDPOINT:}
+    region: ${CHAT_MEDIA_S3_REGION:ap-northeast-2}
+    bucket: ${CHAT_MEDIA_S3_BUCKET}
+    expiration-seconds: ${CHAT_MEDIA_S3_EXPIRATION_SECONDS:3600}
+    access-key: ${CHAT_MEDIA_S3_ACCESS_KEY:}
+    secret-key: ${CHAT_MEDIA_S3_SECRET_KEY:}

@@ -1,0 +1,118 @@
+spring:
+  application:
+    name: notification-service
+  mvc:
+    problemdetails:
+      enabled: true
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      add-mappings: false
+  cloud:
+    discovery:
+      enabled: false  # k3s 배포 시 prod profile 에서 true 로 override
+    compatibility-verifier:
+      enabled: false
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:${MSA_POSTGRES_PORT:15432}/turtle?currentSchema=notification_core&reWriteBatchedInserts=true}
+    username: ${SPRING_DATASOURCE_USERNAME:notification_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:local}
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: notification_core
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+  flyway:
+    enabled: true
+    default-schema: notification_core
+    schemas: notification_core
+    create-schemas: true
+    locations: classpath:db/migration
+
+server:
+  port: 8091  # home-service 8090 다음 free port
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+
+logging:
+  level:
+    kr.echoturtle: INFO
+
+echoturtle:
+  event:
+    kafka:
+      producer:
+        enabled: false  # notification-service 는 consumer only
+      consumer:
+        enabled: false  # Story 05 에서 true 로 enable
+    outbox:
+      enabled: false  # notification-service 는 발행하지 않음
+  security:
+    trusted-header-stripping:
+      # Gateway 가 외부 헤더 stripping 을 전담한다. downstream service 에서 재차 strip 하면
+      # Gateway 가 재주입한 신뢰 헤더까지 제거되므로 false 로 유지한다.
+      enabled: false
+  notification:
+    web-push:
+      # monolithic 정합: dev/test 기본 false, prod 는 ConfigMap env (NOTIFICATION_WEB_PUSH_ENABLED=true) override
+      enabled: ${NOTIFICATION_WEB_PUSH_ENABLED:false}
+      vapid:
+        public-key:  ${VAPID_PUBLIC_KEY:}
+        private-key: ${VAPID_PRIVATE_KEY:}
+        subject:     ${VAPID_SUBJECT:mailto:ops@echoturtle.kr}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  cloud:
+    discovery:
+      enabled: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    registry-fetch-interval-seconds: 10
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+echoturtle:
+  security:
+    trusted-header-stripping:
+      enabled: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: true
+
+eureka:
+  client:
+    enabled: false
+
+echoturtle:
+  security:
+    trusted-header-stripping:
+      enabled: false

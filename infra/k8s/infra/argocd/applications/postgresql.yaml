@@ -1,0 +1,31 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: postgresql
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://lab.ssafy.com/s14-final/S14P31C205.git
+    targetRevision: release
+    path: infra/k8s/node-b/postgresql
+    directory:
+      recurse: false
+      # *.yaml 글로브가 secret.yaml.example 은 자동 제외 (확장자 .example).
+      # 명시적으로 한 번 더 막아서 future change 안전 마진.
+      exclude: '*.example'
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: data
+  syncPolicy:
+    automated:
+      prune: false
+      # selfHeal: true 면 ArgoCD 가 인-place 변경을 자동 revert. postgresql 의 PVC/StatefulSet
+      # 은 무거우니 manual sync 보존이 안전. 매니페스트 변경 후 사용자가 명시 sync.
+      selfHeal: false
+    syncOptions:
+      - CreateNamespace=false
+      # StatefulSet 의 inplace 업데이트 시 일부 field 가 immutable → ServerSideApply 로 보호
+      - ServerSideApply=true

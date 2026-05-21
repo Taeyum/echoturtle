@@ -1,0 +1,13 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  # 호스트 nginx default.conf:49 의 `return 301 https://echoturtle.kr$request_uri` 이관.
+  # app ns 에 두는 이유: app-ingress 만 echoturtle.kr / www.echoturtle.kr 둘 다 받는데
+  # ingress 측에서 cross-ns middleware 참조 가능하지만 일관성 위해 같은 ns.
+  name: redirect-www
+  namespace: app
+spec:
+  redirectRegex:
+    regex: "^https://www\\.echoturtle\\.kr/(.*)$"
+    replacement: "https://echoturtle.kr/${1}"
+    permanent: true

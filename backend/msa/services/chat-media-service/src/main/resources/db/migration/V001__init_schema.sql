@@ -1,0 +1,5 @@
+-- chat-media-service 의 PostgreSQL schema 는 outbox / processed_events 등
+-- cross-cutting infrastructure table 의 namespace 로 사용한다.
+-- Schema 생성은 infra init / 운영 DB bootstrap 책임이다.
+-- Photo / ChatMessage 본체와 TrashPhoto link 는 MongoDB collection 으로 보관한다.
+-- V002 부터 chat schema 내부 infrastructure table 을 생성한다.

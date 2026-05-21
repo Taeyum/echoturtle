@@ -1,0 +1,16 @@
+# ROS 2 Network Discovery Check
+2026-05-12T15:39:19+09:00
+
+HOSTNAME=ssafy-960XGL
+ROS_DOMAIN_ID=14
+RMW_IMPLEMENTATION=
+ROS_DISTRO=humble
+
+## IP addresses
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+wlo1             UP             172.20.10.12/28 2001:e60:a029:b37e:b0e0:b26e:a42:cf43/64 2001:e60:a029:b37e:cc71:12bc:95a8:6232/64 fe80::10b0:ad08:3e85:db4d/64 
+
+## Routes
+default via 172.20.10.1 dev wlo1 proto dhcp metric 600 
+169.254.0.0/16 dev wlo1 scope link metric 1000 
+172.20.10.0/28 dev wlo1 proto kernel scope link src 172.20.10.12 metric 600 

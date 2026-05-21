@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robot-collection-service
+  namespace: app
+  labels:
+    app: robot-collection-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: robot-collection-service
+  template:
+    metadata:
+      labels:
+        app: robot-collection-service
+    spec:
+      imagePullSecrets:
+        - name: ecr-credentials
+      containers:
+        - name: robot-collection-service
+          image: 600696219486.dkr.ecr.ap-northeast-2.amazonaws.com/echoturtle-robot-collection-service:b4920b81
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: robot-collection-config
+            - secretRef:
+                name: robot-collection-secret
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "100m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3

@@ -1,0 +1,26 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-ingress
+  namespace: argocd
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    # ArgoCD UI 는 자체 인증 (sso/local) 이라 ratelimit 불필요.
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-redirect-https@kubernetescrd,kube-system-hsts@kubernetescrd
+spec:
+  tls:
+    - hosts:
+        - argocd.echoturtle.kr
+      secretName: argocd-tls
+  rules:
+    - host: argocd.echoturtle.kr
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port:
+                  number: 80
