@@ -274,6 +274,30 @@ export ROS_LOCALHOST_ONLY=0
 export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
 ```
 
+AI detector는 `ultralytics`와 Jetson용 PyTorch가 필요하다.
+현재 Jetson은 host Python이 아니라 아래 venv에 해당 의존성이 들어 있다.
+
+```bash
+cd /home/jetson/S14P31C205/edge/jetson
+./.venv/bin/python - <<'PY'
+for name in ['torch', 'ultralytics', 'cv2', 'rclpy']:
+    __import__(name)
+    print('OK', name)
+PY
+```
+
+`trashbot_perception`을 다시 build해야 할 때는 venv를 활성화한 터미널에서 build한다.
+그렇지 않으면 `realsense_3d_publisher`가 system Python으로 설치되어 `ModuleNotFoundError: ultralytics`가 날 수 있다.
+
+```bash
+cd /home/jetson/S14P31C205/edge/jetson
+source .venv/bin/activate
+cd ros2_ws
+source /opt/ros/humble/setup.bash
+colcon build --symlink-install --packages-select trashbot_perception
+source install/setup.bash
+```
+
 ## 터미널 1: Duri navigation base 실행
 
 먼저 기존 프로세스를 정리한다.
@@ -496,6 +520,53 @@ export MQTT_USERNAME=
 unset IOT_MQTT_PASSWORD
 ```
 
+## 터미널 6: confirmed trash를 Nav2 goal 후보로 변환
+
+`/confirmed_trash`가 `map` 좌표로 나오면, 아래 노드가 쓰레기 바로 위가 아니라 쓰레기 앞 접근 지점을 계산한다.
+
+기본 실행은 안전을 위해 `/goal_pose`를 바로 publish하지 않고 후보 pose와 RViz marker만 publish한다.
+
+```bash
+cd /home/jetson/S14P31C205/edge/jetson/ros2_ws
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+
+export ROS_DOMAIN_ID=14
+export ROS_LOCALHOST_ONLY=0
+export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+
+ros2 launch trashbot_navigation confirmed_trash_to_nav_goal.launch.py \
+  publish_goal:=false \
+  approach_distance_m:=0.45 \
+  close_enough_m:=0.35 \
+  republish_period_s:=1.0
+```
+
+확인 topic:
+
+```bash
+ros2 topic echo /trash/nav_goal_candidate --once
+ros2 topic echo /trash/nav_goal_markers --once
+```
+
+RViz에서 `/trash/nav_goal_markers`는 주황색 구를 실제 쓰레기 위치에, 파란색 화살표를 접근 goal 후보 위치에 표시한다. `/trash/nav_goal_candidate`는 쓰레기 위치가 아니라 접근 goal 후보 pose다. `republish_period_s:=1.0`이면 마지막 후보와 marker snapshot을 1초마다 다시 publish하므로 RViz를 늦게 켜도 마커가 다시 보인다.
+
+후보 위치가 RViz에서 맞고, 모터 브릿지를 꺼 둔 안전 상태에서만 실제 Nav2 goal 발행을 켠다.
+
+```bash
+ros2 launch trashbot_navigation confirmed_trash_to_nav_goal.launch.py \
+  publish_goal:=true \
+  approach_distance_m:=0.45 \
+  close_enough_m:=0.35
+```
+
+주의:
+
+- `publish_goal:=true`는 `/goal_pose`를 publish한다.
+- Nav2와 motor bridge가 모두 살아 있으면 로봇이 움직일 수 있다.
+- `map -> base_footprint` TF가 없으면 goal 후보를 계산하지 않는다.
+- `/confirmed_trash`는 `map` frame이어야 한다.
+
 ## Laptop: RViz/Nav2 goal 모니터
 
 노트북에서 RViz monitor를 실행한다.
@@ -518,7 +589,7 @@ RViz에서 `2D Goal Pose`를 찍으면 Nav2가 `/cmd_vel`을 만들고, motor br
 Jetson 또는 노트북에서 확인한다.
 
 ```bash
-ros2 topic list | grep -E 'camera|odom|map|cmd_vel|detected|confirmed|marker'
+ros2 topic list | grep -E 'camera|odom|map|cmd_vel|detected|confirmed|trash|marker|goal'
 ```
 
 기대 topic:
@@ -540,6 +611,8 @@ ros2 topic list | grep -E 'camera|odom|map|cmd_vel|detected|confirmed|marker'
 /detected_objects_map
 /detection_markers
 /confirmed_trash
+/trash/nav_goal_candidate
+/trash/nav_goal_markers
 ```
 
 Nav2/RTAB-Map runtime 자료 확인:
@@ -556,6 +629,7 @@ test -f "$(dirname "$MAP")/$(grep '^image:' "$MAP" | awk '{print $2}')" && echo 
 ros2 topic echo /detected_objects --once
 ros2 topic echo /detected_objects_map --once
 ros2 topic echo /confirmed_trash
+ros2 topic echo /trash/nav_goal_candidate --once
 ```
 
 MQTT bridge 기대 로그:
@@ -576,8 +650,9 @@ trash_detected publish: message_id=... trash_id=... type=... conf=... mid=...
 5. `/confirmed_trash`가 발행되는지 확인한다.
 6. `trash_event_bridge` 로그에서 `trash_detected publish`를 확인한다.
 7. 백엔드 또는 인프라 팀 로그에서 같은 `message_id`/`trash_id`가 도착했는지 확인한다.
-8. 아직 자동 작업 배분 노드가 없으므로, 쓰레기 위치 근처로 RViz goal을 수동으로 한 번 더 찍는다.
-9. 도착/처리 상태 보고는 임시 MQTT publish 또는 이후 `trash_task_coordinator` 구현으로 자동화한다.
+8. `confirmed_trash_to_nav_goal`을 `publish_goal:=false`로 실행해 쓰레기 접근 goal 후보가 맞는지 확인한다.
+9. 안전 상태에서만 `publish_goal:=true`로 바꿔 `/goal_pose` 자동 발행을 확인한다.
+10. 도착/처리 상태 보고는 임시 MQTT publish 또는 이후 `trash_task_coordinator` 구현으로 자동화한다.
 
 ## 성능 관련 판단
 
@@ -634,19 +709,23 @@ RealSense driver
 - AI pipeline이 같은 camera topic을 구독해서 `/detected_objects`를 발행한다.
 - `detection_transformer`가 map 좌표의 `/detected_objects_map`을 발행한다.
 - `trash_aggregator`가 `/confirmed_trash`를 발행한다.
+- `confirmed_trash_to_nav_goal`이 `/trash/nav_goal_candidate`를 발행한다.
+- 안전 모드에서 `publish_goal:=true`일 때 `/goal_pose`가 발행된다.
 - `trash_event_bridge`가 MQTT `trash_detected`를 publish한다.
 - 백엔드에서 같은 `message_id`, `trash_id`, `position`을 확인한다.
 
 ## 다음 작업 후보
 
-이 문서의 흐름은 아직 수동 goal 기반이다. 이후 자동화를 위해서는 별도 coordinator node가 필요하다.
+이 문서의 흐름은 `/confirmed_trash -> /goal_pose` 1차 자동 연결까지 포함한다.
+이후 완전 자동 수거/작업 배분을 위해서는 별도 coordinator node가 필요하다.
 
 후보:
 
 - `trash_task_coordinator`
   - `/confirmed_trash` 또는 MQTT detection event를 받아 queue 관리
   - Duri/Mari 역할 분배
-  - Nav2 goal 자동 발행
+  - 여러 쓰레기 후보의 우선순위 결정
+  - 도착 판정과 재시도/취소 처리
   - 도착/처리 상태 MQTT publish
 - image upload pipeline
   - presigned URL 발급

@@ -8,6 +8,8 @@ install(DIRECTORY config launch maps rviz scripts
 )
 
 install(PROGRAMS
+  scripts/confirmed_trash_to_nav_goal.py
+  scripts/trash_push_path_visualizer.py
   scripts/start_duri_real_motor_bridge.sh
   DESTINATION lib/${PROJECT_NAME}
 )
