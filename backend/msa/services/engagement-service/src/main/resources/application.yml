@@ -58,7 +58,7 @@ engagement:
   user-service:
     url: ${USER_SERVICE_URL:http://user-service:8080}
   robot-collection-service:
-    url: http://robot-collection-service:8089
+    url: ${ROBOT_COLLECTION_SERVICE_URL:http://robot-collection-service:8080}
 
 echoturtle:
   event:
@@ -166,7 +166,7 @@ engagement:
   user-service:
     url: ${USER_SERVICE_URL:http://localhost:8082}
   robot-collection-service:
-    url: http://localhost:8089
+    url: ${ROBOT_COLLECTION_SERVICE_URL:http://localhost:8089}
 
 ---
 spring:
