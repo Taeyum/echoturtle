@@ -37,7 +37,7 @@ public class RobotCollectionLiveTrashRestClient implements RobotCollectionLiveTr
      */
     public RobotCollectionLiveTrashRestClient(
             final RestClient.Builder builder,
-            @Value("${engagement.robot-collection-service.url:http://robot-collection-service:8089}")
+            @Value("${engagement.robot-collection-service.url:http://robot-collection-service:8080}")
             final String robotCollectionUrl) {
         final SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000);
