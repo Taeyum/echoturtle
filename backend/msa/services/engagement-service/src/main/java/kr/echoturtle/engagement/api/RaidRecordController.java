@@ -18,7 +18,6 @@ import kr.echoturtle.engagement.domain.ParticipationStatus;
 import kr.echoturtle.engagement.domain.Raid;
 import kr.echoturtle.engagement.domain.RaidType;
 import kr.echoturtle.engagement.domain.TrashReportType;
-import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
 import kr.echoturtle.engagement.record.application.TrashPhotoQueryService;
 import kr.echoturtle.engagement.record.application.dto.RecordTrashPhotoCursorResponse;
 import lombok.RequiredArgsConstructor;
@@ -69,7 +68,6 @@ public class RaidRecordController {
     private final TrashPhotoQueryService trashPhotoQueryService;
     private final RaidResponseFactory raidResponseFactory;
     private final RaidQueryService raidQueryService;
-    private final EngagementParticipationRepository engagementParticipationRepository;
     private final UserLookupPort userLookupPort;
 
     /**
@@ -205,7 +203,7 @@ public class RaidRecordController {
             @PathVariable final UUID raidId) {
         final Raid raid = this.raidRecordQueryService.findCitizenCompleted(raidId);
         final List<EngagementParticipation> participationList =
-                this.engagementParticipationRepository.findByRaidIdAndStatusIn(raidId, ACTIVE_PARTICIPATION_STATUSES);
+                this.raidRecordQueryService.findParticipants(raidId, ACTIVE_PARTICIPATION_STATUSES);
         final Map<UUID, UserSummaryView> userMap = this.lookupParticipants(participationList);
         final List<RaidRecordResponse.Participant> participants = participationList.stream()
                 .map(p -> toParticipantDto(p, userMap.get(p.getUserId())))
