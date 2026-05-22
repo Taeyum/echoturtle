@@ -5,8 +5,11 @@ import kr.echoturtle.common.web.ProblemDetailFactory;
 import kr.echoturtle.engagement.api.dto.UnifiedRaidResponse;
 import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
 import kr.echoturtle.engagement.application.OfficialRecordQueryService;
+import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidRecordQueryService;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse;
+import kr.echoturtle.engagement.application.port.UserLookupPort;
+import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
 import kr.echoturtle.engagement.record.application.TrashPhotoQueryService;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.Heatmap;
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.Summary;
@@ -78,6 +81,15 @@ class RaidRecordControllerTest {
 
     @MockitoBean
     RaidResponseFactory raidResponseFactory;
+
+    @MockitoBean
+    RaidQueryService raidQueryService;
+
+    @MockitoBean
+    EngagementParticipationRepository engagementParticipationRepository;
+
+    @MockitoBean
+    UserLookupPort userLookupPort;
 
     // ─── Happy Path ────────────────────────────────────────────────────────────
 

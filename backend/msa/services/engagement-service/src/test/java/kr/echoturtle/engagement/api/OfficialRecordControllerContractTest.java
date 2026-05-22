@@ -10,8 +10,11 @@ import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.Unc
 import kr.echoturtle.engagement.application.dto.OfficialRecordDetailResponse.UncollectedStatus;
 import kr.echoturtle.engagement.api.error.EngagementExceptionHandler;
 import kr.echoturtle.engagement.application.OfficialRecordQueryService;
+import kr.echoturtle.engagement.application.RaidQueryService;
 import kr.echoturtle.engagement.application.RaidRecordQueryService;
+import kr.echoturtle.engagement.application.port.UserLookupPort;
 import kr.echoturtle.engagement.config.SecurityConfig;
+import kr.echoturtle.engagement.infrastructure.persistence.EngagementParticipationRepository;
 import kr.echoturtle.engagement.record.application.TrashPhotoQueryService;
 import kr.echoturtle.engagement.domain.RaidStatus;
 import kr.echoturtle.engagement.domain.RaidType;
@@ -70,6 +73,15 @@ class OfficialRecordControllerContractTest {
 
     @MockitoBean
     RaidResponseFactory raidResponseFactory;
+
+    @MockitoBean
+    RaidQueryService raidQueryService;
+
+    @MockitoBean
+    EngagementParticipationRepository engagementParticipationRepository;
+
+    @MockitoBean
+    UserLookupPort userLookupPort;
 
     // ─── Happy Path ────────────────────────────────────────────────────────────
 
