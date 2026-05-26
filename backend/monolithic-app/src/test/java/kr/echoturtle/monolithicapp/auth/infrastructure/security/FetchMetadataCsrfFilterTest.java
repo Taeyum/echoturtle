@@ -158,6 +158,71 @@ class FetchMetadataCsrfFilterTest {
     }
 
     // =========================================================================
+    // IoT API key 면제
+    // =========================================================================
+
+    /**
+     * IoT 디바이스(Jetson)의 X-IoT-API-Key 인증 요청이 Fetch Metadata 검증을 면제받는지 검증한다.
+     */
+    @Nested
+    @DisplayName("IoT API key — Fetch Metadata 면제")
+    class IotApiKeyExemption {
+
+        @Test
+        @DisplayName("POST /api/v1/iot/media + X-IoT-API-Key (Sec-Fetch/Origin 부재, Jetson) — 통과")
+        void iotApiKeyRequest_secFetch부재_통과() throws Exception {
+            // Given — Jetson Python requests: Sec-Fetch-Site/Origin 없음, X-IoT-API-Key 만
+            final MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/iot/media");
+            req.addHeader("X-IoT-API-Key", "test-iot-key");
+            final MockHttpServletResponse res = new MockHttpServletResponse();
+            final MockFilterChain chain = new MockFilterChain();
+
+            // When
+            filter.doFilterInternal(req, res, chain);
+
+            // Then
+            assertThat(chain.getRequest()).isNotNull();
+            assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(csrfRejectedCount()).isEqualTo(0.0);
+        }
+
+        @Test
+        @DisplayName("POST /api/v1/iot/media (X-IoT-API-Key 부재, Sec-Fetch/Origin 부재) — 차단")
+        void iotPath_apiKey부재_차단() throws Exception {
+            // Given — IoT 경로지만 API key 헤더 없음 → 면제 대상 아님
+            final MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/iot/media");
+            final MockHttpServletResponse res = new MockHttpServletResponse();
+            final MockFilterChain chain = new MockFilterChain();
+
+            // When
+            filter.doFilterInternal(req, res, chain);
+
+            // Then
+            assertThat(chain.getRequest()).isNull();
+            assertThat(res.getStatus()).isEqualTo(403);
+            assertThat(csrfRejectedCount()).isEqualTo(1.0);
+        }
+
+        @Test
+        @DisplayName("POST /api/v1/auth/token/refresh + X-IoT-API-Key (비IoT 경로, 면제 안 함) — 차단")
+        void nonIotPath_apiKey있어도_면제안함_차단() throws Exception {
+            // Given — X-IoT-API-Key 가 있어도 /api/v1/iot/ 경로가 아니면 면제 대상 아님 (보안 회귀 가드)
+            final MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/auth/token/refresh");
+            req.addHeader("X-IoT-API-Key", "test-iot-key");
+            final MockHttpServletResponse res = new MockHttpServletResponse();
+            final MockFilterChain chain = new MockFilterChain();
+
+            // When
+            filter.doFilterInternal(req, res, chain);
+
+            // Then
+            assertThat(chain.getRequest()).isNull();
+            assertThat(res.getStatus()).isEqualTo(403);
+            assertThat(csrfRejectedCount()).isEqualTo(1.0);
+        }
+    }
+
+    // =========================================================================
     // Edge Case
     // =========================================================================
 

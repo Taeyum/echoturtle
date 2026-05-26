@@ -51,6 +51,8 @@ public class FetchMetadataCsrfFilter extends OncePerRequestFilter {
     private static final String OAUTH_CALLBACK_PATH_PREFIX = "/api/v1/auth/oauth/";
     private static final String OAUTH_CALLBACK_PATH_SUFFIX = "/callback";
     private static final String TEST_AUTH_TOKEN_PATH = "/test/auth/token";
+    private static final String IOT_PATH_PREFIX = "/api/v1/iot/";
+    private static final String IOT_API_KEY_HEADER = "X-IoT-API-Key";
 
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
 
@@ -101,7 +103,7 @@ public class FetchMetadataCsrfFilter extends OncePerRequestFilter {
     protected void doFilterInternal(final HttpServletRequest request,
                                     final HttpServletResponse response,
                                     final FilterChain chain) throws ServletException, IOException {
-        if (isOAuthCallback(request) || isTestAuthToken(request)) {
+        if (isOAuthCallback(request) || isTestAuthToken(request) || isIotApiKeyRequest(request)) {
             chain.doFilter(request, response);
             return;
         }
@@ -162,6 +164,23 @@ public class FetchMetadataCsrfFilter extends OncePerRequestFilter {
     private static boolean isTestAuthToken(final HttpServletRequest request) {
         return "POST".equals(request.getMethod())
                 && TEST_AUTH_TOKEN_PATH.equals(request.getRequestURI());
+    }
+
+    /**
+     * IoT 디바이스(Jetson)의 X-IoT-API-Key 인증 요청인지 판정한다.
+     *
+     * <p>IoT 디바이스는 브라우저가 아니라 {@code Sec-Fetch-Site} / {@code Origin} 헤더를 전송하지 않으므로
+     * Fetch Metadata 검증을 통과할 수 없다. 그러나 {@code X-IoT-API-Key} 는 custom 헤더라 브라우저가
+     * cross-site 로 자동 전송할 수 없고(CORS preflight 차단), 공격자는 키 값을 알 수 없으므로 CSRF 공격이
+     * 불가능하다. 따라서 {@code /api/v1/iot/} 경로 + API key 헤더를 가진 요청은 CSRF 검증을 면제한다.
+     * 실제 키 검증은 후속 {@code IotApiKeyAuthFilter} 가 수행하므로 인증 우회는 발생하지 않는다.</p>
+     *
+     * @param request 서블릿 요청
+     * @return IoT API key 인증 경로의 요청이면 {@code true}
+     */
+    private static boolean isIotApiKeyRequest(final HttpServletRequest request) {
+        return request.getRequestURI().startsWith(IOT_PATH_PREFIX)
+                && request.getHeader(IOT_API_KEY_HEADER) != null;
     }
 
     /**
