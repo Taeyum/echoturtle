@@ -43,7 +43,16 @@ public enum IotErrorCode implements ErrorCode {
     ROBOT_COMMAND_SERIALIZE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "IOT_010", "로봇 명령 직렬화에 실패했습니다"),
 
     /** MQTT broker 로 명령 publish 실패 (broker 다운/네트워크 등). */
-    ROBOT_COMMAND_PUBLISH_FAILED(HttpStatus.BAD_GATEWAY, "IOT_011", "로봇 명령 송신에 실패했습니다");
+    ROBOT_COMMAND_PUBLISH_FAILED(HttpStatus.BAD_GATEWAY, "IOT_011", "로봇 명령 송신에 실패했습니다"),
+
+    /** 업로드 파일이 max-file-size 를 초과함 (로컬 디스크 저장 패턴). */
+    IOT_MEDIA_FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "IOT_012", "업로드 파일이 허용 크기를 초과합니다"),
+
+    /** 업로드 파일의 MIME sniffing 결과가 화이트리스트 외 / 헤더 magic number 불일치. */
+    IOT_MEDIA_MIME_INVALID(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "IOT_013", "지원하지 않는 이미지 형식입니다"),
+
+    /** 디스크 IO 실패 — write/read 중 IOException 발생. */
+    IOT_MEDIA_STORE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "IOT_014", "IoT 미디어 저장에 실패했습니다");
 
     private final HttpStatus httpStatus;
     private final String code;

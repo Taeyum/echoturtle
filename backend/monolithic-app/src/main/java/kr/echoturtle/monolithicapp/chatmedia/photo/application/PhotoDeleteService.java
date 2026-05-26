@@ -4,14 +4,12 @@ import kr.echoturtle.monolithicapp.chatmedia.error.ChatErrorCode;
 import kr.echoturtle.monolithicapp.chatmedia.photo.domain.Photo;
 import kr.echoturtle.monolithicapp.chatmedia.photo.infrastructure.persistence.PhotoRepository;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
-import kr.echoturtle.monolithicapp.crosscut.s3.S3Properties;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import software.amazon.awssdk.services.s3.S3Client;
 
 import java.util.Objects;
 import java.util.UUID;
@@ -20,6 +18,10 @@ import java.util.UUID;
  * 사진 삭제 서비스.
  *
  * <p>업로더, 레이드 주최자, ADMIN, SUPER_ADMIN만 삭제할 수 있다.</p>
+ *
+ * <p>2026-05 Phase 8-B-2: S3 deleteObject 를 폐기하고 호스트 디스크
+ * ({@code chat-media.storage.path}) 의 파일을 직접 삭제하는 패턴으로 전환됨.
+ * 권한 검증 로직은 그대로 유지된다.</p>
  */
 @Slf4j
 @Service
@@ -29,8 +31,7 @@ public class PhotoDeleteService {
 
     private final PhotoRepository photoRepository;
     private final RaidRepository raidRepository;
-    private final S3Client s3Client;
-    private final S3Properties s3Properties;
+    private final ChatMediaStorageService chatMediaStorageService;
 
     /**
      * 레이드 사진을 삭제한다.
@@ -42,8 +43,8 @@ public class PhotoDeleteService {
      *   <li>{@code ADMIN} 또는 {@code SUPER_ADMIN} 역할</li>
      * </ul>
      *
-     * <p>삭제는 metadata hard delete + S3 object delete 시도 순서로 동작한다.
-     * S3 object delete 가 실패해도 metadata 삭제는 계속 진행한다 (orphan object 허용).</p>
+     * <p>삭제는 metadata hard delete + 디스크 파일 삭제 시도 순서로 동작한다.
+     * 디스크 파일 삭제가 실패해도 metadata 삭제는 계속 진행한다 (orphan 파일 허용 — 별도 prune 잡).</p>
      *
      * @param raidId        사진이 속한 레이드 ID. {@code null} 금지
      * @param photoId       삭제할 사진 ID. {@code null} 금지
@@ -68,7 +69,7 @@ public class PhotoDeleteService {
             throw new BusinessException(ChatErrorCode.PHOTO_DELETE_FORBIDDEN);
         }
 
-        deleteObjectQuietly(photo.getObjectKey(), photoId);
+        deleteFileQuietly(photo.getObjectKey(), photoId);
         this.photoRepository.delete(photo);
         log.debug("사진 삭제 완료 - raidId={}, photoId={}, requesterId={}", raidId, photoId, requesterId);
     }
@@ -80,11 +81,23 @@ public class PhotoDeleteService {
                 || "SUPER_ADMIN".equals(requesterRole);
     }
 
-    private void deleteObjectQuietly(final String objectKey, final UUID photoId) {
+    /**
+     * 디스크 파일을 삭제 시도한다. 실패해도 호출 측의 metadata 삭제는 계속 진행한다.
+     *
+     * <p>{@link ChatMediaStorageService#deleteQuietly(String)} 자체가 IO 예외를 흡수하지만,
+     * path traversal 등 입력 검증 단계에서 {@link ChatMediaValidationException} 이 던져질 수 있다.
+     * DB 에 정상 저장된 key 가 손상되어 있다면 운영 이슈이므로 metadata 삭제 자체를 막지 않고 warn 으로 처리.</p>
+     */
+    private void deleteFileQuietly(final String objectKey, final UUID photoId) {
         try {
-            this.s3Client.deleteObject((builder) -> builder.bucket(this.s3Properties.bucket()).key(objectKey));
-        } catch (RuntimeException e) {
-            log.warn("사진 객체 삭제 실패. 메타데이터 삭제는 계속 진행합니다. photoId={}, objectKey={}", photoId, objectKey, e);
+            final boolean removed = this.chatMediaStorageService.deleteQuietly(objectKey);
+            if (!removed) {
+                log.debug("사진 파일이 디스크에 없거나 IO 실패. metadata 삭제는 계속 진행합니다. photoId={}, objectKey={}",
+                        photoId, objectKey);
+            }
+        } catch (final RuntimeException ex) {
+            log.warn("사진 파일 삭제 중 예외 발생. metadata 삭제는 계속 진행합니다. photoId={}, objectKey={}",
+                    photoId, objectKey, ex);
         }
     }
 }

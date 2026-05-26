@@ -19,7 +19,6 @@ repositories {
 }
 
 ext {
-    awsSdkVersion = '2.30.16'
     nimbusJoseJwtVersion = '9.40'
     javaUuidGeneratorVersion = '5.1.0'
     testcontainersVersion = '1.20.4'
@@ -31,7 +30,6 @@ ext {
 
 dependencyManagement {
     imports {
-        mavenBom "software.amazon.awssdk:bom:${awsSdkVersion}"
         mavenBom "org.testcontainers:testcontainers-bom:${testcontainersVersion}"
     }
 }
@@ -58,9 +56,9 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.boot:spring-boot-starter-data-mongodb'
 
-    // ===== Object Storage (S3 / MinIO presigned upload) =====
-    implementation 'software.amazon.awssdk:s3'
-    implementation 'software.amazon.awssdk:s3-transfer-manager'
+    // ===== Object Storage =====
+    // 2026-05 Phase 8: S3 / MinIO 의존성 폐기 — IoT + 채팅 미디어 모두 호스트 로컬 디스크 저장으로 전환
+    // (이전: software.amazon.awssdk:s3, s3-transfer-manager + bom)
 
     // ===== Distributed Lock (ShedLock) =====
     // k3s 멀티 파드 환경에서 @Scheduled cron 중복 실행 방지 (M-4)

@@ -4,7 +4,6 @@ import kr.echoturtle.monolithicapp.chatmedia.error.ChatErrorCode;
 import kr.echoturtle.monolithicapp.chatmedia.photo.domain.Photo;
 import kr.echoturtle.monolithicapp.chatmedia.photo.infrastructure.persistence.PhotoRepository;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
-import kr.echoturtle.monolithicapp.crosscut.s3.S3Properties;
 import kr.echoturtle.monolithicapp.engagement.domain.Raid;
 import kr.echoturtle.monolithicapp.engagement.infrastructure.persistence.RaidRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,17 +16,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -35,15 +31,17 @@ import static org.mockito.Mockito.verify;
 /**
  * {@link PhotoDeleteService} 단위 테스트.
  *
- * <p>권한 매트릭스: uploader / raid host / ADMIN / SUPER_ADMIN / outsider × {@code S3 success/fail}.
+ * <p>권한 매트릭스: uploader / raid host / ADMIN / SUPER_ADMIN / outsider × 디스크 IO 성공/실패.
  * Happy:Edge:Negative = 40:30:30 비율을 따른다.</p>
+ *
+ * <p>2026-05 Phase 8-B-2: S3 deleteObject 대신
+ * {@link ChatMediaStorageService#deleteQuietly(String)} 호출로 전환된 후의 테스트.</p>
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class PhotoDeleteServiceTest {
 
-    private static final String BUCKET = "echoturtle-test";
-    private static final String OBJECT_KEY = "photos/2026/05/test.jpg";
+    private static final String OBJECT_KEY = "2026/05/22/test.jpg";
 
     @Mock
     private PhotoRepository photoRepository;
@@ -52,10 +50,7 @@ class PhotoDeleteServiceTest {
     private RaidRepository raidRepository;
 
     @Mock
-    private S3Client s3Client;
-
-    @Mock
-    private S3Properties s3Properties;
+    private ChatMediaStorageService chatMediaStorageService;
 
     @InjectMocks
     private PhotoDeleteService service;
@@ -82,8 +77,6 @@ class PhotoDeleteServiceTest {
 
         this.raid = org.mockito.Mockito.mock(Raid.class);
         given(this.raid.getCreatorId()).willReturn(this.hostId);
-
-        given(this.s3Properties.bucket()).willReturn(BUCKET);
     }
 
     // ========== Happy (4) ==========
@@ -100,12 +93,13 @@ class PhotoDeleteServiceTest {
                     .willReturn(Optional.of(photo));
             given(raidRepository.findById(raidId))
                     .willReturn(Optional.of(raid));
+            given(chatMediaStorageService.deleteQuietly(OBJECT_KEY)).willReturn(true);
 
             // when
             service.delete(raidId, photoId, uploaderId, "USER");
 
             // then
-            verify(s3Client, times(1)).deleteObject(any(Consumer.class));
+            verify(chatMediaStorageService, times(1)).deleteQuietly(OBJECT_KEY);
             verify(photoRepository, times(1)).delete(photo);
         }
 
@@ -165,17 +159,33 @@ class PhotoDeleteServiceTest {
     class Edge {
 
         @Test
-        @DisplayName("S3 deleteObject가 실패해도 메타데이터 삭제는 계속 진행한다 (orphan object 허용)")
-        void s3_failure_does_not_block_metadata_delete() {
+        @DisplayName("디스크 파일 삭제가 실패해도 메타데이터 삭제는 계속 진행한다 (orphan 파일 허용)")
+        void disk_failure_does_not_block_metadata_delete() {
             // given
             given(photoRepository.findByRaidIdAndId(raidId, photoId.toString()))
                     .willReturn(Optional.of(photo));
             given(raidRepository.findById(raidId))
                     .willReturn(Optional.of(raid));
-            willThrow(S3Exception.builder().message("simulated s3 failure").statusCode(500).build())
-                    .given(s3Client).deleteObject(any(Consumer.class));
+            given(chatMediaStorageService.deleteQuietly(OBJECT_KEY)).willReturn(false);
 
             // when & then — 예외 없이 정상 종료, metadata delete 호출됨
+            service.delete(raidId, photoId, uploaderId, "USER");
+
+            verify(photoRepository, times(1)).delete(photo);
+        }
+
+        @Test
+        @DisplayName("디스크 삭제 호출 중 RuntimeException 발생해도 메타데이터 삭제는 계속 진행한다")
+        void disk_runtime_exception_does_not_block_metadata_delete() {
+            // given
+            given(photoRepository.findByRaidIdAndId(raidId, photoId.toString()))
+                    .willReturn(Optional.of(photo));
+            given(raidRepository.findById(raidId))
+                    .willReturn(Optional.of(raid));
+            given(chatMediaStorageService.deleteQuietly(OBJECT_KEY))
+                    .willThrow(new ChatMediaValidationException(ChatErrorCode.PHOTO_OBJECT_KEY_INVALID, "broken key"));
+
+            // when & then
             service.delete(raidId, photoId, uploaderId, "USER");
 
             verify(photoRepository, times(1)).delete(photo);
@@ -239,7 +249,7 @@ class PhotoDeleteServiceTest {
                     .isEqualTo(ChatErrorCode.PHOTO_DELETE_FORBIDDEN);
 
             verify(photoRepository, never()).delete(any());
-            verify(s3Client, never()).deleteObject(any(Consumer.class));
+            verify(chatMediaStorageService, never()).deleteQuietly(eq(OBJECT_KEY));
         }
 
         @Test

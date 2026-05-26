@@ -1,31 +1,29 @@
 package kr.echoturtle.monolithicapp.chatmedia.photo.api;
 
-import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import kr.echoturtle.monolithicapp.chatmedia.error.ChatErrorCode;
-import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.ConfirmPhotoRequest;
 import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PhotoCursorResponse;
 import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PhotoResponse;
-import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PresignRequest;
-import kr.echoturtle.monolithicapp.chatmedia.photo.api.dto.PresignResponse;
-import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoConfirmService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoDeleteService;
-import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoPresignService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoQueryService;
+import kr.echoturtle.monolithicapp.chatmedia.photo.application.PhotoUploadService;
 import kr.echoturtle.monolithicapp.chatmedia.photo.domain.PhotoVisibility;
 import kr.echoturtle.monolithicapp.common.error.BusinessException;
 import kr.echoturtle.monolithicapp.common.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.UUID;
 
@@ -33,7 +31,11 @@ import java.util.UUID;
  * 레이드 사진 REST Controller.
  *
  * <p>GET 목록 조회는 공개 접근(permitAll)이나 RAID_ONLY 사진이 포함된 경우 참여자 검증을 수행한다.
- * POST presign/confirm은 JWT 인증 사용자 전용이며, 게스트 principal은 403을 반환한다.</p>
+ * POST 업로드는 JWT 인증 사용자 전용이며, 게스트 principal은 403을 반환한다.</p>
+ *
+ * <p>2026-05 Phase 8-B-2: S3 presigned URL 발급 + 클라이언트 직업로드 + confirm 2-단계 패턴을 폐기하고
+ * 단일 multipart POST 1-단계 패턴으로 전환됨. 기존 {@code POST /presigned} 와
+ * {@code POST /{photoId}/confirm} 엔드포인트는 제거되고 {@code POST /} (multipart) 로 통합됐다.</p>
  *
  * @since 2026-04-23
  */
@@ -42,8 +44,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ChatPhotoController {
 
-    private final PhotoPresignService photoPresignService;
-    private final PhotoConfirmService photoConfirmService;
+    private static final String VISIBILITY_PATTERN = "PUBLIC|RAID_ONLY";
+
+    private final PhotoUploadService photoUploadService;
     private final PhotoQueryService photoQueryService;
     private final PhotoDeleteService photoDeleteService;
 
@@ -71,59 +74,49 @@ public class ChatPhotoController {
     }
 
     /**
-     * 사진 업로드를 위한 Presigned URL을 발급한다.
+     * 멀티파트로 사진 1건을 업로드한다.
      *
-     * <p>서버가 UUIDv7 기반 객체 키를 생성하며, 클라이언트 임의 키는 거부한다.</p>
+     * <p>2026-05 Phase 8-B-2: 기존 presigned PUT URL → S3 직업로드 → confirm 2-단계 패턴을 폐기하고
+     * 이 엔드포인트가 단일 step 으로 모든 책임을 흡수한다 — 디스크 저장 / 메타데이터 영속 /
+     * {@code PhotoConfirmedEvent} 발행. {@code Content-Type} 헤더는 신뢰하지 않고 본문 magic number 로
+     * MIME 을 재판정한다 (JPEG / PNG / WebP 만 허용).</p>
+     *
+     * <pre>{@code
+     * POST /api/v1/chat/raids/{raidId}/photos?visibility=PUBLIC
+     * Content-Type: multipart/form-data; boundary=...
+     *
+     * --...
+     * Content-Disposition: form-data; name="file"; filename="photo.jpg"
+     * Content-Type: image/jpeg
+     *
+     * <binary>
+     * --...--
+     * }</pre>
      *
      * @param raidId       사진을 업로드할 레이드 ID
      * @param rawPrincipal 인증 principal. GuestPrincipal이면 403을 반환한다
-     * @param request      Presigned URL 발급 요청 DTO
-     * @return Presigned URL 응답 (201 Created)
+     * @param visibility   공개 범위 (PUBLIC | RAID_ONLY)
+     * @param file         multipart 파일 (필드명 {@code file})
+     * @return 확정된 사진 응답 DTO (201 Created)
      * @throws BusinessException 인증되지 않은 사용자인 경우 (HTTP 403)
-     * @since 2026-04-23
+     * @since 2026-05
      */
-    @PostMapping("/presigned")
-    public ResponseEntity<PresignResponse> presign(
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<PhotoResponse> upload(
             @PathVariable final UUID raidId,
             @AuthenticationPrincipal final Object rawPrincipal,
-            @Valid @RequestBody final PresignRequest request
+            @NotBlank
+            @Pattern(regexp = VISIBILITY_PATTERN, message = "공개 범위는 PUBLIC 또는 RAID_ONLY 이어야 합니다")
+            @RequestParam("visibility") final String visibility,
+            @RequestParam("file") final MultipartFile file
     ) {
         if (!(rawPrincipal instanceof UserPrincipal principal)) {
             throw new BusinessException(ChatErrorCode.CHAT_GUEST_NOT_ALLOWED);
         }
-        final PhotoVisibility visibility = PhotoVisibility.valueOf(request.visibility());
-        final PresignResponse response = this.photoPresignService.issuePresign(
-                raidId, principal.userId(), request.contentType(), visibility);
+        final PhotoVisibility visibilityEnum = PhotoVisibility.valueOf(visibility);
+        final PhotoResponse response = this.photoUploadService.upload(
+                raidId, principal.userId(), visibilityEnum, file);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
-    }
-
-    /**
-     * 클라이언트의 S3 업로드 완료를 확정한다.
-     *
-     * <p>objectKey 매칭 검증으로 타인의 presign 결과 도용을 방지한다.
-     * 이미 확정된 사진에 대해 멱등성을 보장한다.</p>
-     *
-     * @param raidId       사진이 속한 레이드 ID
-     * @param photoId      확정할 사진 ID
-     * @param rawPrincipal 인증 principal. GuestPrincipal이면 403을 반환한다
-     * @param request      업로드 확정 요청 DTO
-     * @return 확정된 사진 응답 (200 OK)
-     * @throws BusinessException 인증되지 않은 사용자인 경우 (HTTP 403)
-     * @since 2026-04-23
-     */
-    @PostMapping("/{photoId}/confirm")
-    public ResponseEntity<PhotoResponse> confirm(
-            @PathVariable final UUID raidId,
-            @PathVariable final UUID photoId,
-            @AuthenticationPrincipal final Object rawPrincipal,
-            @Valid @RequestBody final ConfirmPhotoRequest request
-    ) {
-        if (!(rawPrincipal instanceof UserPrincipal principal)) {
-            throw new BusinessException(ChatErrorCode.CHAT_GUEST_NOT_ALLOWED);
-        }
-        final PhotoResponse response = this.photoConfirmService.confirm(
-                raidId, photoId, principal.userId(), request.objectKey());
-        return ResponseEntity.ok(response);
     }
 
     /**

@@ -28,6 +28,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -46,6 +47,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  *   <li>{@link AccessDeniedException} → 403 + loginContext (GuestPrincipal 여부로 코드 분기)</li>
  *   <li>{@link NoHandlerFoundException} → 404 (매핑되지 않은 URL)</li>
  *   <li>{@link NoResourceFoundException} → 404 (정적 리소스 fallback에서 미발견)</li>
+ *   <li>{@link MaxUploadSizeExceededException} → 413 (multipart max-file-size 초과)</li>
  *   <li>그 외 {@link Exception} → 500 (스택 로그 + 사용자 메시지 마스킹)</li>
  * </ul>
  *
@@ -351,6 +353,33 @@ public class GlobalExceptionHandler {
         final ErrorCode ec = CommonErrorCode.METHOD_NOT_ALLOWED;
         final ProblemDetail body = this.problemDetailFactory.of(ec, ec.message(), req);
         log.warn("HttpRequestMethodNotSupportedException: {} {}", ex.getMethod(), req.getRequestURI());
+        return ResponseEntity.status(ec.status()).body(body);
+    }
+
+    /**
+     * multipart 업로드 본문이 {@code spring.servlet.multipart.max-file-size} 또는
+     * {@code max-request-size} 한도를 초과한 경우를 413 ProblemDetail 로 변환한다.
+     *
+     * <p>본 핸들러가 없으면 Spring 이 던지는 {@link MaxUploadSizeExceededException}
+     * 이 catch-all {@code Exception.class} 로 떨어져 500 으로 마스킹된다.
+     * 클라이언트(특히 IoT 디바이스)가 파일 크기 회귀를 즉시 인지하도록 413 으로 응답한다.</p>
+     *
+     * <p>iot 도메인 전용 코드({@code IOT_MEDIA_FILE_TOO_LARGE})를 직접 참조하면 common 패키지에
+     * iot 패키지로의 역방향 의존이 생기므로, 도메인 무관 공통 코드
+     * {@link CommonErrorCode#PAYLOAD_TOO_LARGE} 를 사용한다.</p>
+     *
+     * @param ex  업로드 크기 초과 예외
+     * @param req 요청
+     * @return 413 ProblemDetail 응답
+     * @since 2026-05-26
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ProblemDetail> handleMaxUploadSize(
+            final MaxUploadSizeExceededException ex, final HttpServletRequest req) {
+        final ErrorCode ec = CommonErrorCode.PAYLOAD_TOO_LARGE;
+        final ProblemDetail body = this.problemDetailFactory.of(ec, ec.message(), req);
+        log.warn("MaxUploadSizeExceededException: maxUploadSize={}B uri={}",
+                ex.getMaxUploadSize(), req.getRequestURI());
         return ResponseEntity.status(ec.status()).body(body);
     }
 

@@ -79,7 +79,39 @@ public enum ChatErrorCode implements ErrorCode {
      *
      * @since 2026-05-08
      */
-    PHOTO_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "CHAT_017", "사진 저장소에 접근할 수 없습니다");
+    PHOTO_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "CHAT_017", "사진 저장소에 접근할 수 없습니다"),
+
+    /**
+     * 업로드 파일의 MIME sniffing(magic number 검사) 결과가 화이트리스트 외이거나
+     * 헤더의 declared Content-Type 과 본문 magic number 가 불일치 (spoofing 의심).
+     *
+     * <p>2026-05 Phase 8-B-2 (S3 → 로컬 디스크 전환) 으로 신설. 백엔드가 multipart/form-data 로
+     * 직접 수신하는 패턴에서는 클라이언트가 보낸 {@code Content-Type} 헤더를 신뢰하지 않고
+     * 본문 첫 12바이트의 magic number 로 실제 MIME 을 재판정한다.</p>
+     *
+     * @since 2026-05
+     */
+    PHOTO_MIME_INVALID(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "CHAT_018", "지원하지 않는 이미지 형식입니다"),
+
+    /**
+     * 디스크 IO 실패 — write 중 IOException 또는 multipart 본문 read 실패.
+     *
+     * <p>2026-05 Phase 8-B-2 (S3 → 로컬 디스크 전환) 으로 신설. 호스트 디스크 full / 퍼미션 등
+     * 운영 환경 장애 시 발생한다.</p>
+     *
+     * @since 2026-05
+     */
+    PHOTO_STORE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "CHAT_019", "사진 저장에 실패했습니다"),
+
+    /**
+     * storage key 형식 오류 — path traversal 의심, 절대경로 / null byte 포함 등.
+     *
+     * <p>2026-05 Phase 8-B-2 (S3 → 로컬 디스크 전환) 으로 신설. binary relay 호출 시
+     * DB 에 저장된 정상 key 가 아닌, 외부에서 조작된 key 가 들어왔을 때를 방어한다.</p>
+     *
+     * @since 2026-05
+     */
+    PHOTO_OBJECT_KEY_INVALID(HttpStatus.BAD_REQUEST, "CHAT_020", "유효하지 않은 사진 키입니다");
 
     private final HttpStatus httpStatus;
     private final String code;

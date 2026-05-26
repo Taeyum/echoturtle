@@ -26,6 +26,15 @@ public enum CommonErrorCode implements ErrorCode {
     /** 지원하지 않는 미디어 타입으로 요청. */
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "COMMON_415", "지원하지 않는 미디어 타입입니다"),
 
+    /**
+     * 요청 본문 / multipart 파일 크기가 서버 허용치를 초과함.
+     *
+     * <p>Spring multipart 가 {@code spring.servlet.multipart.max-file-size} 초과 시 던지는
+     * {@link org.springframework.web.multipart.MaxUploadSizeExceededException} 를 catch-all 500
+     * 으로 마스킹하지 않고 413 Payload Too Large 로 응답할 때 사용한다.</p>
+     */
+    PAYLOAD_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "COMMON_413", "요청 본문 크기가 허용치를 초과합니다"),
+
     /** 서버 내부 오류. */
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다");
 
