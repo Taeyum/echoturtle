@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
  * <p>{@link AbstractIntegrationTest} 상속으로 Testcontainers PostgreSQL 기반의
  * 전체 ApplicationContext 로딩을 검증한다.</p>
  *
- * <p>S3는 {@code test} 프로파일이 활성화되면 {@code S3PresignedUrlIssuerNoopStub}이
- * 주입되어 실제 MinIO/S3 접속 없이 동작한다.</p>
+ * <p>2026-05 Phase 8: S3 / MinIO 의존성은 폐기됐다. IoT + 채팅 미디어 모두 호스트 로컬
+ * 디스크 저장 패턴이며 ApplicationContext 로딩 시 외부 객체 스토리지 접속이 필요 없다.</p>
  *
  * <p>Redis / MongoDB 는 현재 dev 인프라(application-dev.yml) 기본값을 사용하므로
  * 해당 서비스가 기동되어 있어야 한다. 완전한 격리가 필요하면 하위 베이스 클래스에

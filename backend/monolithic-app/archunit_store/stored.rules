@@ -1,4 +1,5 @@
 #
-#Thu May 07 01:47:42 KST 2026
+#Tue May 26 03:21:13 UTC 2026
 Layered\ architecture\ considering\ all\ dependencies,\ consisting\ of\nlayer\ 'api'\ ('..api..')\nlayer\ 'application'\ ('..application..')\nlayer\ 'domain'\ ('..domain..')\nlayer\ 'infrastructure'\ ('..infrastructure..')\nwhere\ layer\ 'api'\ may\ not\ be\ accessed\ by\ any\ layer\nwhere\ layer\ 'application'\ may\ only\ be\ accessed\ by\ layers\ ['api']\nwhere\ layer\ 'domain'\ may\ only\ be\ accessed\ by\ layers\ ['application',\ 'infrastructure']\nwhere\ layer\ 'infrastructure'\ may\ only\ be\ accessed\ by\ layers\ ['application']=b6bfeaa3-2ac6-406c-82c5-4a2fec73cce5
 slices\ matching\ 'kr.echoturtle.monolithicapp.(*)..'\ should\ be\ free\ of\ cycles=67c3467f-3384-4149-933f-f0d098370841
+\uB3C4\uBA54\uC778\ \uAC04\ \uC9C1\uC811\ \uC758\uC874\ \uAE08\uC9C0\ \u2014\ \uC560\uD50C\uB9AC\uCF00\uC774\uC158\ \uACC4\uCE35\ \uACBD\uC720=92580700-3363-4039-b174-e1bbf0103294
