@@ -1,4 +1,12 @@
 spring:
+  servlet:
+    multipart:
+      enabled: true
+      # 멀티파트 업로드 상한 — IoT 펌웨어(3MB) 와 채팅 사진(5MB) 중 큰 값을 기준으로 잡는다.
+      # (Phase 8, S3 presigned 폐기 → 백엔드 직접 수신. chatmedia 도 동일 패턴으로 통합.)
+      max-file-size: ${CHAT_MEDIA_MAX_FILE_SIZE:5MB}
+      max-request-size: 10MB
+
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
@@ -79,13 +87,23 @@ logging:
       max-history: 14
       total-size-cap: 5GB
 
-app:
-  s3:
-    endpoint: ${S3_ENDPOINT:https://s3.ap-northeast-2.amazonaws.com}
-    region: ${S3_REGION:ap-northeast-2}
-    bucket: ${S3_BUCKET}
-    access-key: ${S3_ACCESS_KEY}
-    secret-key: ${S3_SECRET_KEY}
-    public-url: ${S3_PUBLIC_URL}
-    presigned-ttl-seconds: 600
-    path-style-access-enabled: false
+# ===== IoT 미디어 (Phase 8, S3 폐기 → 로컬 디스크 저장) =====
+# 저장 경로 패턴: ${storage.path}/yyyy/MM/dd/{uuid}.{ext}
+# 컨테이너 mount: docker-compose.prod.yml 의 /home/ubuntu/iot-media 호스트 bind mount
+# MIME / 사이즈 검증은 iot.application 계층에서 multipart 수신 시 적용
+iot:
+  media:
+    storage:
+      path: ${IOT_MEDIA_STORAGE_PATH:/var/echoturtle/iot-media}
+      max-file-size: ${IOT_MEDIA_MAX_FILE_SIZE:3MB}
+      allowed-mime: ${IOT_MEDIA_ALLOWED_MIME:image/jpeg,image/png,image/webp}
+
+# ===== 채팅 사진 (Phase 8-B-2, S3 폐기 → 로컬 디스크 저장) =====
+# 저장 경로 패턴: ${storage.path}/yyyy/MM/dd/{uuid}.{ext}
+# 컨테이너 mount: docker-compose.prod.yml 의 /home/ubuntu/chat-media 호스트 bind mount
+# IoT 와 별도 base 디렉토리로 분리 — 도메인 경계 + 백업/prune 정책 차별화
+chat-media:
+  storage:
+    path: ${CHAT_MEDIA_STORAGE_PATH:/var/echoturtle/chat-media}
+    max-file-size: ${CHAT_MEDIA_MAX_FILE_SIZE:5MB}
+    allowed-mime: ${CHAT_MEDIA_ALLOWED_MIME:image/jpeg,image/png,image/webp}

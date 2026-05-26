@@ -74,13 +74,11 @@ auth:
       - http://localhost:5173
       - http://localhost:3000
 
-app:
-  s3:
-    endpoint: ${S3_ENDPOINT:http://localhost:9000}
-    region: ${S3_REGION:us-east-1}
-    bucket: ${S3_BUCKET:turtle-photos}
-    access-key: ${S3_ACCESS_KEY:echoturtle_minio_dev}
-    secret-key: ${S3_SECRET_KEY:echoturtle_minio_dev_pw}
-    public-url: ${S3_PUBLIC_URL:http://localhost:9000}
-    presigned-ttl-seconds: ${S3_PRESIGNED_TTL_SECONDS:600}
-    path-style-access-enabled: true
+# ===== 채팅 사진 (Phase 8-B-2, S3 폐기 → 로컬 디스크 저장) =====
+# dev 환경에서는 별도 mount 없이 OS temp 하위 경로를 기본값으로 사용 (gradle bootRun / Testcontainers 양쪽 호환).
+# 호스트 디스크 위치를 명시하려면 CHAT_MEDIA_STORAGE_PATH 환경변수로 override.
+chat-media:
+  storage:
+    path: ${CHAT_MEDIA_STORAGE_PATH:./build/chat-media}
+    max-file-size: ${CHAT_MEDIA_MAX_FILE_SIZE:5MB}
+    allowed-mime: ${CHAT_MEDIA_ALLOWED_MIME:image/jpeg,image/png,image/webp}
