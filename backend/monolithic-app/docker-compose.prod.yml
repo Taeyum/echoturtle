@@ -4,7 +4,11 @@
 # 전제 (.env-prod 기준):
 #   - PostgreSQL / Redis / MongoDB 는 본 compose 가 컨테이너로 직접 운영
 #     (.env-prod 의 *_HOST 가 컨테이너 호스트명을 가리킴)
-#   - Object storage 는 AWS S3 매니지드 사용 (MinIO 미포함)
+#   - IoT 미디어 + 채팅 사진은 호스트 로컬 디스크 bind mount 로 저장 (Phase 8, S3 폐기)
+#     호스트 /home/ubuntu/iot-media → 컨테이너 /var/echoturtle/iot-media
+#     호스트 /home/ubuntu/chat-media → 컨테이너 /var/echoturtle/chat-media (Phase 8-B-2 신규)
+#     사전 준비: mkdir + sudo chown 1000:1000 (Dockerfile USER spring uid 1000)
+#   - Kafka / Outbox / cert-manager / Traefik 등 MSA 인프라 미사용 (모놀 회귀)
 #
 # 사용:
 #   docker compose -f docker-compose.prod.yml --env-file .env-prod up -d --build
@@ -24,11 +28,26 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: echoturtle-monolithic:prod
+    image: echoturtle-monolithic:v2.0-post-msa
     container_name: echoturtle-app-prod
     restart: always
     env_file:
       - .env-prod
+    environment:
+      # ----- Phase 8 (모놀 회귀) — MSA 인프라 가드 -----
+      # Kafka / Outbox 코드 경로 자체가 모놀에 없으나, 향후 라이브러리 의존성 추가시 의도치 않은
+      # bean 등록을 방지하기 위한 명시적 disable 플래그 (안전망).
+      ECHOTURTLE_EVENT_KAFKA_PRODUCER_ENABLED: "false"
+      ECHOTURTLE_EVENT_KAFKA_CONSUMER_ENABLED: "false"
+      ECHOTURTLE_EVENT_OUTBOX_ENABLED: "false"
+      # ----- IoT 미디어 (S3 폐기, 로컬 디스크 저장) -----
+      IOT_MEDIA_STORAGE_PATH: /var/echoturtle/iot-media
+      IOT_MEDIA_MAX_FILE_SIZE: 3MB
+      IOT_MEDIA_ALLOWED_MIME: image/jpeg,image/png,image/webp
+      # ----- 채팅 사진 (Phase 8-B-2, S3 폐기, 로컬 디스크 저장) -----
+      CHAT_MEDIA_STORAGE_PATH: /var/echoturtle/chat-media
+      CHAT_MEDIA_MAX_FILE_SIZE: 5MB
+      CHAT_MEDIA_ALLOWED_MIME: image/jpeg,image/png,image/webp
     ports:
       - "${SERVER_PORT:-8080}:8080"
     depends_on:
@@ -42,6 +61,17 @@ services:
         condition: service_healthy
     networks:
       - echoturtle-prod-net
+    volumes:
+      # IoT 미디어 (호스트 디스크 영속). 사전 준비:
+      #   mkdir -p /home/ubuntu/iot-media
+      #   sudo chown 1000:1000 /home/ubuntu/iot-media   # Dockerfile USER spring uid 1000
+      #   chmod 755 /home/ubuntu/iot-media
+      - /home/ubuntu/iot-media:/var/echoturtle/iot-media
+      # 채팅 사진 (호스트 디스크 영속, Phase 8-B-2). 사전 준비:
+      #   mkdir -p /home/ubuntu/chat-media
+      #   sudo chown 1000:1000 /home/ubuntu/chat-media   # Dockerfile USER spring uid 1000
+      #   chmod 755 /home/ubuntu/chat-media
+      - /home/ubuntu/chat-media:/var/echoturtle/chat-media
     deploy:
       resources:
         limits:
