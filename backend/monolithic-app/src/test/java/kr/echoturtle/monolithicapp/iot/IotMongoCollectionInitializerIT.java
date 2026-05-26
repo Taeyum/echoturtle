@@ -136,12 +136,52 @@ class IotMongoCollectionInitializerIT {
                 log.info("테스트용 iot_event_raw Time Series collection 생성 완료");
             }
 
-            // when / then — verify() 가 예외 없이 완료되어야 함
-            collectionInitializer.verify();
+            // when / then — ensureCollection() 이 예외 없이 완료되어야 함
+            collectionInitializer.ensureCollection();
 
             // then — collection 이 실제로 존재함 확인
             final boolean exists = mongoTemplate.collectionExists(COLLECTION);
             assertThat(exists).isTrue();
+        }
+
+        /**
+         * collection 이 부재 상태일 때 {@link IotMongoCollectionInitializer#ensureCollection()}
+         * 가 Time Series 옵션으로 자동 생성하고 검증을 통과하는지 검증한다.
+         *
+         * <p>2026-05 운영 트랩 회피 — 모놀리식 prod 첫 부팅 시 collection 미존재로
+         * 부팅 차단되던 시나리오를 idempotent 한 ensure 로 해결한다.</p>
+         */
+        @Test
+        @DisplayName("collection 미존재 → ensureCollection() 이 Time Series 옵션으로 자동 생성")
+        void ensureCollection_missing_autoCreatesTimeSeries() {
+            // given — collection drop 으로 미존재 상태 시뮬레이션
+            final MongoDatabase db = mongoTemplate.getDb();
+            try {
+                db.getCollection(COLLECTION).drop();
+            } catch (Exception e) {
+                log.debug("collection drop 실패 (없으면 무시): {}", e.getMessage());
+            }
+            assertThat(mongoTemplate.collectionExists(COLLECTION)).isFalse();
+
+            // when — ensureCollection 호출
+            collectionInitializer.ensureCollection();
+
+            // then — Time Series collection 이 자동 생성됨
+            assertThat(mongoTemplate.collectionExists(COLLECTION)).isTrue();
+
+            final Document filter = new Document("name", COLLECTION);
+            final Document listResult = db.runCommand(
+                    new Document("listCollections", 1).append("filter", filter));
+            final Document cursor = (Document) listResult.get("cursor");
+            @SuppressWarnings("unchecked")
+            final List<Document> batch = (List<Document>) cursor.get("firstBatch");
+            assertThat(batch).hasSize(1);
+
+            final Document options = (Document) batch.get(0).get("options");
+            final Document ts = (Document) options.get("timeseries");
+            assertThat(ts).isNotNull();
+            assertThat(ts.getString("timeField")).isEqualTo("observed_at");
+            assertThat(options.getLong("expireAfterSeconds")).isEqualTo(VALID_TTL_SEC);
         }
     }
 
@@ -171,7 +211,8 @@ class IotMongoCollectionInitializerIT {
             log.info("테스트용 일반 collection {} 생성 완료 (TTL 없음)", COLLECTION);
 
             // when / then — Time Series 가 아니므로 IllegalStateException
-            assertThatThrownBy(() -> collectionInitializer.verify())
+            // (collection 이 이미 존재하므로 자동 생성은 트리거되지 않고 옵션 검증에서 fail-fast)
+            assertThatThrownBy(() -> collectionInitializer.ensureCollection())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("Time Series");
 

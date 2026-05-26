@@ -43,4 +43,15 @@ public interface RobotDeviceRepository extends JpaRepository<RobotDevice, UUID> 
      * @since 2026-05-08
      */
     Optional<RobotDevice> findBySerialNumber(String serialNumber);
+
+    /**
+     * 로봇 코드(사람이 읽기 쉬운 운영 코드)로 로봇 디바이스를 조회한다.
+     *
+     * <p>관리자 API 에서 {@code TURTLE-001} 등의 코드로 단일 로봇을 식별하는 데 사용한다.</p>
+     *
+     * @param robotCode 로봇 식별 코드 (예: {@code TURTLE-001})
+     * @return 매칭 로봇 디바이스. 없으면 빈 Optional
+     * @since 2026-05-26
+     */
+    Optional<RobotDevice> findByRobotCode(String robotCode);
 }

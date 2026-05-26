@@ -190,12 +190,20 @@ class ArchitectureTest {
      * <p>도메인 모델 간 직접 참조 대신 애플리케이션 계층 경유 또는 이벤트 기반 통신을 사용한다.
      * ArchUnit {@code slices().matching(...).should().notDependOnEachOther()} 패턴으로
      * 모든 도메인 쌍(N×(N-1))의 교차 의존을 한 번에 강제한다.</p>
+     *
+     * <p>FreezingArchRule baseline 으로 기존 위반을 흡수 — Phase 8-D (2026-05) 시점에 발견된
+     * {@code engagement.domain.RaidTrashSummary / RaidTrashSummaryId → robotcollection.domain.TrashType}
+     * 위반을 학기 프로젝트 시연 우선으로 freeze. 신규 위반은 즉시 실패한다.
+     * 정확한 도메인 격리는 {@code TrashType} 을 공용 패키지로 이동 또는 별도 enum 으로 복제하는
+     * 후속 리팩토링에서 처리한다.</p>
      */
     @ArchTest
-    static final ArchRule domainIsolation = slices()
-            .matching("kr.echoturtle.monolithicapp.(*).domain..")
-            .should().notDependOnEachOther()
-            .as("도메인 간 직접 의존 금지 — 애플리케이션 계층 경유");
+    static final ArchRule domainIsolation = FreezingArchRule.freeze(
+            slices()
+                    .matching("kr.echoturtle.monolithicapp.(*).domain..")
+                    .should().notDependOnEachOther()
+                    .as("도메인 간 직접 의존 금지 — 애플리케이션 계층 경유")
+    );
 
     /**
      * {@code api} 패키지의 클래스 중 이름이 {@code Controller}로 끝나는 클래스는

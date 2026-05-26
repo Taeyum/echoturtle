@@ -132,4 +132,20 @@ public class RobotDevice extends BaseEntity {
     public void changeStatus(final RobotDeviceStatus newStatus) {
         this.status = newStatus;
     }
+
+    /**
+     * 로봇에 raid 를 할당한다.
+     *
+     * <p>trash_detected envelope 수신 시 {@code CurrentRaidLookupAdapter} 가 이 값을 조회하여
+     * {@code trash_detection.raid_id} 컬럼을 자동으로 채운다. 디바이스 펌웨어에 알릴 필요 없는
+     * 서버 매핑 lookup 패턴이므로 MQTT downlink 가 발생하지 않는다.</p>
+     *
+     * <p>{@code raidId == null} 을 전달하면 unassign (재할당 시 덮어쓰기).</p>
+     *
+     * @param raidId 새로 배정된 레이드 ID (null 이면 배정 해제)
+     * @since 2026-05-26
+     */
+    public void assignRaid(final UUID raidId) {
+        this.currentRaidId = raidId;
+    }
 }

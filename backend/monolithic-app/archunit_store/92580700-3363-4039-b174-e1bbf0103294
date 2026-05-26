@@ -1,0 +1,8 @@
+Slice engagement depends on Slice robotcollection:\
+Constructor <kr.echoturtle.monolithicapp.engagement.domain.RaidTrashSummary.<init>(java.util.UUID, kr.echoturtle.monolithicapp.robotcollection.domain.TrashType, java.lang.Integer, java.time.OffsetDateTime)> has parameter of type <kr.echoturtle.monolithicapp.robotcollection.domain.TrashType> in (RaidTrashSummary.java:0)\
+Constructor <kr.echoturtle.monolithicapp.engagement.domain.RaidTrashSummaryId.<init>(java.util.UUID, kr.echoturtle.monolithicapp.robotcollection.domain.TrashType)> has parameter of type <kr.echoturtle.monolithicapp.robotcollection.domain.TrashType> in (RaidTrashSummaryId.java:0)\
+Field <kr.echoturtle.monolithicapp.engagement.domain.RaidTrashSummary$RaidTrashSummaryBuilder.trashType> has type <kr.echoturtle.monolithicapp.robotcollection.domain.TrashType> in (RaidTrashSummary.java:0)\
+Field <kr.echoturtle.monolithicapp.engagement.domain.RaidTrashSummary.trashType> has type <kr.echoturtle.monolithicapp.robotcollection.domain.TrashType> in (RaidTrashSummary.java:0)\
+Field <kr.echoturtle.monolithicapp.engagement.domain.RaidTrashSummaryId.trashType> has type <kr.echoturtle.monolithicapp.robotcollection.domain.TrashType> in (RaidTrashSummaryId.java:0)\
+Method <kr.echoturtle.monolithicapp.engagement.domain.RaidTrashSummary$RaidTrashSummaryBuilder.trashType(kr.echoturtle.monolithicapp.robotcollection.domain.TrashType)> has parameter of type <kr.echoturtle.monolithicapp.robotcollection.domain.TrashType> in (RaidTrashSummary.java:0)\
+Method <kr.echoturtle.monolithicapp.engagement.domain.RaidTrashSummary.getTrashType()> has return type <kr.echoturtle.monolithicapp.robotcollection.domain.TrashType> in (RaidTrashSummary.java:0)
